@@ -208,6 +208,7 @@ interface KuroWindowDispatchBridge extends Window {
   __kuroDispatchInput?: (payload: InputEvent) => void;
   __kuroDispatchCursor?: (payload: WindowCursorInfo) => void;
   __kuroDispatchGamepad?: (payload: GamepadPayload | null | undefined) => void;
+  __kuroDispatchDragVel?: (payload: { vx: number; vy: number }) => void;
 }
 
 interface UpdateInfo {
@@ -254,12 +255,13 @@ let appVersion = '5.2.0';
 let latestUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let dismissedVersion: string | null = loadDismissedVersion();
-let currentToastKind: 'update' | 'admin' | 'wayland' | 'transient' | null = null;
+let currentToastKind: 'update' | 'admin' | 'wayland' | 'macos-input' | 'transient' | null = null;
 let toastAutoHideTimer: number | null = null;
 const ADMIN_HINT_DISMISSED_KEY = 'kurocat_admin_game_hint_dismissed';
 const WAYLAND_HINT_DISMISSED_KEY = 'kurocat_wayland_input_hint_dismissed';
 const WAYLAND_INPUT_FIX_CMD = 'sudo usermod -aG input "$USER"';
 let adminHintShownThisSession = false;
+let macInputHintDismissed = false;
 let sliderDragging = false;
 let opacitySliderDragging = false;
 let volumeSliderDragging = false;
@@ -4271,6 +4273,9 @@ function bindUpdateToastDetailsAndCloseListeners(): void {
     } else if (currentToastKind === 'wayland') {
       saveWaylandHintDismissed();
       hideUpdateToast(true);
+    } else if (currentToastKind === 'macos-input') {
+      macInputHintDismissed = true;
+      hideUpdateToast(true);
     } else {
       hideUpdateToast(true);
     }
@@ -4351,7 +4356,7 @@ function showUpdateToast(
     notes?: string[];
     autoHideMs?: number;
     busy?: boolean;
-    kind?: 'update' | 'admin' | 'wayland' | 'transient';
+    kind?: 'update' | 'admin' | 'wayland' | 'macos-input' | 'transient';
   } = {},
 ): void {
   if (toastAutoHideTimer !== null) {
@@ -4765,9 +4770,62 @@ async function bootstrap(): Promise<void> {
       void grantWaylandInputAccess();
       return;
     }
+    if (currentToastKind === 'macos-input') {
+      void invoke('open_macos_input_permissions').catch(() => {});
+      return;
+    }
     hideUpdateToast(false);
     void invoke('restart_as_admin');
   });
+
+  // On macOS without Input Monitoring / Accessibility permission, global keystrokes cannot
+  // reach the pet. Show an actionable one-click banner and auto-hide it as soon as granted.
+  if (isMacPlatform() && isTauriRuntime) {
+    let macPermPollTimer: number | null = null;
+    const stopMacPermPoll = () => {
+      if (macPermPollTimer !== null) {
+        window.clearInterval(macPermPollTimer);
+        macPermPollTimer = null;
+      }
+    };
+    const checkMacInputPermission = async (allowShow: boolean) => {
+      try {
+        const st = await invoke<{
+          supported?: boolean;
+          accessibility?: boolean;
+          inputMonitoring?: boolean;
+        }>('get_macos_input_status');
+        if (!st?.supported) {
+          stopMacPermPoll();
+          return;
+        }
+        const granted = Boolean(st.inputMonitoring || st.accessibility);
+        if (granted) {
+          stopMacPermPoll();
+          if (currentToastKind === 'macos-input') {
+            hideUpdateToast(true);
+            chankeEngine?.triggerHappyDemo(2400);
+          }
+          return;
+        }
+        if (allowShow && !updateBusy && currentToastKind === null) {
+          showUpdateToast('⌨️ 需开启「输入监控」打字才会动', {
+            showAdmin: true,
+            adminLabel: '去开启',
+            kind: 'macos-input',
+          });
+        }
+      } catch {
+        // ignore if command unavailable
+      }
+    };
+    window.setTimeout(() => {
+      void checkMacInputPermission(!macInputHintDismissed);
+      macPermPollTimer = window.setInterval(() => {
+        void checkMacInputPermission(!macInputHintDismissed);
+      }, 3000);
+    }, 1500);
+  }
 
   btnToastOpenEl.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -5188,6 +5246,7 @@ async function bootstrap(): Promise<void> {
     ) {
       return null;
     }
+    if (isChankeActive()) return null;
     if (settings.clickThroughLocked && !altOverride && !altKey) return null;
     if (!Number.isFinite(clientX) || !Number.isFinite(clientY) || clientX < 0 || clientY < 0) {
       return null;
@@ -5220,8 +5279,9 @@ async function bootstrap(): Promise<void> {
     if (!silent && settings.typingSoundEnabled) {
       catAudio.playKeyUp(vk, computeKeySoundPan(vk));
     }
-    if (active3d && engine3d) engine3d.onKeyUp(vk);
-    engine?.onKeyUp(vk);
+    if (isChankeActive() && chankeEngine) chankeEngine.onKeyUp(vk);
+    else if (active3d && engine3d) engine3d.onKeyUp(vk);
+    else engine?.onKeyUp(vk);
   };
 
   const pressVirtualKey = (spec: KeySpec, autoReleaseMs?: number) => {
@@ -5234,7 +5294,8 @@ async function bootstrap(): Promise<void> {
     if (settings.typingSoundEnabled) {
       catAudio.playKeyDown(vk, computeKeySoundPan(vk));
     }
-    if (active3d && engine3d) engine3d.onKeyDown(vk, false, true);
+    if (isChankeActive() && chankeEngine) chankeEngine.onKeyDown(vk, false);
+    else if (active3d && engine3d) engine3d.onKeyDown(vk, false, true);
     else engine?.onKeyDown(vk, false, true);
     if (typeof autoReleaseMs === 'number' && autoReleaseMs > 0) {
       virtualKeyAutoReleaseTimer = window.setTimeout(() => {
@@ -5248,6 +5309,15 @@ async function bootstrap(): Promise<void> {
     const now = performance.now();
     if (now - lastCatTapAt < 140) return;
     lastCatTapAt = now;
+    if (isChankeActive() && chankeEngine) {
+      const kind = chankeEngine.onCanvasClick(clientX, clientY);
+      if (kind === 'key' && settings.typingSoundEnabled) {
+        catAudio.playKeyDown(0x20, 0);
+      } else if (kind === 'mouse' && settings.typingSoundEnabled) {
+        catAudio.playMouseDown('left');
+      }
+      return;
+    }
     const hitTag =
       active3d && engine3d
         ? engine3d.hitTestNameTagAtClientPoint(clientX, clientY)
@@ -5939,8 +6009,14 @@ async function bootstrap(): Promise<void> {
       nearLocalGaze ||
       prevNearLocalGaze;
     if (needsWindowCursor && !fishingSnapshot.active) {
-      if (isChankeActive() && chankeEngine) chankeEngine.onWindowCursor(c.relX, c.relY, c.insideWindow || c.overCat);
-      else if (active3d && engine3d) engine3d.onWindowCursor(c.relX, c.relY, c.overCat);
+      if (isChankeActive() && chankeEngine) {
+        chankeEngine.onWindowCursor(
+          c.relX,
+          c.relY,
+          Boolean(c.overCat),
+          globalMouseSilent || settings.eyeGazeMode === 'window',
+        );
+      } else if (active3d && engine3d) engine3d.onWindowCursor(c.relX, c.relY, c.overCat);
       else engine?.onWindowCursor(c.relX, c.relY, c.overCat);
     }
 
@@ -5958,6 +6034,12 @@ async function bootstrap(): Promise<void> {
     }
   };
   (window as KuroWindowDispatchBridge).__kuroDispatchCursor = handleKuroCursor;
+  (window as KuroWindowDispatchBridge).__kuroDispatchDragVel = (vel) => {
+    if (!vel || !Number.isFinite(vel.vx) || !Number.isFinite(vel.vy)) return;
+    if (isChankeActive() && chankeEngine) chankeEngine.updateDragVelocity(vel.vx, vel.vy);
+    else if (active3d && engine3d) engine3d.updateDragVelocity(vel.vx, vel.vy);
+    else engine?.updateDragVelocity(vel.vx, vel.vy);
+  };
   await listen<WindowCursorInfo>('kuro-cursor', (ev) => {
     handleKuroCursor(ev.payload);
   });
@@ -6141,6 +6223,7 @@ async function bootstrap(): Promise<void> {
       canvas.classList.remove('pet-dragging');
       canvas3d.classList.remove('pet-dragging');
       if (!isFishingDrag) {
+        chankeEngine?.setDragging(false);
         engine?.setDragging(false);
         engine3d?.setDragging(false);
         engine?.onMouseUp('left');
@@ -7169,7 +7252,7 @@ async function bootstrap(): Promise<void> {
   ) {
     showUpdateToast(formatLockedToastText(true), {
       showUnlock: true,
-      autoHideMs: 5200,
+      autoHideMs: 12000,
       kind: 'transient',
     });
   }

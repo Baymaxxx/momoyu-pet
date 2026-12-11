@@ -2887,8 +2887,7 @@ mod tests {
             vec![
                 "https://kurocat.org/releases/v5.2.3/KuroCat-5.2.3-x64-setup.exe",
                 "https://dl.example.cn/releases/v5.2.3/KuroCat-5.2.3-x64-setup.exe",
-                "https://cnb.cool/kurocat/KuroCat/-/releases/download/v5.2.3/KuroCat-5.2.3-x64-setup.exe",
-                "https://github.com/qianyiai/KuroCat/releases/download/v5.2.3/KuroCat-5.2.3-x64-setup.exe",
+                "https://www.dianmm.site/momoyu/releases/v5.2.3/KuroCat-5.2.3-x64-setup.exe",
             ]
         );
         assert_eq!(info.download_url.as_deref(), Some(info.download_urls[0].as_str()));
@@ -2918,6 +2917,7 @@ mod tests {
                 "https://cnb.cool/kurocat/KuroCat/-/releases/download/v5.2.3/KuroCat-5.2.3-x64-setup.exe",
                 "https://kurocat.org/releases/v5.2.3/KuroCat-5.2.3-x64-setup.exe",
                 "https://github.com/qianyiai/KuroCat/releases/download/v5.2.3/KuroCat-5.2.3-x64-setup.exe",
+                "https://www.dianmm.site/momoyu/releases/v5.2.3/KuroCat-5.2.3-x64-setup.exe",
             ]
         );
     }
@@ -2939,7 +2939,7 @@ mod tests {
             info.download_urls,
             vec![
                 "https://kurocat.org/releases/v5.2.3/KuroCat-v5.2.3-win7-x64-portable.zip",
-                "https://github.com/qianyiai/KuroCat/releases/download/v5.2.3/KuroCat-v5.2.3-win7-x64-portable.zip",
+                "https://www.dianmm.site/momoyu/releases/v5.2.3/KuroCat-v5.2.3-win7-x64-portable.zip",
             ]
         );
     }
@@ -2966,13 +2966,11 @@ mod tests {
             urls,
             vec![
                 "https://kurocat.org/releases/v5.2.3/KuroCat-5.2.3-x64-setup.exe",
-                "https://cnb.cool/kurocat/KuroCat/-/releases/download/v5.2.3/KuroCat-5.2.3-x64-setup.exe",
-                "https://github.com/qianyiai/KuroCat/releases/download/v5.2.3/KuroCat-5.2.3-x64-setup.exe",
+                "https://www.dianmm.site/momoyu/releases/v5.2.3/KuroCat-5.2.3-x64-setup.exe",
             ]
         );
         assert_eq!(describe_mirror_label(&urls[0]), "官方主线路");
-        assert_eq!(describe_mirror_label(&urls[1]), "国内加速镜像 (CNB)");
-        assert_eq!(describe_mirror_label(&urls[2]), "GitHub 备用源");
+        assert_eq!(describe_mirror_label(&urls[1]), "备用加速镜像");
     }
 
     #[test]

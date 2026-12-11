@@ -4842,6 +4842,7 @@ fn run_macos_native_drag(app: AppHandle, initial_cursor_pts: Option<(f64, f64)>)
     let bounds = (snap.min_x, snap.max_x, snap.min_y, snap.max_y);
     let mut last_x = snap.origin_x;
     let mut last_y = snap.origin_y;
+    let mut last_vel_emit = Instant::now() - Duration::from_millis(100);
     let mut none_streak: u8 = 0;
     let mut candidate_edge: &'static str = "none";
     let mut candidate_since = Instant::now();
@@ -4865,9 +4866,20 @@ fn run_macos_native_drag(app: AppHandle, initial_cursor_pts: Option<(f64, f64)>)
                 bounds,
             );
             if (nx - last_x).abs() >= 0.5 || (ny - last_y).abs() >= 0.5 {
+                let dx = nx - last_x;
+                let dy = -(ny - last_y);
                 last_x = nx;
                 last_y = ny;
                 macos_window::set_window_origin(&app, nx, ny);
+                if last_vel_emit.elapsed() >= Duration::from_millis(24) {
+                    last_vel_emit = Instant::now();
+                    let payload = format!(
+                        "{{\"vx\":{:.3},\"vy\":{:.3}}}",
+                        (dx / 10.0).clamp(-3.5, 3.5),
+                        (dy / 10.0).clamp(-3.5, 3.5)
+                    );
+                    let _ = macos_window::eval_main_json_dispatch("__kuroDispatchDragVel", &payload);
+                }
             }
 
             // Live corner-safe edge peek preview in AppKit logical points with 200ms dwell!
@@ -5961,6 +5973,64 @@ fn diagnose_macos_input() {
     {
         std::thread::spawn(|| {
             input_hook::macos_hook::show_macos_diagnostics_dialog();
+        });
+    }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MacInputStatusDto {
+    supported: bool,
+    accessibility: bool,
+    input_monitoring: bool,
+    tap_active: bool,
+    tap_has_keyboard: bool,
+    hid_active: bool,
+    appkit_active: bool,
+    secure_input_enabled: bool,
+    key_events_received: u64,
+}
+
+#[tauri::command]
+fn get_macos_input_status() -> MacInputStatusDto {
+    #[cfg(target_os = "macos")]
+    {
+        let st = input_hook::macos_hook::get_macos_input_status();
+        MacInputStatusDto {
+            supported: true,
+            accessibility: st.accessibility,
+            input_monitoring: st.input_monitoring,
+            tap_active: st.tap_active,
+            tap_has_keyboard: st.tap_has_keyboard,
+            hid_active: st.hid_active,
+            appkit_active: st.appkit_active,
+            secure_input_enabled: st.secure_input_enabled,
+            key_events_received: st.key_events_received,
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        MacInputStatusDto {
+            supported: false,
+            accessibility: true,
+            input_monitoring: true,
+            tap_active: true,
+            tap_has_keyboard: true,
+            hid_active: false,
+            appkit_active: false,
+            secure_input_enabled: false,
+            key_events_received: 0,
+        }
+    }
+}
+
+#[tauri::command]
+fn open_macos_input_permissions() {
+    #[cfg(target_os = "macos")]
+    {
+        std::thread::spawn(|| {
+            input_hook::macos_hook::trigger_macos_reconnect();
+            input_hook::macos_hook::open_macos_privacy_pane("input_monitoring");
         });
     }
 }
@@ -8508,28 +8578,28 @@ fn is_over_interactive_silhouette(rx: f64, ry: f64, layout: &str, peek_edge: &st
         return (over_head, over_head);
     }
 
-    // Cat body/head oval centered around (0.48, 0.49) for 65%, (0.495, 0.49) for 98, or (0.51, 0.49) for 108
+    // Cat body/head oval centered around (0.48, 0.48) for 65%, (0.495, 0.48) for 98, or (0.51, 0.48) for 108
     let (cat_cx, cat_rx) = match layout {
-        "108" => (0.51, 0.21),
-        "98" => (0.495, 0.23),
-        _ => (0.48, 0.25),
+        "108" => (0.51, 0.22),
+        "98" => (0.495, 0.24),
+        _ => (0.48, 0.27),
     };
     let dx_cat = (rx - cat_cx) / cat_rx;
-    let dy_cat = (ry - 0.49) / 0.27;
+    let dy_cat = (ry - 0.48) / 0.31;
     let over_cat = (dx_cat * dx_cat + dy_cat * dy_cat) <= 1.0;
 
     // Tail curve extending to the right of the cat's hip (covering full 2D & 3D resting/swaying tail tips!)
     let over_tail = match layout {
-        "108" => rx >= 0.60 && rx <= 0.92 && ry >= 0.38 && ry <= 0.75,
-        "98" => rx >= 0.60 && rx <= 0.94 && ry >= 0.38 && ry <= 0.75,
-        _ => rx >= 0.60 && rx <= 0.96 && ry >= 0.38 && ry <= 0.75,
+        "108" => rx >= 0.60 && rx <= 0.92 && ry >= 0.38 && ry <= 0.78,
+        "98" => rx >= 0.60 && rx <= 0.94 && ry >= 0.38 && ry <= 0.78,
+        _ => rx >= 0.58 && rx <= 0.96 && ry >= 0.38 && ry <= 0.78,
     };
 
-    // Keyboard & mouse lower area
+    // Keyboard & mouse lower area (covers full 2.5D keyboard & desk mouse to bottom edge)
     let over_desk = match layout {
-        "108" => rx >= 0.04 && rx <= 0.96 && ry >= 0.65 && ry <= 0.95,
-        "98" => rx >= 0.05 && rx <= 0.96 && ry >= 0.65 && ry <= 0.94,
-        _ => rx >= 0.06 && rx <= 0.95 && ry >= 0.65 && ry <= 0.94,
+        "108" => rx >= 0.04 && rx <= 0.96 && ry >= 0.62 && ry <= 0.98,
+        "98" => rx >= 0.04 && rx <= 0.96 && ry >= 0.62 && ry <= 0.98,
+        _ => rx >= 0.04 && rx <= 0.96 && ry >= 0.62 && ry <= 0.98,
     };
 
     (over_cat || over_tail || over_desk, over_cat)
@@ -11557,6 +11627,8 @@ pub fn run() {
             get_gamepad_active,
             get_admin_status,
             diagnose_macos_input,
+            get_macos_input_status,
+            open_macos_input_permissions,
             restart_as_admin,
             linux_grant_input_access,
             get_mcp_config,

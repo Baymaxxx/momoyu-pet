@@ -217,6 +217,9 @@ export class Chanke25DEngine implements PetInteractionTarget {
   private prevGlobalNx: number | null = null;
   private prevGlobalNy: number | null = null;
   private prevGlobalAt = 0;
+  private prevCursorRelX: number | null = null;
+  private prevCursorRelY: number | null = null;
+  private prevCursorAt = 0;
   private prevRelX: number | null = null;
   private prevRelY: number | null = null;
   private moodHappyUntil = 0;
@@ -407,9 +410,55 @@ export class Chanke25DEngine implements PetInteractionTarget {
     this.renderer.triggerMouseClick(this.state, this.activeSkin, button === 'right');
   }
 
-  public onWindowCursor(relX: number, relY: number, insideOrOver: boolean): void {
+  public onWindowCursor(
+    relX: number,
+    relY: number,
+    overCat: boolean,
+    driveGazeFallback = false,
+  ): void {
     if (this.privacyActive || !this.activeSkin) return;
     const now = performance.now();
+
+    if (driveGazeFallback && Number.isFinite(relX) && Number.isFinite(relY)) {
+      const dx = relX - 0.5;
+      const dy = relY - 0.42;
+      const mappedX = clamp(Math.tanh(dx / 2.2), -1, 1);
+      const mappedY = clamp(Math.tanh(dy / 1.9), -1, 1);
+      this.pointerActive = true;
+      this.yaw = mappedX;
+      this.pitch = mappedY * 0.85;
+      this.gazeX = mappedX;
+      this.gazeY = mappedY;
+
+      if (
+        this.prevCursorRelX !== null &&
+        this.prevCursorRelY !== null &&
+        now - this.prevCursorAt < 180
+      ) {
+        const dtSec = Math.max(0.012, (now - this.prevCursorAt) / 1000);
+        const distRel = Math.hypot(relX - this.prevCursorRelX, relY - this.prevCursorRelY);
+        if (distRel > 0.04) {
+          this.lastActivity = now;
+        }
+        const relSpeed = distRel / dtSec;
+        // Fast cursor shake triggers round boba-eye hunting mode even before Input Monitoring is granted!
+        if (relSpeed > 4.0) {
+          const boost = Math.min(0.45, (relSpeed - 3.4) * 0.085);
+          this.huntEnergy = clamp(this.huntEnergy + boost, 0, 1);
+          this.shakeEnergy = clamp(this.shakeEnergy + boost, 0, 1);
+          this.lastActivity = now;
+        }
+        if (relSpeed > 2.2) {
+          const flick = clamp((relX - this.prevCursorRelX) * 48, -32, 32);
+          this.state.tailFlickXVel = (this.state.tailFlickXVel || 0) + flick;
+          this.state.tailAgility = Math.min(1, (this.state.tailAgility || 0) + 0.04);
+        }
+      }
+      this.prevCursorRelX = relX;
+      this.prevCursorRelY = relY;
+      this.prevCursorAt = now;
+    }
+
     const logicalW = this.renderer.RIG?.canvasWidth || 360;
     const logicalH = this.renderer.RIG?.canvasHeight || 320;
     // Map full window relX/relY into the centered 360x320 chanke canvas space
@@ -417,7 +466,7 @@ export class Chanke25DEngine implements PetInteractionTarget {
       x: clamp(relX * logicalW, 0, logicalW),
       y: clamp(((relY - 0.1) / 0.9) * logicalH, 0, logicalH),
     };
-    if (insideOrOver && relX >= 0 && relX <= 1 && relY >= 0 && relY <= 1) {
+    if (overCat && relX >= 0 && relX <= 1 && relY >= 0 && relY <= 1) {
       const moved =
         this.prevRelX !== null && this.prevRelY !== null
           ? Math.hypot(relX - this.prevRelX, relY - this.prevRelY)
@@ -425,10 +474,10 @@ export class Chanke25DEngine implements PetInteractionTarget {
       const hit = this.renderer.hitTestCat(pos, this.activeSkin, this.state);
       if (moved > 0.008) {
         if (hit === 'head') {
-          this.petHead = Math.min(1, this.petHead + 0.16);
+          this.petHead = Math.min(1, this.petHead + 0.18);
           this.lastActivity = now;
         } else if (hit === 'body') {
-          this.petBody = Math.min(1, this.petBody + 0.11);
+          this.petBody = Math.min(1, this.petBody + 0.12);
           this.lastActivity = now;
         }
       }
@@ -439,6 +488,56 @@ export class Chanke25DEngine implements PetInteractionTarget {
       this.prevRelX = null;
       this.prevRelY = null;
     }
+  }
+
+  public onCanvasClick(clientX: number, clientY: number): 'head' | 'body' | 'key' | 'mouse' | 'boop' {
+    if (this.privacyActive || !this.activeSkin) return 'boop';
+    const now = performance.now();
+    this.lastActivity = now;
+    this.moodSleepUntil = 0;
+
+    const rect = this.canvas.getBoundingClientRect();
+    const logicalW = this.renderer.RIG?.canvasWidth || 360;
+    const logicalH = this.renderer.RIG?.canvasHeight || 320;
+    const x = rect.width > 2 ? clamp(((clientX - rect.left) / rect.width) * logicalW, 0, logicalW) : logicalW * 0.5;
+    const y = rect.height > 2 ? clamp(((clientY - rect.top) / rect.height) * logicalH, 0, logicalH) : logicalH * 0.5;
+
+    const hit = this.renderer.hitTestCat({ x, y }, this.activeSkin, this.state);
+    if (hit === 'head') {
+      this.petHead = 1.0;
+      this.moodHappyUntil = now + 1800;
+      this.state.earTwitch = (Math.random() < 0.5 ? -1 : 1) * 1.4;
+      return 'head';
+    }
+    if (hit === 'body') {
+      this.petBody = 1.0;
+      this.moodHappyUntil = now + 1400;
+      this.state.tailAgility = Math.min(1, (this.state.tailAgility || 0) + 0.4);
+      return 'body';
+    }
+    if (y >= 214 && x < 78) {
+      this.lastMouseClickTime = now;
+      this.renderer.triggerMouseClick(this.state, this.activeSkin, false);
+      return 'mouse';
+    }
+    if (y >= 214 && x >= 78) {
+      const col = clamp(Math.floor(((x - 84) / 252) * 10), 0, 9);
+      const row = clamp(Math.floor(((y - 220) / 86) * 3), 0, 2);
+      const rows = [
+        ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP'],
+        ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'Enter'],
+        ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'Space', 'Space', 'KeyB', 'KeyN', 'KeyM', 'Backspace'],
+      ];
+      const code = rows[row][col] || 'Space';
+      const key = code.startsWith('Key') ? code.slice(3) : code === 'Space' ? ' ' : code;
+      const cap = this.renderer.mapKeyboardEventToCap({ code, key });
+      this.lastKeyTime = now;
+      this.renderer.triggerKeyTap(this.state, this.activeSkin, cap);
+      return 'key';
+    }
+    this.huntEnergy = Math.max(this.huntEnergy, 0.78);
+    this.state.earTwitch = -1.6;
+    return 'boop';
   }
 
   // PetInteractionTarget implementation (drives both local & cross-desktop friend interactions!)
