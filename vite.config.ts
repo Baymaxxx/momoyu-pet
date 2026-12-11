@@ -14,6 +14,7 @@ export default defineConfig({
         main: path.resolve(__dirname, 'index.html'),
         menu: path.resolve(__dirname, 'menu.html'),
         wardrobe: path.resolve(__dirname, 'wardrobe.html'),
+        friends: path.resolve(__dirname, 'friends.html'),
         obs: path.resolve(__dirname, 'obs.html'),
         skillHost: path.resolve(__dirname, 'skill-host.html'),
       },

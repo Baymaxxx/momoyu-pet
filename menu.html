@@ -3,13 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>KuroCat Menu</title>
+    <title>摸摸鱼 Momoyu</title>
   </head>
   <body class="menu-window-body">
     <div id="context-menu" class="context-menu floating-side-menu tab-menu-layout scheme-a-menu">
       <!-- Top Bar -->
       <div class="menu-header-row">
-        <div class="menu-header" id="menu-header">🐈‍⬛ KuroCat 小黑猫</div>
+        <div class="menu-header" id="menu-header">🐈‍⬛ 摸摸鱼 Momoyu</div>
         <div class="menu-header-actions">
           <button
             class="header-icon-btn hidden"
@@ -97,8 +97,9 @@
             <circle cx="16.5" cy="9" r="1.6"></circle>
             <path d="M8.2 14.2c1.2-1.2 2.4-1.8 3.8-1.8s2.6.6 3.8 1.8c1 1 .8 2.8-.4 3.4-1 .5-2.1.2-3.4.2s-2.4.3-3.4-.2c-1.2-.6-1.4-2.4-.4-3.4z"></path>
           </svg>
-          <span id="tab-label-interact" data-i18n="menu.tab_interact">互动</span>
-          <span class="tab-live-dot hidden" id="tab-fishing-live-dot" aria-hidden="true"></span>
+          <span id="tab-label-interact">好友</span>
+          <span class="tab-live-dot hidden" id="tab-friends-unread-dot" aria-hidden="true"></span>
+          <span class="tab-live-dot hidden" id="tab-fishing-live-dot" aria-hidden="true" style="display:none !important"></span>
         </button>
         <button class="menu-tab-btn" data-tab="system" type="button" role="tab" aria-selected="false">
           <svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -523,9 +524,22 @@
 
         <!-- Tab 2: Interact (2-Col Playable Modes Grid + Fishing/Treat Drawers + Input, Sound & Companion) -->
         <div class="tab-panel hidden" data-tab-panel="interact">
-          <!-- Hero 2-Column Interactive Modes Grid (scales cleanly when Piano lands!) -->
-          <div class="interact-mode-grid" id="interact-mode-grid" role="group" aria-label="Interactive modes">
-            <div class="interact-mode-tile" id="tile-mode-fishing">
+          <!-- Momoyu Primary Feature: Cross-Desktop Pet Friends Card -->
+          <section class="menu-card momoyu-friends-card" id="momoyu-friends-card">
+            <div class="momoyu-friends-head">
+              <span class="momoyu-friends-title">🐾 宠物好友</span>
+              <span class="momoyu-friends-badge" id="menu-friends-status">未开启</span>
+            </div>
+            <p class="momoyu-friends-meta" id="menu-friends-meta">开启后即可与好友跨桌面聊天、招手、击掌与送小鱼干</p>
+            <div class="momoyu-friends-actions">
+              <button class="momoyu-friends-primary" id="btn-open-friends" data-action="open-friends" type="button">打开宠物好友</button>
+              <button class="momoyu-friends-copy hidden" id="btn-copy-friend-id" data-action="copy-friend-id" type="button">复制 ID</button>
+            </div>
+          </section>
+
+          <!-- Hero 2-Column Interactive Modes Grid (Friends-only mode keeps Treat tile visible, hides Fishing) -->
+          <div class="interact-mode-grid momoyu-single-tile-grid" id="interact-mode-grid" role="group" aria-label="Interactive modes">
+            <div class="interact-mode-tile" id="tile-mode-fishing" style="display:none !important">
               <button
                 class="interact-tile-main"
                 id="btn-tile-fishing"
@@ -586,7 +600,7 @@
             <div class="dafeiyu-fishing-note hidden" id="dafeiyu-fishing-note" data-i18n="menu.dafeiyu_fishing_note">🐳 大肥鱼已支持 2D 钓鱼（猫条仅猫咪可投喂）</div>
 
             <!-- Drawer 1: 2D / 3D Fishing Details (Hidden when collapsed; opens directly below Fishing/Treat tiles) -->
-            <section class="menu-card fishing-card collapsible-section interact-inline-drawer is-collapsed" id="fishing-card" data-collapse-card="fishing">
+            <section class="menu-card fishing-card collapsible-section interact-inline-drawer is-collapsed" id="fishing-card" data-collapse-card="fishing" style="display:none !important">
               <button
                 class="card-head section-collapse-head"
                 data-collapse-toggle="fishing"
@@ -768,7 +782,7 @@
           </div>
 
           <!-- Installed Skills Tiles (auto-hidden when 0 skills installed; matches Fishing/Treat tile UI) -->
-          <section class="inline-skills-section hidden" id="inline-skills-section">
+          <section class="inline-skills-section hidden" id="inline-skills-section" style="display:none !important">
             <div class="inline-skills-head">
               <span class="card-title-group">
                 <span class="inline-skills-label" data-i18n="menu.section_skills">✨ 互动技能</span>
@@ -779,7 +793,7 @@
           </section>
 
           <!-- Permanent Bottom Sticky Dock: Skills Plaza & Code Import -->
-          <div class="inline-wardrobe-strip inline-skills-strip" id="inline-skills-strip">
+          <div class="inline-wardrobe-strip inline-skills-strip" id="inline-skills-strip" style="display:none !important">
             <div class="inline-import-drawer hidden" id="inline-skill-import-drawer">
               <div class="inline-import-row">
                 <input
@@ -858,7 +872,7 @@
           </div>
 
           <!-- Top Featured Card: AI & MCP Integration (Auto-expands when enabled) -->
-          <section class="menu-card collapsible-card" id="mcp-card">
+          <section class="menu-card collapsible-card" id="mcp-card" style="display:none !important">
             <button class="toggle-row card-toggle-head" data-action="toggle-mcp" type="button" role="switch" aria-checked="true" id="sw-mcp">
               <span class="toggle-label-wrap">
                 <svg class="section-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1387,7 +1401,7 @@
           </section>
 
           <!-- Card 4: OBS Transparent Source (Collapsed when off, expands when enabled) -->
-          <section class="menu-card collapsible-card" id="obs-card">
+          <section class="menu-card collapsible-card" id="obs-card" style="display:none !important">
             <button class="toggle-row card-toggle-head" data-action="toggle-obs" type="button" role="switch" aria-checked="false" id="sw-obs">
               <span class="toggle-label-wrap">
                 <svg class="section-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1430,7 +1444,7 @@
           </section>
 
           <!-- Card 5: Live Companion Chroma Capture Window (Douyin / Huya / Bilibili / Kuaishou) -->
-          <section class="menu-card collapsible-card" id="live-card">
+          <section class="menu-card collapsible-card" id="live-card" style="display:none !important">
             <button class="toggle-row card-toggle-head" data-action="toggle-live-capture" type="button" role="switch" aria-checked="false" id="sw-live">
               <span class="toggle-label-wrap">
                 <svg class="section-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

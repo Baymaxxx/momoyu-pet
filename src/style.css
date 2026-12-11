@@ -4361,3 +4361,95 @@ html.win7-ulw-mode .inline-wardrobe-strip {
   background: rgba(255, 255, 255, 0.035);
   border: 1px dashed rgba(255, 255, 255, 0.1);
 }
+
+.momoyu-friends-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(217, 119, 54, 0.18), rgba(255, 255, 255, 0.04));
+  border: 1px solid rgba(217, 119, 54, 0.35);
+}
+
+.momoyu-friends-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.momoyu-friends-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.momoyu-friends-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+}
+
+.momoyu-friends-badge.online {
+  background: rgba(52, 211, 153, 0.22);
+  color: #6ee7b7;
+}
+
+.momoyu-friends-badge.unread {
+  background: #d97736;
+  color: #fff;
+}
+
+.momoyu-friends-meta {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(226, 232, 240, 0.78);
+  word-break: break-all;
+}
+
+.momoyu-friends-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.momoyu-friends-primary {
+  flex: 1;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 8px;
+  background: #d97736;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.momoyu-friends-primary:hover {
+  background: #c46425;
+}
+
+.momoyu-friends-copy {
+  padding: 7px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f9;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.momoyu-friends-copy:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.momoyu-single-tile-grid {
+  grid-template-columns: 1fr !important;
+}
+

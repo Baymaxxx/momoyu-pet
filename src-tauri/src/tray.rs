@@ -14,6 +14,7 @@ use tauri::{AppHandle, Emitter, Listener, Manager, Wry};
 
 #[derive(Clone)]
 struct TrayCheckHandles {
+    open_friends: MenuItem<Wry>,
     feed_treat: MenuItem<Wry>,
     pause_guard: CheckMenuItem<Wry>,
     click_through: CheckMenuItem<Wry>,
@@ -247,6 +248,23 @@ fn build_breed_submenu(
     Ok((submenu, handles))
 }
 
+pub fn sync_friends_badge(count: u64) {
+    let handles = active_handles()
+        .lock()
+        .ok()
+        .and_then(|guard| guard.clone());
+    if let Some(h) = handles {
+        let label = if count == 0 {
+            "🐾 宠物好友".to_string()
+        } else if count > 99 {
+            "🐾 宠物好友 (99+)".to_string()
+        } else {
+            format!("🐾 宠物好友 ({count})")
+        };
+        let _ = h.open_friends.set_text(label);
+    }
+}
+
 pub fn sync_checkmarks(s: &AppSettings) {
     let handles = active_handles()
         .lock()
@@ -352,6 +370,7 @@ fn build_tray_menu(
     #[cfg(target_os = "macos")]
     let display_menu = crate::macos_window::create_display_menu(app)?;
 
+    let open_friends = MenuItem::with_id(app, "open_friends", "🐾 宠物好友", true, None::<&str>)?;
     let open_menu = MenuItem::with_id(app, "open_menu", t(lang, "tray.open_menu"), true, None::<&str>)?;
     let feed_treat = MenuItem::with_id(
         app,
@@ -672,7 +691,7 @@ fn build_tray_menu(
             &obs_anchor_right,
         ],
     )?;
-    let obs_menu = Submenu::with_items(
+    let _obs_menu = Submenu::with_items(
         app,
         t(lang, "tray.obs_menu"),
         true,
@@ -946,6 +965,7 @@ fn build_tray_menu(
     let menu = Menu::with_items(
         app,
         &[
+            &open_friends,
             &open_menu,
             &feed_treat,
             &toggle_show,
@@ -956,7 +976,6 @@ fn build_tray_menu(
             &sep1,
             &breed_menu,
             &appearance_menu,
-            &obs_menu,
             &system_menu,
             &sep2,
             &check_update,
@@ -968,6 +987,7 @@ fn build_tray_menu(
     let menu = Menu::with_items(
         app,
         &[
+            &open_friends,
             &open_menu,
             &feed_treat,
             &toggle_show,
@@ -977,7 +997,6 @@ fn build_tray_menu(
             &sep1,
             &breed_menu,
             &appearance_menu,
-            &obs_menu,
             &system_menu,
             &sep2,
             &check_update,
@@ -986,6 +1005,7 @@ fn build_tray_menu(
     )?;
 
     let handles = TrayCheckHandles {
+        open_friends,
         feed_treat,
         pause_guard,
         click_through,
@@ -1362,6 +1382,12 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                 return;
             }
             match id {
+                "open_friends" => {
+                    let handle = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = crate::open_friends_window_internal(handle).await;
+                    });
+                }
                 "open_menu" => {
                     let handle = app.clone();
                     tauri::async_runtime::spawn(async move {

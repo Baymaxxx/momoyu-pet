@@ -23,6 +23,7 @@ mod privacy;
 mod progress;
 mod skills;
 mod skills_image;
+mod social;
 mod tray;
 #[cfg(target_os = "macos")]
 mod trackpad;
@@ -2918,6 +2919,136 @@ async fn close_wardrobe_window(app: AppHandle) {
         close_wardrobe_window_inner(&app);
     })
     .await;
+}
+
+#[tauri::command]
+async fn open_friends_window(app: AppHandle) -> Result<(), String> {
+    close_context_menu_inner(&app);
+    open_friends_window_internal(app).await
+}
+
+fn open_friends_window_on_main(app: &AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(mtm) = objc2::MainThreadMarker::new() {
+            let ns_app = objc2_app_kit::NSApplication::sharedApplication(mtm);
+            #[allow(deprecated)]
+            ns_app.activateIgnoringOtherApps(true);
+        }
+    }
+
+    if let Some(existing) = app.get_webview_window("friends") {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+    let created = tauri::WebviewWindowBuilder::new(
+        app,
+        "friends",
+        tauri::WebviewUrl::App("friends.html".into()),
+    )
+    .title("摸摸鱼 · 宠物好友")
+    .inner_size(740.0, 580.0)
+    .min_inner_size(580.0, 460.0)
+    .decorations(true)
+    .resizable(true)
+    .transparent(false)
+    .always_on_top(false)
+    .skip_taskbar(false)
+    .center()
+    .visible(true)
+    .additional_browser_args(WEBVIEW_BROWSER_ARGS)
+    .build()
+    .map_err(|e| format!("无法打开宠物好友窗口: {e}"))?;
+
+    #[cfg(windows)]
+    win_apply_webview_low_memory(&created);
+    #[cfg(target_os = "macos")]
+    macos_window::apply_webview_low_memory(&created);
+    #[cfg(target_os = "linux")]
+    linux_webview::apply_low_memory(&created);
+
+    let _ = created.show();
+    let _ = created.set_focus();
+    Ok(())
+}
+
+pub(crate) async fn open_friends_window_internal(app: AppHandle) -> Result<(), String> {
+    let handle = app.clone();
+    let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(open_friends_window_on_main(&handle));
+    })
+    .map_err(|e| format!("调度打开宠物好友窗口失败: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        rx.recv_timeout(Duration::from_secs(5))
+            .map_err(|_| "打开宠物好友窗口超时".to_string())?
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn social_status(manager: State<social::SocialManager>) -> social::SocialSummary {
+    manager.summary()
+}
+
+#[tauri::command]
+async fn social_connect(
+    app: AppHandle,
+    initial_name: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let manager = app.state::<social::SocialManager>().inner().clone();
+    let app_emit = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let profile = manager.connect(initial_name)?;
+        let _ = app_emit.emit("momoyu-social-summary", manager.summary());
+        Ok(profile)
+    })
+    .await
+    .map_err(|e| format!("好友任务异常: {e}"))?
+}
+
+#[tauri::command]
+async fn social_rpc(
+    app: AppHandle,
+    operation: String,
+    payload: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let manager = app.state::<social::SocialManager>().inner().clone();
+    let app_emit = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let res = manager.rpc_public(&operation, payload.unwrap_or_else(|| serde_json::json!({})))?;
+        if matches!(operation.as_str(), "home" | "profile" | "read" | "accept" | "reject" | "redeem") {
+            let summary = manager.summary();
+            tray::sync_friends_badge(summary.unread_count + summary.incoming_requests);
+            let _ = app_emit.emit("momoyu-social-summary", summary);
+        }
+        Ok(res)
+    })
+    .await
+    .map_err(|e| format!("好友请求异常: {e}"))?
+}
+
+#[tauri::command]
+async fn social_delete_account(app: AppHandle) -> Result<serde_json::Value, String> {
+    let manager = app.state::<social::SocialManager>().inner().clone();
+    let app_emit = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let res = manager.delete_account()?;
+        tray::sync_friends_badge(0);
+        let _ = app_emit.emit("momoyu-social-summary", manager.summary());
+        Ok(res)
+    })
+    .await
+    .map_err(|e| format!("注销任务异常: {e}"))?
+}
+
+#[tauri::command]
+fn social_dismiss_invite(app: AppHandle, manager: State<social::SocialManager>) {
+    manager.dismiss_invite();
+    let _ = app.emit("momoyu-social-summary", manager.summary());
 }
 
 #[tauri::command]
@@ -11290,31 +11421,39 @@ pub fn run() {
             start_storage_watcher(handle.clone());
             #[cfg(windows)]
             win_start_single_instance_wake_listener(handle.clone());
-            updater::start_background_update_checker(handle.clone());
-            start_skills_workday_watcher(handle.clone());
-            std::thread::spawn(|| {
-                companion_hooks::repair_legacy_companion_hooks_on_startup();
-            });
-
-            let http_handle = handle.clone();
-            let agent_handle = handle.clone();
-            let mcp_port = if s.mcp_port == 0 { 27420 } else { s.mcp_port };
-            if s.mcp_enabled {
-                let _ = mcp::ensure_dsh_bridge_plugin(mcp_port);
+            let launch_args: Vec<String> = std::env::args().collect();
+            let initial_invite = social::extract_invite_from_args(&launch_args);
+            let open_friends_on_boot =
+                initial_invite.is_some() || launch_args.iter().any(|a| a == "--friends");
+            app.manage(social::SocialManager::new(initial_invite));
+            social::start_social_watcher(handle.clone());
+            if open_friends_on_boot {
+                let fh = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(350));
+                    tauri::async_runtime::spawn(async move {
+                        let _ = open_friends_window_internal(fh).await;
+                    });
+                });
             }
-            mcp::start_http_mcp_server(
-                mcp_port,
-                mcp_for_setup,
-                move || {
-                    reload_and_emit_all(&http_handle);
-                },
-                move |ev| {
-                    let _ = agent_handle.emit("kuro-agent-event", &ev);
-                    if let Ok(raw) = serde_json::to_string(&ev) {
-                        obs::broadcast_raw("agentEvent", &raw);
-                    }
-                },
-            );
+
+            updater::start_background_update_checker(handle.clone());
+
+            let mcp_port = if s.mcp_port == 0 { 27520 } else { s.mcp_port };
+            if s.mcp_enabled {
+                let http_handle = handle.clone();
+                let agent_handle = handle.clone();
+                mcp::start_http_mcp_server(
+                    mcp_port,
+                    mcp_for_setup,
+                    move || {
+                        reload_and_emit_all(&http_handle);
+                    },
+                    move |ev| {
+                        let _ = agent_handle.emit("kuro-agent-event", &ev);
+                    },
+                );
+            }
 
             obs::sync_obs_server(&handle, s.obs_enabled, s.obs_port);
             if s.live_capture_enabled {
@@ -11430,6 +11569,12 @@ pub fn run() {
             set_autostart_mode,
             open_context_menu,
             close_context_menu,
+            open_friends_window,
+            social_status,
+            social_connect,
+            social_rpc,
+            social_delete_account,
+            social_dismiss_invite,
             open_wardrobe_window,
             close_wardrobe_window,
             get_wardrobe_state,
@@ -11524,6 +11669,21 @@ pub fn run() {
                     tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }
                 ) {
                     activity_stats::flush_if_dirty(true);
+                }
+                #[cfg(target_os = "macos")]
+                if let tauri::RunEvent::Opened { urls } = &_event {
+                    for url in urls {
+                        if let Some(tok) = social::parse_invite_token(url.as_str()) {
+                            let manager = _app_handle.state::<social::SocialManager>();
+                            manager.set_pending_invite(&tok);
+                            let _ = _app_handle.emit("momoyu-invite-received", &tok);
+                            let fh = _app_handle.clone();
+                            tauri::async_runtime::spawn(async move {
+                                let _ = open_friends_window_internal(fh).await;
+                            });
+                            break;
+                        }
+                    }
                 }
                 #[cfg(target_os = "macos")]
                 if let tauri::RunEvent::Reopen { .. } = _event {

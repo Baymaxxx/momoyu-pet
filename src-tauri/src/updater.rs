@@ -4,14 +4,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
 
-const OFFICIAL_API_LATEST: &str = "https://kurocat.org/releases/latest.json";
-const CNB_API_LATEST: &str = "https://cnb.cool/kurocat/KuroCat/-/git/raw/main/latest.json";
-const QIANYI_API_LATEST: &str = "https://qianyi.one/kurocat/releases/latest.json";
-const REPO_API_LATEST: &str = "https://api.github.com/repos/qianyiai/KuroCat/releases/latest";
-const REPO_RELEASES_PAGE: &str = "https://github.com/qianyiai/KuroCat/releases/latest";
-const OFFICIAL_RELEASES_BASE: &str = "https://kurocat.org/releases";
-const CNB_RELEASES_BASE: &str = "https://cnb.cool/kurocat/KuroCat/-/releases/download";
-const GH_RELEASES_BASE: &str = "https://github.com/qianyiai/KuroCat/releases/download";
+const OFFICIAL_API_LATEST: &str = "https://www.dianmm.site/momoyu/releases/latest.json";
+const CNB_API_LATEST: &str = "https://www.dianmm.site/momoyu/releases/latest.json";
+const QIANYI_API_LATEST: &str = "https://www.dianmm.site/momoyu/releases/latest.json";
+const REPO_API_LATEST: &str = "https://www.dianmm.site/momoyu/releases/latest.json";
+const REPO_RELEASES_PAGE: &str = "https://www.dianmm.site/momoyu/";
+const OFFICIAL_RELEASES_BASE: &str = "https://www.dianmm.site/momoyu/releases";
+const CNB_RELEASES_BASE: &str = "https://www.dianmm.site/momoyu/releases";
+const GH_RELEASES_BASE: &str = "https://www.dianmm.site/momoyu/releases";
 const FIRST_RUN_MARKER_FILE: &str = ".first-run-pending";
 
 const DOWNLOAD_MIN_SPEED_BYTES_PER_SEC: u64 = 30 * 1024;
@@ -2472,35 +2472,8 @@ fn sleep_interval_with_wake_detect(target_secs: u64) {
     }
 }
 
-pub fn start_background_update_checker(app: AppHandle) {
-    std::thread::spawn(move || {
-        // Gentle initial delay after launch so startup stays instant & quiet
-        std::thread::sleep(std::time::Duration::from_secs(BG_UPDATE_INITIAL_DELAY_SECS));
-        let mut rng = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as u64)
-            .unwrap_or(0x9E37_79B9_7F4A_7C15)
-            ^ ((std::process::id() as u64).wrapping_mul(0x517C_C1B7_2722_0A95));
-        let mut last_notified_ver: Option<String> = None;
-
-        loop {
-            if let Ok(info) = check_latest_update_background() {
-                if info.has_update
-                    && should_notify_background_update(&mut last_notified_ver, &info.latest_version)
-                {
-                    emit_progress(
-                        &app,
-                        "available",
-                        format!("发现新版本 v{}", info.latest_version),
-                        Some(info),
-                    );
-                }
-            }
-            // Re-check every ~30 minutes (27-33 min with jitter) while running, and promptly after sleep wake
-            let wait_secs = next_background_check_interval_secs(&mut rng);
-            sleep_interval_with_wake_detect(wait_secs);
-        }
-    });
+pub fn start_background_update_checker(_app: AppHandle) {
+    // 摸摸鱼（Momoyu）默认不向第三方源静默上报或轮询；需要时仅在用户手动触发检查更新时请求官网源。
 }
 
 #[cfg(test)]

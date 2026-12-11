@@ -2380,6 +2380,24 @@ async function bootstrap(): Promise<void> {
           void sendFishingCommand({ action: 'set-rule-mode', mode: nextMode });
           break;
         }
+        case 'open-friends': {
+          void invoke('open_friends_window').catch(() => {});
+          break;
+        }
+        case 'copy-friend-id': {
+          if (cachedFriendPetId) {
+            void navigator.clipboard.writeText(cachedFriendPetId).then(() => {
+              const btn = document.getElementById('btn-copy-friend-id');
+              if (btn) {
+                btn.textContent = '已复制';
+                window.setTimeout(() => {
+                  btn.textContent = '复制 ID';
+                }, 1400);
+              }
+            }).catch(() => {});
+          }
+          break;
+        }
         case 'feed-treat': {
           if (isNonCatBreedId(settings.catBreed)) break;
           const flavor = normalizeTreatFlavor(settings.treatFlavor);
@@ -3389,3 +3407,62 @@ async function bootstrap(): Promise<void> {
 }
 
 void bootstrap();
+
+interface MenuSocialSummary {
+  signedIn: boolean;
+  petId: string | null;
+  petName: string | null;
+  unreadCount: number;
+  incomingRequests: number;
+  friendCount: number;
+}
+
+let cachedFriendPetId = '';
+
+function applyMenuSocialSummary(summary: MenuSocialSummary | null | undefined): void {
+  if (!summary) return;
+  const badgeEl = document.getElementById('menu-friends-status');
+  const metaEl = document.getElementById('menu-friends-meta');
+  const copyBtn = document.getElementById('btn-copy-friend-id');
+  const tabDot = document.getElementById('tab-friends-unread-dot');
+  const unreadTotal = (summary.unreadCount || 0) + (summary.incomingRequests || 0);
+
+  cachedFriendPetId = summary.petId || '';
+  if (copyBtn) copyBtn.classList.toggle('hidden', !cachedFriendPetId);
+  if (tabDot) tabDot.classList.toggle('hidden', unreadTotal === 0);
+
+  if (badgeEl) {
+    badgeEl.classList.remove('online', 'unread');
+    if (!summary.signedIn) {
+      badgeEl.textContent = '未开启';
+    } else if (unreadTotal > 0) {
+      badgeEl.textContent = `${unreadTotal > 99 ? '99+' : unreadTotal} 条新动态`;
+      badgeEl.classList.add('unread');
+    } else {
+      badgeEl.textContent = `已连接 · ${summary.friendCount || 0} 位好友`;
+      badgeEl.classList.add('online');
+    }
+  }
+
+  if (metaEl) {
+    if (summary.signedIn && summary.petId) {
+      const name = summary.petName || '摸摸鱼';
+      metaEl.textContent = `${name} · ID: ${summary.petId}`;
+    } else {
+      metaEl.textContent = '开启后即可与好友跨桌面聊天、招手、击掌与送小鱼干';
+    }
+  }
+}
+
+void (async () => {
+  try {
+    const initial = await invoke<MenuSocialSummary>('social_status');
+    applyMenuSocialSummary(initial);
+  } catch {}
+  try {
+    await listen<MenuSocialSummary>('momoyu-social-summary', (ev) => {
+      applyMenuSocialSummary(ev.payload);
+    });
+  } catch {}
+})();
+

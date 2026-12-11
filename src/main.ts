@@ -18,6 +18,7 @@ import {
   type AgentCompanionEvent,
 } from './agentCompanion';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
+import { initPetFriendStage } from './social/petFriendStage';
 import {
   DEFAULT_BUILTIN_CATS,
   isNonCatBreedId,
@@ -5514,6 +5515,28 @@ async function bootstrap(): Promise<void> {
     if (target) {
       applyPetInteraction(target, Boolean(active3d && engine3d), ev.payload);
     }
+  });
+
+  await initPetFriendStage({
+    getTarget: () => ({
+      target: active3d && engine3d ? engine3d : engine,
+      is3d: Boolean(active3d && engine3d),
+    }),
+    isPrivacyActive: () => privacyActive,
+    onAudioFeedback: (kind) => {
+      try {
+        if (kind === 'offer') {
+          catAudio.setPurrIntensity(0.8, 'knead');
+          window.setTimeout(() => catAudio.setPurrIntensity(0), 1800);
+        } else if (kind === 'highfive') {
+          catAudio.playSoftLand();
+          catAudio.setPurrIntensity(0.65, 'chin');
+          window.setTimeout(() => catAudio.setPurrIntensity(0), 1400);
+        } else {
+          catAudio.playSoftLand();
+        }
+      } catch {}
+    },
   });
 
   await listen<{ reqId: number; pose?: string; width?: number; height?: number }>(

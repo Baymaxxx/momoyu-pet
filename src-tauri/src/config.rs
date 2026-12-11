@@ -13,7 +13,7 @@ fn default_lao_wu_handover() -> bool {
 }
 
 fn default_mcp_enabled() -> bool {
-    true
+    false
 }
 
 fn default_privacy_password_guard() -> bool {
@@ -228,11 +228,11 @@ fn hotkey_key_to_win_vk(key: &str) -> Option<u32> {
 }
 
 fn default_autostart() -> bool {
-    true
+    false
 }
 
 fn default_mcp_port() -> u16 {
-    27420
+    27520
 }
 
 fn default_obs_enabled() -> bool {
@@ -240,7 +240,7 @@ fn default_obs_enabled() -> bool {
 }
 
 fn default_obs_port() -> u16 {
-    27421
+    27521
 }
 
 fn default_obs_hide_pet() -> bool {
@@ -774,12 +774,18 @@ impl Default for AppSettings {
 }
 
 pub fn app_data_dir() -> PathBuf {
+    if let Ok(custom) = std::env::var("MOMOYU_PROFILE_DIR") {
+        let trimmed = custom.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
     #[cfg(windows)]
     {
         let base = std::env::var("APPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("."));
-        base.join("kuro-cat-pet")
+        base.join("momoyu-pet")
     }
     #[cfg(target_os = "macos")]
     {
@@ -788,14 +794,14 @@ pub fn app_data_dir() -> PathBuf {
             .unwrap_or_else(|_| PathBuf::from("."));
         home.join("Library")
             .join("Application Support")
-            .join("kuro-cat-pet")
+            .join("momoyu-pet")
     }
     #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         let home = std::env::var("HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("."));
-        home.join(".config").join("kuro-cat-pet")
+        home.join(".config").join("momoyu-pet")
     }
 }
 

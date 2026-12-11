@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>KuroCat</title>
+    <title>摸摸鱼 Momoyu</title>
   </head>
   <body>
     <div id="pet-stage" class="pet-stage">
@@ -17,6 +17,12 @@
       <div id="cafe-latte-studio" class="cafe-latte-studio hidden" role="dialog" aria-label="Interactive Latte Art Studio"></div>
     </div>
     <div id="agent-bubble" class="agent-bubble-stack hidden" role="status" aria-live="polite"></div>
+
+    <div id="friend-interaction-bubble" class="friend-interaction-bubble hidden" role="button" tabindex="0" title="点击打开宠物好友窗口">
+      <span class="friend-bubble-icon" id="friend-bubble-icon" aria-hidden="true">🐾</span>
+      <span class="friend-bubble-text" id="friend-bubble-text"></span>
+      <button class="friend-bubble-close" id="btn-friend-bubble-close" type="button" title="关闭" aria-label="关闭">×</button>
+    </div>
 
     <div id="santa-hat-bubble" class="santa-hat-bubble hidden" role="status" aria-live="polite">
       <span class="santa-hat-bubble-icon" aria-hidden="true">
@@ -85,7 +91,7 @@
     </div>
 
     <template id="context-menu-tpl"><div id="context-menu" class="context-menu hidden">
-      <div class="menu-header" id="menu-header">🐈‍⬛ KuroCat 小黑猫</div>
+      <div class="menu-header" id="menu-header">🐈‍⬛ 摸摸鱼 Momoyu</div>
       <div class="menu-scale-row">
         <div class="card-head">
           <span class="menu-scale-label" data-i18n="menu.section_breed">角色外观</span>
