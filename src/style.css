@@ -4453,3 +4453,109 @@ html.win7-ulw-mode .inline-wardrobe-strip {
   grid-template-columns: 1fr !important;
 }
 
+.momoyu-chanke-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-bottom: 10px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: linear-gradient(155deg, rgba(250, 204, 21, 0.12), rgba(217, 119, 54, 0.10), rgba(255, 255, 255, 0.03));
+  border: 1px solid rgba(250, 204, 21, 0.30);
+}
+
+.momoyu-chanke-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.momoyu-chanke-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.momoyu-engine-seg {
+  display: inline-flex;
+  background: rgba(15, 23, 42, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.momoyu-engine-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: rgba(226, 232, 240, 0.72);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.momoyu-engine-btn.active {
+  background: #d97736;
+  color: #fff;
+}
+
+.momoyu-chanke-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.momoyu-chanke-skin-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2e8f0;
+  border-radius: 8px;
+  padding: 6px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.momoyu-chanke-skin-btn:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.momoyu-chanke-skin-btn.active {
+  background: rgba(217, 119, 54, 0.28);
+  border-color: rgba(245, 158, 11, 0.72);
+  color: #fff7ed;
+}
+
+.momoyu-chanke-kb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.momoyu-chanke-kb-label {
+  font-size: 11px;
+  color: rgba(226, 232, 240, 0.78);
+  font-weight: 600;
+}
+
+.momoyu-chanke-tip {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: rgba(226, 232, 240, 0.62);
+}
+
+

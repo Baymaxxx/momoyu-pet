@@ -1816,5 +1816,26 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   color: #3a271c;
 }
 
+.pet-canvas-chanke {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  width: 100%;
+  height: auto;
+  aspect-ratio: 360 / 320;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.pet-canvas-chanke.hidden {
+  display: none !important;
+}
+
+#pet-canvas.chanke-underlay {
+  opacity: 0 !important;
+}
+
+
 
 

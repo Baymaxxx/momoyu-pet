@@ -20,6 +20,13 @@ import {
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { initPetFriendStage } from './social/petFriendStage';
 import {
+  CHANKE_CONFIG_EVENT,
+  Chanke25DEngine,
+  loadChankeConfig,
+  saveChankeConfig,
+  type ChankePersistedConfig,
+} from './chanke/chanke25dEngine';
+import {
   DEFAULT_BUILTIN_CATS,
   isNonCatBreedId,
   isPlazaAccessorySlotSupportedForBreed,
@@ -326,6 +333,23 @@ let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
 
 const canvas = document.getElementById('pet-canvas') as HTMLCanvasElement;
 let canvas3d = document.getElementById('pet-canvas-3d') as HTMLCanvasElement;
+const canvasChanke = document.getElementById('pet-canvas-chanke') as HTMLCanvasElement | null;
+let chankeConfig: ChankePersistedConfig = loadChankeConfig();
+let chankeEngine: Chanke25DEngine | null = null;
+try {
+  if (canvasChanke && window.KuroSpec && window.KuroRenderer) {
+    chankeEngine = new Chanke25DEngine(canvasChanke, chankeConfig, (intensity) => {
+      try {
+        catAudio.setPurrIntensity(intensity, 'normal');
+      } catch {}
+    });
+  }
+} catch {
+  chankeEngine = null;
+}
+function isChankeActive(): boolean {
+  return Boolean(chankeConfig.enabled && chankeEngine);
+}
 let canvas3dMouseDownListener: ((e: MouseEvent) => void) | null = null;
 let canvas3dMouseMoveListener: ((e: MouseEvent) => void) | null = null;
 let canvas3dMouseLeaveListener: (() => void) | null = null;
@@ -2787,6 +2811,9 @@ function shouldUseGamepadNow(): boolean {
 }
 
 function wants3DNow(): boolean {
+  if (isChankeActive()) {
+    return false;
+  }
   if (settings.catBreed === 'dafeiyu' || tailPickerOpen || isWin7Ulw || webgl3dUnavailable) {
     return false;
   }
@@ -3051,6 +3078,22 @@ function ensureEngine2D(): Promise<KuroCatEngine | null> {
 }
 
 function activateRenderEngine(): void {
+  if (isChankeActive() && chankeEngine) {
+    if (active3d) {
+      engine3d?.stop();
+      canvas3d.classList.add('hidden');
+      active3d = false;
+    }
+    engine?.stop();
+    canvas3d.classList.remove('webgl-probe-init');
+    canvas3d.classList.add('hidden');
+    canvas.classList.remove('hidden');
+    canvas.classList.add('chanke-underlay');
+    chankeEngine.start();
+    return;
+  }
+  chankeEngine?.stop();
+  canvas.classList.remove('chanke-underlay');
   const want3d = wants3DNow();
   if (!want3d) {
     const handoffFrom3d = fishingSnapshot.active && fishingControllerKind === '3d';
@@ -5005,6 +5048,16 @@ async function bootstrap(): Promise<void> {
   });
 
   await listen<{ action?: string; flavor?: string }>('kuro-treat-feed', (ev) => {
+    if (isChankeActive() && chankeEngine) {
+      if (ev.payload?.action !== 'stop') {
+        chankeEngine.playFriendInteraction('offer');
+        try {
+          catAudio.setPurrIntensity(0.8, 'knead');
+          window.setTimeout(() => catAudio.setPurrIntensity(0), 1800);
+        } catch {}
+      }
+      return;
+    }
     if (ev.payload?.action === 'stop') {
       cleanupTreatModeDesktop(true);
     } else {
@@ -5285,7 +5338,8 @@ async function bootstrap(): Promise<void> {
         if (!p.repeat && settings.typingSoundEnabled) {
           catAudio.playKeyDown(p.vk, computeKeySoundPan(p.vk));
         }
-        if (active3d && engine3d) engine3d.onKeyDown(p.vk, p.repeat);
+        if (isChankeActive() && chankeEngine) chankeEngine.onKeyDown(p.vk, p.repeat);
+        else if (active3d && engine3d) engine3d.onKeyDown(p.vk, p.repeat);
         else engine?.onKeyDown(p.vk, p.repeat);
         break;
       }
@@ -5295,6 +5349,10 @@ async function bootstrap(): Promise<void> {
         }
         if (!tailPickerOpen && settings.typingSoundEnabled) {
           catAudio.playKeyUp(p.vk, computeKeySoundPan(p.vk));
+        }
+        if (isChankeActive() && chankeEngine) {
+          chankeEngine.onKeyUp(p.vk);
+          break;
         }
         if (active3d || tailPickerOpen) engine3d?.onKeyUp(p.vk);
         if (!active3d) {
@@ -5330,14 +5388,16 @@ async function bootstrap(): Promise<void> {
           if (prevX !== null && prevY !== null) {
             const vx = hasPx ? (curX - prevX) / 28 : (curX - prevX) * 68;
             const vy = hasPx ? (curY - prevY) / 28 : (curY - prevY) * 40;
-            if (active3d && engine3d) engine3d.updateDragVelocity(vx, vy);
+            if (isChankeActive() && chankeEngine) chankeEngine.updateDragVelocity(vx, vy);
+            else if (active3d && engine3d) engine3d.updateDragVelocity(vx, vy);
             else engine?.updateDragVelocity(vx, vy);
             if (!privacyActive) {
               syncPetInteractionToLive({ kind: 'drag', active: true, vx, vy });
             }
           }
         }
-        if (active3d && engine3d) engine3d.onGlobalMouseMove(p.nx, p.ny);
+        if (isChankeActive() && chankeEngine) chankeEngine.onGlobalMouseMove(p.nx, p.ny);
+        else if (active3d && engine3d) engine3d.onGlobalMouseMove(p.nx, p.ny);
         else engine?.onGlobalMouseMove(p.nx, p.ny);
         break;
       }
@@ -5366,7 +5426,8 @@ async function bootstrap(): Promise<void> {
         if (settings.typingSoundEnabled) {
           catAudio.playMouseDown(p.button);
         }
-        if (active3d && engine3d) engine3d.onMouseDown(p.button, p.point);
+        if (isChankeActive() && chankeEngine) chankeEngine.onMouseDown(p.button);
+        else if (active3d && engine3d) engine3d.onMouseDown(p.button, p.point);
         else engine?.onMouseDown(p.button, p.point);
         break;
       }
@@ -5447,6 +5508,7 @@ async function bootstrap(): Promise<void> {
         stopCafeDesktop();
       }
     }
+    chankeEngine?.setPrivacyMode(privacyActive);
     engine?.setPrivacyMode(privacyActive);
     engine3d?.setPrivacyMode(privacyActive);
     agentCompanion.setPrivacyMode(privacyActive);
@@ -5491,6 +5553,7 @@ async function bootstrap(): Promise<void> {
     if (displaySleeping === sleeping) return;
     displaySleeping = sleeping;
     fishingController?.onDisplaySleep?.(sleeping);
+    chankeEngine?.setDisplaySleeping(sleeping);
     engine?.setDisplaySleeping(sleeping);
     engine3d?.setDisplaySleeping(sleeping);
     if (active3d && engine3d) {
@@ -5511,18 +5574,38 @@ async function bootstrap(): Promise<void> {
 
   await listen<PetInteractionEvent>('kuro-pet-interaction', (ev) => {
     if (!ev.payload || privacyActive) return;
+    if (isChankeActive() && chankeEngine) {
+      applyPetInteraction(chankeEngine, false, ev.payload);
+      chankeEngine.handlePetEvent(ev.payload);
+      return;
+    }
     const target = active3d && engine3d ? engine3d : engine;
     if (target) {
       applyPetInteraction(target, Boolean(active3d && engine3d), ev.payload);
     }
   });
 
+  await listen<ChankePersistedConfig>(CHANKE_CONFIG_EVENT, (ev) => {
+    if (!ev.payload) return;
+    chankeConfig = { ...ev.payload };
+    saveChankeConfig(chankeConfig);
+    chankeEngine?.applyConfig(chankeConfig);
+    activateRenderEngine();
+  });
+
   await initPetFriendStage({
     getTarget: () => ({
-      target: active3d && engine3d ? engine3d : engine,
-      is3d: Boolean(active3d && engine3d),
+      target: isChankeActive() && chankeEngine ? chankeEngine : active3d && engine3d ? engine3d : engine,
+      is3d: !isChankeActive() && Boolean(active3d && engine3d),
     }),
     isPrivacyActive: () => privacyActive,
+    onCustomPlay: (kind) => {
+      if (isChankeActive() && chankeEngine) {
+        chankeEngine.playFriendInteraction(kind);
+        return true;
+      }
+      return false;
+    },
     onAudioFeedback: (kind) => {
       try {
         if (kind === 'offer') {
@@ -5660,7 +5743,8 @@ async function bootstrap(): Promise<void> {
         setAllPeekEdge('none');
         scheduleAgentBubbleLayout();
       }
-      if (active3d && engine3d) engine3d.setDragging(true);
+      if (isChankeActive() && chankeEngine) chankeEngine.setDragging(true);
+      else if (active3d && engine3d) engine3d.setDragging(true);
       else engine?.setDragging(true);
       if (!privacyActive) syncPetInteractionToLive({ kind: 'drag', active: true });
     } else if (!dragInFlight) {
@@ -5668,6 +5752,7 @@ async function bootstrap(): Promise<void> {
       lastDragGlobalY = null;
       canvas.classList.remove('pet-dragging');
       canvas3d.classList.remove('pet-dragging');
+      chankeEngine?.setDragging(false);
       engine?.setDragging(false);
       engine3d?.setDragging(false);
       engine?.onMouseUp('left');
@@ -5854,7 +5939,8 @@ async function bootstrap(): Promise<void> {
       nearLocalGaze ||
       prevNearLocalGaze;
     if (needsWindowCursor && !fishingSnapshot.active) {
-      if (active3d && engine3d) engine3d.onWindowCursor(c.relX, c.relY, c.overCat);
+      if (isChankeActive() && chankeEngine) chankeEngine.onWindowCursor(c.relX, c.relY, c.insideWindow || c.overCat);
+      else if (active3d && engine3d) engine3d.onWindowCursor(c.relX, c.relY, c.overCat);
       else engine?.onWindowCursor(c.relX, c.relY, c.overCat);
     }
 
@@ -6010,7 +6096,8 @@ async function bootstrap(): Promise<void> {
     }
     const isFishingDrag = fishingSnapshot.active || cafeModeActive;
     if (!isFishingDrag) {
-      if (active3d && engine3d) engine3d.setDragging(true);
+      if (isChankeActive() && chankeEngine) chankeEngine.setDragging(true);
+      else if (active3d && engine3d) engine3d.setDragging(true);
       else engine?.setDragging(true);
       if (!privacyActive) syncPetInteractionToLive({ kind: 'drag', active: true });
     }

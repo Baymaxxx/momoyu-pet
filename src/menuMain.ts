@@ -2,6 +2,14 @@ import './style.css';
 import { syncDeskOptions } from './deskOptions';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import {
+  CHANKE_SKINS,
+  broadcastChankeConfig,
+  loadChankeConfig,
+  type ChankeKbThemeId,
+  type ChankePersistedConfig,
+  type ChankeSkinId,
+} from './chanke/chanke25dEngine';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
 import { DEFAULT_BUILTIN_CATS, isNonCatBreedId, type CatSkinConfig } from './catSkins';
 import {
@@ -3464,5 +3472,76 @@ void (async () => {
       applyMenuSocialSummary(ev.payload);
     });
   } catch {}
+})();
+
+// 2.5D Illustrated Flexible Cat (chanke17/KuroCat MIT) controls inside Appearance tab
+let menuChankeCfg: ChankePersistedConfig = loadChankeConfig();
+
+function syncChankeMenuUi(): void {
+  const onBtn = document.getElementById('btn-engine-chanke');
+  const offBtn = document.getElementById('btn-engine-legacy');
+  const bodyEl = document.getElementById('momoyu-chanke-body');
+  const breedCard = document.getElementById('breed-card');
+  onBtn?.classList.toggle('active', menuChankeCfg.enabled);
+  offBtn?.classList.toggle('active', !menuChankeCfg.enabled);
+  bodyEl?.classList.toggle('hidden', !menuChankeCfg.enabled);
+  if (breedCard) {
+    (breedCard as HTMLElement).style.display = menuChankeCfg.enabled ? 'none' : '';
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('[data-chanke-skin]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.chankeSkin === menuChankeCfg.skinId);
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-chanke-kb]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.chankeKb === menuChankeCfg.kbTheme);
+  });
+}
+
+(function initChankeMenuControls(): void {
+  const grid = document.getElementById('momoyu-chanke-skins');
+  if (grid) {
+    grid.replaceChildren(
+      ...CHANKE_SKINS.map((skin) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'momoyu-chanke-skin-btn';
+        btn.dataset.chankeSkin = skin.id;
+        btn.textContent = `${skin.emoji} ${skin.labelZh}`;
+        btn.addEventListener('click', () => {
+          menuChankeCfg = {
+            ...menuChankeCfg,
+            enabled: true,
+            skinId: skin.id as ChankeSkinId,
+          };
+          syncChankeMenuUi();
+          void broadcastChankeConfig(menuChankeCfg);
+        });
+        return btn;
+      }),
+    );
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('[data-chanke-engine]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      menuChankeCfg = {
+        ...menuChankeCfg,
+        enabled: btn.dataset.chankeEngine === 'on',
+      };
+      syncChankeMenuUi();
+      void broadcastChankeConfig(menuChankeCfg);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-chanke-kb]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const kb = btn.dataset.chankeKb as ChankeKbThemeId;
+      if (!kb) return;
+      menuChankeCfg = { ...menuChankeCfg, enabled: true, kbTheme: kb };
+      syncChankeMenuUi();
+      void broadcastChankeConfig(menuChankeCfg);
+    });
+  });
+
+  syncChankeMenuUi();
 })();
 

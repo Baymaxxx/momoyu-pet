@@ -11,6 +11,7 @@ export interface FriendStageOptions {
   getTarget: () => { target: PetInteractionTarget | null; is3d: boolean };
   isPrivacyActive: () => boolean;
   onAudioFeedback?: (kind: string) => void;
+  onCustomPlay?: (kind: string) => boolean;
 }
 
 const ACTION_COPY: Record<string, { emoji: string; verb: string; emotion: string; durationMs: number }> = {
@@ -78,16 +79,19 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<void
     };
     const sender = (payload.sender || '好友小猫').trim();
 
-    const { target, is3d } = opts.getTarget();
-    if (target) {
-      applyPetInteraction(target, is3d, {
-        kind: 'emotion',
-        emotion: meta.emotion,
-        source: 'desktop',
-        durationMs: meta.durationMs,
-      });
-      if (payload.kind === 'wave' && typeof target.callCatByName === 'function') {
-        target.callCatByName();
+    const handledCustom = opts.onCustomPlay?.(payload.kind) ?? false;
+    if (!handledCustom) {
+      const { target, is3d } = opts.getTarget();
+      if (target) {
+        applyPetInteraction(target, is3d, {
+          kind: 'emotion',
+          emotion: meta.emotion,
+          source: 'desktop',
+          durationMs: meta.durationMs,
+        });
+        if (payload.kind === 'wave' && typeof target.callCatByName === 'function') {
+          target.callCatByName();
+        }
       }
     }
 
