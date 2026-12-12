@@ -321,8 +321,23 @@
         font-weight: 800;
         margin-bottom: 6px;
       }
-      .step-box strong { display: block; font-size: 13px; margin-bottom: 4px; }
-      .step-box p { font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+      .step-title { display: block; font-size: 13px; font-weight: 800; margin-bottom: 4px; color: var(--ink); }
+      .step-box p { font-size: 12px; color: var(--ink-2); line-height: 1.55; }
+      .step-box p strong { display: inline; font-weight: 750; color: var(--ink); }
+      .os-sublinks {
+        margin-top: 6px;
+        font-size: 11.5px;
+        color: var(--ink-3);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .os-sublinks a {
+        color: var(--ink-2);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .os-sublinks a:hover { color: var(--accent); }
 
       /* Feature Cards */
       .features {
@@ -407,9 +422,14 @@
 
             <div class="cta-row" id="desktop-cta-row">
               <a class="btn btn-primary" id="btn-dl-mac" href="./downloads/Momoyu_0.4.0_macos.dmg" download>下载 macOS 版（v0.4.0）</a>
-              <a class="btn" id="btn-dl-win" href="./downloads/Momoyu_0.4.0_x64-setup.exe" download>下载 Windows 版（v0.4.0）</a>
+              <a class="btn" id="btn-dl-win" href="./downloads/Momoyu_0.4.0_windows_x64.zip" download>下载 Windows 版（v0.4.0）</a>
             </div>
             <div class="os-hint" id="os-hint">支持 Apple Silicon / Intel Mac 与 Windows 10/11 · 无需注册手机号 · 点击下载自动展示 3 步安装指引</div>
+            <div class="os-sublinks">
+              <span>Windows 压缩包版免浏览器下载拦截</span>
+              <a href="./downloads/Momoyu_0.4.0_x64-setup.exe" download>直接下载 .exe</a>
+              <a href="https://github.com/Baymaxxx/momoyu-pet/releases/tag/v0.4.0" target="_blank" rel="noreferrer">GitHub 开源校验 (MIT)</a>
+            </div>
           </div>
 
           <!-- Real Interactive 2D Cat Try-On Right Inside Hero! -->
@@ -446,24 +466,41 @@
         <!-- 3-Step Friendly Install Guide (opens automatically when clicking download) -->
         <section class="install-drawer hidden" id="install-drawer">
           <div class="install-head">
-            <strong style="font-size:15px;">下载已开始 · 30 秒极简上手贴纸</strong>
+            <strong style="font-size:15px;" id="install-drawer-title">下载已开始 · 30 秒极简上手贴纸</strong>
             <button type="button" class="chip-btn" id="btn-close-install">收起</button>
           </div>
-          <div class="install-steps">
+          <div class="install-steps" id="install-steps-mac">
             <div class="step-box">
               <span class="step-num">1</span>
-              <strong>双击安装（Mac 拖进 Applications）</strong>
-              <p>Mac 首次打开若遇系统提示，右键「打开」或到「系统设置 → 隐私与安全性」点仍要打开即可；Windows 直接点「更多信息 → 仍要运行」。</p>
+              <span class="step-title">双击 .dmg 拖进 Applications</span>
+              <p>首次打开若遇 macOS 提示，右键「打开」或到「系统设置 → 隐私与安全性」点<strong>仍要打开</strong>即可。</p>
             </div>
             <div class="step-box">
               <span class="step-num">2</span>
-              <strong>开启输入监控，看小猫真拍键盘</strong>
-              <p>仅用于本地感知敲键节奏让小猫双爪拍键，<strong>绝不记录或上传任何按键内容</strong>。授权后任意窗口打字都能看到小猫卖力敲键。</p>
+              <span class="step-title">开启输入监控，看小猫真拍键盘</span>
+              <p>仅本地感知敲键节奏让小猫双爪拍键，<strong>绝不记录或上传任何按键内容</strong>。授权后任意窗口打字都会同步拍键。</p>
             </div>
             <div class="step-box">
               <span class="step-num">3</span>
-              <strong>发一张暖纸明信片给工位搭子</strong>
-              <p>悬停小猫点底部「串门」→ 生成邀请明信片发给同事，互加后<strong>双方立刻解锁「工位降噪头戴耳机」</strong>，开始跨桌面捣蛋投喂！</p>
+              <span class="step-title">发一张暖纸明信片给工位搭子</span>
+              <p>悬停小猫点底部「串门」→ 生成邀请明信片发给同事，互加后<strong>双方立刻解锁「工位降噪头戴耳机」</strong>！</p>
+            </div>
+          </div>
+          <div class="install-steps hidden" id="install-steps-win">
+            <div class="step-box">
+              <span class="step-num">1</span>
+              <span class="step-title">打开 .zip 压缩包并双击安装程序</span>
+              <p>默认提供 <strong>.zip 压缩包</strong>以避开 Edge 浏览器下载拦截；打开后直接双击里面的 <strong>Momoyu_0.4.0_x64-setup.exe</strong>。</p>
+            </div>
+            <div class="step-box">
+              <span class="step-num">2</span>
+              <span class="step-title">遇蓝色保护窗点「更多信息 → 仍要运行」</span>
+              <p>个人 MIT 开源项目正在办理免费微软商店与代码签名，首次安装会有新应用提示，源码与云端编译全公开可查。</p>
+            </div>
+            <div class="step-box">
+              <span class="step-num">3</span>
+              <span class="step-title">发暖纸明信片给工位搭子开局解锁</span>
+              <p>装完即可敲键盘看三花/布偶猫双爪拍键；悬停点「串门」邀搭子互加，<strong>双方立刻解锁「工位降噪头戴耳机」</strong>！</p>
             </div>
           </div>
         </section>

@@ -21,20 +21,35 @@ const bubbleText = document.getElementById('friend-bubble-text') as HTMLSpanElem
   const winBtn = document.getElementById('btn-dl-win');
   const osHint = document.getElementById('os-hint');
   const drawer = document.getElementById('install-drawer');
+  const drawerTitle = document.getElementById('install-drawer-title');
+  const stepsMac = document.getElementById('install-steps-mac');
+  const stepsWin = document.getElementById('install-steps-win');
+
+  const showStepsFor = (os: 'mac' | 'win') => {
+    drawer?.classList.remove('hidden');
+    if (os === 'win') {
+      stepsWin?.classList.remove('hidden');
+      stepsMac?.classList.add('hidden');
+      if (drawerTitle) drawerTitle.textContent = 'Windows 安装包已开始下载 · 30 秒极简上手贴纸';
+    } else {
+      stepsMac?.classList.remove('hidden');
+      stepsWin?.classList.add('hidden');
+      if (drawerTitle) drawerTitle.textContent = 'macOS 安装包已开始下载 · 30 秒极简上手贴纸';
+    }
+  };
 
   if (isMobile && mobileCard) {
     mobileCard.classList.remove('hidden');
   } else if (/Win/i.test(ua)) {
     winBtn?.classList.add('btn-primary');
     macBtn?.classList.remove('btn-primary');
-    if (osHint) osHint.textContent = '已为你优先推荐 Windows 10/11 安装包（约 4.5 MB · 无需注册）';
+    if (osHint) osHint.textContent = '已为你优先推荐 Windows 10/11 压缩安装版（约 4.5 MB · 避开浏览器误拦 · 无需注册）';
   } else if (/Mac/i.test(ua)) {
     if (osHint) osHint.textContent = '已为你优先推荐 macOS 安装包（约 6.8 MB · 无需注册）';
   }
 
-  const openGuide = () => drawer?.classList.remove('hidden');
-  macBtn?.addEventListener('click', openGuide);
-  winBtn?.addEventListener('click', openGuide);
+  macBtn?.addEventListener('click', () => showStepsFor('mac'));
+  winBtn?.addEventListener('click', () => showStepsFor('win'));
   document.getElementById('btn-close-install')?.addEventListener('click', () => {
     drawer?.classList.add('hidden');
   });

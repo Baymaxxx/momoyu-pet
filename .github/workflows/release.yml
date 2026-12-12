@@ -56,6 +56,16 @@ jobs:
         run: |
           mkdir -p release-assets
           find src-tauri/target -type f \( -name "*.dmg" -o -name "*-setup.exe" \) -exec cp {} release-assets/ \;
+          if ls release-assets/*-setup.exe 1>/dev/null 2>&1; then
+            EXE_PATH=$(ls release-assets/*-setup.exe | head -n1)
+            EXE_NAME=$(basename "$EXE_PATH")
+            ZIP_NAME="${EXE_NAME/_x64-setup.exe/_windows_x64.zip}"
+            TMP_ZIP_DIR=$(mktemp -d)
+            cp "$EXE_PATH" "$TMP_ZIP_DIR/$EXE_NAME"
+            printf '\xef\xbb\xbf摸摸鱼 Momoyu Windows 极简安装说明\r\n1. 直接双击 %s 开始安装。\r\n2. 如首次运行遇 Windows 蓝色保护弹窗，请点「更多信息」→「仍要运行」。\r\n3. 本项目 100%% MIT 开源，代码与自动编译日志公开可查：https://github.com/Baymaxxx/momoyu-pet\r\n' "$EXE_NAME" > "$TMP_ZIP_DIR/10秒安装说明.txt"
+            (cd "$TMP_ZIP_DIR" && python3 -c "import zipfile,sys,os; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write(f) for f in sorted(os.listdir('.'))]; z.close()" "$OLDPWD/release-assets/$ZIP_NAME")
+            rm -rf "$TMP_ZIP_DIR"
+          fi
           ls -lh release-assets/
       - uses: actions/upload-artifact@v4
         with:
