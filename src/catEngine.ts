@@ -420,7 +420,11 @@ export class KuroCatEngine {
   private crownVisible = false;
   private santaHatVisible = false;
   private santaHatPhase = 0;
+  private sunglassesVisible = false;
+  private dndMoonVisible = false;
   private whiteKeyboard = false;
+  private darkMechanical65 = false;
+  private mech65Theme: 'white' | 'dark' | 'matcha' = 'white';
   private readonly pad = new Trackpad();
   private readonly padWidth = 80;
   private get padDepth(): number {
@@ -2207,6 +2211,10 @@ export class KuroCatEngine {
 
   public setKeyboardConfig(layout: KeyboardLayoutId, orientation: KeyboardOrientation, white = false): void {
     this.whiteKeyboard = white && layout === 'macbook';
+    this.darkMechanical65 = !white && layout !== 'macbook';
+    if (this.mech65Theme !== 'matcha') {
+      this.mech65Theme = white ? 'white' : 'dark';
+    }
     const nextLayout: KeyboardLayoutId = normalizeKeyboardLayout(layout);
     const nextOrientation: KeyboardOrientation = orientation === 'viewer' ? 'viewer' : 'cat';
     const layoutChanged = this.keyboardLayout !== nextLayout;
@@ -2915,6 +2923,113 @@ export class KuroCatEngine {
       this.santaHatVisible = next;
       this.wakeAction();
     }
+  }
+
+  public setSunglassesVisible(visible: boolean): void {
+    const next = Boolean(visible);
+    if (next !== this.sunglassesVisible) {
+      this.sunglassesVisible = next;
+      this.wakeAction();
+    }
+  }
+
+  public setDndMoonVisible(visible: boolean): void {
+    const next = Boolean(visible);
+    if (next !== this.dndMoonVisible) {
+      this.dndMoonVisible = next;
+      this.wakeAction();
+    }
+  }
+
+  public setMechanical65Theme(theme: 'white' | 'dark' | 'matcha'): void {
+    const next = theme === 'dark' ? 'dark' : theme === 'matcha' ? 'matcha' : 'white';
+    if (next !== this.mech65Theme) {
+      this.mech65Theme = next;
+      this.darkMechanical65 = next === 'dark';
+      this.kbCacheKey = '';
+      this.wakeAction();
+    }
+  }
+
+  private drawWarmSunglasses2D(
+    ctx: CanvasRenderingContext2D,
+    hcx: number,
+    hcy: number,
+    tilt: number,
+  ): void {
+    ctx.save();
+    ctx.translate(hcx, hcy + 14);
+    ctx.rotate(tilt);
+    ctx.fillStyle = 'rgba(34, 26, 21, 0.92)';
+    ctx.strokeStyle = '#e46835';
+    ctx.lineWidth = 1.65;
+    // Left lens
+    this.roundRect(ctx, -23.5, -7, 20.5, 14, 4.8);
+    ctx.fill();
+    ctx.stroke();
+    // Right lens
+    this.roundRect(ctx, 3, -7, 20.5, 14, 4.8);
+    ctx.fill();
+    ctx.stroke();
+    // Bridge & temples
+    ctx.strokeStyle = '#d98a4a';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(-3, -1.5);
+    ctx.quadraticCurveTo(0, -3.5, 3, -1.5);
+    ctx.moveTo(-23.5, -2.5);
+    ctx.lineTo(-28, -4.5);
+    ctx.moveTo(23.5, -2.5);
+    ctx.lineTo(28, -4.5);
+    ctx.stroke();
+    // Subtle warm diagonal glare on lenses
+    ctx.strokeStyle = 'rgba(255, 245, 232, 0.42)';
+    ctx.lineWidth = 1.7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-19, -3.2);
+    ctx.lineTo(-14.5, 2.5);
+    ctx.moveTo(7.5, -3.2);
+    ctx.lineTo(12, 2.5);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawDndMoon2D(
+    ctx: CanvasRenderingContext2D,
+    hcx: number,
+    hcy: number,
+    tilt: number,
+    elapsed: number,
+  ): void {
+    const bob = Math.sin(elapsed * 2.1) * 2.2;
+    ctx.save();
+    ctx.translate(hcx + 34, hcy - 34 + bob);
+    ctx.rotate(tilt * 0.45 - 0.16);
+    // Soft warm glow halo
+    const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, 14);
+    grad.addColorStop(0, 'rgba(244, 184, 72, 0.36)');
+    grad.addColorStop(1, 'rgba(244, 184, 72, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fill();
+    // Crescent moon
+    ctx.fillStyle = '#f2b144';
+    ctx.strokeStyle = '#a8641c';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.2, 0.35, Math.PI * 1.65, false);
+    ctx.arc(3.0, -1.5, 5.4, Math.PI * 1.48, 0.52, true);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Tiny sparkle dot
+    ctx.fillStyle = '#fae1a5';
+    ctx.beginPath();
+    ctx.arc(7.5, -5.5, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   public isFishing2DSceneActive(): boolean {
@@ -6169,7 +6284,34 @@ export class KuroCatEngine {
           if (this.mouseVisible) {
             this.drawMiniMouse(ctx);
           }
-          this.drawKeyboard(ctx);
+          if (!this.chromaKeyBg && peekP < 0.35) {
+          ctx.save();
+          const shadowGrad = ctx.createRadialGradient(
+            this.kbCenterX,
+            this.kbCenterY + this.kbHeight * 0.48,
+            10,
+            this.kbCenterX,
+            this.kbCenterY + this.kbHeight * 0.48,
+            this.kbWidth * 0.62,
+          );
+          shadowGrad.addColorStop(0, 'rgba(72, 48, 24, 0.16)');
+          shadowGrad.addColorStop(0.65, 'rgba(72, 48, 24, 0.06)');
+          shadowGrad.addColorStop(1, 'rgba(72, 48, 24, 0)');
+          ctx.fillStyle = shadowGrad;
+          ctx.beginPath();
+          ctx.ellipse(
+            this.kbCenterX,
+            this.kbCenterY + this.kbHeight * 0.48,
+            this.kbWidth * 0.62,
+            14,
+            0,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+          ctx.restore();
+        }
+        this.drawKeyboard(ctx);
           if (this.mouseVisible) {
             this.drawPadClick(ctx);
           }
@@ -6337,7 +6479,34 @@ export class KuroCatEngine {
           } else if (this.mouseVisible) {
             this.drawMiniMouse(ctx);
           }
-          this.drawKeyboard(ctx);
+          if (!this.chromaKeyBg && peekP < 0.35) {
+          ctx.save();
+          const shadowGrad = ctx.createRadialGradient(
+            this.kbCenterX,
+            this.kbCenterY + this.kbHeight * 0.48,
+            10,
+            this.kbCenterX,
+            this.kbCenterY + this.kbHeight * 0.48,
+            this.kbWidth * 0.62,
+          );
+          shadowGrad.addColorStop(0, 'rgba(72, 48, 24, 0.16)');
+          shadowGrad.addColorStop(0.65, 'rgba(72, 48, 24, 0.06)');
+          shadowGrad.addColorStop(1, 'rgba(72, 48, 24, 0)');
+          ctx.fillStyle = shadowGrad;
+          ctx.beginPath();
+          ctx.ellipse(
+            this.kbCenterX,
+            this.kbCenterY + this.kbHeight * 0.48,
+            this.kbWidth * 0.62,
+            14,
+            0,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+          ctx.restore();
+        }
+        this.drawKeyboard(ctx);
           if (!this.tabletActive && this.mouseVisible) this.drawPadClick(ctx);
           ctx.restore();
         }
@@ -6426,6 +6595,33 @@ export class KuroCatEngine {
           this.drawDrawingTablet(ctx);
         } else if (this.mouseVisible) {
           this.drawMiniMouse(ctx);
+        }
+        if (!this.chromaKeyBg && peekP < 0.35) {
+          ctx.save();
+          const shadowGrad = ctx.createRadialGradient(
+            this.kbCenterX,
+            this.kbCenterY + this.kbHeight * 0.48,
+            10,
+            this.kbCenterX,
+            this.kbCenterY + this.kbHeight * 0.48,
+            this.kbWidth * 0.62,
+          );
+          shadowGrad.addColorStop(0, 'rgba(72, 48, 24, 0.16)');
+          shadowGrad.addColorStop(0.65, 'rgba(72, 48, 24, 0.06)');
+          shadowGrad.addColorStop(1, 'rgba(72, 48, 24, 0)');
+          ctx.fillStyle = shadowGrad;
+          ctx.beginPath();
+          ctx.ellipse(
+            this.kbCenterX,
+            this.kbCenterY + this.kbHeight * 0.48,
+            this.kbWidth * 0.62,
+            14,
+            0,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+          ctx.restore();
         }
         this.drawKeyboard(ctx);
         if (!this.tabletActive && this.mouseVisible) this.drawPadClick(ctx);
@@ -6523,6 +6719,14 @@ export class KuroCatEngine {
         const cx = hcx - crownRelY * Math.sin(this.headTilt);
         const cy = hcy + crownRelY * Math.cos(this.headTilt);
         drawSantaHat2D(ctx, cx, cy - 8, this.headTilt, this.santaHatPhase, 1.02);
+      }
+      if (this.sunglassesVisible && !this.privacyMode && !this.treatActive && peekP < 0.35) {
+        const headCenter = this.spinePoint(0.24, breath);
+        this.drawWarmSunglasses2D(ctx, headCenter.x + purrShift, headCenter.y, this.headTilt);
+      }
+      if (this.dndMoonVisible && peekP < 0.35) {
+        const headCenter = this.spinePoint(0.24, breath);
+        this.drawDndMoon2D(ctx, headCenter.x + purrShift, headCenter.y, this.headTilt, this.elapsed);
       }
       this.drawCatAliveFx(ctx, performance.now(), breath);
     }
@@ -10008,8 +10212,10 @@ export class KuroCatEngine {
         return;
       }
 
-      let topColor = mac ? finish.top : '#f8f8f5';
-      let sideColor = mac ? finish.side : '#d0d2cc';
+      const darkMech = !mac && (this.mech65Theme === 'dark' || this.darkMechanical65);
+      const matchaMech = !mac && this.mech65Theme === 'matcha';
+      let topColor = mac ? finish.top : darkMech ? '#312b28' : matchaMech ? '#e6efe0' : '#faf7f1';
+      let sideColor = mac ? finish.side : darkMech ? '#1c1816' : matchaMech ? '#b8cca8' : '#d8d0c5';
       if (press > 0.14) {
         topColor = this.customSkin
           ? this.customSkin.accentColor
@@ -10017,28 +10223,28 @@ export class KuroCatEngine {
             ? '#5cc8ff'
             : this.catBreed === 'ragdoll'
               ? '#7ac7ff'
-              : '#d2f244';
+              : '#f08c54';
         sideColor = this.customSkin
           ? this.customSkin.accentSideColor
           : this.catBreed === 'dafeiyu'
             ? '#2563eb'
             : this.catBreed === 'ragdoll'
               ? '#4690d8'
-              : '#8cb014';
+              : '#c25826';
       } else if (isTailSelected) {
         topColor = pickerAccentTop;
         sideColor = pickerAccentSide;
       } else if (key.accent === 'orange') {
-        topColor = '#f4a524';
-        sideColor = '#c27a10';
+        topColor = '#e46835';
+        sideColor = '#b34a20';
       } else if (key.accent === 'mod') {
-        topColor = '#efefeb';
-        sideColor = '#c7c9c3';
+        topColor = darkMech ? '#24201d' : matchaMech ? '#9fbe91' : '#efe9e0';
+        sideColor = darkMech ? '#151210' : matchaMech ? '#729466' : '#c9c1b5';
       }
 
       // When overdrawing an animated key onto the cached base, paint the inner keybed strip behind it
       if (press > 0.01) {
-        targetCtx.fillStyle = mac ? finish.plate : '#d4d6d1';
+        targetCtx.fillStyle = mac ? finish.plate : darkMech ? '#1d1917' : matchaMech ? '#c9dac0' : '#dcd4c9';
         targetCtx.fillRect(x - 0.4, -innerH / 2 + screenRowTop * rowH + gap * 0.5 - 0.4, w + 0.8, h + 3.8);
       }
 
@@ -10102,10 +10308,12 @@ export class KuroCatEngine {
         }
         targetCtx.font = `700 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
         targetCtx.fillStyle = press > 0.14 || isTailSelected
-          ? '#111214'
+          ? '#1a1512'
           : key.accent === 'orange'
             ? '#ffffff'
-            : '#2c2f36';
+            : darkMech
+              ? '#efe6da'
+              : '#342c26';
         targetCtx.textAlign = 'center';
         targetCtx.textBaseline = 'middle';
         targetCtx.fillText(legend, 0, 0);
@@ -10279,7 +10487,7 @@ export class KuroCatEngine {
       const padMargin = 20;
       const cacheLogW = Math.ceil(botHalfW * 2 + padMargin * 2);
       const cacheLogH = Math.ceil(this.kbHeight + padMargin * 2);
-      const nextKey = `${this.keyboardLayout}|${this.whiteKeyboard}|${this.keyboardOrientation}|${this.kbWidth}|${this.kbHeight}|${cacheScale}|${this.chromaKeyBg ? 1 : 0}`;
+      const nextKey = `${this.keyboardLayout}|${this.whiteKeyboard}|${this.mech65Theme}|${this.darkMechanical65 ? 1 : 0}|${this.keyboardOrientation}|${this.kbWidth}|${this.kbHeight}|${cacheScale}|${this.chromaKeyBg ? 1 : 0}`;
 
       if (!this.kbCacheCanvas || this.kbCacheKey !== nextKey) {
         if (!this.kbCacheCanvas) this.kbCacheCanvas = document.createElement('canvas');
@@ -10310,14 +10518,26 @@ export class KuroCatEngine {
           cg.fill();
           cg.restore();
 
-          cg.fillStyle = mac ? finish.shell : '#24262c';
-          cg.strokeStyle = '#363840';
+          cg.fillStyle = mac
+            ? finish.shell
+            : this.mech65Theme === 'dark' || this.darkMechanical65
+              ? '#161311'
+              : this.mech65Theme === 'matcha'
+                ? '#4c6148'
+                : '#352e29';
+          cg.strokeStyle = this.mech65Theme === 'matcha' ? '#6d8567' : this.darkMechanical65 ? '#463d37' : '#4a413a';
           cg.lineWidth = 1.1;
           this.trapezoidPath(cg, topHalfW, botHalfW, -halfH, halfH, 6.5);
           cg.fill();
           cg.stroke();
 
-          cg.fillStyle = mac ? finish.plate : '#d4d6d1';
+          cg.fillStyle = mac
+            ? finish.plate
+            : this.mech65Theme === 'dark' || this.darkMechanical65
+              ? '#1d1917'
+              : this.mech65Theme === 'matcha'
+                ? '#c9dac0'
+                : '#dcd4c9';
           this.trapezoidPath(cg, topHalfW - 5, botHalfW - 5, -halfH + 4, halfH - 4, 3.5);
           cg.fill();
 

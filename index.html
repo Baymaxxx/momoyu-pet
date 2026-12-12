@@ -20,14 +20,20 @@
     </div>
     <div id="agent-bubble" class="agent-bubble-stack hidden" role="status" aria-live="polite"></div>
 
-    <div id="friend-interaction-bubble" class="friend-interaction-bubble hidden" role="button" tabindex="0" title="点击打开宠物好友面板">
+    <div id="friend-interaction-bubble" class="friend-interaction-bubble hidden" role="button" tabindex="0" title="点击打开工位搭子面板">
       <div class="friend-bubble-main">
-        <span class="friend-bubble-icon" id="friend-bubble-icon" aria-hidden="true">🐾</span>
+        <span class="friend-bubble-icon" id="friend-bubble-icon" aria-hidden="true"></span>
         <span class="friend-bubble-text" id="friend-bubble-text"></span>
         <button class="friend-bubble-close" id="btn-friend-bubble-close" type="button" title="关闭" aria-label="关闭">×</button>
       </div>
       <div class="friend-bubble-actions hidden" id="friend-bubble-actions"></div>
     </div>
+
+    <button type="button" id="momoyu-unread-badge" class="momoyu-unread-badge hidden" title="你有未读的好友串门小鱼干，点击立刻补播！">
+      <span class="unread-fish-dot" aria-hidden="true">🐟</span>
+      <span>补播串门</span>
+      <span class="unread-count-pill" id="momoyu-unread-count">1</span>
+    </button>
 
     <div id="momoyu-desktop-dock" class="momoyu-desktop-dock" aria-label="摸摸鱼桌面快捷胶囊">
       <button type="button" class="dock-pill-btn dock-friend-btn" id="dock-btn-poke" title="一键戳搭子">

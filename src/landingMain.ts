@@ -2,6 +2,8 @@ import { KuroCatEngine, DEFAULT_AGILITY_TUNING } from './catEngine';
 import { DEFAULT_BUILTIN_CATS } from './catSkins';
 import { catAudio } from './audio';
 import { GuestCatStage } from './social/guestCatStage';
+import { renderCatPortraitSvg } from './social/catIcons';
+import { playWarmAtelierSound } from './social/progression';
 
 const canvas = document.getElementById('pet-canvas') as HTMLCanvasElement;
 const guestCanvas = document.getElementById('guest-cat-canvas') as HTMLCanvasElement;
@@ -10,22 +12,43 @@ const bubble = document.getElementById('friend-interaction-bubble') as HTMLDivEl
 const bubbleIcon = document.getElementById('friend-bubble-icon') as HTMLSpanElement;
 const bubbleText = document.getElementById('friend-bubble-text') as HTMLSpanElement;
 
-// Highlight user's current OS download CTA
-(function highlightOsDownload() {
+// Smart OS highlight + Mobile handoff card
+(function setupPlatformCta() {
   const ua = navigator.userAgent || '';
+  const isMobile = /iPhone|iPad|Android|Mobile/i.test(ua);
+  const mobileCard = document.getElementById('mobile-handoff');
   const macBtn = document.getElementById('btn-dl-mac');
   const winBtn = document.getElementById('btn-dl-win');
   const osHint = document.getElementById('os-hint');
-  if (/Win/i.test(ua)) {
-    winBtn?.classList.remove('btn-secondary');
-    winBtn?.classList.add('btn-primary', 'featured-os');
-    macBtn?.classList.remove('btn-primary', 'featured-os');
-    macBtn?.classList.add('btn-secondary');
-    if (osHint) osHint.textContent = '已为你优先推荐 Windows 10/11 安装包（约 6 MB）';
+  const drawer = document.getElementById('install-drawer');
+
+  if (isMobile && mobileCard) {
+    mobileCard.classList.remove('hidden');
+  } else if (/Win/i.test(ua)) {
+    winBtn?.classList.add('btn-primary');
+    macBtn?.classList.remove('btn-primary');
+    if (osHint) osHint.textContent = '已为你优先推荐 Windows 10/11 安装包（约 4.5 MB · 无需注册）';
   } else if (/Mac/i.test(ua)) {
-    macBtn?.classList.add('featured-os');
-    if (osHint) osHint.textContent = '已为你优先推荐 macOS 通用安装包（约 7 MB）';
+    if (osHint) osHint.textContent = '已为你优先推荐 macOS 安装包（约 6.8 MB · 无需注册）';
   }
+
+  const openGuide = () => drawer?.classList.remove('hidden');
+  macBtn?.addEventListener('click', openGuide);
+  winBtn?.addEventListener('click', openGuide);
+  document.getElementById('btn-close-install')?.addEventListener('click', () => {
+    drawer?.classList.add('hidden');
+  });
+
+  document.getElementById('btn-copy-site-url')?.addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget as HTMLButtonElement;
+    const url = window.location.origin.includes('lingjidan.cn') ? 'https://lingjidan.cn/' : window.location.href;
+    try {
+      await navigator.clipboard.writeText(url);
+      btn.textContent = '已复制网址！粘贴发给电脑微信即可下载 ✓';
+    } catch {
+      btn.textContent = `请复制：${url}`;
+    }
+  });
 })();
 
 const engine = new KuroCatEngine(canvas, { embedded: false });
@@ -42,8 +65,8 @@ function applyBreed(breedId: string): void {
 }
 
 let bubbleTimer: number | null = null;
-function showBubble(icon: string, text: string): void {
-  bubbleIcon.textContent = icon;
+function showBubble(breed: string, text: string): void {
+  bubbleIcon.innerHTML = renderCatPortraitSvg(breed, 20, 'none');
   bubbleText.textContent = text;
   bubble.classList.remove('hidden');
   if (bubbleTimer !== null) window.clearTimeout(bubbleTimer);
@@ -115,87 +138,77 @@ window.addEventListener('pointermove', (e) => {
 });
 
 stage.addEventListener('pointerdown', (e) => {
+  const hitGuest = guestStage.tryHandleClientClick(e.clientX, e.clientY);
+  if (hitGuest.hit) {
+    playWarmAtelierSound('boop');
+    showBubble('calico', '命中！你直接一爪把来访捣蛋的搭子猫拍飞反击啦！');
+    return;
+  }
   if (treatOn) {
     engine.setTreatPointer(e.clientX, e.clientY, true);
     return;
   }
   engine.onCatTapAtClientPoint(e.clientX, e.clientY);
+  playWarmAtelierSound('bell');
 });
 
 window.addEventListener('pointerup', (e) => {
   if (treatOn) engine.setTreatPointer(e.clientX, e.clientY, false);
 });
 
+// Breed switcher
 document.querySelectorAll<HTMLButtonElement>('#breed-bar [data-breed]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    const b = btn.dataset.breed || 'ragdoll';
-    document.querySelectorAll<HTMLButtonElement>('#breed-bar [data-breed]').forEach((x) => {
-      x.classList.toggle('active', x === btn);
-    });
-    applyBreed(b);
-    btn.blur();
+    const id = btn.dataset.breed || 'ragdoll';
+    applyBreed(id);
+    playWarmAtelierSound('bell');
+    document.querySelectorAll('#breed-bar [data-breed]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
   });
 });
 
-const visitDemos = [
-  { kind: 'mischief', breed: 'calico', sender: '摸鱼王·三花', icon: '😈', text: '「摸鱼王·三花」溜过来抢拍你的键盘捣蛋！' },
-  { kind: 'peek', breed: 'black', sender: '工位搭子·小黑', icon: '👀', text: '「工位搭子·小黑」从屏边探头偷瞄你！' },
-  { kind: 'highfive', breed: 'tuxedo', sender: '贴贴怪·奶牛', icon: '🐾', text: '「贴贴怪·奶牛」蹦过来和你的小猫击掌！' },
-  { kind: 'offer', breed: 'orange-tabby', sender: '大橘猫友', icon: '🐟', text: '「大橘猫友」叼来一条小鱼干贴贴投喂！' },
-  { kind: 'sync_typing', breed: 'siamese', sender: '卷王·暹罗', icon: '⚡', text: '「卷王·暹罗」钻进来陪你同频狂打摸鱼！' },
+let visitIdx = 0;
+const visits = [
+  { kind: 'mischief', sender: '工位搭子', breed: 'calico', text: '三花猫钻上来抢拍键盘！直接用鼠标点它脑袋拍飞' },
+  { kind: 'offer', sender: '工位搭子', breed: 'orange-tabby', text: '大橘猫叼来小鱼干贴贴投喂！点它蹭蹭回礼' },
+  { kind: 'peek', sender: '工位搭子', breed: 'black', text: '小黑猫从屏边探头偷瞄你！点它当场抓包' },
 ];
-let demoIdx = 0;
 
-document.getElementById('btn-demo-visit')?.addEventListener('click', (ev) => {
-  (ev.currentTarget as HTMLElement).blur();
-  const d = visitDemos[demoIdx % visitDemos.length];
-  demoIdx += 1;
-  guestStage.enqueueVisit({ kind: d.kind, sender: d.sender, breed: d.breed });
-  showBubble(d.icon, d.text);
+document.getElementById('btn-demo-visit')?.addEventListener('click', () => {
+  const v = visits[visitIdx % visits.length];
+  visitIdx += 1;
+  playWarmAtelierSound('bell');
+  guestStage.enqueueVisit({ kind: v.kind, sender: v.sender, breed: v.breed, direction: 'incoming' });
+  showBubble(v.breed, v.text);
 });
 
-document.getElementById('btn-demo-burst')?.addEventListener('click', (ev) => {
-  (ev.currentTarget as HTMLElement).blur();
+const kbModes: Array<'white' | 'dark' | 'matcha'> = ['white', 'dark', 'matcha'];
+let kbIdx = 0;
+document.getElementById('btn-demo-kb')?.addEventListener('click', (ev) => {
+  kbIdx = (kbIdx + 1) % kbModes.length;
+  const m = kbModes[kbIdx];
+  engine.setKeyboardConfig('65', 'cat', m !== 'dark');
+  engine.setMechanical65Theme(m);
+  const label = m === 'dark' ? '深空胡桃黑 65' : m === 'matcha' ? '抹茶拿铁 65' : '奶油白 65';
+  (ev.currentTarget as HTMLButtonElement).textContent = `键盘：${label}`;
+  showBubble('ragdoll', `已切换为「${label}」机械键盘！`);
+});
+
+let glassesOn = false;
+document.getElementById('btn-demo-glasses')?.addEventListener('click', (ev) => {
+  glassesOn = !glassesOn;
+  engine.setSunglassesVisible(glassesOn);
+  playWarmAtelierSound('boop');
+  (ev.currentTarget as HTMLButtonElement).textContent = glassesOn ? '摘下小墨镜' : '试戴小墨镜';
+});
+
+document.getElementById('btn-demo-treat')?.addEventListener('click', () => {
+  treatOn = !treatOn;
   if (treatOn) {
-    treatOn = false;
-    engine.stopTreatMode();
-  }
-  const vks = [0x41, 0x53, 0x44, 0x46, 0x4a, 0x4b, 0x4c, 0x20, 0x0d, 0x51, 0x57, 0x45];
-  for (let i = 0; i < 18; i++) {
-    const vk = vks[i % vks.length];
-    window.setTimeout(() => {
-      try {
-        catAudio.playKeyDown(vk, 0);
-      } catch {}
-      engine.onKeyDown(vk, false, false);
-      window.setTimeout(() => engine.onKeyUp(vk), 55);
-    }, i * 65);
-  }
-});
-
-document.getElementById('btn-demo-curious')?.addEventListener('click', (ev) => {
-  (ev.currentTarget as HTMLElement).blur();
-  engine.triggerCuriousDemo(3400);
-});
-
-document.getElementById('btn-demo-treat')?.addEventListener('click', (ev) => {
-  (ev.currentTarget as HTMLElement).blur();
-  if (treatOn) {
-    treatOn = false;
-    engine.stopTreatMode();
-  } else {
-    treatOn = true;
     engine.startTreatMode('tuna');
+    engine.setTreatAutoDemo(true);
+    showBubble('ragdoll', '已投喂金枪鱼小鱼干猫条，看它抱着吃！');
+  } else {
+    engine.stopTreatMode();
   }
 });
-
-// Gentle welcome burst 700ms after landing so visitors immediately feel the live cat!
-window.setTimeout(() => {
-  for (let i = 0; i < 5; i++) {
-    const vk = [0x44, 0x4a, 0x4b, 0x46, 0x20][i];
-    window.setTimeout(() => {
-      engine.onKeyDown(vk, false, false, true);
-      window.setTimeout(() => engine.onKeyUp(vk), 65);
-    }, i * 95);
-  }
-}, 700);

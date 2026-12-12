@@ -2,7 +2,7 @@ import path from 'node:path';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  base: '/momoyu/',
+  base: './',
   root: path.resolve(__dirname, 'momoyu-web'),
   publicDir: false,
   build: {

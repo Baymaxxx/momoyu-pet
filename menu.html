@@ -4,325 +4,43 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>摸摸鱼</title>
+    <link rel="stylesheet" href="/src/companion.css" />
   </head>
   <body>
-    <div class="companion-shell" id="companion-shell">
-      <!-- Top Minimal Apple Header -->
-      <header class="cp-header">
-        <button type="button" class="cp-identity-btn" id="btn-copy-my-id" title="点击复制我的宠物 ID">
-          <span class="cp-cat-swatch" id="cp-header-swatch" aria-hidden="true"></span>
+    <div id="companion-shell" class="companion-shell">
+      <header class="cp-header" data-tauri-drag-region>
+        <button type="button" class="cp-identity-btn" id="btn-identity" title="点我切换猫咪或查看宠物 ID">
+          <span class="cp-cat-swatch" id="header-cat-swatch" aria-hidden="true"></span>
           <span class="cp-title-col">
-            <strong id="cp-header-title">摸摸鱼 · 布偶猫</strong>
-            <small id="cp-header-sub">正在连接好友服务…</small>
+            <strong id="header-cat-title">摸摸鱼 · 布偶猫</strong>
+            <small id="header-status-line">正在连接工位搭子…</small>
           </span>
         </button>
+
         <div class="cp-header-acts">
-          <button type="button" class="cp-round-btn" id="btn-mute" title="静音 / 恢复音效" aria-label="静音">
-            <svg class="ic-vol-on" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.5 8.5a5 5 0 0 1 0 7"></path></svg>
-            <svg class="ic-vol-off hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="22" y1="9" x2="16" y2="15"></line><line x1="16" y1="9" x2="22" y2="15"></line></svg>
-          </button>
-          <button type="button" class="cp-round-btn" id="btn-pin" title="固定面板在桌面（不自动收起）" aria-label="固定面板" aria-pressed="false">
-            <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>
-          </button>
-          <button type="button" class="cp-round-btn" id="btn-prefs" title="偏好设置" aria-label="偏好设置">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-          </button>
-          <button type="button" class="cp-round-btn" id="btn-close" title="关闭" aria-label="关闭">
-            <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"></path></svg>
-          </button>
+          <button type="button" class="cp-round-btn" id="btn-header-mute" title="开关声音" aria-label="开关声音"></button>
+          <button type="button" class="cp-round-btn" id="btn-header-dnd" title="独立免打扰开关（桌面亮淡金弯月）" aria-label="免打扰"></button>
+          <button type="button" class="cp-round-btn" id="btn-header-pin" title="钉在桌面常驻（顶栏可自由拖拽）" aria-label="固定面板"></button>
+          <button type="button" class="cp-round-btn" id="btn-header-settings" title="极简设置与小猫护照" aria-label="系统设置"></button>
+          <button type="button" class="cp-round-btn" id="btn-header-close" title="收起面板" aria-label="收起面板"></button>
         </div>
       </header>
 
-      <!-- Subtle Toast Banner -->
-      <div class="cp-toast hidden" id="cp-toast" role="status" aria-live="polite"></div>
+      <div id="cp-toast" class="cp-toast hidden" role="status" aria-live="polite"></div>
 
-      <!-- ONLY TWO MAIN TABS: Friends | Cats -->
-      <nav class="cp-tabs" id="cp-tabs" role="tablist">
-        <button type="button" class="cp-tab active" data-tab="friends" role="tab" aria-selected="true">
-          <span>🐾 好友</span>
-          <span class="cp-tab-badge hidden" id="tab-friends-badge">0</span>
-        </button>
-        <button type="button" class="cp-tab" data-tab="cats" role="tab" aria-selected="false">
-          <span>🐱 换猫</span>
-        </button>
+      <nav class="cp-tabs" id="cp-tabs" role="tablist" aria-label="摸摸鱼主切换">
+        <button type="button" class="cp-tab active" data-tab="friends" id="tab-btn-friends" role="tab" aria-selected="true"></button>
+        <button type="button" class="cp-tab" data-tab="cats" id="tab-btn-cats" role="tab" aria-selected="false"></button>
       </nav>
 
-      <!-- Main Scrollable Viewport -->
-      <main class="cp-body" id="cp-body">
-        <!-- VIEW 1A: Friends Hub -->
-        <section class="cp-view" id="view-friends">
-          <!-- Onboarding / Sign-in Card -->
-          <div class="cp-card cp-center-card hidden" id="friends-welcome-card">
-            <div class="cp-center-icon">🐾</div>
-            <h2>开启宠物好友串门</h2>
-            <p>生成本机匿名宠物 ID，与工位搭子互加后，小猫可直接钻进对方桌面偷瞄、抢键捣蛋、同频摸鱼和发桌面气泡。</p>
-            <input type="text" id="welcome-name-input" class="cp-input" maxlength="20" value="摸摸鱼" placeholder="给小猫起个昵称…" />
-            <button type="button" class="cp-primary-btn" id="btn-enable-social">立即开启好友身份</button>
-          </div>
+      <main class="cp-body" id="cp-body"></main>
 
-          <!-- Offline Error Card -->
-          <div class="cp-card cp-center-card hidden" id="friends-offline-card">
-            <div class="cp-center-icon">📡</div>
-            <h2>好友服务暂未连接</h2>
-            <p id="friends-offline-reason">请检查网络连接，本地桌宠陪伴不受影响。</p>
-            <button type="button" class="cp-primary-btn" id="btn-retry-social">重新连接</button>
-          </div>
-
-          <!-- Connected Friends Workspace -->
-          <div class="cp-stack hidden" id="friends-connected-wrap">
-            <!-- My Mood Status Card -->
-            <div class="cp-card">
-              <div class="cp-card-head">
-                <span>我的摸鱼状态</span>
-                <button type="button" class="cp-link-pill" id="btn-open-add">
-                  <span>+ 加好友</span>
-                  <span class="cp-mini-badge hidden" id="add-req-badge">0</span>
-                </button>
-              </div>
-              <div class="cp-mood-grid" id="mood-grid">
-                <button type="button" class="cp-mood-chip active" data-mood="🐟 摸鱼中" data-dnd="0">🐟 摸鱼中</button>
-                <button type="button" class="cp-mood-chip" data-mood="🔥 写代码" data-dnd="0">🔥 写代码</button>
-                <button type="button" class="cp-mood-chip" data-mood="☕ 喝奶茶" data-dnd="0">☕ 喝奶茶</button>
-                <button type="button" class="cp-mood-chip" data-mood="🌙 免打扰" data-dnd="1">🌙 免打扰</button>
-              </div>
-            </div>
-
-            <!-- Friends List Section -->
-            <div class="cp-section-head">
-              <span id="friends-count-label">工位搭子</span>
-              <span class="cp-muted-tip">点卡片进入串门</span>
-            </div>
-
-            <div class="cp-friend-list" id="friends-list"></div>
-
-            <!-- Empty Friends State -->
-            <div class="cp-card cp-empty-card hidden" id="friends-empty-card">
-              <p>还没有工位搭子，邀请朋友一起来桌面养猫吧！</p>
-              <button type="button" class="cp-soft-btn" id="btn-empty-add">生成邀请链接或输入 ID</button>
-            </div>
-          </div>
-        </section>
-
-        <!-- VIEW 1B: Slide-in Friend Room (Zero second giant window!) -->
-        <section class="cp-view hidden" id="view-room">
-          <div class="cp-sub-nav">
-            <button type="button" class="cp-back-btn" id="btn-room-back">‹ 好友</button>
-            <span class="cp-streak-pill" id="room-streak-pill">🔥 今日互串 0 次</span>
-            <details class="cp-more-menu" id="room-more-menu">
-              <summary aria-label="更多操作">⋯</summary>
-              <div class="cp-more-drop">
-                <button type="button" id="btn-room-mute">静音来访</button>
-                <button type="button" id="btn-room-remove" class="danger">解除好友</button>
-                <button type="button" id="btn-room-block" class="danger">拉黑</button>
-              </div>
-            </details>
-          </div>
-
-          <div class="cp-card cp-peer-banner">
-            <div class="cp-peer-left">
-              <span class="cp-peer-ava" id="room-peer-ava"></span>
-              <div class="cp-peer-meta">
-                <strong id="room-peer-name">好友小猫</strong>
-                <small id="room-peer-sub">布偶猫 · 🐟 摸鱼中</small>
-              </div>
-            </div>
-            <span class="cp-live-pill" id="room-peer-live">● 实时</span>
-          </div>
-
-          <!-- 4 Signature High-Drama Moves -->
-          <div class="cp-moves-grid" id="room-moves-grid">
-            <button type="button" class="cp-move-tile" data-move="peek">
-              <strong>👀 探头抓包</strong>
-              <span>屏边偷瞄 · 被戳炸毛</span>
-            </button>
-            <button type="button" class="cp-move-tile" data-move="mischief">
-              <strong>😈 抢键捣蛋</strong>
-              <span>钻去乱踩 · 支持互怼</span>
-            </button>
-            <button type="button" class="cp-move-tile" data-move="sync_typing">
-              <strong>⚡ 同频摸鱼</strong>
-              <span>双猫并排狂打 30s</span>
-            </button>
-            <button type="button" class="cp-move-tile" data-move="offer">
-              <strong>🐟 投喂贴贴</strong>
-              <span>叼小鱼干蹭脸留爪印</span>
-            </button>
-          </div>
-
-          <!-- Lightweight Desktop Whisper Message Stream -->
-          <div class="cp-msg-stream" id="room-messages" aria-live="polite"></div>
-
-          <!-- Quick Whisper Chips -->
-          <div class="cp-phrase-strip">
-            <button type="button" data-phrase="☕ 喝咖啡去？">☕ 喝咖啡？</button>
-            <button type="button" data-phrase="🍚 干饭时间到！">🍚 干饭了</button>
-            <button type="button" data-phrase="🐟 歇五分钟摸会儿鱼">🐟 摸会儿鱼</button>
-            <button type="button" data-phrase="👍 收到啦！">👍 收到</button>
-          </div>
-
-          <!-- Pill Whisper Composer -->
-          <form class="cp-composer" id="room-compose-form">
-            <input
-              type="text"
-              id="room-message-input"
-              maxlength="240"
-              autocomplete="off"
-              placeholder="发一句桌面气泡悄悄话…"
-            />
-            <button type="submit" id="room-send-btn">发送</button>
-          </form>
-        </section>
-
-        <!-- VIEW 1C: Add Friend / Requests / Invites -->
-        <section class="cp-view hidden" id="view-add">
-          <div class="cp-sub-nav">
-            <button type="button" class="cp-back-btn" id="btn-add-back">‹ 好友</button>
-            <strong class="cp-sub-title">添加与邀请</strong>
-            <span class="cp-sub-spacer"></span>
-          </div>
-
-          <!-- Lookup by 12-char Pet ID -->
-          <div class="cp-card">
-            <div class="cp-card-head"><span>按宠物 ID 查找添加</span></div>
-            <form class="cp-inline-form" id="lookup-form">
-              <input type="text" id="lookup-id-input" class="cp-input" maxlength="40" placeholder="输入对方 12 位宠物 ID" autocomplete="off" required />
-              <button type="submit" class="cp-soft-btn">查找</button>
-            </form>
-            <div class="cp-lookup-result hidden" id="lookup-result"></div>
-          </div>
-
-          <!-- Friend Requests -->
-          <div class="cp-card hidden" id="requests-card">
-            <div class="cp-card-head"><span>待处理好友申请</span></div>
-            <div class="cp-req-list" id="requests-list"></div>
-          </div>
-
-          <!-- 1-Click Invite Link -->
-          <div class="cp-card">
-            <div class="cp-card-head"><span>微信 / 链接一键邀请</span></div>
-            <button type="button" class="cp-primary-btn" id="btn-create-invite">生成并复制邀请链接</button>
-            <div class="cp-invite-box hidden" id="invite-link-box">
-              <input type="text" id="invite-link-output" class="cp-input" readonly />
-              <button type="button" class="cp-soft-btn" id="btn-copy-invite">复制</button>
-            </div>
-            <form class="cp-inline-form" id="redeem-form" style="margin-top:4px;">
-              <input type="text" id="redeem-input" class="cp-input" placeholder="粘贴好友发来的邀请链接或码" autocomplete="off" />
-              <button type="submit" class="cp-soft-btn">接受</button>
-            </form>
-          </div>
-
-          <!-- Rename My Pet -->
-          <div class="cp-card">
-            <div class="cp-card-head"><span>我的对外昵称</span></div>
-            <form class="cp-inline-form" id="rename-form">
-              <input type="text" id="rename-input" class="cp-input" maxlength="20" placeholder="1～20 个字" />
-              <button type="submit" class="cp-soft-btn">保存</button>
-            </form>
-          </div>
-        </section>
-
-        <!-- VIEW 2: Visual 3x2 Cat Portrait Wardrobe -->
-        <section class="cp-view hidden" id="view-cats">
-          <div class="cp-cat-gallery" id="cat-gallery" role="radiogroup" aria-label="选择猫咪品种"></div>
-
-          <div class="cp-card">
-            <div class="cp-pill-row">
-              <span>猫咪身材</span>
-              <div class="cp-mini-seg" id="seg-slim">
-                <button type="button" class="active" data-preset="balanced">修长</button>
-                <button type="button" data-preset="slim">幼猫</button>
-                <button type="button" data-preset="legacy">圆润</button>
-              </div>
-            </div>
-            <div class="cp-pill-row cp-row-sep">
-              <span>键盘配色</span>
-              <div class="cp-mini-seg" id="seg-kb">
-                <button type="button" class="active" data-kb="white">陶瓷白</button>
-                <button type="button" data-kb="dark">深空黑</button>
-              </div>
-            </div>
-            <div class="cp-pill-row cp-row-sep">
-              <span>小项圈</span>
-              <div class="cp-collar-dots" id="collar-dots">
-                <button type="button" class="cp-collar-dot active" data-collar="none" title="无项圈"></button>
-                <button type="button" class="cp-collar-dot" data-collar="red" style="background:#ff3b30" title="红色"></button>
-                <button type="button" class="cp-collar-dot" data-collar="blue" style="background:#007aff" title="蓝色"></button>
-                <button type="button" class="cp-collar-dot" data-collar="pink" style="background:#ff6b9d" title="粉色"></button>
-                <button type="button" class="cp-collar-dot" data-collar="green" style="background:#34c759" title="绿色"></button>
-              </div>
-            </div>
-          </div>
-
-          <button type="button" class="cp-card cp-treat-btn" id="btn-feed-treat">
-            <span class="cp-treat-left">
-              <strong>🐟 喂一根小鱼干猫条</strong>
-              <small>点击立刻哄自家小猫开心呼噜</small>
-            </span>
-            <span class="cp-treat-go">投喂 ›</span>
-          </button>
-        </section>
-
-        <!-- VIEW 3: Ultra-Clean 6-Item Preferences (Gear Icon) -->
-        <section class="cp-view hidden" id="view-prefs">
-          <div class="cp-sub-nav">
-            <button type="button" class="cp-back-btn" id="btn-prefs-back">‹ 返回</button>
-            <strong class="cp-sub-title">偏好设置</strong>
-            <span class="cp-sub-spacer"></span>
-          </div>
-
-          <div class="cp-card cp-prefs-list">
-            <div class="cp-pref-row">
-              <span>外观主题</span>
-              <div class="cp-mini-seg" id="pref-theme-seg">
-                <button type="button" class="active" data-theme="auto">自动</button>
-                <button type="button" data-theme="light">浅色</button>
-                <button type="button" data-theme="dark">深色</button>
-              </div>
-            </div>
-
-            <button type="button" class="cp-pref-row cp-switch-row" id="sw-top" role="switch" aria-checked="true">
-              <span>始终置顶显示</span>
-              <span class="cp-switch" aria-hidden="true"></span>
-            </button>
-
-            <button type="button" class="cp-pref-row cp-switch-row" id="sw-fullscreen" role="switch" aria-checked="false">
-              <span>全屏看视频/游戏自动退让</span>
-              <span class="cp-switch" aria-hidden="true"></span>
-            </button>
-
-            <button type="button" class="cp-pref-row cp-switch-row" id="sw-sound" role="switch" aria-checked="true">
-              <span>机械敲键与呼噜音效</span>
-              <span class="cp-switch" aria-hidden="true"></span>
-            </button>
-
-            <button type="button" class="cp-pref-row cp-switch-row" id="sw-autostart" role="switch" aria-checked="false">
-              <span>开机自动启动</span>
-              <span class="cp-switch" aria-hidden="true"></span>
-            </button>
-
-            <div class="cp-pref-row">
-              <span>猫咪尺寸</span>
-              <div class="cp-mini-seg" id="pref-scale-seg">
-                <button type="button" data-scale="0.68">小巧</button>
-                <button type="button" class="active" data-scale="1">标准</button>
-                <button type="button" data-scale="1.28">大只</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="cp-card cp-prefs-actions">
-            <button type="button" class="cp-action-row" id="btn-reset-pos">↺ 重置小猫位置到右下角</button>
-            <button type="button" class="cp-action-row" id="btn-preview-visit">👀 预览双猫来访演出</button>
-            <button type="button" class="cp-action-row hidden" id="btn-mac-diag">🛡️ 输入监控权限诊断（修复按键无响应）</button>
-            <button type="button" class="cp-action-row danger hidden" id="btn-delete-account">永久注销宠物好友账号</button>
-          </div>
-        </section>
-      </main>
-
-      <!-- Quiet Minimal Apple Footer -->
       <footer class="cp-footer">
-        <span id="cp-version-label">摸摸鱼 v0.3.0</span>
-        <button type="button" class="cp-quit-btn" id="btn-quit">退出</button>
+        <span class="cp-version" id="cp-version-label">摸摸鱼 v0.4.0</span>
+        <div class="cp-footer-acts">
+          <button type="button" class="cp-upd-pill" id="btn-check-update">检查更新</button>
+          <button type="button" class="cp-quit-btn" id="btn-quit-app">退出</button>
+        </div>
       </footer>
     </div>
 

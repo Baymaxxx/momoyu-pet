@@ -2213,8 +2213,8 @@ async fn set_autostart_mode(
     .map_err(|e| e.to_string())?
 }
 
-pub(crate) const SIDE_MENU_LOGICAL_W: f64 = 336.0;
-pub(crate) const SIDE_MENU_MAX_LOGICAL_H: f64 = 516.0;
+pub(crate) const SIDE_MENU_LOGICAL_W: f64 = 344.0;
+pub(crate) const SIDE_MENU_MAX_LOGICAL_H: f64 = 576.0;
 
 /// Computes a non-overlapping physical position `(mx, my)` for the floating menu popover
 /// beside the cat window: prefers LEFT (since the cat defaults to bottom-right), then RIGHT,
@@ -2723,7 +2723,7 @@ async fn open_context_menu_with_anchor(
                 "menu",
                 tauri::WebviewUrl::App("menu.html".into()),
             )
-            .title("摸摸鱼菜单")
+            .title("摸摸鱼")
             .inner_size(lw, lh)
             .decorations(false)
             .resizable(false)
@@ -3086,10 +3086,19 @@ async fn social_rpc(
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(str::to_string);
+                let target_breed = raw_payload
+                    .get("peerBreed")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                let my_breed = Some(config::load_settings().cat_breed);
                 Some(social::OutgoingInteractionPayload {
                     kind,
                     target_name,
                     target_id,
+                    target_breed,
+                    my_breed,
                     body,
                 })
             } else {
@@ -3755,7 +3764,7 @@ fn skills_storage_set(id: String, key: String, value: serde_json::Value) -> Resu
 
 #[tauri::command]
 fn skills_open_plaza_url() {
-    updater::open_url_in_browser("https://kurocat.org/skills/");
+    updater::open_url_in_browser("https://lingjidan.cn/");
 }
 
 #[tauri::command]
@@ -5986,6 +5995,9 @@ fn is_allowed_release_url(url: &str) -> bool {
         return false;
     }
     u.starts_with("https://github.com/Baymaxxx/momoyu-pet/")
+        || u.starts_with("https://lingjidan.cn/")
+        || u.starts_with("https://www.lingjidan.cn/")
+        || u.starts_with("https://pet.lingjidan.cn/")
         || u.starts_with("https://www.dianmm.site/momoyu/")
         || u.starts_with("https://dianmm.site/momoyu/")
 }
@@ -12135,14 +12147,14 @@ mod side_menu_layout_tests {
 
     #[test]
     fn places_scheme_a_298px_side_menu_with_zero_overlap() {
-        assert!((super::SIDE_MENU_LOGICAL_W - 336.0).abs() < 1e-6);
+        assert!((super::SIDE_MENU_LOGICAL_W - 344.0).abs() < 1e-6);
         let pet = (1580, 620, 315, 410);
         let work = (0, 0, 1920, 1040);
-        let menu = (336, 516);
+        let menu = (344, 576);
         let (mx, my) = compute_side_menu_pos(pet, work, menu, 10, 10);
-        assert_eq!(mx, 1580 - 336 - 10);
+        assert_eq!(mx, 1580 - 344 - 10);
         assert!(mx + menu.0 <= pet.0);
-        assert_eq!(my, 620 + 410 - 516);
+        assert_eq!(my, 620 + 410 - 576);
     }
 
     #[test]

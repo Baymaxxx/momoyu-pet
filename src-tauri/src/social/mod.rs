@@ -78,6 +78,10 @@ pub struct OutgoingInteractionPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_breed: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_breed: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
 }
 
@@ -109,6 +113,8 @@ pub fn normalize_social_breed(raw: &str) -> &'static str {
         "orange-tabby" => "orange-tabby",
         "tuxedo" => "tuxedo",
         "siamese" => "siamese",
+        "golden-chinchilla" => "golden-chinchilla",
+        "sakura-mochi" => "sakura-mochi",
         _ => "ragdoll",
     }
 }

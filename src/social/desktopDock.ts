@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { getBreedSwatchStyle } from '../appleTheme';
+import { renderCatPortraitSvg } from './catIcons';
+import { loadProgression, resolveFriendDisplayName } from './progression';
 
 interface QuickFriendInfo {
   id: string;
@@ -22,6 +23,7 @@ interface SocialSummaryPayload {
 export interface DesktopDockController {
   notifyPointerInside: () => void;
   notifyPointerLeave: () => void;
+  refreshAlias: () => void;
 }
 
 export async function initDesktopDock(): Promise<DesktopDockController> {
@@ -55,33 +57,43 @@ export async function initDesktopDock(): Promise<DesktopDockController> {
     }, 850);
   };
 
+  const renderFriendButton = () => {
+    const active = topFriend;
+    const prog = loadProgression();
+    if (dotEl) {
+      if (active) {
+        dotEl.innerHTML = renderCatPortraitSvg(active.breed, 16, 'none');
+        dotEl.style.background = 'transparent';
+        dotEl.classList.remove('is-empty');
+      } else {
+        dotEl.innerHTML = renderCatPortraitSvg('orange-tabby', 16, 'none');
+        dotEl.style.background = 'transparent';
+        dotEl.classList.remove('is-empty');
+      }
+    }
+    if (labelEl) {
+      if (active) {
+        const displayName = resolveFriendDisplayName(prog, active.id, active.name);
+        const shortName = displayName.length > 5 ? `${displayName.slice(0, 5)}…` : displayName;
+        labelEl.textContent = `戳${shortName}`;
+      } else {
+        labelEl.textContent = signedIn ? '加搭子' : '找搭子';
+      }
+    }
+    if (pokeBtn) {
+      const displayName = active ? resolveFriendDisplayName(prog, active.id, active.name) : '';
+      pokeBtn.title = active
+        ? `一键派小猫去「${displayName}」桌面串门捣蛋`
+        : '打开工位搭子面板，添加好友或和小橘官猫互动';
+    }
+  };
+
   const applySummary = (s: SocialSummaryPayload | null | undefined) => {
     signedIn = Boolean(s?.signedIn);
     const list = Array.isArray(s?.quickFriends) ? s.quickFriends : [];
     const active = list.find((f) => !f.dnd && !f.muted) ?? list[0] ?? null;
     topFriend = active;
-    if (dotEl) {
-      if (active) {
-        dotEl.style.background = getBreedSwatchStyle(active.breed);
-        dotEl.classList.remove('is-empty');
-      } else {
-        dotEl.style.background = '';
-        dotEl.classList.add('is-empty');
-      }
-    }
-    if (labelEl) {
-      if (active) {
-        const shortName = active.name.length > 4 ? `${active.name.slice(0, 4)}…` : active.name;
-        labelEl.textContent = `戳${shortName}`;
-      } else {
-        labelEl.textContent = signedIn ? '加好友' : '找搭子';
-      }
-    }
-    if (pokeBtn) {
-      pokeBtn.title = active
-        ? `一键派小猫去「${active.name}」桌面串门捣蛋`
-        : '打开好友面板，添加工位搭子';
-    }
+    renderFriendButton();
   };
 
   if (dockEl) {
@@ -107,17 +119,19 @@ export async function initDesktopDock(): Promise<DesktopDockController> {
       return;
     }
     const target = topFriend;
+    const prog = loadProgression();
+    const displayName = resolveFriendDisplayName(prog, target.id, target.name);
     const kinds = ['mischief', 'peek', 'offer'] as const;
     const kind = kinds[pokeToggle % kinds.length];
     pokeToggle += 1;
-    const prevLabel = labelEl?.textContent ?? '';
     if (labelEl) labelEl.textContent = kind === 'offer' ? '已投喂!' : kind === 'peek' ? '去偷瞄!' : '去捣蛋!';
     pokeBtn.disabled = true;
     void invoke('social_rpc', {
       operation: 'send',
       payload: {
         petId: target.id,
-        peerName: target.name,
+        peerName: displayName,
+        peerBreed: target.breed,
         kind,
         body: '',
         clientId: crypto.randomUUID(),
@@ -127,7 +141,7 @@ export async function initDesktopDock(): Promise<DesktopDockController> {
       .finally(() => {
         window.setTimeout(() => {
           pokeBtn.disabled = false;
-          if (labelEl && prevLabel) labelEl.textContent = prevLabel;
+          renderFriendButton();
         }, 900);
       });
   });
@@ -141,20 +155,12 @@ export async function initDesktopDock(): Promise<DesktopDockController> {
   friendsBtn?.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const targetPeer = topFriend?.id ?? null;
     void invoke('open_companion_panel', {
-      tab: targetPeer ? 'room' : 'friends',
-      peerId: targetPeer,
+      tab: topFriend ? 'room' : 'friends',
+      peerId: topFriend?.id ?? null,
       pinned: true,
     }).catch(() => {});
   });
-
-  try {
-    const initial = await invoke<SocialSummaryPayload>('social_status');
-    applySummary(initial);
-  } catch {
-    // non-Tauri preview
-  }
 
   try {
     await listen<SocialSummaryPayload>('momoyu-social-summary', (ev) => {
@@ -164,8 +170,24 @@ export async function initDesktopDock(): Promise<DesktopDockController> {
     // non-Tauri preview
   }
 
+  try {
+    await listen('momoyu-progression-updated', () => {
+      renderFriendButton();
+    });
+  } catch {
+    // non-Tauri preview
+  }
+
+  try {
+    const initial = await invoke<SocialSummaryPayload>('get_social_summary');
+    applySummary(initial);
+  } catch {
+    renderFriendButton();
+  }
+
   return {
     notifyPointerInside: showDock,
     notifyPointerLeave: scheduleHide,
+    refreshAlias: renderFriendButton,
   };
 }

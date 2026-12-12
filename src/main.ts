@@ -27,6 +27,12 @@ import { applyPetInteraction, type PetInteractionEvent } from './petInteraction'
 import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
 import { initDesktopDock, type DesktopDockController } from './social/desktopDock';
 import {
+  loadProgression,
+  playWarmAtelierSound,
+  recordWeeklyKeystrokes,
+  saveProgression,
+} from './social/progression';
+import {
   CHANKE_CONFIG_EVENT,
   Chanke25DEngine,
   loadChankeConfig,
@@ -379,6 +385,106 @@ function advanceOnboardOnKey(): void {
   if (textEl) textEl.textContent = '🎉 手感不错吧？喊工位搭子一起养，互相串门捣蛋！';
   friendsBtn?.classList.remove('hidden');
   if (dismissBtn) dismissBtn.textContent = '先单机玩';
+}
+
+let atelierKeyBatchCount = 0;
+const atelierRecentKeyTimes: number[] = [];
+let atelierLastAutoMood = '';
+let atelierLastMoodPushAt = 0;
+let atelierNudgeDate = '';
+
+function onGlobalAtelierKeystroke(): void {
+  const now = Date.now();
+  atelierRecentKeyTimes.push(now);
+  atelierKeyBatchCount += 1;
+  if (atelierKeyBatchCount >= 20) {
+    recordWeeklyKeystrokes(atelierKeyBatchCount);
+    atelierKeyBatchCount = 0;
+  }
+}
+
+function startAtelierCadenceAndPomodoroLoop(): void {
+  window.setInterval(() => {
+    const now = Date.now();
+    // 1) Flush any buffered weekly keystrokes
+    if (atelierKeyBatchCount > 0) {
+      recordWeeklyKeystrokes(atelierKeyBatchCount);
+      atelierKeyBatchCount = 0;
+    }
+
+    // 2) Zero-privacy local typing cadence auto-mood (never sends keystrokes or window names)
+    while (atelierRecentKeyTimes.length > 0 && now - atelierRecentKeyTimes[0] > 60_000) {
+      atelierRecentKeyTimes.shift();
+    }
+    const cpm = atelierRecentKeyTimes.length;
+    const hr = new Date().getHours();
+    const derivedMood =
+      cpm >= 32
+        ? hr >= 21 || hr < 5
+          ? '🌙 深夜修仙中'
+          : '🔥 狂敲键盘中'
+        : cpm >= 6
+          ? '💻 专心敲字中'
+          : '🐟 发呆摸鱼中';
+    let moodMode = 'auto';
+    try {
+      moodMode = window.localStorage.getItem('momoyu_mood_mode') || 'auto';
+    } catch {}
+    if (moodMode === 'auto' && derivedMood !== atelierLastAutoMood && now - atelierLastMoodPushAt > 45_000) {
+      atelierLastAutoMood = derivedMood;
+      atelierLastMoodPushAt = now;
+      void invoke('social_rpc', { operation: 'profile', payload: { mood: derivedMood } }).catch(() => {});
+    }
+
+    // 3) Pomodoro / Hydration timer completion check
+    const prog = loadProgression();
+    if (prog.pomodoro.mode !== 'idle' && prog.pomodoro.endsAt > 0 && now >= prog.pomodoro.endsAt) {
+      const doneMode = prog.pomodoro.mode;
+      prog.pomodoro.mode = 'idle';
+      prog.pomodoro.endsAt = 0;
+      saveProgression(prog);
+      syncEngine2DState();
+      playWarmAtelierSound('unlock', settings.soundMuted === true);
+      engine?.triggerStretchDemo();
+      const msg =
+        doneMode === 'focus'
+          ? '25 分钟番茄专注达成！起身喝口水、顺手去搭子桌面串个门吧～'
+          : '已经连坐 45 分钟啦！起身喝杯温水、活动一下肩颈～';
+      friendStageCtrl?.showNotice(
+        settings.catBreed || 'ragdoll',
+        msg,
+        [
+          {
+            label: '去喊搭子歇会',
+            onClick: () => {
+              void invoke('open_companion_panel', { tab: 'friends', peerId: null, pinned: true }).catch(() => {});
+            },
+          },
+        ],
+        8000,
+      );
+    }
+
+    // 4) Gentle afternoon 3pm workday nudge (at most once/day when actively typing)
+    const d = new Date();
+    const today = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    if (d.getHours() === 15 && d.getMinutes() <= 20 && cpm >= 15 && atelierNudgeDate !== today) {
+      atelierNudgeDate = today;
+      friendStageCtrl?.showNotice(
+        settings.catBreed || 'ragdoll',
+        '下午三点啦，敲了这么久键盘，要不要给搭子递杯冰美式歇五分钟？',
+        [
+          {
+            label: '去找搭子',
+            onClick: () => {
+              void invoke('open_companion_panel', { tab: 'friends', peerId: null, pinned: true }).catch(() => {});
+            },
+          },
+        ],
+        7200,
+      );
+    }
+  }, 5000);
 }
 
 function initFirstRunOnboarding(): void {
@@ -3044,7 +3150,9 @@ function syncEngine2DState(): void {
           hasParts2d,
         )
       : shouldWearHeadphonesNow() && !hasParts2d;
-  engine.setHeadphones(useNative2dHeadset);
+  const prog2d = loadProgression();
+  const focusWearingHeadphones = prog2d.pomodoro.mode === 'focus' && prog2d.pomodoro.endsAt > Date.now();
+  engine.setHeadphones(useNative2dHeadset || prog2d.equipped.headphones || focusWearingHeadphones);
   engine.setNameTag(
     isOpen2d || hasPlazaNeck2d
       ? { enabled: false, name: '' }
@@ -3054,6 +3162,7 @@ function syncEngine2DState(): void {
           builtin: activeCat?.builtin !== false,
           collarColor,
           catNameTags: settings.catNameTags,
+          overrideName: prog2d.equipped.collarTagText.trim() || null,
         }),
   );
   engine.setTabletActive(shouldUseTabletNow());
@@ -3063,9 +3172,18 @@ function syncEngine2DState(): void {
   engine.setTrackpad(settings.trackpadEnabled === true);
   engine.onTrackpad(lastPadPoints);
   engine.setKeyboardConfig(kbLayout, kbOrient, settings.whiteKeyboard === true);
+  engine.setMechanical65Theme(
+    prog2d.equipped.keyboardTheme === 'matcha'
+      ? 'matcha'
+      : settings.whiteKeyboard === false
+        ? 'dark'
+        : 'white',
+  );
   engine.setTailKeyConfig(tailMode, tailIds);
   engine.setPrivacyMode(privacyActive);
-  engine.setCrownVisible(fishingSnapshot.crownUnlocked && fishingSnapshot.wearCrown);
+  engine.setCrownVisible((fishingSnapshot.crownUnlocked && fishingSnapshot.wearCrown) || prog2d.equipped.crown);
+  engine.setSunglassesVisible(prog2d.equipped.sunglasses);
+  engine.setDndMoonVisible((() => { try { return localStorage.getItem('momoyu_social_dnd') === '1'; } catch { return false; } })());
   engine.setSantaHatVisible(isSantaHatActive());
   engine.setEyeGazeMode(eyeGazeMode);
   engine.setFpsCap(fpsCapNum);
@@ -5644,6 +5762,9 @@ async function bootstrap(): Promise<void> {
       }
       return;
     }
+    if (!active3d && friendStageCtrl?.tryHandleClick(clientX, clientY)) {
+      return;
+    }
     const hitTag =
       active3d && engine3d
         ? engine3d.hitTestNameTagAtClientPoint(clientX, clientY)
@@ -5731,6 +5852,10 @@ async function bootstrap(): Promise<void> {
             }
           }
           break;
+        }
+        if (!p.repeat) {
+          friendStageCtrl?.onUserActivity();
+          onGlobalAtelierKeystroke();
         }
         if (!p.repeat && settings.typingSoundEnabled) {
           catAudio.playKeyDown(p.vk, computeKeySoundPan(p.vk));
@@ -6001,6 +6126,7 @@ async function bootstrap(): Promise<void> {
       is3d: !isChankeActive() && Boolean(active3d && engine3d),
     }),
     isPrivacyActive: () => privacyActive,
+    isMuted: () => settings.soundMuted === true,
     onGuestKeySlap: (vk) => {
       if (settings.typingSoundEnabled) {
         try {
@@ -6050,6 +6176,17 @@ async function bootstrap(): Promise<void> {
       }
     });
   } catch {}
+  try {
+    await listen('momoyu-progression-updated', () => {
+      syncEngine2DState();
+    });
+  } catch {}
+  try {
+    await listen<{ dnd?: boolean }>('momoyu-social-dnd-changed', (ev) => {
+      engine?.setDndMoonVisible(Boolean(ev.payload?.dnd));
+    });
+  } catch {}
+  startAtelierCadenceAndPomodoroLoop();
   initFirstRunOnboarding();
 
   await listen<{ reqId: number; pose?: string; width?: number; height?: number }>(

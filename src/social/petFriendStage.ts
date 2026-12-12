@@ -2,6 +2,15 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { applyPetInteraction, type PetInteractionTarget } from '../petInteraction';
 import { GuestCatStage } from './guestCatStage';
+import { renderCatPortraitSvg } from './catIcons';
+import {
+  awardInteractionPoints,
+  loadProgression,
+  playWarmAtelierSound,
+  queueMissedVisit,
+  resolveFriendDisplayName,
+  shiftMissedVisit,
+} from './progression';
 
 export interface FriendInteractionEvent {
   kind:
@@ -12,6 +21,9 @@ export interface FriendInteractionEvent {
     | 'mischief'
     | 'sync_typing'
     | 'whisper'
+    | 'coffee'
+    | 'fireworks'
+    | 'pomodoro'
     | 'counter_slap'
     | 'counter_caught'
     | 'counter_hug'
@@ -21,44 +33,54 @@ export interface FriendInteractionEvent {
   breed?: string;
   body?: string;
   preview?: boolean;
+  replayed?: boolean;
 }
 
 export interface FriendStageOptions {
   getTarget: () => { target: PetInteractionTarget | null; is3d: boolean };
   isPrivacyActive: () => boolean;
+  isMuted?: () => boolean;
   onAudioFeedback?: (kind: string) => void;
   onCustomPlay?: (kind: string) => boolean;
   onGuestKeySlap?: (vk: number) => void;
 }
 
-const ACTION_COPY: Record<string, { emoji: string; verb: string; emotion: string; durationMs: number }> = {
-  peek: { emoji: '👀', verb: '正探头偷瞄你的屏幕！', emotion: 'curious', durationMs: 3600 },
-  mischief: { emoji: '😈', verb: '钻上来抢拍你的键盘！', emotion: 'cross', durationMs: 3800 },
-  sync_typing: { emoji: '⚡', verb: '邀你双猫同频摸鱼！', emotion: 'happy', durationMs: 4200 },
-  offer: { emoji: '🐟', verb: '叼来小鱼干贴贴投喂！', emotion: 'chin', durationMs: 4000 },
-  wave: { emoji: '👋', verb: '串门向你的小猫招手', emotion: 'happy', durationMs: 3200 },
-  highfive: { emoji: '🐾', verb: '蹦过来和你隔空击掌！', emotion: 'chin', durationMs: 3600 },
-  whisper: { emoji: '💬', verb: '发来桌面悄悄话', emotion: 'curious', durationMs: 3400 },
-  counter_slap: { emoji: '💥', verb: '一巴掌反拍回来了！', emotion: 'cross', durationMs: 3600 },
-  counter_caught: { emoji: '😳', verb: '当场把你抓包啦！', emotion: 'curious', durationMs: 3400 },
-  counter_hug: { emoji: '💕', verb: '回礼贴贴蹭了蹭脸！', emotion: 'chin', durationMs: 3800 },
+const ACTION_COPY: Record<string, { verb: string; emotion: string; durationMs: number }> = {
+  peek: { verb: '正探头偷瞄你的屏幕，点它抓包！', emotion: 'curious', durationMs: 4200 },
+  mischief: { verb: '钻上来抢拍键盘！直接点它脑袋拍飞', emotion: 'cross', durationMs: 4600 },
+  sync_typing: { verb: '邀你双猫同频狂打 60s！', emotion: 'happy', durationMs: 4800 },
+  offer: { verb: '叼来小鱼干贴贴投喂！点它蹭蹭回礼', emotion: 'chin', durationMs: 4600 },
+  wave: { verb: '串门向你的小猫招了招手', emotion: 'happy', durationMs: 3600 },
+  highfive: { verb: '蹦过来和你隔空击掌！', emotion: 'chin', durationMs: 3800 },
+  coffee: { verb: '叼来一杯冰美式给你续命！', emotion: 'chin', durationMs: 4600 },
+  fireworks: { verb: '邀你同屏放暖金摸鱼烟花！', emotion: 'happy', durationMs: 5000 },
+  pomodoro: { verb: '邀你一起开启 25 分钟番茄专注！', emotion: 'happy', durationMs: 4800 },
+  whisper: { verb: '发来悄悄话', emotion: 'curious', durationMs: 4400 },
+  counter_slap: { verb: '一爪反拍回来了！', emotion: 'cross', durationMs: 4000 },
+  counter_caught: { verb: '当场把你抓包啦！', emotion: 'curious', durationMs: 3800 },
+  counter_hug: { verb: '贴贴蹭脸回礼啦！', emotion: 'chin', durationMs: 4200 },
 };
 
 export interface OutgoingInteractionEvent {
   kind: string;
   targetName?: string;
   targetId?: string;
+  targetBreed?: string;
+  myBreed?: string;
   body?: string;
 }
 
 export interface FriendStageController {
   triggerVisit: (payload: FriendInteractionEvent) => void;
   triggerOutgoing: (payload: OutgoingInteractionEvent) => void;
+  showNotice: (breed: string, text: string, actions?: CounterActionDef[], durationMs?: number) => void;
   onPointerMove: (clientX: number, clientY: number) => void;
+  onUserActivity: () => void;
+  tryHandleClick: (clientX: number, clientY: number) => boolean;
   setLocalDnd: (dnd: boolean) => void;
 }
 
-interface CounterActionDef {
+export interface CounterActionDef {
   label: string;
   secondary?: boolean;
   onClick: () => void;
@@ -70,9 +92,15 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
   const textEl = document.getElementById('friend-bubble-text');
   const actionsEl = document.getElementById('friend-bubble-actions');
   const closeBtn = document.getElementById('btn-friend-bubble-close');
+  const unreadBadge = document.getElementById('momoyu-unread-badge') as HTMLButtonElement | null;
+  const unreadCountEl = document.getElementById('momoyu-unread-count');
   const guestCanvas = document.getElementById('guest-cat-canvas') as HTMLCanvasElement | null;
+
   let hideTimer: number | null = null;
   let lastSenderId: string | null = null;
+  let lastSenderName = '工位搭子';
+  let lastSenderBreed = 'calico';
+  let lastUserActiveAt = Date.now();
   let localDnd = (() => {
     try {
       return window.localStorage.getItem('momoyu_social_dnd') === '1';
@@ -80,6 +108,18 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       return false;
     }
   })();
+
+  const syncUnreadBadge = () => {
+    if (!unreadBadge) return;
+    const count = loadProgression().missedVisits.length;
+    if (count > 0) {
+      if (unreadCountEl) unreadCountEl.textContent = count > 9 ? '9+' : String(count);
+      unreadBadge.classList.remove('hidden');
+    } else {
+      unreadBadge.classList.add('hidden');
+    }
+  };
+  syncUnreadBadge();
 
   const guestStage = guestCanvas
     ? new GuestCatStage(guestCanvas, {
@@ -134,13 +174,52 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     });
   }
 
-  const sendCounterMove = (peerId: string, peerName: string, kind: string, body = '') => {
+  if (unreadBadge) {
+    const stop = (ev: Event) => ev.stopPropagation();
+    unreadBadge.addEventListener('mousedown', stop);
+    unreadBadge.addEventListener('pointerdown', stop);
+    unreadBadge.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const { visit } = shiftMissedVisit();
+      syncUnreadBadge();
+      if (!visit) return;
+      triggerVisit({
+        kind: visit.kind,
+        sender: visit.senderName,
+        senderId: visit.senderId || undefined,
+        breed: visit.breed,
+        body: visit.body || undefined,
+        replayed: true,
+      });
+    });
+  }
+
+  const sendCounterMove = (peerId: string, peerName: string, peerBreed: string, kind: string, body = '') => {
     hideBubble();
+    const prog = loadProgression();
+    const res = awardInteractionPoints(prog, {
+      peerId,
+      peerDisplayName: resolveFriendDisplayName(prog, peerId, peerName),
+      kind: 'counter',
+    });
+    if (res.newlyUnlocked.length > 0) {
+      playWarmAtelierSound('unlock', opts.isMuted?.());
+    }
+    if (peerId === '__coach__') {
+      guestStage?.playOutgoingMirrorVisit({
+        kind,
+        targetName: '小橘官猫',
+        targetBreed: 'orange-tabby',
+      });
+      renderBubble('orange-tabby', `反击小橘官猫成功！互动值 +${res.awarded}`, 3800, []);
+      return;
+    }
     void invoke('social_rpc', {
       operation: 'send',
       payload: {
         petId: peerId,
         peerName,
+        peerBreed,
         kind,
         body,
         clientId: crypto.randomUUID(),
@@ -148,9 +227,9 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     }).catch(() => {});
   };
 
-  const renderBubble = (emoji: string, text: string, durationMs: number, actions: CounterActionDef[] = []) => {
+  const renderBubble = (breedId: string, text: string, durationMs: number, actions: CounterActionDef[] = []) => {
     if (!bubble || !iconEl || !textEl) return;
-    iconEl.textContent = emoji;
+    iconEl.innerHTML = renderCatPortraitSvg(breedId, 24, 'none');
     textEl.textContent = text;
     if (actionsEl) {
       actionsEl.innerHTML = '';
@@ -181,23 +260,42 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
 
   const triggerVisit = (payload: FriendInteractionEvent) => {
     if (!payload || opts.isPrivacyActive()) return;
-    if (localDnd && !payload.preview) return;
+
+    const prog = loadProgression();
+    const senderId = payload.senderId?.trim() || null;
+    const rawSender = (payload.sender || '工位搭子').trim();
+    const sender = senderId ? resolveFriendDisplayName(prog, senderId, rawSender) : rawSender;
+    const breed = payload.breed || 'calico';
+
+    // Away (>=60s idle) or DND: store into Unread Fish Badge so user NEVER misses a visit!
+    const isAway = Date.now() - lastUserActiveAt >= 60_000;
+    if (!payload.preview && !payload.replayed && (localDnd || isAway)) {
+      queueMissedVisit({
+        senderId: senderId || '',
+        senderName: sender,
+        breed,
+        kind: payload.kind,
+        body: payload.body || '',
+      });
+      syncUnreadBadge();
+      return;
+    }
 
     const meta = ACTION_COPY[payload.kind] || {
-      emoji: '🐾',
       verb: '来你的桌面串门啦',
       emotion: 'happy',
-      durationMs: 3200,
+      durationMs: 3600,
     };
-    const sender = (payload.sender || '好友小猫').trim();
-    const senderId = payload.senderId?.trim() || null;
     lastSenderId = senderId;
+    lastSenderName = sender;
+    lastSenderBreed = breed;
 
     if (guestStage) {
       guestStage.enqueueVisit({
         kind: payload.kind,
         sender,
-        breed: payload.breed,
+        breed,
+        direction: 'incoming',
       });
     }
 
@@ -218,41 +316,42 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     }
 
     opts.onAudioFeedback?.(payload.kind);
+    playWarmAtelierSound(payload.kind === 'mischief' ? 'boop' : 'bell', opts.isMuted?.());
 
     const actions: CounterActionDef[] = [];
     if (senderId && !payload.preview) {
       if (payload.kind === 'mischief' || payload.kind === 'counter_slap') {
         actions.push({
-          label: '⚡ 反拍',
-          onClick: () => sendCounterMove(senderId, sender, 'counter_slap'),
+          label: '一爪反拍',
+          onClick: () => sendCounterMove(senderId, sender, breed, 'counter_slap'),
         });
         actions.push({
-          label: '🐟 和解',
+          label: '递鱼干和解',
           secondary: true,
-          onClick: () => sendCounterMove(senderId, sender, 'offer'),
+          onClick: () => sendCounterMove(senderId, sender, breed, 'offer'),
         });
       } else if (payload.kind === 'peek') {
         actions.push({
-          label: '👀 抓到你了!',
-          onClick: () => sendCounterMove(senderId, sender, 'counter_caught'),
+          label: '抓到你啦!',
+          onClick: () => sendCounterMove(senderId, sender, breed, 'counter_caught'),
         });
-      } else if (payload.kind === 'offer') {
+      } else if (payload.kind === 'offer' || payload.kind === 'coffee') {
         actions.push({
-          label: '💕 贴贴回礼',
-          onClick: () => sendCounterMove(senderId, sender, 'counter_hug'),
+          label: '贴贴回礼',
+          onClick: () => sendCounterMove(senderId, sender, breed, 'counter_hug'),
         });
       } else if (payload.kind === 'sync_typing') {
         actions.push({
-          label: '⚡ 同频开打',
-          onClick: () => sendCounterMove(senderId, sender, 'sync_typing'),
+          label: '同频开打',
+          onClick: () => sendCounterMove(senderId, sender, breed, 'sync_typing'),
         });
       } else if (payload.kind === 'whisper') {
         actions.push({
-          label: '👍 收到',
-          onClick: () => sendCounterMove(senderId, sender, 'whisper', '收到啦！'),
+          label: '收到啦',
+          onClick: () => sendCounterMove(senderId, sender, breed, 'whisper', '收到啦！'),
         });
         actions.push({
-          label: '💬 回复',
+          label: '回复',
           secondary: true,
           onClick: () => {
             hideBubble();
@@ -262,41 +361,47 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       }
     }
 
-    const whisperBody = payload.kind === 'whisper' && payload.body ? payload.body.trim().slice(0, 36) : '';
-    const line = whisperBody ? `「${sender}」：${whisperBody}` : `「${sender}」${meta.verb}`;
-    renderBubble(meta.emoji, line, actions.length > 0 ? 7200 : 5200, actions);
+    const whisperBody = payload.kind === 'whisper' && payload.body ? payload.body.trim().slice(0, 44) : '';
+    const line = whisperBody ? `${sender}：${whisperBody}` : `${sender}${meta.verb}`;
+    renderBubble(breed, line, actions.length > 0 ? 7800 : 5400, actions);
   };
 
   const OUTGOING_COPY: Record<
     string,
-    { emoji: string; verb: string; emotion: 'happy' | 'curious' | 'chin'; slaps: number[] }
+    { verb: string; emotion: 'happy' | 'curious' | 'chin'; slaps: number[] }
   > = {
-    peek: { emoji: '👀', verb: '探头去抓包啦', emotion: 'curious', slaps: [0x46] },
-    mischief: { emoji: '😈', verb: '溜去抢拍对方键盘！', emotion: 'happy', slaps: [0x41, 0x4b, 0x53, 0x4c] },
+    peek: { verb: '探头抓包已抵达 ✓', emotion: 'curious', slaps: [0x46] },
+    mischief: { verb: '溜去抢拍对方键盘 · 已送达 ✓', emotion: 'happy', slaps: [0x41, 0x4b, 0x53, 0x4c] },
     sync_typing: {
-      emoji: '⚡',
-      verb: '开启双猫同频摸鱼！',
+      verb: '开启 60s 双猫同频狂打 ✓',
       emotion: 'happy',
       slaps: [0x41, 0x4a, 0x53, 0x4b, 0x44, 0x4c],
     },
-    highfive: { emoji: '🐾', verb: '隔空击掌！', emotion: 'chin', slaps: [0x20, 0x48] },
-    offer: { emoji: '🐟', verb: '叼起小鱼干飞奔投喂！', emotion: 'chin', slaps: [0x46, 0x4a] },
-    wave: { emoji: '👋', verb: '开心地招了招手', emotion: 'happy', slaps: [0x48] },
-    whisper: { emoji: '💬', verb: '桌面气泡已飘过去', emotion: 'happy', slaps: [0x46] },
-    counter_slap: { emoji: '💥', verb: '一巴掌反拍回去！', emotion: 'happy', slaps: [0x41, 0x4b, 0x20] },
-    counter_caught: { emoji: '👀', verb: '把对方当场抓包！', emotion: 'curious', slaps: [0x46, 0x4a] },
-    counter_hug: { emoji: '💕', verb: '贴贴蹭脸回礼！', emotion: 'chin', slaps: [0x48] },
+    highfive: { verb: '隔空击掌已送达 ✓', emotion: 'chin', slaps: [0x20, 0x48] },
+    offer: { verb: '叼起小鱼干飞奔投喂 ✓', emotion: 'chin', slaps: [0x46, 0x4a] },
+    coffee: { verb: '递上冰美式续命 ✓', emotion: 'chin', slaps: [0x46, 0x48] },
+    fireworks: { verb: '双猫暖金烟花齐放 ✓', emotion: 'happy', slaps: [0x20, 0x4a, 0x4b] },
+    pomodoro: { verb: '邀搭子同开 25m 番茄钟 ✓', emotion: 'happy', slaps: [0x46] },
+    wave: { verb: '开心招手已送达 ✓', emotion: 'happy', slaps: [0x48] },
+    whisper: { verb: '悄悄话已飘往桌面 ✓', emotion: 'happy', slaps: [0x46] },
+    counter_slap: { verb: '一爪反拍回去啦 ✓', emotion: 'happy', slaps: [0x41, 0x4b, 0x20] },
+    counter_caught: { verb: '当场把对方抓包 ✓', emotion: 'curious', slaps: [0x46, 0x4a] },
+    counter_hug: { verb: '贴贴蹭脸回礼 ✓', emotion: 'chin', slaps: [0x48] },
   };
 
   const triggerOutgoing = (payload: OutgoingInteractionEvent) => {
     if (!payload || opts.isPrivacyActive()) return;
     const meta = OUTGOING_COPY[payload.kind] || {
-      emoji: '🐾',
-      verb: '出发去串门啦',
+      verb: '出发去串门啦 ✓',
       emotion: 'happy' as const,
       slaps: [0x46],
     };
-    const targetName = (payload.targetName || '好友').trim();
+    const prog = loadProgression();
+    const rawTarget = (payload.targetName || '搭子').trim();
+    const targetName = payload.targetId
+      ? resolveFriendDisplayName(prog, payload.targetId, rawTarget)
+      : rawTarget;
+    const targetBreed = payload.targetBreed || 'calico';
 
     const { target, is3d } = opts.getTarget();
     if (target) {
@@ -304,7 +409,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
         kind: 'emotion',
         emotion: meta.emotion,
         source: 'desktop',
-        durationMs: 2600,
+        durationMs: 2800,
       });
       if (
         (payload.kind === 'wave' || payload.kind === 'peek' || payload.kind === 'whisper') &&
@@ -316,14 +421,23 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     meta.slaps.forEach((vk, i) => {
       window.setTimeout(() => opts.onGuestKeySlap?.(vk), i * 110);
     });
-    guestStage?.playOutgoingBurst(payload.kind);
+
+    // Sender-Side Dual-Cat Mirror Stage: show friend's REAL breed cat reacting inside Remote Desk Portal!
+    if (guestStage) {
+      guestStage.playOutgoingMirrorVisit({
+        kind: payload.kind === 'whisper' ? 'wave' : payload.kind,
+        targetName,
+        targetBreed,
+      });
+    }
     opts.onAudioFeedback?.(payload.kind);
+    playWarmAtelierSound(payload.kind === 'mischief' ? 'boop' : 'bell', opts.isMuted?.());
 
     const text =
       payload.kind === 'whisper' && payload.body
-        ? `飘往「${targetName}」：${payload.body.trim().slice(0, 22)}`
-        : `发往「${targetName}」· ${meta.verb}`;
-    renderBubble(meta.emoji, text, 3600, []);
+        ? payload.body.trim().slice(0, 44)
+        : `发往 ${targetName} · ${meta.verb}`;
+    renderBubble(payload.myBreed || 'ragdoll', text, 3800, []);
   };
 
   try {
@@ -359,18 +473,54 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       triggerVisit({
         kind: ev.payload?.kind || 'mischief',
         sender: ev.payload?.sender || '工位搭子',
-        breed: ev.payload?.breed || 'black',
-        preview: true,
+        senderId: ev.payload?.senderId || '__coach__',
+        breed: ev.payload?.breed || 'calico',
+        preview: ev.payload?.preview !== false,
       });
     });
   } catch {
     // non-Tauri browser preview
   }
 
+  const tryHandleClick = (clientX: number, clientY: number): boolean => {
+    if (!guestStage) return false;
+    const hit = guestStage.tryHandleClientClick(clientX, clientY);
+    if (!hit.hit) return false;
+    playWarmAtelierSound('boop', opts.isMuted?.());
+    const peerId = lastSenderId;
+    const peerName = lastSenderName;
+    const peerBreed = lastSenderBreed;
+    const counterKind =
+      hit.kind === 'offer' || hit.kind === 'coffee'
+        ? 'counter_hug'
+        : hit.kind === 'peek'
+          ? 'counter_caught'
+          : 'counter_slap';
+    if (peerId) {
+      sendCounterMove(peerId, peerName, peerBreed, counterKind);
+    }
+    const line =
+      counterKind === 'counter_hug'
+        ? `摸了摸来访的 ${peerName}，触发贴贴回礼！`
+        : counterKind === 'counter_caught'
+          ? `命中！当场把偷瞄的 ${peerName} 抓包啦！`
+          : `命中！一爪把捣蛋的 ${peerName} 拍飞反击！`;
+    renderBubble(peerBreed, line, 3600, []);
+    return true;
+  };
+
   return {
     triggerVisit,
     triggerOutgoing,
-    onPointerMove: (clientX: number, clientY: number) => guestStage?.onPointerClientMove(clientX, clientY),
+    showNotice: (breed, text, actions = [], durationMs = 4800) => renderBubble(breed, text, durationMs, actions),
+    onPointerMove: (clientX: number, clientY: number) => {
+      lastUserActiveAt = Date.now();
+      guestStage?.onPointerClientMove(clientX, clientY);
+    },
+    onUserActivity: () => {
+      lastUserActiveAt = Date.now();
+    },
+    tryHandleClick,
     setLocalDnd: (dnd: boolean) => {
       localDnd = dnd;
       if (localDnd) {

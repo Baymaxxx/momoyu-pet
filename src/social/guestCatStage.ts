@@ -1,9 +1,19 @@
-export type GuestVisitKind = 'peek' | 'mischief' | 'sync_typing' | 'highfive' | 'offer' | 'wave';
+export type GuestVisitKind =
+  | 'peek'
+  | 'mischief'
+  | 'sync_typing'
+  | 'highfive'
+  | 'offer'
+  | 'wave'
+  | 'coffee'
+  | 'fireworks'
+  | 'pomodoro';
 
 export interface GuestVisitRequest {
   kind: GuestVisitKind | string;
   sender: string;
   breed?: string;
+  direction?: 'incoming' | 'outgoing';
 }
 
 export interface GuestCatCallbacks {
@@ -129,6 +139,36 @@ const GUEST_PALETTES: Record<string, GuestPalette> = {
     tailTip: '#2c2018',
     isDark: false,
   },
+  'golden-chinchilla': {
+    fur: '#f5cf84',
+    outline: '#694a24',
+    earOuter: '#dca44a',
+    earInner: '#f7c5be',
+    eyeTop: '#3e8c38',
+    eyeBot: '#a8ea6a',
+    pupil: '#131610',
+    nose: '#ec8d8c',
+    paw: '#fff8e8',
+    pawPrint: 'rgba(220, 164, 74, 0.72)',
+    tail: '#e5b158',
+    tailTip: '#b57b28',
+    isDark: false,
+  },
+  'sakura-mochi': {
+    fur: '#fdf0f3',
+    outline: '#6d4d54',
+    earOuter: '#e7a4b5',
+    earInner: '#ffdce5',
+    eyeTop: '#3a7ce0',
+    eyeBot: '#9cd7ff',
+    pupil: '#121826',
+    nose: '#f08ea4',
+    paw: '#fff9fb',
+    pawPrint: 'rgba(231, 164, 181, 0.72)',
+    tail: '#e7a4b5',
+    tailTip: '#cf7d94',
+    isDark: false,
+  },
 };
 
 interface Particle {
@@ -147,6 +187,7 @@ interface Particle {
 
 interface ActiveVisit {
   kind: GuestVisitKind;
+  direction: 'incoming' | 'outgoing';
   sender: string;
   breed: string;
   palette: GuestPalette;
@@ -229,6 +270,7 @@ export class GuestCatStage {
       kind: normalizedKind,
       sender: (req.sender || '好友小猫').trim().slice(0, 18),
       breed: this.normalizeBreed(req.breed),
+      direction: req.direction === 'outgoing' ? 'outgoing' : 'incoming',
     };
     if (!this.active) {
       this.startVisit(item);
@@ -238,12 +280,95 @@ export class GuestCatStage {
     }
   }
 
+  /**
+   * Sender-side Mirror Stage: summons the target friend's real breed cat inside a warm
+   * "Remote Desk Portal" right next to your desktop cat so YOU visibly witness your cat
+   * pranking, feeding, peeking, or co-typing with your friend's cat!
+   */
+  public playOutgoingMirrorVisit(req: {
+    kind: GuestVisitKind | string;
+    targetName: string;
+    targetBreed?: string;
+  }): void {
+    const item: GuestVisitRequest = {
+      kind: this.normalizeKind(req.kind),
+      sender: (req.targetName || '工位搭子').trim().slice(0, 14),
+      breed: this.normalizeBreed(req.targetBreed),
+      direction: 'outgoing',
+    };
+    // Immediately play the new outgoing mirror show so rapid clicks feel responsive
+    this.startVisit(item);
+  }
+
   public isActive(): boolean {
     return this.active !== null || this.particles.length > 0;
   }
 
+  /** Direct click hit-test on the active visiting guest cat (click to counter-slap / hug!). */
+  public tryHandleClientClick(
+    clientX: number,
+    clientY: number,
+  ): { hit: boolean; kind?: GuestVisitKind; sender?: string; breed?: string } {
+    if (!this.active) return { hit: false };
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 4 || rect.height < 4) return { hit: false };
+    const lx = clientX - rect.left;
+    const ly = clientY - rect.top;
+    const dist = Math.hypot(lx - this.lastGuestCenterX, ly - this.lastGuestCenterY);
+    if (dist > 64) return { hit: false };
+
+    const now = performance.now();
+    const { kind, sender, breed } = this.active;
+    const labelMap: Record<GuestVisitKind, string> = {
+      mischief: '一爪拍飞!',
+      peek: '抓到你啦!',
+      offer: '贴贴回礼!',
+      sync_typing: '默契击掌!',
+      highfive: '击掌回礼!',
+      wave: '摇尾回礼!',
+      coffee: '干杯续命!',
+      fireworks: '烟花同庆!',
+      pomodoro: '一起专注!',
+    };
+    const isPlayfulSlap = kind === 'mischief' || kind === 'peek';
+    for (let i = 0; i < 7; i++) {
+      const ang = (i / 7) * Math.PI * 2;
+      this.spawnParticle({
+        kind: isPlayfulSlap ? (i % 2 === 0 ? 'spark' : 'pawprint') : (i % 2 === 0 ? 'heart' : 'star'),
+        x: this.lastGuestCenterX,
+        y: this.lastGuestCenterY - 8,
+        vx: Math.cos(ang) * (54 + i * 5),
+        vy: Math.sin(ang) * (44 + i * 4) - 24,
+        size: 11 + (i % 3) * 2,
+        rot: ang * 0.3,
+        color: i % 2 === 0 ? '#e46835' : '#f0b443',
+        born: now,
+        life: 920,
+      });
+    }
+    this.spawnParticle({
+      kind: 'text',
+      x: this.lastGuestCenterX,
+      y: Math.max(26, this.lastGuestCenterY - 46),
+      vx: 0,
+      vy: -22,
+      size: 11.5,
+      rot: 0,
+      color: '#e46835',
+      label: labelMap[kind] || '贴贴回礼!',
+      born: now,
+      life: 1150,
+    });
+    this.callbacks.onHostReaction?.(isPlayfulSlap ? 'happy' : 'chin');
+    // Fast playful retreat after being bonked / hugged
+    const elapsed = now - this.active.startAt;
+    this.active.durationMs = Math.min(this.active.durationMs, elapsed + 520);
+    this.active.startledUntil = now + 700;
+    return { hit: true, kind, sender, breed };
+  }
+
   /** Plays an energetic outgoing burst on the sender's desktop when sending a friend interaction. */
-  public playOutgoingBurst(rawKind: string): void {
+  public playOutgoingBurst(rawKind: string, opts?: { suppressTextLabel?: boolean }): void {
     const kind = this.normalizeKind(rawKind);
     // Unhide BEFORE measuring bounding rect so a previously display:none canvas gets real dimensions!
     this.canvas.classList.remove('hidden');
@@ -292,7 +417,7 @@ export class GuestCatStage {
           vy: (-30 + spreadY * 0.65) * scale,
           size: (13 + (i % 2) * 3) * scale,
           rot: 0.2 * i,
-          color: i % 2 === 0 ? '#a855f7' : '#ff7b54',
+          color: i % 2 === 0 ? '#e46835' : '#f0b443',
           born: now + delay,
           life: 1700,
         });
@@ -305,7 +430,7 @@ export class GuestCatStage {
           vy: (-40 + spreadY * 0.45) * scale,
           size: (14 + (i % 2) * 3) * scale,
           rot: 0,
-          color: i % 2 === 0 ? '#007aff' : '#34c759',
+          color: i % 2 === 0 ? '#e46835' : '#4ba673',
           born: now + delay,
           life: 1800,
         });
@@ -318,38 +443,40 @@ export class GuestCatStage {
           vy: (-36 + spreadY * 0.4) * scale,
           size: (13 + (i % 2) * 2) * scale,
           rot: 0,
-          color: kind === 'peek' ? '#007aff' : '#ff9f1c',
+          color: kind === 'peek' ? '#e46835' : '#f0b443',
           born: now + delay,
           life: 1750,
         });
       }
     }
-    const labelByRaw: Record<string, string> = {
-      peek: '偷偷探头 →',
-      mischief: '溜去捣蛋 →',
-      sync_typing: '同频连击 →',
-      highfive: '隔空击掌 →',
-      offer: '送小鱼干 →',
-      wave: '招招手 →',
-      whisper: '悄悄话 →',
-      counter_slap: '反拍回去! →',
-      counter_caught: '抓到你啦! →',
-      counter_hug: '贴贴回礼 →',
-    };
-    const rawKey = (rawKind || '').toLowerCase();
-    this.spawnParticle({
-      kind: 'text',
-      x: Math.min(w - 64, ox + 10 * scale),
-      y: oy - 30 * scale,
-      vx: 14 * scale,
-      vy: -18 * scale,
-      size: Math.max(10.5, 12.5 * scale),
-      rot: 0,
-      color: '#ffffff',
-      label: labelByRaw[rawKey] || labelByRaw[kind] || '出发串门 →',
-      born: now,
-      life: 1950,
-    });
+    if (!opts?.suppressTextLabel) {
+      const labelByRaw: Record<string, string> = {
+        peek: '偷偷探头 →',
+        mischief: '溜去捣蛋 →',
+        sync_typing: '同频连击 →',
+        highfive: '隔空击掌 →',
+        offer: '送小鱼干 →',
+        wave: '招招手 →',
+        whisper: '悄悄话 →',
+        counter_slap: '反拍回去! →',
+        counter_caught: '抓到你啦! →',
+        counter_hug: '贴贴回礼 →',
+      };
+      const rawKey = (rawKind || '').toLowerCase();
+      this.spawnParticle({
+        kind: 'text',
+        x: Math.min(w - 64, ox + 10 * scale),
+        y: oy - 30 * scale,
+        vx: 14 * scale,
+        vy: -18 * scale,
+        size: Math.max(10.5, 12.5 * scale),
+        rot: 0,
+        color: '#e46835',
+        label: labelByRaw[rawKey] || labelByRaw[kind] || '出发串门 →',
+        born: now,
+        life: 1950,
+      });
+    }
     this.ensureLoop();
   }
 
@@ -377,6 +504,12 @@ export class GuestCatStage {
       case 'offer':
       case 'counter_hug':
         return 'offer';
+      case 'coffee':
+        return 'coffee';
+      case 'fireworks':
+        return 'fireworks';
+      case 'pomodoro':
+        return 'pomodoro';
       default:
         return 'wave';
     }
@@ -391,16 +524,21 @@ export class GuestCatStage {
   private startVisit(req: GuestVisitRequest): void {
     const kind = this.normalizeKind(req.kind);
     const breed = this.normalizeBreed(req.breed);
+    const direction = req.direction === 'outgoing' ? 'outgoing' : 'incoming';
     const durationByKind: Record<GuestVisitKind, number> = {
-      peek: 5200,
-      mischief: 5400,
+      peek: direction === 'outgoing' ? 4200 : 5200,
+      mischief: direction === 'outgoing' ? 4400 : 5400,
       sync_typing: 5800,
-      highfive: 4800,
-      offer: 5600,
-      wave: 4800,
+      highfive: 4400,
+      offer: direction === 'outgoing' ? 4600 : 5600,
+      wave: 4200,
+      coffee: direction === 'outgoing' ? 4500 : 5400,
+      fireworks: direction === 'outgoing' ? 4800 : 5800,
+      pomodoro: 4600,
     };
     this.active = {
       kind,
+      direction,
       sender: req.sender,
       breed,
       palette: GUEST_PALETTES[breed] ?? GUEST_PALETTES.black,
@@ -509,7 +647,244 @@ export class GuestCatStage {
     let pawAction: 'idle' | 'wave' | 'slap' | 'highfive' | 'hold_fish' = 'idle';
     let hopY = 0;
 
-    if (v.kind === 'peek') {
+    if (v.direction === 'outgoing') {
+      // SENDER-SIDE MIRROR STAGE: show target friend's cat inside a cozy warm portal reacting live!
+      const slide = clamp01(presence);
+      gx = w + 54 * scale - slide * (w * 0.25 + 48 * scale);
+      gy = h * 0.54;
+      rot = -0.04;
+      expression = 'normal';
+      pawAction = 'idle';
+
+      // Draw warm translucent "Remote Desk Portal" card behind target cat
+      ctx.save();
+      ctx.globalAlpha = slide * 0.92;
+      const portalW = 92 * scale;
+      const portalH = 104 * scale;
+      ctx.fillStyle = 'rgba(250, 246, 239, 0.72)';
+      ctx.strokeStyle = 'rgba(228, 104, 53, 0.52)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 3]);
+      this.roundRect(ctx, gx - portalW * 0.5, gy - portalH * 0.56, portalW, portalH, 16 * scale);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      if (v.kind === 'mischief') {
+        const hitPhase = u > 0.22 && u < 0.80;
+        const jolt = hitPhase ? Math.abs(Math.sin(now * 0.028)) * -9 * scale : 0;
+        gy = h * 0.55 + jolt;
+        rot = hitPhase ? Math.sin(now * 0.035) * 0.14 : -0.03;
+        expression = hitPhase ? 'cheeky' : 'curious';
+        pawAction = hitPhase ? 'slap' : 'idle';
+        const targetHits = hitPhase ? Math.floor(((u - 0.22) / 0.58) * 4) + 1 : v.slapsDone;
+        const keys = [0x46, 0x4a, 0x4b, 0x20];
+        while (v.slapsDone < targetHits && v.slapsDone < 4) {
+          v.slapsDone += 1;
+          this.callbacks.onKeySlap?.(keys[v.slapsDone % keys.length]);
+          // Flying mischief pawprint & spark arcing from YOUR cat -> FRIEND's cat!
+          this.spawnParticle({
+            kind: v.slapsDone % 2 === 0 ? 'spark' : 'pawprint',
+            x: w * 0.48,
+            y: h * 0.56,
+            vx: (gx - w * 0.48) * 2.1,
+            vy: -42 * scale,
+            size: 13 * scale,
+            rot: 0.25,
+            color: v.slapsDone % 2 === 0 ? '#e46835' : '#f0b443',
+            born: now,
+            life: 480,
+          });
+        }
+        if (!v.reactionFired && u > 0.34) {
+          v.reactionFired = true;
+          this.spawnParticle({
+            kind: 'text',
+            x: gx,
+            y: gy - 68 * scale,
+            vx: 0,
+            vy: -16,
+            size: 11,
+            rot: 0.04,
+            color: '#e46835',
+            label: '别踩我键盘!',
+            born: now,
+            life: 1350,
+          });
+        }
+      } else if (v.kind === 'offer') {
+        const fed = u > 0.36;
+        const nuzzle = fed && u < 0.78 ? Math.sin(((u - 0.36) / 0.42) * Math.PI) : 0;
+        gy = h * 0.55 - nuzzle * 5 * scale;
+        rot = -nuzzle * 0.1;
+        expression = fed ? 'happy' : 'curious';
+        pawAction = fed ? 'hold_fish' : 'wave';
+        // Draw flying fish arcing from YOUR cat -> FRIEND's cat before landing!
+        if (u > 0.10 && u <= 0.38) {
+          const ft = clamp01((u - 0.10) / 0.28);
+          const fx = w * 0.47 + (gx - w * 0.47) * ft;
+          const fy = h * 0.54 - Math.sin(ft * Math.PI) * 44 * scale;
+          this.drawLittleFish(ctx, fx, fy, 1.08 * scale);
+        }
+        if (!v.reactionFired && fed) {
+          v.reactionFired = true;
+          for (let i = 0; i < 4; i++) {
+            this.spawnParticle({
+              kind: 'heart',
+              x: gx + (i - 1.5) * 14 * scale,
+              y: gy - 26 * scale,
+              vx: (i - 1.5) * 10,
+              vy: -28 - i * 4,
+              size: 11 * scale,
+              rot: 0,
+              color: i % 2 === 0 ? '#e46835' : '#ec7a8c',
+              born: now + i * 80,
+              life: 1150,
+            });
+          }
+          this.spawnParticle({
+            kind: 'text',
+            x: gx,
+            y: gy - 68 * scale,
+            vx: 0,
+            vy: -14,
+            size: 11,
+            rot: 0,
+            color: '#e46835',
+            label: '好香贴贴!',
+            born: now,
+            life: 1400,
+          });
+        }
+      } else if (v.kind === 'peek') {
+        const caught = u > 0.34;
+        const hop = caught && u < 0.58 ? Math.sin(((u - 0.34) / 0.24) * Math.PI) * -9 * scale : 0;
+        gy = h * 0.54 + hop;
+        rot = caught ? 0.08 : -0.05;
+        expression = caught ? 'curious' : 'wink';
+        pawAction = caught ? 'wave' : 'idle';
+        if (!v.reactionFired && caught) {
+          v.reactionFired = true;
+          this.spawnParticle({
+            kind: 'text',
+            x: gx,
+            y: gy - 68 * scale,
+            vx: 0,
+            vy: -14,
+            size: 11,
+            rot: -0.04,
+            color: '#e46835',
+            label: '被你抓包啦!',
+            born: now,
+            life: 1350,
+          });
+        }
+      } else if (v.kind === 'coffee') {
+        const landed = u > 0.34;
+        gy = h * 0.55 - (landed ? Math.sin(now * 0.01) * 4 * scale : 0);
+        expression = landed ? 'happy' : 'curious';
+        pawAction = landed ? 'hold_fish' : 'wave';
+        if (!v.reactionFired && landed) {
+          v.reactionFired = true;
+          for (let i = 0; i < 5; i++) {
+            this.spawnParticle({
+              kind: i % 2 === 0 ? 'spark' : 'heart',
+              x: gx + (i - 2) * 11 * scale,
+              y: gy - 26 * scale,
+              vx: (i - 2) * 9,
+              vy: -32 - i * 4,
+              size: 10 * scale,
+              rot: 0,
+              color: i % 2 === 0 ? '#a46438' : '#e46835',
+              born: now + i * 70,
+              life: 1200,
+            });
+          }
+          this.spawnParticle({
+            kind: 'text',
+            x: gx,
+            y: gy - 68 * scale,
+            vx: 0,
+            vy: -14,
+            size: 11,
+            rot: 0,
+            color: '#e46835',
+            label: '冰美式续命成功!',
+            born: now,
+            life: 1450,
+          });
+        }
+      } else if (v.kind === 'fireworks') {
+        gy = h * 0.55 + Math.abs(Math.sin(now * 0.02)) * -7 * scale;
+        expression = 'happy';
+        pawAction = 'wave';
+        if (!v.reactionFired && u > 0.18) {
+          v.reactionFired = true;
+          const centers = [
+            { cx: w * 0.34, cy: h * 0.24, col: '#e46835' },
+            { cx: w * 0.68, cy: h * 0.20, col: '#f0b443' },
+            { cx: w * 0.52, cy: h * 0.16, col: '#ec7a8c' },
+          ];
+          centers.forEach((b, bIdx) => {
+            for (let k = 0; k < 8; k++) {
+              const ang = (k / 8) * Math.PI * 2;
+              this.spawnParticle({
+                kind: k % 2 === 0 ? 'star' : 'spark',
+                x: b.cx,
+                y: b.cy,
+                vx: Math.cos(ang) * (46 + bIdx * 6),
+                vy: Math.sin(ang) * (46 + bIdx * 6),
+                size: 10 * scale,
+                rot: ang,
+                color: b.col,
+                born: now + bIdx * 240,
+                life: 1100,
+              });
+            }
+          });
+          this.spawnParticle({
+            kind: 'text',
+            x: w * 0.52,
+            y: h * 0.28,
+            vx: 0,
+            vy: -14,
+            size: 11.5,
+            rot: 0,
+            color: '#e46835',
+            label: '双猫烟花庆功!',
+            born: now + 120,
+            life: 1600,
+          });
+        }
+      } else {
+        // sync_typing / wave / highfive / pomodoro outgoing mirror
+        gy = h * 0.56 + Math.abs(Math.sin(now * 0.02)) * -5 * scale;
+        expression = 'happy';
+        pawAction = v.kind === 'sync_typing' ? 'slap' : 'wave';
+        if (!v.reactionFired && u > 0.28) {
+          v.reactionFired = true;
+          this.spawnParticle({
+            kind: 'text',
+            x: gx,
+            y: gy - 68 * scale,
+            vx: 0,
+            vy: -14,
+            size: 11,
+            rot: 0,
+            color: '#e46835',
+            label:
+              v.kind === 'sync_typing'
+                ? '双猫同频冲!'
+                : v.kind === 'pomodoro'
+                  ? '一起专注 25m!'
+                  : '已送到对方桌面 ✓',
+            born: now,
+            life: 1350,
+          });
+        }
+      }
+    } else if (v.kind === 'peek') {
       const startled = now < v.startledUntil ? 1 : 0;
       const slideIn = Math.min(1, presence) + startled * 0.22;
       gx = w + 38 * scale - slideIn * 72 * scale;
@@ -589,7 +964,7 @@ export class GuestCatStage {
           vy: -32,
           size: 13 * scale,
           rot: 0,
-          color: '#c8f538',
+          color: '#e46835',
           born: now,
           life: 880,
         });
@@ -602,7 +977,7 @@ export class GuestCatStage {
             vy: -18,
             size: 11.5,
             rot: 0,
-            color: '#c8f538',
+            color: '#e46835',
             label: `同频连击 ×${v.comboCount}`,
             born: now,
             life: 1100,
@@ -740,17 +1115,22 @@ export class GuestCatStage {
       const bx = Math.min(w - 58, Math.max(58, gx - 4 * scale));
       const by = Math.max(20, gy - 54 * scale);
       ctx.font = '700 10.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      const label = v.sender;
+      const label =
+        v.direction === 'outgoing'
+          ? u < 0.22
+            ? `连线 ${v.sender}…`
+            : `${v.sender} · 已抵达 ✓`
+          : v.sender;
       const tw = ctx.measureText(label).width;
       const pw = tw + 16;
       const ph = 20;
-      ctx.fillStyle = 'rgba(20, 22, 28, 0.88)';
-      ctx.strokeStyle = 'rgba(200, 245, 56, 0.65)';
-      ctx.lineWidth = 1.1;
+      ctx.fillStyle = 'rgba(250, 246, 239, 0.96)';
+      ctx.strokeStyle = 'rgba(228, 104, 53, 0.58)';
+      ctx.lineWidth = 1.15;
       this.roundRect(ctx, bx - pw / 2, by - ph / 2, pw, ph, 10);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#f8fafc';
+      ctx.fillStyle = '#27201b';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(label, bx, by + 0.5);
@@ -1112,12 +1492,15 @@ export class GuestCatStage {
         ctx.arc(r * 1.1, -r * 0.9, r * 0.48, 0, Math.PI * 2);
         ctx.fill();
       } else if (p.kind === 'text' && p.label) {
-        ctx.font = `800 ${p.size}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
+        ctx.font = `700 ${p.size}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
         const tw = ctx.measureText(p.label).width;
-        ctx.fillStyle = 'rgba(20, 22, 28, 0.88)';
-        this.roundRect(ctx, -tw / 2 - 8, -11, tw + 16, 22, 11);
+        ctx.fillStyle = 'rgba(250, 246, 239, 0.96)';
+        ctx.strokeStyle = 'rgba(114, 86, 56, 0.24)';
+        ctx.lineWidth = 1;
+        this.roundRect(ctx, -tw / 2 - 9, -11.5, tw + 18, 23, 11.5);
         ctx.fill();
-        ctx.fillStyle = p.color;
+        ctx.stroke();
+        ctx.fillStyle = p.color === '#ffffff' ? '#27201b' : p.color;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(p.label, 0, 0.5);
