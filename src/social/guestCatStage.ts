@@ -324,14 +324,19 @@ export class GuestCatStage {
         });
       }
     }
-    const labelMap: Record<GuestVisitKind, string> = {
+    const labelByRaw: Record<string, string> = {
       peek: '偷偷探头 →',
       mischief: '溜去捣蛋 →',
       sync_typing: '同频连击 →',
       highfive: '隔空击掌 →',
       offer: '送小鱼干 →',
       wave: '招招手 →',
+      whisper: '悄悄话 →',
+      counter_slap: '反拍回去! →',
+      counter_caught: '抓到你啦! →',
+      counter_hug: '贴贴回礼 →',
     };
+    const rawKey = (rawKind || '').toLowerCase();
     this.spawnParticle({
       kind: 'text',
       x: Math.min(w - 64, ox + 10 * scale),
@@ -341,7 +346,7 @@ export class GuestCatStage {
       size: Math.max(10.5, 12.5 * scale),
       rot: 0,
       color: '#ffffff',
-      label: labelMap[kind] || '出发串门 →',
+      label: labelByRaw[rawKey] || labelByRaw[kind] || '出发串门 →',
       born: now,
       life: 1950,
     });
@@ -359,14 +364,18 @@ export class GuestCatStage {
   private normalizeKind(raw: string): GuestVisitKind {
     switch ((raw || '').toLowerCase()) {
       case 'peek':
+      case 'whisper':
         return 'peek';
       case 'mischief':
+      case 'counter_slap':
         return 'mischief';
       case 'sync_typing':
         return 'sync_typing';
       case 'highfive':
+      case 'counter_caught':
         return 'highfive';
       case 'offer':
+      case 'counter_hug':
         return 'offer';
       default:
         return 'wave';

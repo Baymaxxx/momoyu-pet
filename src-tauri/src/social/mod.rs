@@ -38,6 +38,14 @@ pub struct QuickFriendSummary {
     pub id: String,
     pub name: String,
     pub breed: String,
+    #[serde(default)]
+    pub mood: String,
+    #[serde(default)]
+    pub dnd: bool,
+    #[serde(default)]
+    pub today_interactions: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seen_at: Option<String>,
     pub unread: u64,
     pub muted: bool,
 }
@@ -52,6 +60,8 @@ pub struct SocialSummary {
     pub pending_invite: Option<String>,
     pub pet_id: Option<String>,
     pub pet_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mood: Option<String>,
     pub dnd: bool,
     pub unread_count: u64,
     pub incoming_requests: u64,
@@ -67,6 +77,8 @@ pub struct OutgoingInteractionPayload {
     pub target_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -78,6 +90,8 @@ pub struct FriendInteractionPayload {
     pub sender_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub breed: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
 }
 
 struct SocialInner {
@@ -624,7 +638,7 @@ fn http_post_json(url: &str, bearer: Option<&str>, body: &Value) -> Result<(u16,
         seq
     );
     let mut cfg_text = String::from("header = \"Content-Type: application/json\"\n");
-    cfg_text.push_str("header = \"User-Agent: Momoyu-Pet/0.2.1\"\n");
+    cfg_text.push_str("header = \"User-Agent: Momoyu-Pet/0.3.0\"\n");
     if let Some(tok) = bearer {
         // Token only contains hex characters; write inside 0600 temp file so it never appears in argv/ps.
         let clean: String = tok.chars().filter(|c| c.is_ascii_hexdigit()).collect();
@@ -769,7 +783,7 @@ fn http_post_json(url: &str, bearer: Option<&str>, body: &Value) -> Result<(u16,
 
     let body_bytes =
         serde_json::to_vec(body).map_err(|e| format!("构造好友请求失败: {e}"))?;
-    let ua_w = to_wide("Momoyu-Pet/0.2.1");
+    let ua_w = to_wide("Momoyu-Pet/0.3.0");
     let access_type = if host == "127.0.0.1" || host.eq_ignore_ascii_case("localhost") {
         WINHTTP_ACCESS_TYPE_NO_PROXY
     } else {
@@ -1149,11 +1163,16 @@ impl SocialManager {
             .get("breed")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string());
+        let body = val
+            .get("body")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
         Some(FriendInteractionPayload {
             kind,
             sender,
             sender_id,
             breed,
+            body,
         })
     }
 
@@ -1199,6 +1218,9 @@ impl SocialManager {
         if let Some(name) = profile.get("name").and_then(|v| v.as_str()) {
             g.summary.pet_name = Some(name.to_string());
         }
+        if let Some(mood) = profile.get("mood").and_then(|v| v.as_str()) {
+            g.summary.mood = Some(mood.to_string());
+        }
         if let Some(dnd) = profile.get("dnd").and_then(|v| v.as_bool()) {
             g.summary.dnd = dnd;
         }
@@ -1213,6 +1235,9 @@ impl SocialManager {
             }
             if let Some(name) = profile.get("name").and_then(|v| v.as_str()) {
                 g.summary.pet_name = Some(name.to_string());
+            }
+            if let Some(mood) = profile.get("mood").and_then(|v| v.as_str()) {
+                g.summary.mood = Some(mood.to_string());
             }
             if let Some(dnd) = profile.get("dnd").and_then(|v| v.as_bool()) {
                 g.summary.dnd = dnd;
@@ -1233,12 +1258,31 @@ impl SocialManager {
                         c.get("breed").and_then(|v| v.as_str()).unwrap_or("ragdoll"),
                     )
                     .to_string();
+                    let mood = c
+                        .get("mood")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or("🐟 摸鱼中")
+                        .to_string();
+                    let dnd = c.get("dnd").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let today_interactions = c
+                        .get("todayInteractions")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0);
+                    let last_seen_at = c
+                        .get("lastSeenAt")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string());
                     let muted = c.get("muted").and_then(|v| v.as_bool()).unwrap_or(false);
                     if !id.is_empty() {
                         quick_friends.push(QuickFriendSummary {
                             id,
                             name,
                             breed,
+                            mood,
+                            dnd,
+                            today_interactions,
+                            last_seen_at,
                             unread: c_unread,
                             muted,
                         });
@@ -1247,8 +1291,13 @@ impl SocialManager {
                 unread += c_unread;
             }
         }
-        quick_friends.sort_by(|a, b| b.unread.cmp(&a.unread).then_with(|| a.name.cmp(&b.name)));
-        quick_friends.truncate(4);
+        quick_friends.sort_by(|a, b| {
+            b.unread
+                .cmp(&a.unread)
+                .then_with(|| b.today_interactions.cmp(&a.today_interactions))
+                .then_with(|| a.name.cmp(&b.name))
+        });
+        quick_friends.truncate(20);
         let incoming = home
             .get("requests")
             .and_then(|v| v.as_array())
@@ -1553,18 +1602,32 @@ mod tests {
 
         let mgr = SocialManager::new(None);
         mgr.update_summary_from_home(&json!({
-            "profile": { "id": "42123CA90150", "name": "摸摸鱼", "dnd": false },
+            "profile": { "id": "42123CA90150", "name": "摸摸鱼", "mood": "🔥 狂打代码", "dnd": false },
             "contacts": [
-                { "id": "156246CCCF8D", "name": "Win三花", "breed": "calico", "friend": true, "unread": 2, "muted": false },
+                { "id": "156246CCCF8D", "name": "Win三花", "breed": "calico", "mood": "☕ 喝奶茶", "dnd": false, "todayInteractions": 6, "friend": true, "unread": 2, "muted": false },
                 { "id": "AAAAAAAAAAAA", "name": "历史对话", "breed": "black", "friend": false, "unread": 0, "muted": false }
             ],
             "requests": []
         }));
         let s = mgr.summary();
+        assert_eq!(s.mood.as_deref(), Some("🔥 狂打代码"));
         assert_eq!(s.friend_count, 1);
         assert_eq!(s.quick_friends.len(), 1);
         assert_eq!(s.quick_friends[0].id, "156246CCCF8D");
         assert_eq!(s.quick_friends[0].breed, "calico");
+        assert_eq!(s.quick_friends[0].mood, "☕ 喝奶茶");
+        assert_eq!(s.quick_friends[0].today_interactions, 6);
         assert_eq!(s.quick_friends[0].unread, 2);
+
+        let parsed = SocialManager::parse_interaction_value(&json!({
+            "kind": "whisper",
+            "sender": "Win三花",
+            "senderId": "156246CCCF8D",
+            "breed": "calico",
+            "body": "走喝奶茶去！"
+        }))
+        .expect("whisper payload");
+        assert_eq!(parsed.kind, "whisper");
+        assert_eq!(parsed.body.as_deref(), Some("走喝奶茶去！"));
     }
 }

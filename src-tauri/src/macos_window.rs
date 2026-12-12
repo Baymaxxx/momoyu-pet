@@ -1944,7 +1944,7 @@ pub fn present_menu_window(
                         full,
                         visible,
                         crate::SIDE_MENU_LOGICAL_W,
-                        608.0,
+                        crate::SIDE_MENU_MAX_LOGICAL_H,
                         10.0,
                     );
                     native.setFrame_display(

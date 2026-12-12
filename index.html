@@ -20,10 +20,23 @@
     </div>
     <div id="agent-bubble" class="agent-bubble-stack hidden" role="status" aria-live="polite"></div>
 
-    <div id="friend-interaction-bubble" class="friend-interaction-bubble hidden" role="button" tabindex="0" title="点击打开宠物好友窗口">
-      <span class="friend-bubble-icon" id="friend-bubble-icon" aria-hidden="true">🐾</span>
-      <span class="friend-bubble-text" id="friend-bubble-text"></span>
-      <button class="friend-bubble-close" id="btn-friend-bubble-close" type="button" title="关闭" aria-label="关闭">×</button>
+    <div id="friend-interaction-bubble" class="friend-interaction-bubble hidden" role="button" tabindex="0" title="点击打开宠物好友面板">
+      <div class="friend-bubble-main">
+        <span class="friend-bubble-icon" id="friend-bubble-icon" aria-hidden="true">🐾</span>
+        <span class="friend-bubble-text" id="friend-bubble-text"></span>
+        <button class="friend-bubble-close" id="btn-friend-bubble-close" type="button" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div class="friend-bubble-actions hidden" id="friend-bubble-actions"></div>
+    </div>
+
+    <div id="momoyu-desktop-dock" class="momoyu-desktop-dock" aria-label="摸摸鱼桌面快捷胶囊">
+      <button type="button" class="dock-pill-btn dock-friend-btn" id="dock-btn-poke" title="一键戳搭子">
+        <span class="dock-friend-dot is-empty" id="dock-friend-dot" aria-hidden="true"></span>
+        <span id="dock-friend-label">找搭子</span>
+      </button>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <button type="button" class="dock-pill-btn" id="dock-btn-cats" title="换猫画廊">换猫</button>
+      <button type="button" class="dock-pill-btn" id="dock-btn-friends" title="打开好友串门与悄悄话">串门</button>
     </div>
 
     <div id="momoyu-onboard-pill" class="momoyu-onboard-pill hidden" role="status" aria-live="polite">

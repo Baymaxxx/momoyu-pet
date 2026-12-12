@@ -1370,6 +1370,7 @@ pub struct AppState {
     pub menu_creating: Arc<AtomicBool>,
     pub wardrobe_creating: Arc<AtomicBool>,
     pub wardrobe_keep_open: Arc<AtomicBool>,
+    pub menu_pinned: Arc<AtomicBool>,
     pub live_creating: Arc<AtomicBool>,
     pub menu_close_gen: Arc<AtomicU64>,
     pub wardrobe_close_gen: Arc<AtomicU64>,
@@ -2212,7 +2213,8 @@ async fn set_autostart_mode(
     .map_err(|e| e.to_string())?
 }
 
-pub(crate) const SIDE_MENU_LOGICAL_W: f64 = 298.0;
+pub(crate) const SIDE_MENU_LOGICAL_W: f64 = 336.0;
+pub(crate) const SIDE_MENU_MAX_LOGICAL_H: f64 = 516.0;
 
 /// Computes a non-overlapping physical position `(mx, my)` for the floating menu popover
 /// beside the cat window: prefers LEFT (since the cat defaults to bottom-right), then RIGHT,
@@ -2348,7 +2350,7 @@ fn side_menu_geometry(
         pet_rect = (px, py, trimmed_w.min(pw), ph);
     }
     let mon_logical_h = work_area.3 as f64 / sf.max(0.5);
-    let menu_logical_h = (mon_logical_h - 24.0).clamp(360.0, 484.0);
+    let menu_logical_h = (mon_logical_h - 24.0).clamp(360.0, SIDE_MENU_MAX_LOGICAL_H);
     let mw = (SIDE_MENU_LOGICAL_W * sf).round() as i32;
     let mh = (menu_logical_h * sf).round() as i32;
     let gap = (10.0 * sf).round() as i32;
@@ -2501,7 +2503,7 @@ fn tray_menu_geometry(
     };
 
     let mon_logical_h = work_area.3 as f64 / sf;
-    let menu_logical_h = (mon_logical_h - 24.0).clamp(360.0, 484.0);
+    let menu_logical_h = (mon_logical_h - 24.0).clamp(360.0, SIDE_MENU_MAX_LOGICAL_H);
     let mw = (SIDE_MENU_LOGICAL_W * sf).round() as i32;
     let mh = (menu_logical_h * sf).round() as i32;
     let pad = (10.0 * sf).round() as i32;
@@ -2668,7 +2670,7 @@ async fn open_context_menu_with_anchor(
     close_wardrobe_window_inner(&app);
     #[cfg(target_os = "macos")]
     let geom = match tray_anchor {
-        Some(_) => Some((0, 0, SIDE_MENU_LOGICAL_W, 484.0, 0u32, 0u32)),
+        Some(_) => Some((0, 0, SIDE_MENU_LOGICAL_W, SIDE_MENU_MAX_LOGICAL_H, 0u32, 0u32)),
         None => side_menu_geometry(&app, visual_bounds),
     };
     #[cfg(not(target_os = "macos"))]
@@ -2761,7 +2763,9 @@ async fn open_context_menu_with_anchor(
                 }
                 tauri::WindowEvent::Focused(false) => {
                     let state = app_ev.state::<AppState>();
-                    if state.wardrobe_keep_open.load(Ordering::Acquire) {
+                    if state.wardrobe_keep_open.load(Ordering::Acquire)
+                        || state.menu_pinned.load(Ordering::Acquire)
+                    {
                         return;
                     }
                     let elapsed = state.menu_opened_at.lock().unwrap().elapsed();
@@ -2773,6 +2777,7 @@ async fn open_context_menu_with_anchor(
                             let state = handle.state::<AppState>();
                             if !state.menu_open.load(Ordering::Acquire)
                                 || state.wardrobe_keep_open.load(Ordering::Acquire)
+                                || state.menu_pinned.load(Ordering::Acquire)
                             {
                                 return;
                             }
@@ -2873,6 +2878,7 @@ fn close_context_menu_inner(app: &AppHandle) {
     *state.menu_last_hidden_at.lock().unwrap() = Instant::now();
     state.menu_open.store(false, Ordering::Release);
     state.wardrobe_keep_open.store(false, Ordering::Release);
+    state.menu_pinned.store(false, Ordering::Release);
     #[cfg(target_os = "macos")]
     macos_window::on_menu_closed(app);
     schedule_side_menu_idle_destroy(app.clone());
@@ -2929,11 +2935,46 @@ async fn close_wardrobe_window(app: AppHandle) {
 }
 
 #[tauri::command]
-async fn open_friends_window(app: AppHandle) -> Result<(), String> {
-    close_context_menu_inner(&app);
-    open_friends_window_internal(app).await
+fn set_companion_pinned(app: AppHandle, pinned: bool) {
+    app.state::<AppState>()
+        .menu_pinned
+        .store(pinned, Ordering::Release);
+    let _ = app.emit_to("menu", "momoyu-companion-pin-state", pinned);
 }
 
+#[tauri::command]
+async fn open_companion_panel(
+    app: AppHandle,
+    tab: Option<String>,
+    peer_id: Option<String>,
+    pinned: Option<bool>,
+) -> Result<(), String> {
+    if let Some(pin) = pinned {
+        app.state::<AppState>()
+            .menu_pinned
+            .store(pin, Ordering::Release);
+    }
+    open_context_menu_with_anchor(app.clone(), None, None).await?;
+    let nav_payload = serde_json::json!({
+        "tab": tab.unwrap_or_else(|| "friends".to_string()),
+        "peerId": peer_id,
+        "pinned": app.state::<AppState>().menu_pinned.load(Ordering::Acquire),
+    });
+    let _ = app.emit_to("menu", "momoyu-companion-nav", &nav_payload);
+    let app_late = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(260));
+        let _ = app_late.emit_to("menu", "momoyu-companion-nav", &nav_payload);
+    });
+    Ok(())
+}
+
+#[tauri::command]
+async fn open_friends_window(app: AppHandle) -> Result<(), String> {
+    open_companion_panel(app, Some("friends".to_string()), None, Some(true)).await
+}
+
+#[allow(dead_code)]
 fn open_friends_window_on_main(app: &AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
@@ -2982,18 +3023,7 @@ fn open_friends_window_on_main(app: &AppHandle) -> Result<(), String> {
 }
 
 pub(crate) async fn open_friends_window_internal(app: AppHandle) -> Result<(), String> {
-    let handle = app.clone();
-    let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
-    app.run_on_main_thread(move || {
-        let _ = tx.send(open_friends_window_on_main(&handle));
-    })
-    .map_err(|e| format!("调度打开宠物好友窗口失败: {e}"))?;
-    tauri::async_runtime::spawn_blocking(move || {
-        rx.recv_timeout(Duration::from_secs(5))
-            .map_err(|_| "打开宠物好友窗口超时".to_string())?
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    open_companion_panel(app, Some("friends".to_string()), None, Some(true)).await
 }
 
 #[tauri::command]
@@ -3050,10 +3080,17 @@ async fn social_rpc(
                     .filter(|s| !s.is_empty())
                     .map(str::to_string)
                     .unwrap_or_else(|| "好友小猫".to_string());
+                let body = raw_payload
+                    .get("body")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
                 Some(social::OutgoingInteractionPayload {
                     kind,
                     target_name,
                     target_id,
+                    body,
                 })
             } else {
                 None
@@ -11157,6 +11194,7 @@ pub fn run() {
             menu_creating,
             wardrobe_creating: Arc::new(AtomicBool::new(false)),
             wardrobe_keep_open: Arc::new(AtomicBool::new(false)),
+            menu_pinned: Arc::new(AtomicBool::new(false)),
             live_creating: Arc::new(AtomicBool::new(false)),
             menu_close_gen: Arc::new(AtomicU64::new(0)),
             wardrobe_close_gen: Arc::new(AtomicU64::new(0)),
@@ -11687,6 +11725,8 @@ pub fn run() {
             set_autostart_mode,
             open_context_menu,
             close_context_menu,
+            open_companion_panel,
+            set_companion_pinned,
             open_friends_window,
             social_status,
             social_connect,
@@ -12095,14 +12135,14 @@ mod side_menu_layout_tests {
 
     #[test]
     fn places_scheme_a_298px_side_menu_with_zero_overlap() {
-        assert!((super::SIDE_MENU_LOGICAL_W - 298.0).abs() < 1e-6);
+        assert!((super::SIDE_MENU_LOGICAL_W - 336.0).abs() < 1e-6);
         let pet = (1580, 620, 315, 410);
         let work = (0, 0, 1920, 1040);
-        let menu = (298, 568);
+        let menu = (336, 516);
         let (mx, my) = compute_side_menu_pos(pet, work, menu, 10, 10);
-        assert_eq!(mx, 1580 - 298 - 10);
+        assert_eq!(mx, 1580 - 336 - 10);
         assert!(mx + menu.0 <= pet.0);
-        assert_eq!(my, 620 + 410 - 568);
+        assert_eq!(my, 620 + 410 - 516);
     }
 
     #[test]
@@ -13299,8 +13339,8 @@ mod side_menu_layout_tests {
             max_h,
             pad,
         );
-        assert_eq!((mw, mh), (298.0, 608.0));
-        assert_eq!(ox, 1200.0 - 149.0);
+        assert_eq!((mw, mh), (w, 608.0));
+        assert_eq!(ox, 1200.0 - w / 2.0);
         assert_eq!(oy, 872.0 - 6.0 - 608.0);
         assert!(oy >= 64.0 + pad && oy + mh <= 872.0 - 6.0 + 1e-6);
 
@@ -13314,8 +13354,8 @@ mod side_menu_layout_tests {
             max_h,
             pad,
         );
-        assert_eq!((nw, nh), (298.0, 608.0));
-        assert_eq!(nx, 1512.0 - 298.0 - pad);
+        assert_eq!((nw, nh), (w, 608.0));
+        assert_eq!(nx, 1512.0 - w - pad);
         assert_eq!(ny, 945.0 - 6.0 - 608.0);
         assert!(ny + nh <= 945.0 - 6.0 + 1e-6);
 
@@ -13329,8 +13369,8 @@ mod side_menu_layout_tests {
             max_h,
             pad,
         );
-        assert_eq!((fw, fh), (298.0, 608.0));
-        assert_eq!(fx, 1280.0 - 149.0);
+        assert_eq!((fw, fh), (w, 608.0));
+        assert_eq!(fx, 1280.0 - w / 2.0);
         assert_eq!(fy, (982.0 - 28.0) - 6.0 - 608.0);
         assert!(fy + fh <= 982.0 - 28.0 - 6.0 + 1e-6);
 
@@ -13343,8 +13383,8 @@ mod side_menu_layout_tests {
             max_h,
             pad,
         );
-        assert_eq!((ew_r, eh_r), (298.0, 608.0));
-        assert_eq!(ex_r, -298.0 - pad);
+        assert_eq!((ew_r, eh_r), (w, 608.0));
+        assert_eq!(ex_r, -w - pad);
         assert_eq!(ey_r, (120.0 + 1296.0 - 28.0) - 6.0 - 608.0);
 
         let (ex_l, _, _, _) = super::compute_macos_tray_menu_frame_appkit(
@@ -13366,7 +13406,7 @@ mod side_menu_layout_tests {
             max_h,
             pad,
         );
-        assert_eq!((lw, lh), (298.0, 608.0));
+        assert_eq!((lw, lh), (w, 608.0));
         assert_eq!(lx, 72.0 + pad);
         assert!(ly >= pad && ly + lh <= 945.0 - 6.0 + 1e-6);
 
@@ -13379,8 +13419,8 @@ mod side_menu_layout_tests {
             max_h,
             pad,
         );
-        assert_eq!((rw, rh), (298.0, 608.0));
-        assert_eq!(rx, 1440.0 - 298.0 - pad);
+        assert_eq!((rw, rh), (w, 608.0));
+        assert_eq!(rx, 1440.0 - w - pad);
         assert!(rx + rw <= 1440.0 - pad + 1e-6);
         assert!(ry >= pad);
 
