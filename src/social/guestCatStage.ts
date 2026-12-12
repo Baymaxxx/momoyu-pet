@@ -1,0 +1,1032 @@
+export type GuestVisitKind = 'peek' | 'mischief' | 'sync_typing' | 'highfive' | 'offer' | 'wave';
+
+export interface GuestVisitRequest {
+  kind: GuestVisitKind | string;
+  sender: string;
+  breed?: string;
+}
+
+export interface GuestCatCallbacks {
+  onKeySlap?: (vk: number) => void;
+  onHostReaction?: (reaction: 'cross' | 'happy' | 'curious' | 'chin') => void;
+}
+
+interface GuestPalette {
+  fur: string;
+  outline: string;
+  earOuter: string;
+  earInner: string;
+  eyeTop: string;
+  eyeBot: string;
+  pupil: string;
+  nose: string | null;
+  mask?: string;
+  calicoDark?: string;
+  stripe?: string;
+  bib?: string;
+  paw: string;
+  pawPrint: string;
+  tail: string;
+  tailTip: string;
+  isDark: boolean;
+}
+
+const GUEST_PALETTES: Record<string, GuestPalette> = {
+  ragdoll: {
+    fur: '#fbf7ef',
+    outline: '#5d5148',
+    earOuter: '#8d7d70',
+    earInner: '#f1c2c8',
+    eyeTop: '#2b67c8',
+    eyeBot: '#8bd2ff',
+    pupil: '#101624',
+    nose: '#ec6e80',
+    mask: '#968579',
+    paw: '#fcfaf4',
+    pawPrint: 'rgba(150, 133, 121, 0.72)',
+    tail: '#7c6c5f',
+    tailTip: '#5c4e43',
+    isDark: false,
+  },
+  black: {
+    fur: '#161518',
+    outline: '#2e2d34',
+    earOuter: '#161518',
+    earInner: '#2a2830',
+    eyeTop: '#b8e828',
+    eyeBot: '#ecff80',
+    pupil: '#0c0c0f',
+    nose: null,
+    paw: '#161518',
+    pawPrint: 'rgba(30, 32, 38, 0.65)',
+    tail: '#161518',
+    tailTip: '#161518',
+    isDark: true,
+  },
+  calico: {
+    fur: '#fcfaf5',
+    outline: '#4f4640',
+    earOuter: '#3c3634',
+    earInner: '#f2bfc4',
+    eyeTop: '#5a8f3d',
+    eyeBot: '#c9e87c',
+    pupil: '#101412',
+    nose: '#ef95a2',
+    mask: '#ea9446',
+    calicoDark: '#3c3634',
+    paw: '#fcfaf5',
+    pawPrint: 'rgba(234, 148, 70, 0.72)',
+    tail: '#3c3634',
+    tailTip: '#ea9446',
+    isDark: false,
+  },
+  'orange-tabby': {
+    fur: '#f2a452',
+    outline: '#6b4322',
+    earOuter: '#e38c38',
+    earInner: '#f3b9b5',
+    eyeTop: '#b86b14',
+    eyeBot: '#ffd369',
+    pupil: '#141210',
+    nose: '#ee8d98',
+    stripe: '#b85d19',
+    bib: '#fdf6e8',
+    paw: '#fdf6e8',
+    pawPrint: 'rgba(227, 140, 56, 0.72)',
+    tail: '#eb9640',
+    tailTip: '#b85d19',
+    isDark: false,
+  },
+  tuxedo: {
+    fur: '#1d1f24',
+    outline: '#141519',
+    earOuter: '#1d1f24',
+    earInner: '#dfb6bc',
+    eyeTop: '#6db840',
+    eyeBot: '#d8f568',
+    pupil: '#0e1012',
+    nose: '#ee9aa6',
+    bib: '#faf9f5',
+    paw: '#faf9f5',
+    pawPrint: 'rgba(60, 64, 76, 0.68)',
+    tail: '#1d1f24',
+    tailTip: '#faf9f5',
+    isDark: true,
+  },
+  siamese: {
+    fur: '#f3eadb',
+    outline: '#4c3b30',
+    earOuter: '#3e2e24',
+    earInner: '#bfa494',
+    eyeTop: '#245ab8',
+    eyeBot: '#8ad4ff',
+    pupil: '#0e1320',
+    nose: '#3c2b22',
+    mask: '#4a382c',
+    paw: '#3c2c22',
+    pawPrint: 'rgba(74, 56, 44, 0.70)',
+    tail: '#4a382c',
+    tailTip: '#2c2018',
+    isDark: false,
+  },
+};
+
+interface Particle {
+  kind: 'heart' | 'spark' | 'star' | 'note' | 'text' | 'fish' | 'pawprint';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  rot: number;
+  color: string;
+  label?: string;
+  born: number;
+  life: number;
+}
+
+interface ActiveVisit {
+  kind: GuestVisitKind;
+  sender: string;
+  breed: string;
+  palette: GuestPalette;
+  startAt: number;
+  durationMs: number;
+  slapsDone: number;
+  reactionFired: boolean;
+  highFiveBurstFired: boolean;
+  pawPrintsLeft: boolean;
+  startledUntil: number;
+  comboCount: number;
+}
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+function easeOutBack(t: number): number {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+export class GuestCatStage {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private callbacks: GuestCatCallbacks;
+  private active: ActiveVisit | null = null;
+  private queue: GuestVisitRequest[] = [];
+  private particles: Particle[] = [];
+  private rafId: number | null = null;
+  private pointerX = -999;
+  private pointerY = -999;
+  private lastGuestCenterX = -999;
+  private lastGuestCenterY = -999;
+
+  constructor(canvas: HTMLCanvasElement, callbacks: GuestCatCallbacks = {}) {
+    this.canvas = canvas;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Failed to create 2D context for guest-cat-canvas');
+    this.ctx = ctx;
+    this.callbacks = callbacks;
+  }
+
+  public onPointerClientMove(clientX: number, clientY: number): void {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 4 || rect.height < 4) return;
+    this.pointerX = clientX - rect.left;
+    this.pointerY = clientY - rect.top;
+    if (this.active && this.active.kind === 'peek') {
+      const dist = Math.hypot(this.pointerX - this.lastGuestCenterX, this.pointerY - this.lastGuestCenterY);
+      const now = performance.now();
+      if (dist < 46 && now > this.active.startledUntil) {
+        this.active.startledUntil = now + 950;
+        this.spawnParticle({
+          kind: 'text',
+          x: this.lastGuestCenterX - 10,
+          y: this.lastGuestCenterY - 38,
+          vx: -8,
+          vy: -26,
+          size: 13,
+          rot: -0.1,
+          color: '#ff6b6b',
+          label: '被发现了!',
+          born: now,
+          life: 900,
+        });
+        this.callbacks.onHostReaction?.('curious');
+      }
+    }
+  }
+
+  public enqueueVisit(req: GuestVisitRequest): void {
+    const normalizedKind = this.normalizeKind(req.kind);
+    const item: GuestVisitRequest = {
+      kind: normalizedKind,
+      sender: (req.sender || '好友小猫').trim().slice(0, 18),
+      breed: this.normalizeBreed(req.breed),
+    };
+    if (!this.active) {
+      this.startVisit(item);
+    } else {
+      if (this.queue.length >= 4) this.queue.shift();
+      this.queue.push(item);
+    }
+  }
+
+  public isActive(): boolean {
+    return this.active !== null || this.particles.length > 0;
+  }
+
+  public clear(): void {
+    this.active = null;
+    this.queue = [];
+    this.particles = [];
+    this.stopLoop();
+    this.canvas.classList.add('hidden');
+  }
+
+  private normalizeKind(raw: string): GuestVisitKind {
+    switch ((raw || '').toLowerCase()) {
+      case 'peek':
+        return 'peek';
+      case 'mischief':
+        return 'mischief';
+      case 'sync_typing':
+        return 'sync_typing';
+      case 'highfive':
+        return 'highfive';
+      case 'offer':
+        return 'offer';
+      default:
+        return 'wave';
+    }
+  }
+
+  private normalizeBreed(raw?: string): string {
+    const k = (raw || '').trim().toLowerCase();
+    if (k in GUEST_PALETTES) return k;
+    return 'black';
+  }
+
+  private startVisit(req: GuestVisitRequest): void {
+    const kind = this.normalizeKind(req.kind);
+    const breed = this.normalizeBreed(req.breed);
+    const durationByKind: Record<GuestVisitKind, number> = {
+      peek: 5200,
+      mischief: 5400,
+      sync_typing: 5800,
+      highfive: 4800,
+      offer: 5600,
+      wave: 4800,
+    };
+    this.active = {
+      kind,
+      sender: req.sender,
+      breed,
+      palette: GUEST_PALETTES[breed] ?? GUEST_PALETTES.black,
+      startAt: performance.now(),
+      durationMs: durationByKind[kind],
+      slapsDone: 0,
+      reactionFired: false,
+      highFiveBurstFired: false,
+      pawPrintsLeft: false,
+      startledUntil: -1000,
+      comboCount: 0,
+    };
+    this.canvas.classList.remove('hidden');
+    this.ensureLoop();
+  }
+
+  private ensureLoop(): void {
+    if (this.rafId !== null) return;
+    const tick = () => {
+      this.rafId = null;
+      this.renderFrame(performance.now());
+      if (this.active || this.particles.length > 0) {
+        this.rafId = window.requestAnimationFrame(tick);
+      } else if (this.queue.length > 0) {
+        const next = this.queue.shift()!;
+        this.startVisit(next);
+      } else {
+        this.canvas.classList.add('hidden');
+      }
+    };
+    this.rafId = window.requestAnimationFrame(tick);
+  }
+
+  private stopLoop(): void {
+    if (this.rafId !== null) {
+      window.cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  private spawnParticle(p: Particle): void {
+    if (this.particles.length > 48) this.particles.shift();
+    this.particles.push(p);
+  }
+
+  private syncCanvasResolution(): { w: number; h: number; dpr: number } {
+    const rect = this.canvas.getBoundingClientRect();
+    const w = Math.max(160, Math.round(rect.width || this.canvas.parentElement?.clientWidth || 320));
+    const h = Math.max(160, Math.round(rect.height || this.canvas.parentElement?.clientHeight || 320));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const pw = Math.round(w * dpr);
+    const ph = Math.round(h * dpr);
+    if (this.canvas.width !== pw || this.canvas.height !== ph) {
+      this.canvas.width = pw;
+      this.canvas.height = ph;
+    }
+    return { w, h, dpr };
+  }
+
+  private renderFrame(now: number): void {
+    const { w, h, dpr } = this.syncCanvasResolution();
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    // Draw persistent pawprints underneath guest cat
+    this.drawParticles(ctx, now, true);
+
+    if (this.active) {
+      const v = this.active;
+      const elapsed = now - v.startAt;
+      const u = clamp01(elapsed / v.durationMs);
+      const scale = Math.max(0.55, Math.min(1.18, Math.min(w, h) / 360));
+
+      if (u >= 1) {
+        this.active = null;
+      } else {
+        this.updateAndDrawVisit(ctx, v, u, now, w, h, scale);
+      }
+    }
+
+    // Draw foreground FX particles (hearts, sparks, combo labels, fish)
+    this.drawParticles(ctx, now, false);
+    ctx.restore();
+  }
+
+  private updateAndDrawVisit(
+    ctx: CanvasRenderingContext2D,
+    v: ActiveVisit,
+    u: number,
+    now: number,
+    w: number,
+    h: number,
+    scale: number,
+  ): void {
+    const enterP = clamp01(u / 0.18);
+    const exitP = u > 0.82 ? clamp01((u - 0.82) / 0.18) : 0;
+    const presence = easeOutBack(enterP) * (1 - easeInOutCubic(exitP));
+
+    // Anchor nicely in the right-side lane so it frames beside the host cat without covering the host face!
+    let gx = w * 0.82;
+    let gy = h * 0.56;
+    let rot = -0.06;
+    let expression: 'normal' | 'happy' | 'cheeky' | 'curious' | 'wink' = 'normal';
+    let pawAction: 'idle' | 'wave' | 'slap' | 'highfive' | 'hold_fish' = 'idle';
+    let hopY = 0;
+
+    if (v.kind === 'peek') {
+      const startled = now < v.startledUntil ? 1 : 0;
+      const slideIn = Math.min(1, presence) + startled * 0.22;
+      gx = w + 38 * scale - slideIn * 72 * scale;
+      gy = h * 0.44 + Math.sin(now * 0.005) * 2.8 * scale;
+      rot = -0.28 + startled * 0.12;
+      expression = startled ? 'curious' : 'cheeky';
+      pawAction = startled ? 'wave' : 'idle';
+      if (!v.reactionFired && u > 0.2) {
+        v.reactionFired = true;
+        this.callbacks.onHostReaction?.('curious');
+      }
+    } else if (v.kind === 'mischief') {
+      const slide = clamp01(presence);
+      gx = w + 54 * scale - slide * (w * 0.25 + 48 * scale);
+      hopY = Math.abs(Math.sin(now * 0.022)) * -7 * scale;
+      gy = h * 0.57 + hopY;
+      rot = -0.08 + Math.sin(now * 0.025) * 0.08;
+      expression = 'cheeky';
+      pawAction = 'slap';
+
+      const targetSlaps = u > 0.20 && u < 0.78 ? Math.floor(((u - 0.20) / 0.58) * 6) + 1 : v.slapsDone;
+      const mischiefKeys = [0x4a, 0x4b, 0x4c, 0x20, 0x46, 0x44];
+      while (v.slapsDone < targetSlaps && v.slapsDone < 6) {
+        const vk = mischiefKeys[v.slapsDone % mischiefKeys.length];
+        v.slapsDone += 1;
+        this.callbacks.onKeySlap?.(vk);
+        this.spawnParticle({
+          kind: 'spark',
+          x: gx - 24 * scale,
+          y: gy + 24 * scale,
+          vx: -28 - Math.random() * 24,
+          vy: -36 - Math.random() * 22,
+          size: 7 * scale,
+          rot: Math.random() * Math.PI,
+          color: '#ff8a3d',
+          born: now,
+          life: 520,
+        });
+      }
+      if (!v.reactionFired && u > 0.30) {
+        v.reactionFired = true;
+        this.callbacks.onHostReaction?.('cross');
+        this.spawnParticle({
+          kind: 'text',
+          x: gx - 24 * scale,
+          y: gy - 82 * scale,
+          vx: -6,
+          vy: -16,
+          size: 11.5,
+          rot: -0.06,
+          color: '#ff6b6b',
+          label: '抢键捣蛋!',
+          born: now,
+          life: 1200,
+        });
+      }
+    } else if (v.kind === 'sync_typing') {
+      const slide = clamp01(presence);
+      gx = w + 52 * scale - slide * (w * 0.23 + 46 * scale);
+      hopY = Math.abs(Math.sin(now * 0.019)) * -5.5 * scale;
+      gy = h * 0.58 + hopY;
+      rot = -0.04 + Math.sin(now * 0.019) * 0.06;
+      expression = 'happy';
+      pawAction = 'slap';
+      const targetBeat = u > 0.18 && u < 0.80 ? Math.floor(((u - 0.18) / 0.62) * 5) + 1 : v.slapsDone;
+      const syncKeys = [0x41, 0x53, 0x44, 0x4a, 0x4b];
+      while (v.slapsDone < targetBeat && v.slapsDone < 5) {
+        const vk = syncKeys[v.slapsDone % syncKeys.length];
+        v.slapsDone += 1;
+        v.comboCount += 2;
+        this.callbacks.onKeySlap?.(vk);
+        this.spawnParticle({
+          kind: 'note',
+          x: gx - 10 * scale + (Math.random() - 0.5) * 24,
+          y: gy - 44 * scale,
+          vx: (Math.random() - 0.5) * 18,
+          vy: -32,
+          size: 13 * scale,
+          rot: 0,
+          color: '#c8f538',
+          born: now,
+          life: 880,
+        });
+        if (v.slapsDone === 2 || v.slapsDone === 4) {
+          this.spawnParticle({
+            kind: 'text',
+            x: w * 0.56,
+            y: gy - 80 * scale,
+            vx: 0,
+            vy: -18,
+            size: 11.5,
+            rot: 0,
+            color: '#c8f538',
+            label: `同频连击 ×${v.comboCount}`,
+            born: now,
+            life: 1100,
+          });
+        }
+      }
+      if (!v.reactionFired && u > 0.22) {
+        v.reactionFired = true;
+        this.callbacks.onHostReaction?.('happy');
+      }
+    } else if (v.kind === 'highfive') {
+      const slide = clamp01(presence);
+      const lunge = u > 0.34 && u < 0.62 ? Math.sin(((u - 0.34) / 0.28) * Math.PI) : 0;
+      gx = w + 52 * scale - slide * (w * 0.24 + 48 * scale) - lunge * 24 * scale;
+      gy = h * 0.54 - lunge * 12 * scale;
+      rot = -0.05 - lunge * 0.14;
+      expression = lunge > 0.4 ? 'happy' : 'curious';
+      pawAction = 'highfive';
+      if (!v.highFiveBurstFired && u > 0.45) {
+        v.highFiveBurstFired = true;
+        this.callbacks.onHostReaction?.('chin');
+        for (let i = 0; i < 7; i++) {
+          const ang = (i / 7) * Math.PI * 2;
+          this.spawnParticle({
+            kind: 'star',
+            x: gx - 34 * scale,
+            y: gy - 8 * scale,
+            vx: Math.cos(ang) * 44,
+            vy: Math.sin(ang) * 44 - 10,
+            size: 8.5 * scale,
+            rot: ang,
+            color: i % 2 === 0 ? '#ffd84d' : '#ff8ec6',
+            born: now,
+            life: 720,
+          });
+        }
+        this.spawnParticle({
+          kind: 'text',
+          x: gx - 42 * scale,
+          y: gy - 78 * scale,
+          vx: -4,
+          vy: -16,
+          size: 11.5,
+          rot: -0.04,
+          color: '#ffd84d',
+          label: '击掌成功!',
+          born: now,
+          life: 1150,
+        });
+      }
+    } else if (v.kind === 'offer') {
+      const slide = clamp01(presence);
+      const nuzzle = u > 0.32 && u < 0.66 ? Math.sin(((u - 0.32) / 0.34) * Math.PI) : 0;
+      gx = w + 52 * scale - slide * (w * 0.23 + 48 * scale) - nuzzle * 28 * scale;
+      gy = h * 0.56 - nuzzle * 4 * scale;
+      rot = -0.06 - nuzzle * 0.12;
+      expression = nuzzle > 0.25 ? 'happy' : 'normal';
+      pawAction = 'hold_fish';
+      if (!v.reactionFired && u > 0.38) {
+        v.reactionFired = true;
+        this.callbacks.onHostReaction?.('chin');
+        for (let i = 0; i < 4; i++) {
+          this.spawnParticle({
+            kind: 'heart',
+            x: gx - 26 * scale + (Math.random() - 0.5) * 28,
+            y: gy - 28 * scale - i * 8,
+            vx: (Math.random() - 0.5) * 18,
+            vy: -26 - i * 6,
+            size: 10 * scale,
+            rot: 0,
+            color: '#ff6e9c',
+            born: now + i * 90,
+            life: 1150,
+          });
+        }
+        this.spawnParticle({
+          kind: 'fish',
+          x: gx - 38 * scale,
+          y: gy + 16 * scale,
+          vx: -14,
+          vy: 10,
+          size: 15 * scale,
+          rot: -0.15,
+          color: '#f5b041',
+          born: now,
+          life: 2400,
+        });
+      }
+      if (!v.pawPrintsLeft && u > 0.78) {
+        v.pawPrintsLeft = true;
+        for (let i = 0; i < 4; i++) {
+          this.spawnParticle({
+            kind: 'pawprint',
+            x: w * 0.66 + i * 18 * scale,
+            y: h * 0.72 + (i % 2 === 0 ? -4 : 5) * scale,
+            vx: 0,
+            vy: 0,
+            size: 8.5 * scale,
+            rot: 0.45,
+            color: v.palette.pawPrint,
+            born: now + i * 110,
+            life: 2600,
+          });
+        }
+      }
+    } else {
+      // wave
+      const slide = clamp01(presence);
+      gx = w + 52 * scale - slide * (w * 0.22 + 44 * scale);
+      gy = h * 0.56 + Math.sin(now * 0.009) * 3 * scale;
+      rot = -0.05;
+      expression = u > 0.3 && u < 0.72 ? 'wink' : 'happy';
+      pawAction = 'wave';
+      if (!v.reactionFired && u > 0.22) {
+        v.reactionFired = true;
+        this.callbacks.onHostReaction?.('happy');
+      }
+    }
+
+    this.lastGuestCenterX = gx;
+    this.lastGuestCenterY = gy;
+
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.rotate(rot);
+    ctx.scale(scale, scale);
+    this.drawMiniGuestCat(ctx, v.palette, v.breed, now, expression, pawAction);
+    ctx.restore();
+
+    // Floating name badge above guest cat
+    const badgeAlpha = clamp01(presence * 1.15);
+    if (badgeAlpha > 0.06) {
+      ctx.save();
+      ctx.globalAlpha = badgeAlpha;
+      const bx = Math.min(w - 58, Math.max(58, gx - 4 * scale));
+      const by = Math.max(20, gy - 54 * scale);
+      ctx.font = '700 10.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      const label = v.sender;
+      const tw = ctx.measureText(label).width;
+      const pw = tw + 16;
+      const ph = 20;
+      ctx.fillStyle = 'rgba(20, 22, 28, 0.88)';
+      ctx.strokeStyle = 'rgba(200, 245, 56, 0.65)';
+      ctx.lineWidth = 1.1;
+      this.roundRect(ctx, bx - pw / 2, by - ph / 2, pw, ph, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, bx, by + 0.5);
+      ctx.restore();
+    }
+  }
+
+  private drawMiniGuestCat(
+    ctx: CanvasRenderingContext2D,
+    p: GuestPalette,
+    breed: string,
+    now: number,
+    expression: 'normal' | 'happy' | 'cheeky' | 'curious' | 'wink',
+    pawAction: 'idle' | 'wave' | 'slap' | 'highfive' | 'hold_fish',
+  ): void {
+    const breath = Math.sin(now * 0.0055) * 1.4;
+    const tailWag = Math.sin(now * 0.011) * 10;
+
+    // 1) Animated swaying tail behind right hip
+    ctx.save();
+    ctx.strokeStyle = p.tail;
+    ctx.lineWidth = breed === 'ragdoll' ? 11 : 8.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(22, 26);
+    ctx.quadraticCurveTo(44, 18 + tailWag * 0.4, 42 + tailWag * 0.3, -4 + tailWag);
+    ctx.stroke();
+    ctx.restore();
+
+    // 2) Sleek slim 2D guest cat torso & head silhouette (facing slightly left toward host!)
+    ctx.save();
+    const traceBody = () => {
+      ctx.beginPath();
+      ctx.moveTo(-22, -26 + breath * 0.4);
+      ctx.quadraticCurveTo(0, -32 + breath * 0.4, 22, -26 + breath * 0.4);
+      ctx.bezierCurveTo(30, -14, 29, 4, 25, 18);
+      ctx.bezierCurveTo(28, 34, 24, 46, 12, 48);
+      ctx.quadraticCurveTo(0, 50, -14, 48);
+      ctx.bezierCurveTo(-26, 46, -29, 32, -25, 16);
+      ctx.bezierCurveTo(-29, 2, -29, -14, -22, -26 + breath * 0.4);
+      ctx.closePath();
+    };
+    ctx.fillStyle = p.fur;
+    ctx.strokeStyle = p.outline;
+    ctx.lineWidth = p.isDark ? 1.0 : 1.7;
+    traceBody();
+    ctx.fill();
+
+    // Coat pattern clipped cleanly inside body
+    ctx.save();
+    ctx.clip();
+    if (breed === 'ragdoll' && p.mask) {
+      ctx.fillStyle = p.mask;
+      ctx.beginPath();
+      ctx.ellipse(0, -16, 26, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = p.fur;
+      ctx.beginPath();
+      ctx.moveTo(0, -18);
+      ctx.lineTo(-10, -2);
+      ctx.lineTo(10, -2);
+      ctx.closePath();
+      ctx.fill();
+    } else if (breed === 'calico' && p.mask && p.calicoDark) {
+      ctx.fillStyle = p.mask;
+      ctx.beginPath();
+      ctx.ellipse(-18, -16, 18, 18, 0.2, 0, Math.PI * 2);
+      ctx.ellipse(-20, 22, 16, 20, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = p.calicoDark;
+      ctx.beginPath();
+      ctx.ellipse(18, -15, 16, 17, -0.2, 0, Math.PI * 2);
+      ctx.ellipse(21, 24, 15, 18, -0.1, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (breed === 'orange-tabby' && p.stripe) {
+      ctx.fillStyle = p.bib || '#fdf6e8';
+      ctx.beginPath();
+      ctx.ellipse(-2, 26, 14, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = p.stripe;
+      ctx.lineWidth = 2.4;
+      for (const sx of [-7, 0, 7]) {
+        ctx.beginPath();
+        ctx.moveTo(sx, -30);
+        ctx.lineTo(sx * 0.7, -21);
+        ctx.stroke();
+      }
+    } else if (breed === 'tuxedo' && p.bib) {
+      ctx.fillStyle = p.bib;
+      ctx.beginPath();
+      ctx.ellipse(-2, 24, 13, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (breed === 'siamese' && p.mask) {
+      ctx.fillStyle = p.mask;
+      ctx.beginPath();
+      ctx.ellipse(-2, -10, 17, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    if (!p.isDark) {
+      traceBody();
+      ctx.stroke();
+    }
+
+    // 3) Pointed perked ears
+    const earTwitch = Math.sin(now * 0.015) * 0.05;
+    for (const side of [-1, 1] as const) {
+      ctx.save();
+      ctx.translate(side * 16, -24 + breath * 0.4);
+      ctx.rotate(side * (0.14 + earTwitch));
+      ctx.fillStyle = breed === 'calico' && side < 0 ? p.mask || p.earOuter : p.earOuter;
+      ctx.beginPath();
+      ctx.moveTo(side * -9, 5);
+      ctx.quadraticCurveTo(side * -4, -15, side * 2, -16);
+      ctx.quadraticCurveTo(side * 9, -8, side * 9, 8);
+      ctx.closePath();
+      ctx.fill();
+      if (!p.isDark) {
+        ctx.strokeStyle = p.outline;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.fillStyle = p.earInner;
+      ctx.beginPath();
+      ctx.moveTo(side * -4.5, 3);
+      ctx.quadraticCurveTo(side * -1.5, -8, side * 1.8, -9);
+      ctx.quadraticCurveTo(side * 5, -3, side * 4.5, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 4) Expressive glossy eyes looking toward the host cat (leftward)
+    const eyeY = -10 + breath * 0.35;
+    const eyeXs = [-11, 7];
+    for (let i = 0; i < 2; i++) {
+      const ex = eyeXs[i];
+      ctx.save();
+      ctx.translate(ex, eyeY);
+      if (expression === 'happy' || (expression === 'wink' && i === 1)) {
+        ctx.strokeStyle = p.isDark ? p.eyeTop : '#242228';
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-6, 1.5);
+        ctx.quadraticCurveTo(0, -4.2, 6, 1.5);
+        ctx.stroke();
+      } else if (expression === 'cheeky') {
+        // Mischievous bright squinted half-lidded eyes!
+        const grad = ctx.createLinearGradient(0, -6, 0, 6);
+        grad.addColorStop(0, p.eyeTop);
+        grad.addColorStop(1, p.eyeBot);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(0, 1, 7.2, 5.2, i === 0 ? 0.14 : -0.14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = p.pupil;
+        ctx.beginPath();
+        ctx.ellipse(-2.0, 1, 3.3, 4.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(-3.5, -0.5, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const isBig = expression === 'curious';
+        const rx = isBig ? 8.2 : 7.4;
+        const ry = isBig ? 8.0 : 6.8;
+        const grad = ctx.createLinearGradient(0, -ry, 0, ry);
+        grad.addColorStop(0, p.eyeTop);
+        grad.addColorStop(1, p.eyeBot);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = p.pupil;
+        ctx.beginPath();
+        ctx.ellipse(-2.0, 0, isBig ? 5.2 : 3.4, isBig ? 5.6 : 5.0, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.95)';
+        ctx.beginPath();
+        ctx.arc(-3.8, -2.0, isBig ? 2.1 : 1.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        ctx.beginPath();
+        ctx.arc(0.4, 2.0, 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Pink nose & tiny smile + cheeks
+    if (p.nose) {
+      ctx.fillStyle = p.nose;
+      ctx.beginPath();
+      ctx.arc(-2, -2, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#3a3234';
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-6, 1.2);
+      ctx.quadraticCurveTo(-4, 3.6, -2, 1.0);
+      ctx.quadraticCurveTo(0, 3.6, 2, 1.2);
+      ctx.stroke();
+    }
+    if (expression === 'happy' || expression === 'wink') {
+      ctx.fillStyle = 'rgba(244, 146, 166, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(-15, 0, 4.5, 2.4, 0, 0, Math.PI * 2);
+      ctx.ellipse(11, 0, 4.5, 2.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 5) Articulated guest paw for Wave / Slap / Highfive / Hold-Fish
+    ctx.save();
+    ctx.strokeStyle = p.paw;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 11;
+    if (pawAction === 'wave') {
+      const wag = Math.sin(now * 0.022) * 10;
+      ctx.beginPath();
+      ctx.moveTo(-18, 14);
+      ctx.quadraticCurveTo(-34, 4, -36 + wag * 0.5, -14 + Math.abs(wag) * 0.3);
+      ctx.stroke();
+      if (!p.isDark) {
+        ctx.strokeStyle = p.outline;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(-36 + wag * 0.5, -14 + Math.abs(wag) * 0.3, 6.2, 0, Math.PI * 2);
+        ctx.fillStyle = p.paw;
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (pawAction === 'slap') {
+      const slam = Math.sin(now * 0.032) * 14;
+      ctx.beginPath();
+      ctx.moveTo(-18, 16);
+      ctx.quadraticCurveTo(-36, 22, -44, 34 + slam);
+      ctx.stroke();
+      ctx.fillStyle = p.paw;
+      ctx.beginPath();
+      ctx.ellipse(-44, 34 + slam, 8.5, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (!p.isDark) {
+        ctx.strokeStyle = p.outline;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+    } else if (pawAction === 'highfive') {
+      ctx.beginPath();
+      ctx.moveTo(-18, 12);
+      ctx.quadraticCurveTo(-34, 0, -40, -10);
+      ctx.stroke();
+      ctx.fillStyle = p.paw;
+      ctx.beginPath();
+      ctx.ellipse(-40, -10, 8.5, 8.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Cute pink toe beans facing viewer during high-five!
+      ctx.fillStyle = '#f598aa';
+      ctx.beginPath();
+      ctx.arc(-40, -8.5, 3.0, 0, Math.PI * 2);
+      ctx.arc(-43, -12.5, 1.5, 0, Math.PI * 2);
+      ctx.arc(-40, -14.0, 1.5, 0, Math.PI * 2);
+      ctx.arc(-37, -12.5, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (pawAction === 'hold_fish') {
+      ctx.beginPath();
+      ctx.moveTo(-16, 16);
+      ctx.quadraticCurveTo(-28, 22, -32, 16);
+      ctx.stroke();
+      this.drawLittleFish(ctx, -36, 14, 1.0);
+    }
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  private drawLittleFish(ctx: CanvasRenderingContext2D, x: number, y: number, sc: number): void {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(sc, sc);
+    ctx.fillStyle = '#f5b041';
+    ctx.strokeStyle = '#7d4a10';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 10, 5.5, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(8, 0);
+    ctx.lineTo(14, -5);
+    ctx.lineTo(14, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#221810';
+    ctx.beginPath();
+    ctx.arc(-5, -1, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawParticles(ctx: CanvasRenderingContext2D, now: number, backgroundOnly: boolean): void {
+    const alive: Particle[] = [];
+    for (const p of this.particles) {
+      const age = now - p.born;
+      if (age >= p.life) continue;
+      alive.push(p);
+      if (age < 0) continue;
+      const isBg = p.kind === 'pawprint';
+      if (isBg !== backgroundOnly) continue;
+
+      const t = age / p.life;
+      const alpha = t < 0.15 ? t / 0.15 : t > 0.65 ? Math.max(0, 1 - (t - 0.65) / 0.35) : 1;
+      const x = p.x + p.vx * (age / 1000);
+      const y = p.y + p.vy * (age / 1000);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      ctx.rotate(p.rot);
+
+      if (p.kind === 'heart') {
+        ctx.fillStyle = p.color;
+        const s = p.size * 0.55;
+        ctx.beginPath();
+        ctx.moveTo(0, s);
+        ctx.bezierCurveTo(-s * 1.4, -s * 0.2, -s * 0.7, -s * 1.3, 0, -s * 0.4);
+        ctx.bezierCurveTo(s * 0.7, -s * 1.3, s * 1.4, -s * 0.2, 0, s);
+        ctx.fill();
+      } else if (p.kind === 'star' || p.kind === 'spark') {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          const r = k % 2 === 0 ? p.size : p.size * 0.36;
+          if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+      } else if (p.kind === 'note') {
+        ctx.fillStyle = p.color;
+        ctx.font = `700 ${Math.round(p.size)}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('♪', 0, 0);
+      } else if (p.kind === 'fish') {
+        this.drawLittleFish(ctx, 0, 0, p.size / 14);
+      } else if (p.kind === 'pawprint') {
+        ctx.fillStyle = p.color;
+        const r = p.size * 0.42;
+        ctx.beginPath();
+        ctx.ellipse(0, 1.5, r * 1.2, r * 0.95, 0, 0, Math.PI * 2);
+        ctx.arc(-r * 1.1, -r * 0.9, r * 0.48, 0, Math.PI * 2);
+        ctx.arc(0, -r * 1.35, r * 0.5, 0, Math.PI * 2);
+        ctx.arc(r * 1.1, -r * 0.9, r * 0.48, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.kind === 'text' && p.label) {
+        ctx.font = `800 ${p.size}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
+        const tw = ctx.measureText(p.label).width;
+        ctx.fillStyle = 'rgba(20, 22, 28, 0.88)';
+        this.roundRect(ctx, -tw / 2 - 8, -11, tw + 16, 22, 11);
+        ctx.fill();
+        ctx.fillStyle = p.color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(p.label, 0, 0.5);
+      }
+      ctx.restore();
+    }
+    this.particles = alive;
+  }
+
+  private roundRect(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    r: number,
+  ): void {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+}

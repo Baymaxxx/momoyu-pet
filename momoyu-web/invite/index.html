@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>接受好友邀请 — 摸摸鱼 Momoyu</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px 16px;
+        background: radial-gradient(circle at 20% 10%, #fffaf2 0%, #f5efe5 55%, #eae0cf 100%);
+        color: #17161a;
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      }
+      .card {
+        width: min(460px, 100%);
+        background: #ffffff;
+        border: 1px solid rgba(23, 22, 26, 0.1);
+        border-radius: 24px;
+        box-shadow: 0 20px 50px rgba(24, 18, 12, 0.12);
+        padding: 28px 24px;
+        text-align: center;
+      }
+      .emoji { font-size: 42px; margin-bottom: 10px; }
+      h1 { margin: 0 0 8px; font-size: 22px; }
+      p { margin: 0 0 18px; color: #5c5752; font-size: 14px; line-height: 1.6; }
+      .token-box {
+        background: #f6f1e8;
+        border: 1px dashed rgba(23, 22, 26, 0.2);
+        border-radius: 12px;
+        padding: 10px 12px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        word-break: break-all;
+        margin-bottom: 16px;
+        color: #3a3632;
+      }
+      .actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        width: 100%;
+        padding: 12px 16px;
+        border-radius: 13px;
+        font-size: 14.5px;
+        font-weight: 700;
+        border: 1px solid transparent;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      .btn-primary {
+        background: #17161a;
+        color: #c8f538;
+      }
+      .btn-soft {
+        background: #f4eee4;
+        color: #17161a;
+      }
+      .dl-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-top: 16px;
+        padding-top: 16px;
+        border-top: 1px solid rgba(23, 22, 26, 0.08);
+      }
+      .dl-mini {
+        padding: 9px 10px;
+        border-radius: 10px;
+        background: #fff;
+        border: 1px solid rgba(23, 22, 26, 0.14);
+        color: #17161a;
+        font-size: 12.5px;
+        font-weight: 700;
+        text-decoration: none;
+      }
+      .status {
+        margin-top: 10px;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #15803d;
+        min-height: 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="emoji">🐾</div>
+      <h1>你的搭子喊你一起养摸摸鱼！</h1>
+      <p id="desc">已安装摸摸鱼桌面端可直接唤起添加好友；还没安装的话先花 10 秒下载，再粘贴下方邀请码即可互相串门。</p>
+      <div class="token-box" id="token-box">正在识别邀请码…</div>
+      <div class="actions">
+        <a class="btn btn-primary" id="btn-open-app" href="/momoyu/">🚀 打开摸摸鱼接受邀请</a>
+        <button type="button" class="btn btn-soft" id="btn-copy">📋 复制邀请链接</button>
+      </div>
+      <div class="status" id="status"></div>
+      <div class="dl-row">
+        <a class="dl-mini" href="/momoyu/downloads/Momoyu_0.2.0_macos.dmg" download>🍎 下载 macOS 版</a>
+        <a class="dl-mini" href="/momoyu/downloads/Momoyu_0.2.0_x64-setup.exe" download>🪟 下载 Windows 版</a>
+      </div>
+    </main>
+    <script>
+      (function () {
+        var rawHash = (window.location.hash || '').replace(/^#/, '').trim();
+        var params = new URLSearchParams(window.location.search);
+        var tok = rawHash || (params.get('token') || '').trim();
+        var valid = /^[a-f0-9]{64}$/i.test(tok);
+        var box = document.getElementById('token-box');
+        var openBtn = document.getElementById('btn-open-app');
+        var copyBtn = document.getElementById('btn-copy');
+        var status = document.getElementById('status');
+        if (valid) {
+          tok = tok.toLowerCase();
+          box.textContent = tok;
+          openBtn.href = 'momoyu://invite?token=' + tok;
+          copyBtn.onclick = function () {
+            var link = window.location.origin + '/momoyu/invite/#' + tok;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(link).then(function () {
+                status.textContent = '已复制邀请链接！打开摸摸鱼 → 好友 → 邀请 → 粘贴即可。';
+              });
+            }
+          };
+        } else {
+          box.textContent = '未检测到有效邀请码，可先下载摸摸鱼后在应用内生成邀请链接。';
+          openBtn.textContent = '返回摸摸鱼官网';
+          openBtn.href = '/momoyu/';
+          copyBtn.style.display = 'none';
+        }
+      })();
+    </script>
+  </body>
+</html>

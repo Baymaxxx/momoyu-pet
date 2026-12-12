@@ -4449,6 +4449,81 @@ html.win7-ulw-mode .inline-wardrobe-strip {
   background: rgba(255, 255, 255, 0.16);
 }
 
+.momoyu-friends-subactions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.momoyu-friends-ghost {
+  padding: 5.5px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(241, 245, 249, 0.92);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.momoyu-friends-ghost:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.momoyu-friends-ghost.active {
+  background: rgba(239, 108, 102, 0.22);
+  border-color: rgba(239, 108, 102, 0.55);
+  color: #fecaca;
+}
+
+.momoyu-agility-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.momoyu-agility-presets {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.momoyu-preset-pill {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(241, 245, 249, 0.82);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.momoyu-preset-pill.active {
+  background: #c8f538;
+  border-color: #c8f538;
+  color: #14161a;
+}
+
+.momoyu-agility-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.momoyu-agility-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: rgba(241, 245, 249, 0.78);
+}
+
+.momoyu-agility-label span:last-child {
+  color: #c8f538;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .momoyu-single-tile-grid {
   grid-template-columns: 1fr !important;
 }

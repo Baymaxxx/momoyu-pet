@@ -1,6 +1,6 @@
 {
   "name": "momoyu-pet",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "摸摸鱼（Momoyu）开源跨平台桌面宠物与好友跨桌面互动伴侣（基于 qianyiai/KuroCat MIT）",
   "type": "module",

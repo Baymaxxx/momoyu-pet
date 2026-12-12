@@ -304,6 +304,50 @@ export const LEGACY_AGILITY_TUNING: CatAgilityTuning = {
   catchlightAlways: false,
 };
 
+export const AGILITY_STORAGE_KEY = 'momoyu_agility_v1';
+export const AGILITY_EVENT_NAME = 'momoyu-agility-changed';
+
+export function normalizeAgilityTuning(raw?: Partial<CatAgilityTuning> | null): CatAgilityTuning {
+  return {
+    slimFactor:
+      typeof raw?.slimFactor === 'number' && Number.isFinite(raw.slimFactor)
+        ? Math.max(0.72, Math.min(1.0, raw.slimFactor))
+        : DEFAULT_AGILITY_TUNING.slimFactor,
+    eyeLiveliness:
+      typeof raw?.eyeLiveliness === 'number' && Number.isFinite(raw.eyeLiveliness)
+        ? Math.max(0.75, Math.min(1.5, raw.eyeLiveliness))
+        : DEFAULT_AGILITY_TUNING.eyeLiveliness,
+    bodyAgility:
+      typeof raw?.bodyAgility === 'number' && Number.isFinite(raw.bodyAgility)
+        ? Math.max(0.75, Math.min(1.5, raw.bodyAgility))
+        : DEFAULT_AGILITY_TUNING.bodyAgility,
+    catchlightAlways:
+      typeof raw?.catchlightAlways === 'boolean'
+        ? raw.catchlightAlways
+        : DEFAULT_AGILITY_TUNING.catchlightAlways,
+  };
+}
+
+export function loadSavedAgilityTuning(): CatAgilityTuning {
+  try {
+    const raw = window.localStorage.getItem(AGILITY_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_AGILITY_TUNING };
+    return normalizeAgilityTuning(JSON.parse(raw) as Partial<CatAgilityTuning>);
+  } catch {
+    return { ...DEFAULT_AGILITY_TUNING };
+  }
+}
+
+export function saveAgilityTuning(tuning: CatAgilityTuning): CatAgilityTuning {
+  const norm = normalizeAgilityTuning(tuning);
+  try {
+    window.localStorage.setItem(AGILITY_STORAGE_KEY, JSON.stringify(norm));
+  } catch {
+    // ignore storage errors
+  }
+  return norm;
+}
+
 const ACTION_RENDER_AFTER_MS = 2200;
 const AMBIENT_RENDER_AFTER_MS = 1800;
 const AMBIENT_FRAME_MS = 30;      // ~33 FPS silky cursor/gaze tracking
@@ -2357,7 +2401,7 @@ export class KuroCatEngine {
   private faceTurnX = 0;
 
   // Staggered 240Hz spring hierarchy: eyes fastest (14.5Hz snappy dart -> true eye-first, head-follows!) -> ears (6.2Hz) -> head (3.1Hz) -> spine (2.1Hz)
-  private agilityTuning: CatAgilityTuning = { ...DEFAULT_AGILITY_TUNING };
+  private agilityTuning: CatAgilityTuning = loadSavedAgilityTuning();
   private eyeXSpring = new Spring(0, 14.5, 0.90);
   private eyeYSpring = new Spring(0, 14.5, 0.90);
   private earPerkSpring = new Spring(0, 6.2, 0.34);

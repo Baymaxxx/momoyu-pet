@@ -166,12 +166,18 @@ document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((item) => {
 
 function formatInteractionText(msg: ChatMessage): string {
   switch (msg.kind) {
+    case 'peek':
+      return '👀 探出屏幕边偷瞄了对方一下';
+    case 'mischief':
+      return '😈 溜上对方桌面抢拍键盘捣蛋';
+    case 'sync_typing':
+      return '⚡ 发起同频摸鱼连击';
     case 'wave':
-      return '👋 隔空向对方招了招手';
+      return '👋 串门向对方招了招手';
     case 'highfive':
       return '🐾 与对方完成了隔空击掌';
     case 'offer':
-      return '🐟 投喂了一条香喷喷的小鱼干';
+      return '🐟 叼去一条香喷喷的小鱼干贴贴投喂';
     default:
       return msg.body;
   }

@@ -1,7 +1,15 @@
 import './style.css';
 import { syncDeskOptions } from './deskOptions';
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { emit, listen } from '@tauri-apps/api/event';
+import {
+  AGILITY_EVENT_NAME,
+  DEFAULT_AGILITY_TUNING,
+  LEGACY_AGILITY_TUNING,
+  loadSavedAgilityTuning,
+  saveAgilityTuning,
+  type CatAgilityTuning,
+} from './catEngine';
 import {
   CHANKE_SKINS,
   broadcastChankeConfig,
@@ -326,7 +334,7 @@ let volumeSliderDragging = false;
 let currentAppVersion = '5.2.0';
 let cachedUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
-const LAST_MENU_TAB_STORAGE_KEY = 'kurocat_menu_last_tab';
+const LAST_MENU_TAB_STORAGE_KEY = 'momoyu_menu_last_tab_v2';
 
 function loadLastMenuTab(): MenuTabId {
   try {
@@ -337,7 +345,7 @@ function loadLastMenuTab(): MenuTabId {
   } catch {
     // ignore storage errors
   }
-  return 'appearance';
+  return 'interact';
 }
 
 function saveLastMenuTab(tab: MenuTabId): void {
@@ -2406,6 +2414,39 @@ async function bootstrap(): Promise<void> {
           }
           break;
         }
+        case 'preview-friend-visit': {
+          const demos: Array<{ kind: string; sender: string; breed: string }> = [
+            { kind: 'peek', sender: '工位搭子·小黑', breed: 'black' },
+            { kind: 'mischief', sender: '摸鱼王·三花', breed: 'calico' },
+            { kind: 'sync_typing', sender: '卷王·大橘', breed: 'orange-tabby' },
+            { kind: 'offer', sender: '贴贴怪·奶牛', breed: 'tuxedo' },
+          ];
+          const pick = demos[previewVisitIdx % demos.length];
+          previewVisitIdx += 1;
+          void emit('momoyu-friend-interaction', {
+            kind: pick.kind,
+            sender: pick.sender,
+            breed: pick.breed,
+            preview: true,
+          }).catch(() => {});
+          break;
+        }
+        case 'toggle-social-dnd': {
+          const nextDnd = !cachedSocialDnd;
+          cachedSocialDnd = nextDnd;
+          try {
+            window.localStorage.setItem('momoyu_social_dnd', nextDnd ? '1' : '0');
+          } catch {}
+          syncSocialDndButton();
+          void emit('momoyu-social-dnd-changed', { dnd: nextDnd }).catch(() => {});
+          if (cachedSocialSignedIn) {
+            void invoke('social_rpc', {
+              operation: 'profile',
+              payload: { dnd: nextDnd },
+            }).catch(() => {});
+          }
+          break;
+        }
         case 'feed-treat': {
           if (isNonCatBreedId(settings.catBreed)) break;
           const flavor = normalizeTreatFlavor(settings.treatFlavor);
@@ -2938,7 +2979,12 @@ async function bootstrap(): Promise<void> {
           catList = latestCats.filter(
             (c) =>
               c.builtin === false ||
-              (c.id !== 'silver-shaded' && c.id !== 'maodie' && c.id !== 'banana-cat' && c.id !== 'doge'),
+              (c.id !== 'silver-shaded' &&
+                c.id !== 'maodie' &&
+                c.id !== 'banana-cat' &&
+                c.id !== 'doge' &&
+                c.id !== 'dafeiyu' &&
+                c.id !== 'naiwa'),
           );
         }
         if (latestWardrobe) setInlineWardrobeState(latestWardrobe);
@@ -3398,7 +3444,12 @@ async function bootstrap(): Promise<void> {
         catList = latestCats.filter(
           (c) =>
             c.builtin === false ||
-            (c.id !== 'silver-shaded' && c.id !== 'maodie' && c.id !== 'banana-cat' && c.id !== 'doge'),
+            (c.id !== 'silver-shaded' &&
+              c.id !== 'maodie' &&
+              c.id !== 'banana-cat' &&
+              c.id !== 'doge' &&
+              c.id !== 'dafeiyu' &&
+              c.id !== 'naiwa'),
         );
       }
       if (cachedUpd) {
@@ -3420,12 +3471,30 @@ interface MenuSocialSummary {
   signedIn: boolean;
   petId: string | null;
   petName: string | null;
+  dnd?: boolean;
   unreadCount: number;
   incomingRequests: number;
   friendCount: number;
 }
 
 let cachedFriendPetId = '';
+let cachedSocialSignedIn = false;
+let cachedSocialDnd = (() => {
+  try {
+    return window.localStorage.getItem('momoyu_social_dnd') === '1';
+  } catch {
+    return false;
+  }
+})();
+let previewVisitIdx = 0;
+
+function syncSocialDndButton(): void {
+  const btn = document.getElementById('btn-toggle-social-dnd');
+  if (!btn) return;
+  btn.classList.toggle('active', cachedSocialDnd);
+  btn.setAttribute('aria-pressed', String(cachedSocialDnd));
+  btn.textContent = cachedSocialDnd ? '🔕 免打扰已开' : '🔕 开会免打扰';
+}
 
 function applyMenuSocialSummary(summary: MenuSocialSummary | null | undefined): void {
   if (!summary) return;
@@ -3434,6 +3503,15 @@ function applyMenuSocialSummary(summary: MenuSocialSummary | null | undefined): 
   const copyBtn = document.getElementById('btn-copy-friend-id');
   const tabDot = document.getElementById('tab-friends-unread-dot');
   const unreadTotal = (summary.unreadCount || 0) + (summary.incomingRequests || 0);
+
+  cachedSocialSignedIn = Boolean(summary.signedIn);
+  if (typeof summary.dnd === 'boolean' && summary.signedIn) {
+    cachedSocialDnd = summary.dnd;
+    try {
+      window.localStorage.setItem('momoyu_social_dnd', cachedSocialDnd ? '1' : '0');
+    } catch {}
+  }
+  syncSocialDndButton();
 
   cachedFriendPetId = summary.petId || '';
   if (copyBtn) copyBtn.classList.toggle('hidden', !cachedFriendPetId);
@@ -3457,10 +3535,75 @@ function applyMenuSocialSummary(summary: MenuSocialSummary | null | undefined): 
       const name = summary.petName || '摸摸鱼';
       metaEl.textContent = `${name} · ID: ${summary.petId}`;
     } else {
-      metaEl.textContent = '开启后即可与好友跨桌面聊天、招手、击掌与送小鱼干';
+      metaEl.textContent = '开启后好友小猫可从屏边钻出偷瞄、抢键捣蛋、同频摸鱼与投喂小鱼干';
     }
   }
 }
+
+// Official Momoyu 2D Silhouette & Eye Agility Controls
+let menuAgility: CatAgilityTuning = loadSavedAgilityTuning();
+
+function syncAgilityMenuUi(): void {
+  const slimEl = document.getElementById('agility-slim-slider') as HTMLInputElement | null;
+  const eyeEl = document.getElementById('agility-eye-slider') as HTMLInputElement | null;
+  const bodyEl = document.getElementById('agility-body-slider') as HTMLInputElement | null;
+  const slimVal = document.getElementById('agility-slim-val');
+  const eyeVal = document.getElementById('agility-eye-val');
+  const bodyVal = document.getElementById('agility-body-val');
+  if (slimEl) slimEl.value = String(menuAgility.slimFactor);
+  if (eyeEl) eyeEl.value = String(menuAgility.eyeLiveliness);
+  if (bodyEl) bodyEl.value = String(menuAgility.bodyAgility);
+  if (slimVal) slimVal.textContent = menuAgility.slimFactor.toFixed(2);
+  if (eyeVal) eyeVal.textContent = menuAgility.eyeLiveliness.toFixed(2);
+  if (bodyVal) bodyVal.textContent = menuAgility.bodyAgility.toFixed(2);
+
+  const activePreset =
+    Math.abs(menuAgility.slimFactor - 0.84) < 0.015 && menuAgility.catchlightAlways
+      ? 'balanced'
+      : Math.abs(menuAgility.slimFactor - 0.78) < 0.015 && menuAgility.catchlightAlways
+        ? 'slim'
+        : Math.abs(menuAgility.slimFactor - 1.0) < 0.015 && !menuAgility.catchlightAlways
+          ? 'legacy'
+          : '';
+  document.querySelectorAll<HTMLButtonElement>('[data-agility-preset]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.agilityPreset === activePreset);
+  });
+}
+
+function broadcastMenuAgility(next: CatAgilityTuning): void {
+  menuAgility = saveAgilityTuning(next);
+  syncAgilityMenuUi();
+  void emit(AGILITY_EVENT_NAME, menuAgility).catch(() => {});
+}
+
+(function initMomoyuAgilityControls(): void {
+  syncSocialDndButton();
+  syncAgilityMenuUi();
+  const slimEl = document.getElementById('agility-slim-slider') as HTMLInputElement | null;
+  const eyeEl = document.getElementById('agility-eye-slider') as HTMLInputElement | null;
+  const bodyEl = document.getElementById('agility-body-slider') as HTMLInputElement | null;
+  slimEl?.addEventListener('input', () => {
+    broadcastMenuAgility({ ...menuAgility, slimFactor: Number(slimEl.value), catchlightAlways: true });
+  });
+  eyeEl?.addEventListener('input', () => {
+    broadcastMenuAgility({ ...menuAgility, eyeLiveliness: Number(eyeEl.value), catchlightAlways: true });
+  });
+  bodyEl?.addEventListener('input', () => {
+    broadcastMenuAgility({ ...menuAgility, bodyAgility: Number(bodyEl.value) });
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-agility-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.agilityPreset;
+      if (p === 'balanced') {
+        broadcastMenuAgility({ ...DEFAULT_AGILITY_TUNING });
+      } else if (p === 'slim') {
+        broadcastMenuAgility({ slimFactor: 0.78, eyeLiveliness: 1.35, bodyAgility: 1.30, catchlightAlways: true });
+      } else if (p === 'legacy') {
+        broadcastMenuAgility({ ...LEGACY_AGILITY_TUNING });
+      }
+    });
+  });
+})();
 
 void (async () => {
   try {

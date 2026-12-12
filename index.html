@@ -8,6 +8,7 @@
   <body>
     <div id="pet-stage" class="pet-stage">
       <canvas id="pet-canvas"></canvas>
+      <canvas id="guest-cat-canvas" class="guest-cat-canvas hidden"></canvas>
       <canvas id="pet-canvas-chanke" class="pet-canvas-chanke hidden"></canvas>
       <canvas id="pet-canvas-3d" class="hidden"></canvas>
       <canvas id="fishing-hud-canvas" class="fishing-hud-canvas hidden"></canvas>
@@ -23,6 +24,14 @@
       <span class="friend-bubble-icon" id="friend-bubble-icon" aria-hidden="true">🐾</span>
       <span class="friend-bubble-text" id="friend-bubble-text"></span>
       <button class="friend-bubble-close" id="btn-friend-bubble-close" type="button" title="关闭" aria-label="关闭">×</button>
+    </div>
+
+    <div id="momoyu-onboard-pill" class="momoyu-onboard-pill hidden" role="status" aria-live="polite">
+      <span class="momoyu-onboard-text" id="momoyu-onboard-text">🐾 摸摸鱼布偶猫已就位！随便敲两下键盘试试～</span>
+      <div class="momoyu-onboard-actions" id="momoyu-onboard-actions">
+        <button type="button" class="momoyu-onboard-btn primary hidden" id="btn-onboard-friends">开启好友串门</button>
+        <button type="button" class="momoyu-onboard-btn" id="btn-onboard-dismiss">知道了</button>
+      </div>
     </div>
 
     <div id="santa-hat-bubble" class="santa-hat-bubble hidden" role="status" aria-live="polite">
@@ -92,7 +101,7 @@
     </div>
 
     <template id="context-menu-tpl"><div id="context-menu" class="context-menu hidden">
-      <div class="menu-header" id="menu-header">🐈‍⬛ 摸摸鱼 Momoyu</div>
+      <div class="menu-header" id="menu-header">🐾 摸摸鱼 Momoyu</div>
       <div class="menu-scale-row">
         <div class="card-head">
           <span class="menu-scale-label" data-i18n="menu.section_breed">角色外观</span>

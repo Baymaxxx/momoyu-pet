@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>摸摸鱼 Momoyu — 开源跨桌面宠物好友伴侣（Mac / Windows）</title>
+    <meta
+      name="description"
+      content="摸摸鱼 Momoyu 是一款极轻量（~7MB）、MIT 开源的 Mac / Windows 跨平台桌面宠物。修长活眼布偶猫陪你敲键盘，更能让工位搭子的小猫直接钻进你屏幕偷瞄、抢键捣蛋、同频摸鱼和贴贴投喂。"
+    />
+    <style>
+      :root {
+        --bg: #f6f1e8;
+        --bg-soft: #efe7da;
+        --ink: #17161a;
+        --muted: #5c5752;
+        --card: #ffffff;
+        --border: rgba(23, 22, 26, 0.1);
+        --accent: #c8f538;
+        --accent-ink: #14161a;
+        --warm: #d97736;
+        --radius: 22px;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: radial-gradient(circle at 18% 8%, #fffaf2 0%, var(--bg) 52%, #ece2d1 100%);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
+        line-height: 1.55;
+        -webkit-font-smoothing: antialiased;
+      }
+      a { color: inherit; text-decoration: none; }
+      .wrap {
+        width: min(1120px, calc(100vw - 32px));
+        margin: 0 auto;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 20px 0;
+        gap: 16px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 18px;
+        letter-spacing: -0.02em;
+      }
+      .brand-mark {
+        width: 34px;
+        height: 34px;
+        border-radius: 11px;
+        background: var(--ink);
+        color: var(--accent);
+        display: grid;
+        place-items: center;
+        font-size: 18px;
+      }
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--muted);
+      }
+      .nav-links a:hover { color: var(--ink); }
+      .nav-pill {
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: var(--ink);
+        color: #fff !important;
+        font-size: 13px;
+      }
+      .hero {
+        display: grid;
+        grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+        gap: 36px;
+        align-items: center;
+        padding: 20px 0 48px;
+      }
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: rgba(23, 22, 26, 0.07);
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #3a3632;
+        margin-bottom: 16px;
+      }
+      .eyebrow-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #22c55e;
+      }
+      h1 {
+        margin: 0 0 14px;
+        font-size: clamp(34px, 4.4vw, 52px);
+        line-height: 1.12;
+        letter-spacing: -0.035em;
+      }
+      .hero-sub {
+        margin: 0 0 24px;
+        font-size: 16px;
+        color: var(--muted);
+        max-width: 500px;
+      }
+      .dl-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 13px 20px;
+        border-radius: 14px;
+        font-size: 15px;
+        font-weight: 700;
+        border: 1px solid transparent;
+        cursor: pointer;
+        transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+      }
+      .btn:hover { transform: translateY(-1px); }
+      .btn-primary {
+        background: var(--ink);
+        color: #fff;
+        box-shadow: 0 10px 26px rgba(23, 22, 26, 0.18);
+      }
+      .btn-primary.featured-os {
+        background: var(--ink);
+        color: var(--accent);
+      }
+      .btn-secondary {
+        background: var(--card);
+        color: var(--ink);
+        border-color: var(--border);
+      }
+      .dl-meta {
+        font-size: 12.5px;
+        color: var(--muted);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        align-items: center;
+      }
+      .dl-meta a {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .stage-card {
+        position: relative;
+        background: linear-gradient(160deg, #fffdf9 0%, #f3ebde 100%);
+        border: 1px solid var(--border);
+        border-radius: 28px;
+        box-shadow: 0 24px 60px rgba(32, 24, 16, 0.12);
+        padding: 16px 16px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .stage-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--muted);
+      }
+      .live-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: var(--ink);
+        color: var(--accent);
+        font-size: 11.5px;
+      }
+      .canvas-stage {
+        position: relative;
+        width: 100%;
+        height: 360px;
+        border-radius: 20px;
+        background: radial-gradient(circle at 50% 45%, #fffefb 0%, #f2e9db 100%);
+        overflow: hidden;
+        cursor: grab;
+      }
+      .canvas-stage canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #guest-cat-canvas {
+        pointer-events: none;
+        z-index: 5;
+      }
+      #friend-interaction-bubble {
+        position: absolute;
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 10;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: rgba(255, 250, 244, 0.96);
+        border: 1px solid rgba(217, 119, 54, 0.45);
+        box-shadow: 0 8px 20px rgba(42, 26, 16, 0.14);
+        font-size: 12px;
+        font-weight: 700;
+        color: #3a271c;
+        white-space: nowrap;
+      }
+      #friend-interaction-bubble.hidden { display: none; }
+      .stage-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        justify-content: center;
+      }
+      .chip-btn {
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--ink);
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background 0.14s ease, transform 0.12s ease;
+      }
+      .chip-btn:hover { background: #fff; transform: translateY(-1px); }
+      .chip-btn.active {
+        background: var(--ink);
+        color: var(--accent);
+        border-color: var(--ink);
+      }
+      .chip-btn.warm {
+        background: var(--warm);
+        color: #fff;
+        border-color: var(--warm);
+      }
+      .features {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+        padding: 12px 0 54px;
+      }
+      .feat-card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 20px 22px;
+      }
+      .feat-icon {
+        font-size: 24px;
+        margin-bottom: 10px;
+      }
+      .feat-card h3 {
+        margin: 0 0 8px;
+        font-size: 16px;
+      }
+      .feat-card p {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      footer {
+        border-top: 1px solid var(--border);
+        padding: 24px 0 40px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      @media (max-width: 880px) {
+        .hero { grid-template-columns: 1fr; }
+        .features { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div class="brand">
+          <span class="brand-mark">🐾</span>
+          <span>摸摸鱼 Momoyu</span>
+        </div>
+        <nav class="nav-links">
+          <a href="#features">核心玩法</a>
+          <a href="/momoyu/invite/">好友邀请</a>
+          <a class="nav-pill" href="https://github.com/Baymaxxx/momoyu-pet" target="_blank" rel="noreferrer">GitHub 开源</a>
+        </nav>
+      </header>
+
+      <main>
+        <section class="hero">
+          <div>
+            <div class="eyebrow">
+              <span class="eyebrow-dot"></span>
+              <span>v0.2.0 · Rust + Tauri v2 · 仅 ~7MB · MIT 开源</span>
+            </div>
+            <h1>工位搭子的小猫，<br />直接钻进你屏幕串门。</h1>
+            <p class="hero-sub">
+              极轻量 Mac / Windows 双端桌宠。平时是修长活眼布偶猫陪你清脆敲键；加了好友后，TA 的小猫随时从你屏边探头偷瞄、抢拍键盘捣蛋、同频狂打摸鱼，还能叼来小鱼干贴贴留爪印。
+            </p>
+            <div class="dl-group">
+              <a
+                id="btn-dl-mac"
+                class="btn btn-primary"
+                href="/momoyu/downloads/Momoyu_0.2.0_macos.dmg"
+                download
+              >
+                🍎 下载 macOS 版 (.dmg)
+              </a>
+              <a
+                id="btn-dl-win"
+                class="btn btn-secondary"
+                href="/momoyu/downloads/Momoyu_0.2.0_x64-setup.exe"
+                download
+              >
+                🪟 下载 Windows 版 (.exe)
+              </a>
+            </div>
+            <div class="dl-meta">
+              <span id="os-hint">支持 macOS Apple Silicon / Intel 与 Windows 10/11</span>
+              <a href="https://github.com/Baymaxxx/momoyu-pet/releases" target="_blank" rel="noreferrer">查看 GitHub Releases 与校验码 ↗</a>
+            </div>
+          </div>
+
+          <div class="stage-card">
+            <div class="stage-head">
+              <span class="live-chip">LIVE 真机引擎试玩</span>
+              <span>直接按键盘打字 / 晃鼠标看波霸眼</span>
+            </div>
+            <div class="canvas-stage" id="web-pet-stage">
+              <canvas id="pet-canvas"></canvas>
+              <canvas id="guest-cat-canvas" class="hidden"></canvas>
+              <div id="friend-interaction-bubble" class="hidden">
+                <span id="friend-bubble-icon">🐾</span>
+                <span id="friend-bubble-text"></span>
+              </div>
+            </div>
+            <div class="stage-controls" id="breed-bar">
+              <button type="button" class="chip-btn active" data-breed="ragdoll">🐱 布偶猫</button>
+              <button type="button" class="chip-btn" data-breed="black">🐈‍⬛ 小黑猫</button>
+              <button type="button" class="chip-btn" data-breed="calico">🌸 三花猫</button>
+              <button type="button" class="chip-btn" data-breed="orange-tabby">🍊 大橘猫</button>
+              <button type="button" class="chip-btn" data-breed="tuxedo">🐄 奶牛猫</button>
+              <button type="button" class="chip-btn" data-breed="siamese">🤎 暹罗猫</button>
+            </div>
+            <div class="stage-controls">
+              <button type="button" class="chip-btn warm" id="btn-demo-visit">🐾 预览好友串门同框</button>
+              <button type="button" class="chip-btn" id="btn-demo-burst">⌨️ 狂打连击</button>
+              <button type="button" class="chip-btn" id="btn-demo-curious">👀 晃鼠波霸眼</button>
+              <button type="button" class="chip-btn" id="btn-demo-treat">🍖 喂猫条</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="features" id="features">
+          <article class="feat-card">
+            <div class="feat-icon">🐾</div>
+            <h3>真·双猫跨桌面串门</h3>
+            <p>不是冷冰冰的文字通知——好友的小猫按 TA 的真实猫种，直接从你的屏幕边缘钻出偷瞄、抢拍键帽捣蛋、击掌、叼来小鱼干贴贴并留下渐隐爪印。</p>
+          </article>
+          <article class="feat-card">
+            <div class="feat-icon">⚡</div>
+            <h3>毫秒级实时推送 + 一键免打扰</h3>
+            <p>后端采用 PostgreSQL LISTEN/NOTIFY 长连接通道，隔空串门 100ms 内抵达对方桌面；上班开会投屏一键开免打扰，彻底不尴尬。</p>
+          </article>
+          <article class="feat-card">
+            <div class="feat-icon">🪶</div>
+            <h3>~7MB 极轻量 · 纯 MIT 开源</h3>
+            <p>基于 Rust + Tauri v2 与原生 Canvas 2D 物理引擎打造，低内存、低耗电；无需注册手机号，本地匿名密钥加密存储，源码完全公开可审计。</p>
+          </article>
+        </section>
+      </main>
+
+      <footer>
+        <span>© 2026 摸摸鱼 Momoyu · MIT License · 基于 qianyiai/KuroCat (MIT) 二次演进</span>
+        <span>
+          <a href="https://github.com/Baymaxxx/momoyu-pet" target="_blank" rel="noreferrer">GitHub 源码</a>
+          ·
+          <a href="/momoyu/invite/">接受好友邀请</a>
+        </span>
+      </footer>
+    </div>
+
+    <script type="module" src="../src/landingMain.ts"></script>
+  </body>
+</html>

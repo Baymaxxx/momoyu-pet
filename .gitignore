@@ -2,6 +2,7 @@ node_modules/
 .cache/
 dist/
 dist-web/
+dist-landing/
 src-tauri/target/
 src-tauri/target-win7/
 src-kylin/target/

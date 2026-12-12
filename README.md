@@ -1,18 +1,21 @@
-# 摸摸鱼（Momoyu）
+# 摸摸鱼（Momoyu） v0.2.0
 
-开源跨平台透明桌面打字小猫 & **跨桌面宠物好友互动伴侣**（macOS / Windows）。
+开源跨平台透明桌面宠物 & **真·双猫跨桌面好友串门伴侣**（macOS / Windows）。
 
-> 本项目基于开源项目 [`qianyiai/KuroCat`](https://github.com/qianyiai/KuroCat)（`v5.2.3`，MIT License）二次开发，保留其极轻 Rust + Tauri v2 底座、3D/2D 渲染引擎、键鼠同步演出与输密码自动闭眼防偷窥能力，并专注打造**跨桌面宠物好友社交体验**。
+- **在线活猫试玩 & 官网直下**：[https://www.dianmm.site/momoyu/](https://www.dianmm.site/momoyu/)
+- **开源协议**：MIT License（基于 [`qianyiai/KuroCat`](https://github.com/qianyiai/KuroCat) `v5.2.3` MIT 演进，详见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)）
 
-## 核心特性
+## 核心亮点
 
-- **极轻桌面打字小猫**：Rust + Tauri v2 + Three.js，3D 手办与 2D 经典双引擎，实时同步键盘与鼠标操作，输密码自动闭眼防偷窥，支持点击穿透与多屏置顶。
-- **跨桌面宠物好友社交**：
-  - 打开即生成本机匿名宠物 ID，凭证加密保存在系统钥匙串（macOS Keychain）或 DPAPI（Windows），无需注册手机号或邮箱；
-  - 支持按宠物 ID 申请好友，或生成 7 天单次有效邀请链接（支持 `momoyu://` 与 `blackcatpet://` 协议唤起）；
-  - 好友 1v1 轻聊 + 离线补收 + **隔空互动（👋 招手、🐾 击掌、🐟 送小鱼干）**，直接触发对方桌面 3D/2D 小猫演出并在猫头顶弹出互动气泡；
-  - 完整的防打扰与隐私保护：全局免打扰、单好友静音、输密码时自动静默、删除、拉黑、举报与一键永久注销账号。
-- **官网直下与双平台开源**：通过 GitHub Actions 自动构建 macOS DMG 与 Windows NSIS 安装包，支持官网直下与自托管好友节点（通过 `MOMOYU_SOCIAL_URL` 或 `social-config.json` 配置）。
+- **修长活眼 2D 原生引擎（默认布偶猫 + 白色 65 键盘）**
+  - Rust + Tauri v2 极轻量桌面端（安装包仅 ~7 MB），低内存低功耗；
+  - 6 款原生猫种一键切换（布偶猫、小黑猫、三花猫、大橘猫、奶牛猫、暹罗猫），支持菜单内实时调节「身材瘦身 / 眼神灵动度 / 肢体转头活度」；
+  - 实时同步全局键鼠、3D 飞键帽、尾巴帮打、摸头眯眼呼噜、晃鼠波霸大眼、喂猫条与输密码自动闭眼防偷窥。
+- **真·双猫跨桌面好友串门**
+  - 打开即生成本机匿名宠物 ID（macOS Keychain / Windows DPAPI 加密存储，无需手机号或邮箱）；
+  - 好友小猫按 TA 的真实猫种直接钻到你的桌面同框演出：**👀 屏边偷瞄 / 😈 抢键捣蛋 / ⚡ 同频摸鱼 / 🐾 隔空击掌 / 🐟 叼小鱼干贴贴留爪印 / 👋 串门招手**；
+  - 后端基于 PostgreSQL `LISTEN/NOTIFY` 长连接推送（毫秒级抵达），支持一键「开会免打扰」与单好友静音；
+  - 支持 `momoyu://invite?token=...` 深度链接与 `https://www.dianmm.site/momoyu/invite/#...` 网页邀请直连。
 
 ## 本地开发与构建
 
@@ -24,6 +27,15 @@ npm run build
 npm run tauri:build
 ```
 
-## 开源协议与致谢
+浏览器 0.3 秒热更新试演室：
 
-本项目采用 [MIT License](./LICENSE) 开源，详见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)。
+```bash
+npm run dev
+# 打开 http://127.0.0.1:1420/?mode=2d&cat=ragdoll&studio=1
+```
+
+构建官网落地页：
+
+```bash
+npx vite build --config vite.landing.config.ts
+```

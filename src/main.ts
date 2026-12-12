@@ -9,7 +9,12 @@ import {
   type KeyboardOrientation,
   type TailKeyMode,
 } from './tailKeyTypes';
-import type { KuroCatEngine, PeekEdge } from './catEngine';
+import {
+  AGILITY_EVENT_NAME,
+  type CatAgilityTuning,
+  type KuroCatEngine,
+  type PeekEdge,
+} from './catEngine';
 import { catAudio } from './audio';
 import {
   AgentCompanionController,
@@ -18,7 +23,7 @@ import {
   type AgentCompanionEvent,
 } from './agentCompanion';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
-import { initPetFriendStage } from './social/petFriendStage';
+import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
 import {
   CHANKE_CONFIG_EVENT,
   Chanke25DEngine,
@@ -326,7 +331,7 @@ let settings: AppSettings = {
   eyeGazeMode: 'screen',
   hoverFadeMode: 'off',
   fpsCap: 0,
-  language: 'auto',
+  language: 'zh-CN',
   treatFlavor: 'tuna',
   treatFedCount: 0,
 };
@@ -348,6 +353,59 @@ let canvas3d = document.getElementById('pet-canvas-3d') as HTMLCanvasElement;
 const canvasChanke = document.getElementById('pet-canvas-chanke') as HTMLCanvasElement | null;
 let chankeConfig: ChankePersistedConfig = loadChankeConfig();
 let chankeEngine: Chanke25DEngine | null = null;
+let friendStageCtrl: FriendStageController | null = null;
+let lastSyncedSocialBreed = '';
+
+function syncSocialBreedIfSignedIn(breed: string): void {
+  const clean = (breed || '').trim();
+  if (!clean || clean === lastSyncedSocialBreed || !isTauriRuntime) return;
+  const allowed = new Set(['ragdoll', 'black', 'calico', 'orange-tabby', 'tuxedo', 'siamese']);
+  if (!allowed.has(clean)) return;
+  lastSyncedSocialBreed = clean;
+  void invoke('social_rpc', { operation: 'profile', payload: { breed: clean } }).catch(() => {
+    lastSyncedSocialBreed = '';
+  });
+}
+
+let onboardState: 'done' | 'step1' | 'step2' = 'done';
+function advanceOnboardOnKey(): void {
+  if (onboardState !== 'step1') return;
+  onboardState = 'step2';
+  const textEl = document.getElementById('momoyu-onboard-text');
+  const friendsBtn = document.getElementById('btn-onboard-friends');
+  const dismissBtn = document.getElementById('btn-onboard-dismiss');
+  if (textEl) textEl.textContent = '🎉 手感不错吧？喊工位搭子一起养，互相串门捣蛋！';
+  friendsBtn?.classList.remove('hidden');
+  if (dismissBtn) dismissBtn.textContent = '先单机玩';
+}
+
+function initFirstRunOnboarding(): void {
+  const pill = document.getElementById('momoyu-onboard-pill');
+  if (!pill) return;
+  try {
+    if (window.localStorage.getItem('momoyu_onboard_v1') === 'done') return;
+  } catch {
+    return;
+  }
+  onboardState = 'step1';
+  pill.classList.remove('hidden');
+  const closeOnboard = () => {
+    onboardState = 'done';
+    pill.classList.add('hidden');
+    try {
+      window.localStorage.setItem('momoyu_onboard_v1', 'done');
+    } catch {}
+  };
+  document.getElementById('btn-onboard-dismiss')?.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    closeOnboard();
+  });
+  document.getElementById('btn-onboard-friends')?.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    closeOnboard();
+    void invoke('open_friends_window').catch(() => {});
+  });
+}
 try {
   if (canvasChanke && window.KuroSpec && window.KuroRenderer) {
     chankeEngine = new Chanke25DEngine(canvasChanke, chankeConfig, (intensity) => {
@@ -2939,7 +2997,8 @@ function syncEngine3DState(): void {
 function syncEngine2DState(): void {
   if (!engine) return;
   const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
-  const nextCatId = activeCat?.id || 'black';
+  const nextCatId = activeCat?.id || 'ragdoll';
+  syncSocialBreedIfSignedIn(nextCatId);
   const kbLayout: KeyboardLayoutId = normalizeKeyboardLayout(settings.keyboardLayout);
   const kbOrient: KeyboardOrientation = settings.keyboardOrientation === 'viewer' ? 'viewer' : 'cat';
   const tailMode: TailKeyMode =
@@ -4721,10 +4780,11 @@ async function bootstrap(): Promise<void> {
         if (active3d && engine3d) engine3d.onKeyUp(vk);
         else engine?.onKeyUp(vk);
       });
-      const isInsideOverlayUi = (target: EventTarget | null): boolean =>
-        Boolean(target instanceof HTMLElement && target.closest('#update-toast, #cafe-top-bar, #momoyu-dev-studio'));
+        const isInsideOverlayUi = (target: EventTarget | null): boolean =>
+        Boolean(target instanceof HTMLElement && target.closest('#update-toast, #cafe-top-bar, #momoyu-dev-studio, #momoyu-onboard-pill'));
       window.addEventListener('pointermove', (e) => {
         if (cafeModeActive || isInsideOverlayUi(e.target)) return;
+        friendStageCtrl?.onPointerMove(e.clientX, e.clientY);
         const nx = e.clientX / Math.max(1, window.innerWidth);
         const ny = e.clientY / Math.max(1, window.innerHeight);
         if (active3d && engine3d) {
@@ -4932,9 +4992,48 @@ async function bootstrap(): Promise<void> {
           const nextEdge: PeekEdge = currentPeekEdge === 'none' ? 'right' : currentPeekEdge === 'right' ? 'left' : 'none';
           setAllPeekEdge(nextEdge);
         });
+        let studioVisitIdx = 0;
+        const studioVisits = [
+          { kind: 'peek', sender: '工位搭子·小黑', breed: 'black' },
+          { kind: 'mischief', sender: '摸鱼王·三花', breed: 'calico' },
+          { kind: 'sync_typing', sender: '卷王·大橘', breed: 'orange-tabby' },
+          { kind: 'highfive', sender: '贴贴怪·奶牛', breed: 'tuxedo' },
+          { kind: 'offer', sender: '咖啡猫·暹罗', breed: 'siamese' },
+        ];
+        mkBtn(actRow, '🐾 好友串门', () => {
+          const item = studioVisits[studioVisitIdx % studioVisits.length];
+          studioVisitIdx += 1;
+          friendStageCtrl?.triggerVisit({ ...item, preview: true });
+        });
 
         panel.append(topRow, sliderRow, actRow);
         document.body.appendChild(panel);
+      }
+      friendStageCtrl = await initPetFriendStage({
+        getTarget: () => ({ target: engine, is3d: false }),
+        isPrivacyActive: () => privacyActive,
+        onGuestKeySlap: (vk) => {
+          if (settings.typingSoundEnabled) {
+            try {
+              catAudio.playKeyDown(vk, computeKeySoundPan(vk));
+            } catch {}
+          }
+          engine?.onKeyDown(vk, false, false, true);
+          window.setTimeout(() => engine?.onKeyUp(vk), 85);
+        },
+        onAudioFeedback: () => {
+          try {
+            catAudio.playSoftLand();
+          } catch {}
+        },
+      });
+      const qVisit = q.get('visit')?.trim();
+      if (qVisit) {
+        const qGuest = q.get('guest')?.trim() || 'black';
+        const qSender = q.get('sender')?.trim() || '工位搭子·小黑';
+        window.setTimeout(() => {
+          friendStageCtrl?.triggerVisit({ kind: qVisit, sender: qSender, breed: qGuest, preview: true });
+        }, 280);
       }
       if (q.get('cafe') === '1') {
         void startCafeDesktop();
@@ -5617,6 +5716,7 @@ async function bootstrap(): Promise<void> {
           break;
         }
         agentCompanion.notifyRealUserInput();
+        if (!p.repeat) advanceOnboardOnKey();
         if (treatModeActive && p.vk === 27) {
           cleanupTreatModeDesktop(true);
           break;
@@ -5888,12 +5988,30 @@ async function bootstrap(): Promise<void> {
     activateRenderEngine();
   });
 
-  await initPetFriendStage({
+  await listen<CatAgilityTuning>(AGILITY_EVENT_NAME, (ev) => {
+    if (!ev.payload) return;
+    engine?.setAgilityTuning(ev.payload);
+  });
+
+  friendStageCtrl = await initPetFriendStage({
     getTarget: () => ({
       target: isChankeActive() && chankeEngine ? chankeEngine : active3d && engine3d ? engine3d : engine,
       is3d: !isChankeActive() && Boolean(active3d && engine3d),
     }),
     isPrivacyActive: () => privacyActive,
+    onGuestKeySlap: (vk) => {
+      if (settings.typingSoundEnabled) {
+        try {
+          catAudio.playKeyDown(vk, computeKeySoundPan(vk));
+        } catch {}
+      }
+      if (active3d && engine3d) engine3d.onKeyDown(vk, false, false);
+      else engine?.onKeyDown(vk, false, false, true);
+      window.setTimeout(() => {
+        if (active3d && engine3d) engine3d.onKeyUp(vk);
+        else engine?.onKeyUp(vk);
+      }, 85);
+    },
     onCustomPlay: (kind) => {
       if (isChankeActive() && chankeEngine) {
         chankeEngine.playFriendInteraction(kind);
@@ -5916,6 +6034,9 @@ async function bootstrap(): Promise<void> {
       } catch {}
     },
   });
+
+  syncSocialBreedIfSignedIn(settings.catBreed);
+  initFirstRunOnboarding();
 
   await listen<{ reqId: number; pose?: string; width?: number; height?: number }>(
     'kuro-capture-cat-snapshot',
@@ -6189,6 +6310,7 @@ async function bootstrap(): Promise<void> {
         const cy = rect.top + c.relY * rect.height;
         lastPointerClientX = cx;
         lastPointerClientY = cy;
+        friendStageCtrl?.onPointerMove(cx, cy);
         if (treatModeActive && performance.now() - lastTreatDomMoveAt > 60) {
           lastTreatClientX = cx;
           lastTreatClientY = cy;

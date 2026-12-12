@@ -9,7 +9,7 @@
     <div class="friends-app">
       <header class="app-header">
         <div class="brand-wrap">
-          <div class="pet-avatar" aria-hidden="true">🐈‍⬛</div>
+          <div class="pet-avatar" aria-hidden="true">🐾</div>
           <div class="brand-meta">
             <div class="brand-title-row">
               <h1>摸摸鱼 · 宠物好友</h1>
@@ -30,7 +30,7 @@
         <div class="center-emoji" aria-hidden="true">🐾</div>
         <h2>开启跨桌面宠物好友</h2>
         <p class="center-desc">
-          为这台电脑上的小猫生成一个匿名宠物 ID，与朋友互加好友后，可以随时文字聊天并隔空招手、击掌、投喂小鱼干，让对方桌面上的小猫实时回应。
+          为这台电脑上的小猫生成一个匿名宠物 ID，与工位搭子互加好友后，好友小猫能直接从屏幕边钻出偷瞄、抢键捣蛋、同频摸鱼、隔空击掌和投喂小鱼干。
         </p>
         <div class="name-init-row">
           <label for="initial-name">给你的小猫起个对外昵称</label>
@@ -84,7 +84,7 @@
             <div class="empty-icon" aria-hidden="true">💌</div>
             <h2>认识一只新桌宠</h2>
             <p>在左侧输入对方的宠物 ID，或去「邀请」页生成链接发给朋友。</p>
-            <p class="empty-tip">成为好友后，点击下方「招手 / 击掌 / 送小鱼干」即可触发对方桌面小猫实时演出。</p>
+            <p class="empty-tip">成为好友后，点击下方「偷瞄 / 抢键捣蛋 / 同频摸鱼 / 击掌 / 送鱼干」即可派自家小猫钻到对方桌面串门演出。</p>
           </div>
 
           <div id="conversation" class="conversation" hidden>
@@ -114,10 +114,13 @@
 
             <form id="compose" class="compose-box">
               <div class="gesture-bar">
-                <span class="gesture-label">隔空互动：</span>
-                <button type="button" class="gesture-btn" data-kind="wave">👋 招手</button>
+                <span class="gesture-label">跨桌面串门：</span>
+                <button type="button" class="gesture-btn" data-kind="peek">👀 偷瞄</button>
+                <button type="button" class="gesture-btn" data-kind="mischief">😈 抢键捣蛋</button>
+                <button type="button" class="gesture-btn" data-kind="sync_typing">⚡ 同频摸鱼</button>
                 <button type="button" class="gesture-btn" data-kind="highfive">🐾 击掌</button>
                 <button type="button" class="gesture-btn" data-kind="offer">🐟 送小鱼干</button>
+                <button type="button" class="gesture-btn" data-kind="wave">👋 招手</button>
               </div>
               <div class="compose-input-row">
                 <input id="message" type="text" maxlength="4000" placeholder="给好友发一条消息，按回车发送…" autocomplete="off" />

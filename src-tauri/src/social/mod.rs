@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
 pub const DEFAULT_SOCIAL_URL: &str = "https://www.dianmm.site/black-cat";
-pub const DEFAULT_INVITE_URL: &str = "https://www.dianmm.site/black-cat/invite/";
+pub const DEFAULT_INVITE_URL: &str = "https://www.dianmm.site/momoyu/invite/";
 #[cfg(target_os = "macos")]
 const KEYCHAIN_SERVICE: &str = "site.dianmm.momoyu.social";
 #[cfg(target_os = "macos")]
@@ -52,6 +52,10 @@ pub struct SocialSummary {
 pub struct FriendInteractionPayload {
     pub kind: String,
     pub sender: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub breed: Option<String>,
 }
 
 struct SocialInner {
@@ -548,7 +552,7 @@ fn http_post_json(url: &str, bearer: Option<&str>, body: &Value) -> Result<(u16,
     let _guard = TempGuard(cfg_path.clone());
 
     let mut cfg_text = String::from("header = \"Content-Type: application/json\"\n");
-    cfg_text.push_str("header = \"User-Agent: Momoyu-Pet/0.1.0\"\n");
+    cfg_text.push_str("header = \"User-Agent: Momoyu-Pet/0.2.0\"\n");
     if let Some(tok) = bearer {
         // Token only contains hex characters; write inside 0600 temp file so it never appears in argv/ps.
         let clean: String = tok.chars().filter(|c| c.is_ascii_hexdigit()).collect();
@@ -690,7 +694,7 @@ fn http_post_json(url: &str, bearer: Option<&str>, body: &Value) -> Result<(u16,
 
     let body_bytes =
         serde_json::to_vec(body).map_err(|e| format!("构造好友请求失败: {e}"))?;
-    let ua_w = to_wide("Momoyu-Pet/0.1.0");
+    let ua_w = to_wide("Momoyu-Pet/0.2.0");
     let access_type = if host == "127.0.0.1" || host.eq_ignore_ascii_case("localhost") {
         WINHTTP_ACCESS_TYPE_NO_PROXY
     } else {
@@ -701,7 +705,7 @@ fn http_post_json(url: &str, bearer: Option<&str>, body: &Value) -> Result<(u16,
         return Err("好友服务暂时无法连接，请检查网络。".to_string());
     }
     unsafe {
-        let _ = WinHttpSetTimeouts(session.0, 5000, 5000, 10000, 10000);
+        let _ = WinHttpSetTimeouts(session.0, 5000, 5000, 15000, 15000);
     }
 
     let host_w = to_wide(host);
@@ -1011,28 +1015,71 @@ impl SocialManager {
         Ok(res)
     }
 
-    pub fn poll_next_interaction(&self) -> Result<Option<FriendInteractionPayload>, String> {
-        if !self.is_signed_in() {
-            return Ok(None);
-        }
-        let val = self.rpc_internal("next_interaction", json!({}))?;
+    fn parse_interaction_value(val: &Value) -> Option<FriendInteractionPayload> {
         if val.is_null() {
-            return Ok(None);
+            return None;
         }
         let kind = val
             .get("kind")
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string();
+        if kind.is_empty() {
+            return None;
+        }
         let sender = val
             .get("sender")
             .and_then(|v| v.as_str())
             .unwrap_or("好友小猫")
             .to_string();
-        if kind.is_empty() {
+        let sender_id = val
+            .get("senderId")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let breed = val
+            .get("breed")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        Some(FriendInteractionPayload {
+            kind,
+            sender,
+            sender_id,
+            breed,
+        })
+    }
+
+    pub fn poll_next_interaction(&self) -> Result<Option<FriendInteractionPayload>, String> {
+        if !self.is_signed_in() {
             return Ok(None);
         }
-        Ok(Some(FriendInteractionPayload { kind, sender }))
+        let val = self.rpc_internal("next_interaction", json!({}))?;
+        Ok(Self::parse_interaction_value(&val))
+    }
+
+    /// Low-latency long-poll (<100ms delivery when server supports `/rest/v1/rpc/pet_social_wait`),
+    /// returning `Ok(Err(()))` if the endpoint is unavailable (404) so caller falls back cleanly.
+    pub fn wait_next_interaction(
+        &self,
+    ) -> Result<Result<Option<FriendInteractionPayload>, ()>, String> {
+        if !self.is_signed_in() {
+            return Ok(Ok(None));
+        }
+        let (base_url, token) = self.access_token(false)?;
+        let body = json!({ "timeoutMs": 7500 });
+        match call_endpoint(&base_url, "/rest/v1/rpc/pet_social_wait", &body, Some(&token)) {
+            Ok(val) => Ok(Ok(Self::parse_interaction_value(&val))),
+            Err((404, _)) => Ok(Err(())),
+            Err((401, _)) => {
+                let (base_url2, token2) = self.access_token(true)?;
+                match call_endpoint(&base_url2, "/rest/v1/rpc/pet_social_wait", &body, Some(&token2))
+                {
+                    Ok(val) => Ok(Ok(Self::parse_interaction_value(&val))),
+                    Err((404, _)) => Ok(Err(())),
+                    Err((_, msg)) => Err(msg),
+                }
+            }
+            Err((_, msg)) => Err(msg),
+        }
     }
 
     fn update_summary_from_profile(&self, profile: &Value) {
@@ -1103,17 +1150,44 @@ pub fn start_social_watcher(app: AppHandle) {
         .spawn(move || {
             let mut tick: u64 = 0;
             let mut last_badge: Option<u64> = None;
+            let mut long_poll_supported = true;
+            let mut last_home_sync = SystemTime::UNIX_EPOCH;
             loop {
-                std::thread::sleep(Duration::from_millis(2500));
                 let manager = app.state::<SocialManager>().inner().clone();
                 if !manager.is_signed_in() {
+                    std::thread::sleep(Duration::from_millis(2000));
                     continue;
                 }
-                if let Ok(Some(interaction)) = manager.poll_next_interaction() {
-                    let _ = app.emit("momoyu-friend-interaction", &interaction);
+
+                let mut got_event = false;
+                if long_poll_supported {
+                    match manager.wait_next_interaction() {
+                        Ok(Ok(Some(interaction))) => {
+                            let _ = app.emit("momoyu-friend-interaction", &interaction);
+                            got_event = true;
+                        }
+                        Ok(Ok(None)) => {}
+                        Ok(Err(())) => {
+                            long_poll_supported = false;
+                        }
+                        Err(_) => {
+                            std::thread::sleep(Duration::from_millis(1500));
+                        }
+                    }
+                } else {
+                    std::thread::sleep(Duration::from_millis(1400));
+                    if let Ok(Some(interaction)) = manager.poll_next_interaction() {
+                        let _ = app.emit("momoyu-friend-interaction", &interaction);
+                        got_event = true;
+                    }
                 }
+
                 tick = tick.wrapping_add(1);
-                if tick == 1 || tick % 3 == 0 {
+                let elapsed_since_home = last_home_sync
+                    .elapsed()
+                    .unwrap_or(Duration::from_secs(999));
+                if tick == 1 || got_event || elapsed_since_home >= Duration::from_secs(8) {
+                    last_home_sync = SystemTime::now();
                     if let Ok(home) = manager.rpc_public("home", json!({})) {
                         let summary = manager.summary();
                         let badge = summary.unread_count + summary.incoming_requests;
@@ -1291,7 +1365,10 @@ mod tests {
             std::env::set_var("MOMOYU_PROFILE_DIR", &dir_a);
             let inv = mgr_a.rpc_public("invite", json!({})).expect("create invite");
             let link = inv["link"].as_str().expect("invite link");
-            assert!(link.starts_with("https://www.dianmm.site/black-cat/invite/#"));
+            assert!(
+                link.starts_with("https://www.dianmm.site/momoyu/invite/#")
+                    || link.starts_with("https://www.dianmm.site/black-cat/invite/#")
+            );
             assert!(parse_invite_token(link).is_some());
             mgr_a
                 .rpc_public("revoke", json!({ "id": inv["id"].as_str().unwrap() }))

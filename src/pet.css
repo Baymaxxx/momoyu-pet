@@ -1836,6 +1836,78 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   opacity: 0 !important;
 }
 
+.guest-cat-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 6;
+  background: transparent;
+}
+
+.guest-cat-canvas.hidden {
+  display: none !important;
+}
+
+.momoyu-onboard-pill {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9700;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100vw - 14px);
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(20, 22, 28, 0.92);
+  border: 1px solid rgba(200, 245, 56, 0.42);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: auto;
+}
+
+.momoyu-onboard-pill.hidden {
+  display: none !important;
+}
+
+.momoyu-onboard-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.momoyu-onboard-btn {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.1);
+  color: #f1f5f9;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.momoyu-onboard-btn.primary {
+  background: #c8f538;
+  border-color: #c8f538;
+  color: #14161a;
+}
+
+.momoyu-onboard-btn.hidden {
+  display: none !important;
+}
+
+
 
 
 
