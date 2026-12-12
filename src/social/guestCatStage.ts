@@ -242,6 +242,112 @@ export class GuestCatStage {
     return this.active !== null || this.particles.length > 0;
   }
 
+  /** Plays an energetic outgoing burst on the sender's desktop when sending a friend interaction. */
+  public playOutgoingBurst(rawKind: string): void {
+    const kind = this.normalizeKind(rawKind);
+    // Unhide BEFORE measuring bounding rect so a previously display:none canvas gets real dimensions!
+    this.canvas.classList.remove('hidden');
+    const { w, h } = this.syncCanvasResolution();
+    if (w < 8 || h < 8) return;
+    const now = performance.now();
+    const ox = w * 0.50;
+    const oy = h * 0.44;
+    const scale = Math.max(0.68, Math.min(1.15, w / 300));
+    const count = kind === 'sync_typing' ? 8 : 6;
+    for (let i = 0; i < count; i++) {
+      const spreadY = (i - (count - 1) / 2) * (13 * scale);
+      const delay = i * 70;
+      if (kind === 'offer') {
+        this.spawnParticle({
+          kind: i === 0 || i === 3 ? 'fish' : 'heart',
+          x: ox + (i - 2) * 5 * scale,
+          y: oy + spreadY * 0.55,
+          vx: (32 + i * 7) * scale,
+          vy: (-34 + spreadY * 0.45) * scale,
+          size: (i === 0 || i === 3 ? 21 : 12 + (i % 3) * 2) * scale,
+          rot: i === 0 ? -0.18 : 0.1,
+          color: i % 2 === 0 ? '#ff5c8a' : '#ff9f1c',
+          born: now + delay,
+          life: 1850,
+        });
+      } else if (kind === 'highfive') {
+        this.spawnParticle({
+          kind: i % 2 === 0 ? 'star' : 'pawprint',
+          x: ox + (i - 2) * 4 * scale,
+          y: oy - 6 * scale + spreadY * 0.5,
+          vx: (28 + i * 7) * scale,
+          vy: (-38 + spreadY * 0.55) * scale,
+          size: (i % 2 === 0 ? 13 : 15) * scale,
+          rot: (i - 2) * 0.25,
+          color: i % 2 === 0 ? '#ffd43b' : '#ff6b9d',
+          born: now + delay,
+          life: 1750,
+        });
+      } else if (kind === 'mischief') {
+        this.spawnParticle({
+          kind: i % 2 === 0 ? 'spark' : 'pawprint',
+          x: ox + (i - 2) * 5 * scale,
+          y: oy + 6 * scale + spreadY * 0.45,
+          vx: (34 + i * 8) * scale,
+          vy: (-30 + spreadY * 0.65) * scale,
+          size: (13 + (i % 2) * 3) * scale,
+          rot: 0.2 * i,
+          color: i % 2 === 0 ? '#a855f7' : '#ff7b54',
+          born: now + delay,
+          life: 1700,
+        });
+      } else if (kind === 'sync_typing') {
+        this.spawnParticle({
+          kind: i % 2 === 0 ? 'note' : 'spark',
+          x: ox + (i - 3) * 4 * scale,
+          y: oy + spreadY * 0.45,
+          vx: (30 + i * 6) * scale,
+          vy: (-40 + spreadY * 0.45) * scale,
+          size: (14 + (i % 2) * 3) * scale,
+          rot: 0,
+          color: i % 2 === 0 ? '#007aff' : '#34c759',
+          born: now + delay,
+          life: 1800,
+        });
+      } else {
+        this.spawnParticle({
+          kind: i % 2 === 0 ? 'heart' : 'star',
+          x: ox + (i - 2) * 4 * scale,
+          y: oy - 8 * scale + spreadY * 0.5,
+          vx: (28 + i * 7) * scale,
+          vy: (-36 + spreadY * 0.4) * scale,
+          size: (13 + (i % 2) * 2) * scale,
+          rot: 0,
+          color: kind === 'peek' ? '#007aff' : '#ff9f1c',
+          born: now + delay,
+          life: 1750,
+        });
+      }
+    }
+    const labelMap: Record<GuestVisitKind, string> = {
+      peek: '偷偷探头 →',
+      mischief: '溜去捣蛋 →',
+      sync_typing: '同频连击 →',
+      highfive: '隔空击掌 →',
+      offer: '送小鱼干 →',
+      wave: '招招手 →',
+    };
+    this.spawnParticle({
+      kind: 'text',
+      x: Math.min(w - 64, ox + 10 * scale),
+      y: oy - 30 * scale,
+      vx: 14 * scale,
+      vy: -18 * scale,
+      size: Math.max(10.5, 12.5 * scale),
+      rot: 0,
+      color: '#ffffff',
+      label: labelMap[kind] || '出发串门 →',
+      born: now,
+      life: 1950,
+    });
+    this.ensureLoop();
+  }
+
   public clear(): void {
     this.active = null;
     this.queue = [];

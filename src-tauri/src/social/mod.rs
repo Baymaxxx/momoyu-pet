@@ -34,6 +34,16 @@ pub struct SocialSession {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
+pub struct QuickFriendSummary {
+    pub id: String,
+    pub name: String,
+    pub breed: String,
+    pub unread: u64,
+    pub muted: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct SocialSummary {
     pub configured: bool,
     pub signed_in: bool,
@@ -46,6 +56,17 @@ pub struct SocialSummary {
     pub unread_count: u64,
     pub incoming_requests: u64,
     pub friend_count: u64,
+    #[serde(default)]
+    pub quick_friends: Vec<QuickFriendSummary>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutgoingInteractionPayload {
+    pub kind: String,
+    pub target_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -64,6 +85,23 @@ struct SocialInner {
     session: Option<SocialSession>,
     pending_invite: Option<String>,
     summary: SocialSummary,
+    synced_breed: Option<String>,
+}
+
+pub fn normalize_social_breed(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "black" => "black",
+        "calico" => "calico",
+        "orange-tabby" => "orange-tabby",
+        "tuxedo" => "tuxedo",
+        "siamese" => "siamese",
+        _ => "ragdoll",
+    }
+}
+
+fn current_local_breed() -> String {
+    let settings = crate::config::load_settings();
+    normalize_social_breed(&settings.cat_breed).to_string()
 }
 
 #[derive(Clone)]
@@ -586,7 +624,7 @@ fn http_post_json(url: &str, bearer: Option<&str>, body: &Value) -> Result<(u16,
         seq
     );
     let mut cfg_text = String::from("header = \"Content-Type: application/json\"\n");
-    cfg_text.push_str("header = \"User-Agent: Momoyu-Pet/0.2.0\"\n");
+    cfg_text.push_str("header = \"User-Agent: Momoyu-Pet/0.2.1\"\n");
     if let Some(tok) = bearer {
         // Token only contains hex characters; write inside 0600 temp file so it never appears in argv/ps.
         let clean: String = tok.chars().filter(|c| c.is_ascii_hexdigit()).collect();
@@ -731,7 +769,7 @@ fn http_post_json(url: &str, bearer: Option<&str>, body: &Value) -> Result<(u16,
 
     let body_bytes =
         serde_json::to_vec(body).map_err(|e| format!("构造好友请求失败: {e}"))?;
-    let ua_w = to_wide("Momoyu-Pet/0.2.0");
+    let ua_w = to_wide("Momoyu-Pet/0.2.1");
     let access_type = if host == "127.0.0.1" || host.eq_ignore_ascii_case("localhost") {
         WINHTTP_ACCESS_TYPE_NO_PROXY
     } else {
@@ -893,6 +931,7 @@ impl SocialManager {
                 session,
                 pending_invite: initial_invite,
                 summary,
+                synced_breed: None,
             })),
         }
     }
@@ -941,9 +980,31 @@ impl SocialManager {
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "摸摸鱼".to_string());
-        let profile = self.rpc_internal("profile", json!({ "initialName": name }))?;
+        let breed = current_local_breed();
+        let profile = self.rpc_internal("profile", json!({ "initialName": name, "breed": breed }))?;
+        {
+            let mut g = self.inner.lock().unwrap();
+            g.synced_breed = Some(breed);
+        }
         self.update_summary_from_profile(&profile);
         Ok(profile)
+    }
+
+    pub fn sync_breed_if_signed_in(&self, raw_breed: &str) {
+        let breed = normalize_social_breed(raw_breed).to_string();
+        {
+            let g = self.inner.lock().unwrap();
+            if g.session.is_none() || g.synced_breed.as_deref() == Some(breed.as_str()) {
+                return;
+            }
+        }
+        if let Ok(profile) = self.rpc_internal("profile", json!({ "breed": breed })) {
+            {
+                let mut g = self.inner.lock().unwrap();
+                g.synced_breed = Some(breed);
+            }
+            self.update_summary_from_profile(&profile);
+        }
     }
 
     fn access_token(&self, force_refresh: bool) -> Result<(String, String), String> {
@@ -979,6 +1040,13 @@ impl SocialManager {
         if !payload.is_object() {
             payload = json!({});
         }
+        if operation == "send" {
+            let kind = payload.get("kind").and_then(|v| v.as_str()).unwrap_or("text");
+            if kind != "text" {
+                let local_breed = current_local_breed();
+                self.sync_breed_if_signed_in(&local_breed);
+            }
+        }
         if matches!(operation, "preview" | "redeem") {
             let raw_tok = payload
                 .get("token")
@@ -1002,6 +1070,10 @@ impl SocialManager {
         } else if operation == "home" {
             self.update_summary_from_home(&result);
         } else if operation == "profile" {
+            if let Some(b) = result.get("breed").and_then(|v| v.as_str()) {
+                let mut g = self.inner.lock().unwrap();
+                g.synced_breed = Some(normalize_social_breed(b).to_string());
+            }
             self.update_summary_from_profile(&result);
         } else if operation == "redeem" {
             self.dismiss_invite();
@@ -1148,14 +1220,35 @@ impl SocialManager {
         }
         let mut unread = 0u64;
         let mut friend_count = 0u64;
+        let mut quick_friends = Vec::new();
         if let Some(contacts) = home.get("contacts").and_then(|v| v.as_array()) {
             for c in contacts {
-                if c.get("friend").and_then(|v| v.as_bool()).unwrap_or(false) {
+                let is_friend = c.get("friend").and_then(|v| v.as_bool()).unwrap_or(false);
+                let c_unread = c.get("unread").and_then(|v| v.as_u64()).unwrap_or(0);
+                if is_friend {
                     friend_count += 1;
+                    let id = c.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                    let name = c.get("name").and_then(|v| v.as_str()).unwrap_or("好友").to_string();
+                    let breed = normalize_social_breed(
+                        c.get("breed").and_then(|v| v.as_str()).unwrap_or("ragdoll"),
+                    )
+                    .to_string();
+                    let muted = c.get("muted").and_then(|v| v.as_bool()).unwrap_or(false);
+                    if !id.is_empty() {
+                        quick_friends.push(QuickFriendSummary {
+                            id,
+                            name,
+                            breed,
+                            unread: c_unread,
+                            muted,
+                        });
+                    }
                 }
-                unread += c.get("unread").and_then(|v| v.as_u64()).unwrap_or(0);
+                unread += c_unread;
             }
         }
+        quick_friends.sort_by(|a, b| b.unread.cmp(&a.unread).then_with(|| a.name.cmp(&b.name)));
+        quick_friends.truncate(4);
         let incoming = home
             .get("requests")
             .and_then(|v| v.as_array())
@@ -1168,6 +1261,7 @@ impl SocialManager {
         g.summary.unread_count = unread;
         g.summary.incoming_requests = incoming;
         g.summary.friend_count = friend_count;
+        g.summary.quick_friends = quick_friends;
         g.summary.signed_in = g.session.is_some();
     }
 }
@@ -1194,6 +1288,10 @@ pub fn start_social_watcher(app: AppHandle) {
                 if !manager.is_signed_in() {
                     std::thread::sleep(Duration::from_millis(2000));
                     continue;
+                }
+                if tick == 0 {
+                    let local_breed = current_local_breed();
+                    manager.sync_breed_if_signed_in(&local_breed);
                 }
 
                 let mut got_event = false;
@@ -1445,5 +1543,28 @@ mod tests {
         assert!(path.starts_with(&fallback));
         assert!(path.exists());
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn normalizes_social_breed_and_populates_quick_friends() {
+        assert_eq!(normalize_social_breed("calico"), "calico");
+        assert_eq!(normalize_social_breed("  SIAMESE "), "siamese");
+        assert_eq!(normalize_social_breed("unknown-skin"), "ragdoll");
+
+        let mgr = SocialManager::new(None);
+        mgr.update_summary_from_home(&json!({
+            "profile": { "id": "42123CA90150", "name": "摸摸鱼", "dnd": false },
+            "contacts": [
+                { "id": "156246CCCF8D", "name": "Win三花", "breed": "calico", "friend": true, "unread": 2, "muted": false },
+                { "id": "AAAAAAAAAAAA", "name": "历史对话", "breed": "black", "friend": false, "unread": 0, "muted": false }
+            ],
+            "requests": []
+        }));
+        let s = mgr.summary();
+        assert_eq!(s.friend_count, 1);
+        assert_eq!(s.quick_friends.len(), 1);
+        assert_eq!(s.quick_friends[0].id, "156246CCCF8D");
+        assert_eq!(s.quick_friends[0].breed, "calico");
+        assert_eq!(s.quick_friends[0].unread, 2);
     }
 }

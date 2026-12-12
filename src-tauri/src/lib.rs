@@ -2113,6 +2113,13 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
         save_settings(&to_save);
 
         let breed_changed = patch.cat_breed != prev_cat_breed;
+        if breed_changed {
+            let social_mgr = app.state::<social::SocialManager>().inner().clone();
+            let next_breed_for_social = to_save.cat_breed.clone();
+            std::thread::spawn(move || {
+                social_mgr.sync_breed_if_signed_in(&next_breed_for_social);
+            });
+        }
         let render_mode_changed = patch.render_mode != prev_render_mode;
         let wardrobe_snap = if breed_changed || render_mode_changed {
             let mut w = state.wardrobe.lock().unwrap();
@@ -2341,7 +2348,7 @@ fn side_menu_geometry(
         pet_rect = (px, py, trimmed_w.min(pw), ph);
     }
     let mon_logical_h = work_area.3 as f64 / sf.max(0.5);
-    let menu_logical_h = (mon_logical_h - 24.0).clamp(360.0, 608.0);
+    let menu_logical_h = (mon_logical_h - 24.0).clamp(360.0, 484.0);
     let mw = (SIDE_MENU_LOGICAL_W * sf).round() as i32;
     let mh = (menu_logical_h * sf).round() as i32;
     let gap = (10.0 * sf).round() as i32;
@@ -2494,7 +2501,7 @@ fn tray_menu_geometry(
     };
 
     let mon_logical_h = work_area.3 as f64 / sf;
-    let menu_logical_h = (mon_logical_h - 24.0).clamp(360.0, 608.0);
+    let menu_logical_h = (mon_logical_h - 24.0).clamp(360.0, 484.0);
     let mw = (SIDE_MENU_LOGICAL_W * sf).round() as i32;
     let mh = (menu_logical_h * sf).round() as i32;
     let pad = (10.0 * sf).round() as i32;
@@ -2661,7 +2668,7 @@ async fn open_context_menu_with_anchor(
     close_wardrobe_window_inner(&app);
     #[cfg(target_os = "macos")]
     let geom = match tray_anchor {
-        Some(_) => Some((0, 0, SIDE_MENU_LOGICAL_W, 608.0, 0u32, 0u32)),
+        Some(_) => Some((0, 0, SIDE_MENU_LOGICAL_W, 484.0, 0u32, 0u32)),
         None => side_menu_geometry(&app, visual_bounds),
     };
     #[cfg(not(target_os = "macos"))]
@@ -3011,6 +3018,11 @@ async fn social_connect(
 }
 
 #[tauri::command]
+fn emit_friends_typing_tap(app: AppHandle, vk: Option<u32>) {
+    input_hook::emit_local_typing_tap(&app, vk);
+}
+
+#[tauri::command]
 async fn social_rpc(
     app: AppHandle,
     operation: String,
@@ -3019,7 +3031,42 @@ async fn social_rpc(
     let manager = app.state::<social::SocialManager>().inner().clone();
     let app_emit = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let res = manager.rpc_public(&operation, payload.unwrap_or_else(|| serde_json::json!({})))?;
+        let raw_payload = payload.unwrap_or_else(|| serde_json::json!({}));
+        let outgoing_meta = if operation == "send" {
+            let kind = raw_payload
+                .get("kind")
+                .and_then(|v| v.as_str())
+                .unwrap_or("text")
+                .to_string();
+            if kind != "text" {
+                let target_id = raw_payload
+                    .get("petId")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string);
+                let target_name = raw_payload
+                    .get("peerName")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| "好友小猫".to_string());
+                Some(social::OutgoingInteractionPayload {
+                    kind,
+                    target_name,
+                    target_id,
+                })
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        // Emit sender cat animation immediately so local feedback is instant (<16ms)
+        // without waiting ~1s for the remote network RPC round-trip.
+        if let Some(out) = outgoing_meta {
+            let _ = app_emit.emit_to("main", "momoyu-social-outgoing", &out);
+        }
+        let res = manager.rpc_public(&operation, raw_payload)?;
         if matches!(operation.as_str(), "home" | "profile" | "read" | "accept" | "reject" | "redeem") {
             let summary = manager.summary();
             tray::sync_friends_badge(summary.unread_count + summary.incoming_requests);
@@ -11646,6 +11693,7 @@ pub fn run() {
             social_rpc,
             social_delete_account,
             social_dismiss_invite,
+            emit_friends_typing_tap,
             open_wardrobe_window,
             close_wardrobe_window,
             get_wardrobe_state,

@@ -427,10 +427,10 @@
           <!-- Card 2.5: Momoyu Official Silhouette & Eye Agility Controls -->
           <section class="menu-card momoyu-agility-card" id="momoyu-agility-card">
             <div class="card-head">
-              <span class="card-title">体型与眼神灵动度</span>
+              <span class="card-title">体型与眼神</span>
               <div class="momoyu-agility-presets" role="group" aria-label="灵动预设">
-                <button type="button" class="momoyu-preset-pill active" data-agility-preset="balanced">修长 0.84</button>
-                <button type="button" class="momoyu-preset-pill" data-agility-preset="slim">幼猫 0.78</button>
+                <button type="button" class="momoyu-preset-pill active" data-agility-preset="balanced">修长</button>
+                <button type="button" class="momoyu-preset-pill" data-agility-preset="slim">幼猫</button>
                 <button type="button" class="momoyu-preset-pill" data-agility-preset="legacy">原版</button>
               </div>
             </div>
@@ -574,17 +574,42 @@
           <!-- Momoyu Primary Feature: Cross-Desktop Pet Friends Card -->
           <section class="menu-card momoyu-friends-card" id="momoyu-friends-card">
             <div class="momoyu-friends-head">
-              <span class="momoyu-friends-title">🐾 好友跨桌面串门</span>
+              <span class="momoyu-friends-title">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="7.5" cy="9" r="1.6"></circle>
+                  <circle cx="12" cy="7" r="1.6"></circle>
+                  <circle cx="16.5" cy="9" r="1.6"></circle>
+                  <path d="M8.2 14.2c1.2-1.2 2.4-1.8 3.8-1.8s2.6.6 3.8 1.8c1 1 .8 2.8-.4 3.4-1 .5-2.1.2-3.4.2s-2.4.3-3.4-.2c-1.2-.6-1.4-2.4-.4-3.4z"></path>
+                </svg>
+                好友跨桌面串门
+              </span>
               <span class="momoyu-friends-badge" id="menu-friends-status">未开启</span>
             </div>
             <p class="momoyu-friends-meta" id="menu-friends-meta">开启后好友小猫可从屏边钻出偷瞄、抢键捣蛋、同频摸鱼与投喂小鱼干</p>
+            <div class="ap-quick-friends hidden" id="menu-quick-friends" aria-label="快捷串门好友"></div>
             <div class="momoyu-friends-actions">
-              <button class="momoyu-friends-primary" id="btn-open-friends" data-action="open-friends" type="button">打开好友与串门</button>
+              <button class="momoyu-friends-primary" id="btn-open-friends" data-action="open-friends" type="button">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                </svg>
+                <span>打开好友与聊天</span>
+              </button>
               <button class="momoyu-friends-copy hidden" id="btn-copy-friend-id" data-action="copy-friend-id" type="button">复制 ID</button>
             </div>
             <div class="momoyu-friends-subactions">
-              <button class="momoyu-friends-ghost" id="btn-preview-visit" data-action="preview-friend-visit" type="button">👀 预览双猫串门</button>
-              <button class="momoyu-friends-ghost" id="btn-toggle-social-dnd" data-action="toggle-social-dnd" type="button" aria-pressed="false">🔕 开会免打扰</button>
+              <button class="momoyu-friends-ghost" id="btn-preview-visit" data-action="preview-friend-visit" type="button">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+                <span>预览双猫串门</span>
+              </button>
+              <button class="momoyu-friends-ghost" id="btn-toggle-social-dnd" data-action="toggle-social-dnd" type="button" aria-pressed="false">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"></path>
+                </svg>
+                <span id="btn-toggle-social-dnd-label">开会免打扰</span>
+              </button>
             </div>
           </section>
 
@@ -626,7 +651,12 @@
                 data-action="feed-treat"
                 type="button"
               >
-                <span class="interact-tile-icon" aria-hidden="true">🍖</span>
+                <span class="interact-tile-icon" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 21c-4.5 0-8-2.8-8-6.5S7.5 8 12 8s8 2.8 8 6.5S16.5 21 12 21z"></path>
+                    <path d="M12 8V4m0 0c1.5-1.5 3.5-1.5 5 0"></path>
+                  </svg>
+                </span>
                 <span class="interact-tile-text">
                   <span class="interact-tile-title" id="tile-treat-title" data-i18n="menu.tile_treat_title">喂猫条</span>
                   <span class="interact-tile-sub" id="tile-treat-sub">鲜鸡肉 ×2</span>
@@ -973,6 +1003,15 @@
               <span class="toggle-label" data-i18n="menu.toggle_yield_fullscreen">全屏看视频/游戏自动退让</span>
               <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
             </button>
+
+            <div class="setting-row">
+              <span class="setting-label">外观主题</span>
+              <div class="seg-control seg-3" id="apple-theme-seg">
+                <button class="seg-btn active" data-apple-theme="auto" type="button">自动</button>
+                <button class="seg-btn" data-apple-theme="light" type="button">浅色</button>
+                <button class="seg-btn" data-apple-theme="dark" type="button">深色</button>
+              </div>
+            </div>
 
             <div class="setting-row">
               <span class="setting-label" data-i18n="menu.fps_short">帧率上限</span>
@@ -1571,7 +1610,7 @@
           <span id="footer-admin-label" data-i18n="menu.admin_pill">捕获游戏</span>
         </button>
         <button class="footer-btn footer-update-btn" data-action="check-update" id="btn-check-update" type="button">
-          <span id="update-hint">检查更新 v5.2.0</span>
+          <span id="update-hint">检查更新 v0.2.1</span>
         </button>
         <button
           class="footer-btn footer-changelog-btn hidden"

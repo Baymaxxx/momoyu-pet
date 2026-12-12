@@ -1,0 +1,808 @@
+/* ============================================================================
+ * Momoyu Apple A + B Unified Design System (macOS Sequoia Light & Pro Dark)
+ * Auto-follows OS Light/Dark via data-momoyu-theme="light" | "dark".
+ * Replaces legacy neon/gaming styles with restrained Apple Control Center craft.
+ * ============================================================================ */
+
+:root[data-momoyu-theme="light"],
+:root {
+  --ap-glass: rgba(248, 249, 252, 0.94);
+  --ap-card: rgba(255, 255, 255, 0.88);
+  --ap-card-hover: #ffffff;
+  --ap-surface-sub: rgba(118, 118, 128, 0.10);
+  --ap-surface-sub-hover: rgba(118, 118, 128, 0.16);
+  --ap-seg-bg: rgba(118, 118, 128, 0.12);
+  --ap-seg-active: #ffffff;
+  --ap-seg-shadow: 0 1px 3px rgba(0, 0, 0, 0.11), 0 0.5px 1px rgba(0, 0, 0, 0.06);
+  --ap-border: rgba(0, 0, 0, 0.085);
+  --ap-sep: rgba(60, 60, 67, 0.11);
+  --ap-rim: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --ap-shadow: 0 14px 36px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.06);
+  --ap-ink: #1d1d1f;
+  --ap-ink-2: #6e6e73;
+  --ap-ink-3: #8e8e93;
+  --ap-accent: #007aff;
+  --ap-accent-hover: #0066d6;
+  --ap-accent-soft: rgba(0, 122, 255, 0.11);
+  --ap-accent-fg: #ffffff;
+  --ap-green: #34c759;
+  --ap-green-soft: rgba(52, 199, 89, 0.13);
+  --ap-green-ink: #1e8e3e;
+  --ap-red: #ff3b30;
+  --ap-red-soft: rgba(255, 59, 48, 0.10);
+  --ap-scroll-thumb: rgba(0, 0, 0, 0.16);
+}
+
+:root[data-momoyu-theme="dark"] {
+  --ap-glass: rgba(28, 29, 35, 0.94);
+  --ap-card: rgba(255, 255, 255, 0.065);
+  --ap-card-hover: rgba(255, 255, 255, 0.105);
+  --ap-surface-sub: rgba(255, 255, 255, 0.085);
+  --ap-surface-sub-hover: rgba(255, 255, 255, 0.14);
+  --ap-seg-bg: rgba(255, 255, 255, 0.09);
+  --ap-seg-active: rgba(255, 255, 255, 0.18);
+  --ap-seg-shadow: 0 1px 3px rgba(0, 0, 0, 0.36), inset 0 0.5px 0 rgba(255, 255, 255, 0.16);
+  --ap-border: rgba(255, 255, 255, 0.115);
+  --ap-sep: rgba(255, 255, 255, 0.085);
+  --ap-rim: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --ap-shadow: 0 18px 44px rgba(0, 0, 0, 0.52), 0 4px 12px rgba(0, 0, 0, 0.30);
+  --ap-ink: #f5f5f7;
+  --ap-ink-2: #a1a1a6;
+  --ap-ink-3: #6e6e73;
+  --ap-accent: #0a84ff;
+  --ap-accent-hover: #2994ff;
+  --ap-accent-soft: rgba(10, 132, 255, 0.18);
+  --ap-accent-fg: #ffffff;
+  --ap-green: #30d158;
+  --ap-green-soft: rgba(48, 209, 88, 0.16);
+  --ap-green-ink: #30d158;
+  --ap-red: #ff453a;
+  --ap-red-soft: rgba(255, 69, 58, 0.14);
+  --ap-scroll-thumb: rgba(255, 255, 255, 0.18);
+}
+
+html.menu-window-mode,
+body.menu-window-body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Microsoft YaHei UI", sans-serif !important;
+  -webkit-font-smoothing: antialiased;
+  color: var(--ap-ink) !important;
+}
+
+/* Outer Floating Popover Shell */
+.context-menu.scheme-a-menu {
+  background: var(--ap-glass) !important;
+  color: var(--ap-ink) !important;
+  border: 0.5px solid var(--ap-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--ap-shadow), var(--ap-rim) !important;
+  backdrop-filter: blur(28px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+  padding: 11px 11px 9px !important;
+  gap: 8px !important;
+}
+
+/* Header Bar */
+.context-menu.scheme-a-menu .menu-header-row {
+  padding: 2px 2px 6px !important;
+  margin-bottom: 0 !important;
+  border-bottom: none !important;
+  align-items: center !important;
+}
+
+.context-menu.scheme-a-menu .menu-header {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em !important;
+  color: var(--ap-ink) !important;
+  background: none !important;
+  -webkit-text-fill-color: var(--ap-ink) !important;
+  text-shadow: none !important;
+}
+
+.ap-header-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.context-menu.scheme-a-menu .menu-header-actions {
+  gap: 5px !important;
+}
+
+.context-menu.scheme-a-menu .header-icon-btn,
+.context-menu.scheme-a-menu .menu-close-btn {
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 50% !important;
+  border: none !important;
+  background: var(--ap-surface-sub) !important;
+  color: var(--ap-ink-2) !important;
+  box-shadow: none !important;
+  transition: background 0.15s ease, color 0.15s ease !important;
+}
+
+.context-menu.scheme-a-menu .header-icon-btn:hover,
+.context-menu.scheme-a-menu .menu-close-btn:hover {
+  background: var(--ap-surface-sub-hover) !important;
+  color: var(--ap-ink) !important;
+}
+
+.context-menu.scheme-a-menu .header-icon-btn.is-muted,
+.context-menu.scheme-a-menu .header-icon-btn.is-locked,
+.context-menu.scheme-a-menu .header-icon-btn.is-elevated {
+  background: var(--ap-accent) !important;
+  color: var(--ap-accent-fg) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Apple Segmented Control (3 Tabs) */
+.context-menu.scheme-a-menu .menu-tabs {
+  background: var(--ap-seg-bg) !important;
+  border: none !important;
+  border-radius: 10px !important;
+  padding: 2.5px !important;
+  gap: 2px !important;
+  margin-bottom: 2px !important;
+}
+
+.context-menu.scheme-a-menu .menu-tab-btn {
+  height: 28px !important;
+  border-radius: 7.5px !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--ap-ink-2) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease !important;
+}
+
+.context-menu.scheme-a-menu .menu-tab-btn:hover {
+  color: var(--ap-ink) !important;
+  background: transparent !important;
+}
+
+.context-menu.scheme-a-menu .menu-tab-btn.active {
+  background: var(--ap-seg-active) !important;
+  color: var(--ap-ink) !important;
+  font-weight: 600 !important;
+  box-shadow: var(--ap-seg-shadow) !important;
+}
+
+.context-menu.scheme-a-menu .menu-tab-btn > svg {
+  color: var(--ap-ink-2) !important;
+  opacity: 0.85 !important;
+}
+
+.context-menu.scheme-a-menu .menu-tab-btn.active > svg {
+  color: var(--ap-accent) !important;
+  opacity: 1 !important;
+}
+
+.context-menu.scheme-a-menu .tab-live-dot {
+  background: var(--ap-red) !important;
+  box-shadow: none !important;
+}
+
+/* Scrollbar styling */
+.context-menu.scheme-a-menu .tab-body {
+  padding-right: 2px !important;
+}
+.context-menu.scheme-a-menu .tab-body::-webkit-scrollbar {
+  width: 4px;
+}
+.context-menu.scheme-a-menu .tab-body::-webkit-scrollbar-thumb {
+  background: var(--ap-scroll-thumb);
+  border-radius: 999px;
+}
+
+/* Inset Grouped Cards */
+.context-menu.scheme-a-menu .menu-card,
+.context-menu.scheme-a-menu .momoyu-friends-card,
+.context-menu.scheme-a-menu .momoyu-agility-card {
+  background: var(--ap-card) !important;
+  border: 0.5px solid var(--ap-border) !important;
+  border-radius: 13px !important;
+  box-shadow: none !important;
+  color: var(--ap-ink) !important;
+}
+
+.context-menu.scheme-a-menu .card-title,
+.context-menu.scheme-a-menu .momoyu-friends-title,
+.context-menu.scheme-a-menu .momoyu-agility-title,
+.context-menu.scheme-a-menu .toggle-label,
+.context-menu.scheme-a-menu .setting-label,
+.context-menu.scheme-a-menu .slider-label {
+  color: var(--ap-ink) !important;
+  font-weight: 500 !important;
+}
+
+.context-menu.scheme-a-menu .card-head .card-title,
+.context-menu.scheme-a-menu .momoyu-friends-title,
+.context-menu.scheme-a-menu .momoyu-agility-title {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--ap-ink-2) !important;
+}
+
+.context-menu.scheme-a-menu .card-count,
+.context-menu.scheme-a-menu .breed-group-count,
+.context-menu.scheme-a-menu .breed-group-label,
+.context-menu.scheme-a-menu .momoyu-friends-meta,
+.context-menu.scheme-a-menu .slider-ticks,
+.context-menu.scheme-a-menu .interact-tile-sub {
+  color: var(--ap-ink-2) !important;
+}
+
+.context-menu.scheme-a-menu .menu-divider,
+.context-menu.scheme-a-menu .toggle-row + .toggle-row,
+.context-menu.scheme-a-menu .setting-row {
+  border-color: var(--ap-sep) !important;
+}
+
+/* Friends Tab: Status Badge + Online Quick-Visit Friends + Apple Buttons */
+.context-menu.scheme-a-menu .momoyu-friends-card {
+  padding: 11px 12px !important;
+  gap: 9px !important;
+  margin-bottom: 8px !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-friends-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.context-menu.scheme-a-menu .momoyu-friends-badge {
+  background: var(--ap-surface-sub) !important;
+  color: var(--ap-ink-2) !important;
+  border: none !important;
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  padding: 2.5px 8px !important;
+  border-radius: 999px !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-friends-badge.online {
+  background: var(--ap-green-soft) !important;
+  color: var(--ap-green-ink) !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-friends-badge.unread {
+  background: var(--ap-accent-soft) !important;
+  color: var(--ap-accent) !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-friends-meta {
+  font-size: 11.5px !important;
+  line-height: 1.35 !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Quick-visit friend rows right inside Popover */
+.ap-quick-friends {
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  background: var(--ap-surface-sub);
+  overflow: hidden;
+}
+
+.ap-quick-friends.hidden {
+  display: none !important;
+}
+
+.ap-qf-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+}
+
+.ap-qf-row + .ap-qf-row {
+  border-top: 0.5px solid var(--ap-sep);
+}
+
+.ap-qf-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ap-qf-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  flex-shrink: 0;
+}
+
+.ap-qf-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ap-qf-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ap-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ap-qf-sub {
+  font-size: 10.5px;
+  color: var(--ap-ink-2);
+}
+
+.ap-qf-acts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ap-qf-btn {
+  appearance: none;
+  border: 0.5px solid var(--ap-border);
+  background: var(--ap-card);
+  color: var(--ap-ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3.5px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.ap-qf-btn:hover {
+  background: var(--ap-accent);
+  color: var(--ap-accent-fg);
+  border-color: transparent;
+}
+
+.ap-qf-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.context-menu.scheme-a-menu .momoyu-friends-primary {
+  background: var(--ap-accent) !important;
+  color: var(--ap-accent-fg) !important;
+  border: none !important;
+  border-radius: 10px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  padding: 8px 12px !important;
+  box-shadow: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  transition: background 0.15s ease !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-friends-primary:hover {
+  background: var(--ap-accent-hover) !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-friends-copy {
+  background: var(--ap-surface-sub) !important;
+  color: var(--ap-ink) !important;
+  border: 0.5px solid var(--ap-border) !important;
+  border-radius: 10px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  padding: 8px 11px !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-friends-copy:hover {
+  background: var(--ap-surface-sub-hover) !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-friends-subactions {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 7px !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-friends-ghost {
+  background: var(--ap-surface-sub) !important;
+  color: var(--ap-ink) !important;
+  border: 0.5px solid var(--ap-border) !important;
+  border-radius: 10px !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  padding: 7px 8px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  transition: all 0.15s ease !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-friends-ghost:hover {
+  background: var(--ap-surface-sub-hover) !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-friends-ghost.active {
+  background: var(--ap-accent-soft) !important;
+  color: var(--ap-accent) !important;
+  border-color: var(--ap-accent) !important;
+  font-weight: 600 !important;
+}
+
+/* Treat Tile in Friends Tab */
+.context-menu.scheme-a-menu .interact-mode-tile {
+  background: var(--ap-card) !important;
+  border: 0.5px solid var(--ap-border) !important;
+  border-radius: 13px !important;
+  box-shadow: none !important;
+}
+
+.context-menu.scheme-a-menu .interact-tile-main,
+.context-menu.scheme-a-menu .interact-tile-gear {
+  color: var(--ap-ink) !important;
+  background: transparent !important;
+  border-color: var(--ap-sep) !important;
+}
+
+.context-menu.scheme-a-menu .interact-tile-main:hover,
+.context-menu.scheme-a-menu .interact-tile-gear:hover {
+  background: var(--ap-surface-sub) !important;
+}
+
+.context-menu.scheme-a-menu .interact-tile-icon {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 8px !important;
+  background: var(--ap-surface-sub) !important;
+  color: var(--ap-ink) !important;
+  display: inline-grid !important;
+  place-items: center !important;
+  font-size: 14px !important;
+}
+
+.context-menu.scheme-a-menu .interact-tile-title {
+  color: var(--ap-ink) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+}
+
+/* Appearance Tab: Breed Pills & Agility Controls */
+.context-menu.scheme-a-menu .breed-collapse-head,
+.context-menu.scheme-a-menu .section-collapse-head,
+.context-menu.scheme-a-menu .inline-sub-collapse-btn {
+  background: transparent !important;
+  color: var(--ap-ink) !important;
+}
+
+.context-menu.scheme-a-menu .handover-switch {
+  color: var(--ap-ink-2) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  background: transparent !important;
+}
+
+.context-menu.scheme-a-menu .inline-sub-label {
+  color: var(--ap-ink-2) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+}
+
+.context-menu.scheme-a-menu .breed-count-badge {
+  background: var(--ap-surface-sub) !important;
+  color: var(--ap-ink-2) !important;
+  border: none !important;
+  font-weight: 600 !important;
+}
+
+.context-menu.scheme-a-menu .breed-chevron,
+.context-menu.scheme-a-menu .inline-sub-chevron,
+.context-menu.scheme-a-menu .section-chevron,
+.context-menu.scheme-a-menu .select-chevron {
+  color: var(--ap-ink-3) !important;
+  opacity: 0.9 !important;
+}
+
+.context-menu.scheme-a-menu .breed-chips .breed-pill,
+.context-menu.scheme-a-menu .breed-pill {
+  background: var(--ap-surface-sub) !important;
+  border: 0.5px solid var(--ap-border) !important;
+  border-radius: 10px !important;
+  color: var(--ap-ink) !important;
+  box-shadow: none !important;
+  font-weight: 500 !important;
+}
+
+.context-menu.scheme-a-menu .breed-chips .breed-pill:hover,
+.context-menu.scheme-a-menu .breed-pill:hover {
+  background: var(--ap-surface-sub-hover) !important;
+}
+
+.context-menu.scheme-a-menu .breed-chips .breed-pill.active,
+.context-menu.scheme-a-menu .breed-pill.active {
+  background: var(--ap-accent-soft) !important;
+  border: 1.5px solid var(--ap-accent) !important;
+  color: var(--ap-accent) !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-agility-card {
+  padding: 11px 12px 13px !important;
+  gap: 8px !important;
+  overflow: visible !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-agility-row {
+  padding-bottom: 2px;
+}
+
+.context-menu.scheme-a-menu .momoyu-preset-pill {
+  background: var(--ap-surface-sub) !important;
+  border: 0.5px solid var(--ap-border) !important;
+  color: var(--ap-ink-2) !important;
+  border-radius: 999px !important;
+  font-weight: 500 !important;
+  white-space: nowrap !important;
+  padding: 2.5px 9px !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-preset-pill.active {
+  background: var(--ap-accent) !important;
+  border-color: var(--ap-accent) !important;
+  color: var(--ap-accent-fg) !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-agility-label {
+  color: var(--ap-ink-2) !important;
+}
+
+.context-menu.scheme-a-menu .momoyu-agility-label span:last-child,
+.context-menu.scheme-a-menu .slider-val,
+.context-menu.scheme-a-menu .tail-mode-badge {
+  color: var(--ap-accent) !important;
+  background: transparent !important;
+  border-color: transparent !important;
+  font-weight: 600 !important;
+}
+
+.context-menu.scheme-a-menu .section-summary-pill,
+.context-menu.scheme-a-menu .drawer-summary-pill,
+.context-menu.scheme-a-menu .card-chip,
+.context-menu.scheme-a-menu .kbd-chip,
+.context-menu.scheme-a-menu .port-pill {
+  color: var(--ap-ink-2) !important;
+  background: var(--ap-surface-sub) !important;
+  border: 0.5px solid var(--ap-border) !important;
+  box-shadow: none !important;
+  font-weight: 500 !important;
+}
+
+.context-menu.scheme-a-menu .scale-value-btn {
+  background: var(--ap-accent-soft) !important;
+  color: var(--ap-accent) !important;
+  border: none !important;
+  border-radius: 6px !important;
+  font-weight: 600 !important;
+}
+
+.context-menu.scheme-a-menu .scale-value-btn:hover {
+  background: var(--ap-accent) !important;
+  color: var(--ap-accent-fg) !important;
+}
+
+.context-menu.scheme-a-menu .scale-ticks {
+  color: var(--ap-ink-3) !important;
+}
+
+.context-menu.scheme-a-menu .card-divider {
+  background: var(--ap-sep) !important;
+}
+
+/* Apple Sliders */
+.context-menu.scheme-a-menu input[type="range"],
+.context-menu.scheme-a-menu .menu-slider,
+.context-menu.scheme-a-menu .scale-slider {
+  accent-color: var(--ap-accent) !important;
+  background: linear-gradient(
+    to right,
+    var(--ap-accent) 0%,
+    var(--ap-accent) var(--pct, 50%),
+    var(--ap-seg-bg) var(--pct, 50%),
+    var(--ap-seg-bg) 100%
+  ) !important;
+  height: 4px !important;
+  border-radius: 999px !important;
+}
+
+.context-menu.scheme-a-menu input[type="range"]::-webkit-slider-thumb,
+.context-menu.scheme-a-menu .menu-slider::-webkit-slider-thumb,
+.context-menu.scheme-a-menu .scale-slider::-webkit-slider-thumb {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  width: 15px !important;
+  height: 15px !important;
+  border-radius: 50% !important;
+  background: #ffffff !important;
+  border: 0.5px solid rgba(0, 0, 0, 0.14) !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28) !important;
+}
+
+/* Apple Toggle Switches */
+.context-menu.scheme-a-menu .toggle-row {
+  color: var(--ap-ink) !important;
+}
+.context-menu.scheme-a-menu .toggle-row:hover {
+  background: var(--ap-surface-sub) !important;
+  border-radius: 8px;
+}
+
+.context-menu.scheme-a-menu .toggle-track,
+.context-menu.scheme-a-menu .mini-toggle-track {
+  background: var(--ap-seg-bg) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.context-menu.scheme-a-menu .toggle-row[aria-checked="true"] .toggle-track,
+.context-menu.scheme-a-menu .handover-switch[aria-checked="true"] .toggle-track,
+.context-menu.scheme-a-menu .inline-switch-btn[aria-checked="true"] .toggle-track,
+.context-menu.scheme-a-menu .mini-toggle-btn[aria-checked="true"] .mini-toggle-track {
+  background: var(--ap-green) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.context-menu.scheme-a-menu .toggle-thumb,
+.context-menu.scheme-a-menu .mini-toggle-thumb {
+  background: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24) !important;
+}
+
+/* Segmented controls & selects inside cards */
+.context-menu.scheme-a-menu .seg-control {
+  background: var(--ap-seg-bg) !important;
+  border: none !important;
+  border-radius: 8px !important;
+  padding: 2px !important;
+}
+
+.context-menu.scheme-a-menu .seg-btn {
+  background: transparent !important;
+  color: var(--ap-ink-2) !important;
+  border: none !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+  font-weight: 500 !important;
+  white-space: nowrap !important;
+}
+
+.context-menu.scheme-a-menu .seg-btn.active {
+  background: var(--ap-seg-active) !important;
+  color: var(--ap-ink) !important;
+  font-weight: 600 !important;
+  box-shadow: var(--ap-seg-shadow) !important;
+}
+
+.context-menu.scheme-a-menu .menu-select,
+.context-menu.scheme-a-menu .lang-select,
+.context-menu.scheme-a-menu .sub-action-btn,
+.context-menu.scheme-a-menu .emotion-btn,
+.context-menu.scheme-a-menu .treat-flavor-card,
+.context-menu.scheme-a-menu .hotkey-record-btn,
+.context-menu.scheme-a-menu .hotkey-clear-btn,
+.context-menu.scheme-a-menu .volume-mute-btn,
+.context-menu.scheme-a-menu .tail-pick-trigger,
+.context-menu.scheme-a-menu .drawer-toggle-row {
+  background: var(--ap-surface-sub) !important;
+  border: 0.5px solid var(--ap-border) !important;
+  color: var(--ap-ink) !important;
+  border-radius: 9px !important;
+  box-shadow: none !important;
+}
+
+.context-menu.scheme-a-menu .sub-action-btn:hover,
+.context-menu.scheme-a-menu .emotion-btn:hover,
+.context-menu.scheme-a-menu .treat-flavor-card:hover,
+.context-menu.scheme-a-menu .hotkey-record-btn:hover,
+.context-menu.scheme-a-menu .volume-mute-btn:hover,
+.context-menu.scheme-a-menu .tail-pick-trigger:hover {
+  background: var(--ap-surface-sub-hover) !important;
+}
+
+.context-menu.scheme-a-menu .treat-flavor-card.active {
+  background: var(--ap-accent-soft) !important;
+  border: 1.5px solid var(--ap-accent) !important;
+  color: var(--ap-accent) !important;
+  box-shadow: none !important;
+}
+
+.context-menu.scheme-a-menu .treat-flavor-label {
+  color: var(--ap-ink) !important;
+}
+.context-menu.scheme-a-menu .treat-flavor-meta {
+  color: var(--ap-ink-2) !important;
+}
+
+.context-menu.scheme-a-menu .treat-feed-btn {
+  background: var(--ap-accent) !important;
+  color: var(--ap-accent-fg) !important;
+  border: none !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  font-weight: 600 !important;
+}
+
+.context-menu.scheme-a-menu .treat-feed-btn:hover {
+  background: var(--ap-accent-hover) !important;
+}
+
+.context-menu.scheme-a-menu .admin-restart-btn {
+  background: var(--ap-accent-soft) !important;
+  border-color: transparent !important;
+  color: var(--ap-accent) !important;
+  font-weight: 600 !important;
+}
+
+/* Quiet Minimal Apple Footer */
+.context-menu.scheme-a-menu .tab-footer,
+.context-menu.scheme-a-menu .menu-footer {
+  border-top: 0.5px solid var(--ap-sep) !important;
+  padding-top: 7px !important;
+  margin-top: 2px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  background: transparent !important;
+}
+
+.context-menu.scheme-a-menu .tab-footer .footer-update-btn,
+.context-menu.scheme-a-menu .menu-footer .footer-update-btn {
+  background: transparent !important;
+  border: none !important;
+  color: var(--ap-ink-2) !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  padding: 5px 8px !important;
+  border-radius: 8px !important;
+  justify-content: flex-start !important;
+  box-shadow: none !important;
+}
+
+.context-menu.scheme-a-menu .tab-footer .footer-update-btn:hover,
+.context-menu.scheme-a-menu .menu-footer .footer-update-btn:hover {
+  background: var(--ap-surface-sub) !important;
+  color: var(--ap-ink) !important;
+}
+
+.context-menu.scheme-a-menu .tab-footer .footer-btn.danger,
+.context-menu.scheme-a-menu .menu-footer .footer-quit-btn {
+  background: transparent !important;
+  border: none !important;
+  color: var(--ap-red) !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  padding: 5px 10px !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+.context-menu.scheme-a-menu .tab-footer .footer-btn.danger:hover,
+.context-menu.scheme-a-menu .menu-footer .footer-quit-btn:hover {
+  background: var(--ap-red-soft) !important;
+}

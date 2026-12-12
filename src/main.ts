@@ -6036,6 +6036,14 @@ async function bootstrap(): Promise<void> {
   });
 
   syncSocialBreedIfSignedIn(settings.catBreed);
+  try {
+    await listen<{ signedIn?: boolean }>('momoyu-social-summary', (ev) => {
+      if (ev.payload?.signedIn) {
+        lastSyncedSocialBreed = '';
+        syncSocialBreedIfSignedIn(settings.catBreed);
+      }
+    });
+  } catch {}
   initFirstRunOnboarding();
 
   await listen<{ reqId: number; pose?: string; width?: number; height?: number }>(

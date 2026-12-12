@@ -447,6 +447,10 @@ export function getKeyboardLayout(layoutId: KeyboardLayoutId): KeyboardLayoutDef
 export function resolveKeyByVk(vk: number, layoutId: KeyboardLayoutId = '65'): KeySpec | null {
   const direct = vkLookups[layoutId].get(vk);
   if (direct) return direct;
+  if (vk === 0xe5 || vk === 0xe7) {
+    const keys = KEYBOARD_LAYOUTS[layoutId]?.keys ?? KEYBOARD_KEYS_65;
+    return keys[20] ?? keys[0] ?? null;
+  }
   if (layoutId === '65' && vk >= 0x70 && vk <= 0x87) {
     const idx = Math.min(12, Math.max(1, vk - 0x6f));
     return KEYBOARD_KEYS_65[idx] ?? KEYBOARD_KEYS_65[0];

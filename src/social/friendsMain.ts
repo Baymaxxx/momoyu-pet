@@ -1,6 +1,9 @@
 import './friends.css';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { getBreedLabelZh, getBreedSwatchStyle, initAppleTheme } from '../appleTheme';
+
+initAppleTheme();
 
 interface SocialSummary {
   configured: boolean;
@@ -19,6 +22,7 @@ interface SocialSummary {
 interface ContactCard {
   id: string;
   name: string;
+  breed?: string;
   friend: boolean;
   muted?: boolean;
   unread?: number;
@@ -210,6 +214,12 @@ function renderHome(force = false) {
     const updated = home.contacts.find((c) => c.id === activePeer?.id);
     activePeer = updated || { ...activePeer, friend: false };
     renderConversation();
+  } else if (view === 'chat' && home.contacts.length > 0) {
+    const firstFriend = home.contacts.find((c) => c.friend) || home.contacts[0];
+    if (firstFriend) {
+      openConversation(firstFriend);
+      return;
+    }
   }
 
   const contactNodes = home.contacts.map((contact) => {
@@ -220,9 +230,25 @@ function renderHome(force = false) {
     item.setAttribute('aria-current', String(contact.id === activePeer?.id));
     item.onclick = () => openConversation(contact);
 
-    const label = document.createElement('span');
-    label.textContent = contact.name + (contact.friend ? '' : ' · 历史会话');
-    item.append(label);
+    const left = document.createElement('div');
+    left.className = 'contact-left';
+
+    const dot = document.createElement('span');
+    dot.className = 'breed-dot';
+    dot.setAttribute('style', getBreedSwatchStyle(contact.breed));
+    dot.setAttribute('aria-hidden', 'true');
+
+    const textWrap = document.createElement('div');
+    textWrap.className = 'contact-text';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'contact-name';
+    nameEl.textContent = contact.name;
+    const subEl = document.createElement('span');
+    subEl.className = 'contact-sub';
+    subEl.textContent = contact.friend ? getBreedLabelZh(contact.breed) : '历史会话';
+    textWrap.append(nameEl, subEl);
+    left.append(dot, textWrap);
+    item.append(left);
 
     if (contact.unread) {
       const badge = document.createElement('span');
@@ -423,7 +449,9 @@ el<HTMLFormElement>('lookup').onsubmit = (ev) => {
 function renderConversation() {
   if (!activePeer) return;
   el('peer-name').textContent = activePeer.name;
-  el('peer-id-label').textContent = activePeer.id;
+  el('peer-id-label').textContent = `${getBreedLabelZh(activePeer.breed)} · ${activePeer.id}`;
+  const dot = document.getElementById('peer-breed-dot');
+  if (dot) dot.setAttribute('style', getBreedSwatchStyle(activePeer.breed));
   show('compose', activePeer.friend);
   show('read-only', !activePeer.friend);
   show('retry-send', Boolean(failedMessage && failedMessage.peer === activePeer.id && activePeer.friend));
@@ -593,6 +621,7 @@ async function sendMessage(data: PendingSend) {
   try {
     await socialRpc('send', {
       petId: data.peer,
+      peerName: activePeer?.id === data.peer ? activePeer.name : '',
       kind: data.kind,
       body: data.body,
       clientId: data.clientId,
@@ -628,6 +657,26 @@ el<HTMLFormElement>('compose').onsubmit = (ev) => {
     });
   }
 };
+
+// Ensure typing inside the Friends chat box (including Windows Chinese IME & remote desktop
+// Unicode commits) ALWAYS animates the desktop cat's paws, deduplicated against global hooks.
+const msgInputEl = el<HTMLInputElement>('message');
+let lastTapPulseAt = 0;
+const pulseFriendsTyping = (vkHint?: number) => {
+  const now = performance.now();
+  if (now - lastTapPulseAt < 55) return;
+  lastTapPulseAt = now;
+  void invoke('emit_friends_typing_tap', { vk: typeof vkHint === 'number' ? vkHint : null }).catch(() => {});
+};
+msgInputEl.addEventListener('keydown', (ev) => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (ev.key === 'Shift' || ev.key === 'CapsLock') return;
+  const code = typeof ev.keyCode === 'number' && ev.keyCode > 0 && ev.keyCode < 229 ? ev.keyCode : undefined;
+  pulseFriendsTyping(code);
+});
+msgInputEl.addEventListener('input', () => {
+  pulseFriendsTyping();
+});
 
 document.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach((btn) => {
   btn.onclick = () => {

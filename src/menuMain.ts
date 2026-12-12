@@ -1,4 +1,12 @@
 import './style.css';
+import './appleMenu.css';
+import {
+  getBreedLabelZh,
+  getBreedSwatchStyle,
+  initAppleTheme,
+  saveAndBroadcastAppleTheme,
+  type AppleThemePreference,
+} from './appleTheme';
 import { syncDeskOptions } from './deskOptions';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
@@ -282,7 +290,7 @@ let settings: AppSettings = {
   pauseHotkey: 'Alt+Shift+P',
   autostart: true,
   autostartAdmin: false,
-  catBreed: 'black',
+  catBreed: 'ragdoll',
   laoWuHandover: true,
   mcpEnabled: true,
   mcpPort: 27420,
@@ -300,7 +308,7 @@ let settings: AppSettings = {
   liveCaptureEnabled: false,
   liveChromaColor: 'blue',
   liveHidePet: false,
-  renderMode: '3d',
+  renderMode: '2d',
   collarColor: 'none',
   catNameTags: {},
   headphoneMode: 'off',
@@ -309,7 +317,7 @@ let settings: AppSettings = {
   eyeGazeMode: 'screen',
   hoverFadeMode: 'off',
   fpsCap: 0,
-  language: 'auto',
+  language: 'zh-CN',
   treatFlavor: 'chicken',
   treatFedCount: 0,
 };
@@ -331,7 +339,7 @@ let resolvedBackendLocale: string | null = null;
 let sliderDragging = false;
 let opacitySliderDragging = false;
 let volumeSliderDragging = false;
-let currentAppVersion = '5.2.0';
+let currentAppVersion = '0.2.1';
 let cachedUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 const LAST_MENU_TAB_STORAGE_KEY = 'momoyu_menu_last_tab_v2';
@@ -1823,8 +1831,13 @@ function syncUI(): void {
 
   const headerEl = document.getElementById('menu-header');
   if (headerEl && activeCat) {
-    headerEl.textContent = formatHeaderCatName(activeCat);
-    headerEl.style.color = activeCat.accentColor || '#c8f538';
+    const bareName = localizeBreedName(activeCat.id, activeCat.name, activeCat.builtin).replace(
+      /^[\p{Emoji_Presentation}\p{Extended_Pictographic}\uFE0F\u200D\s]+/u,
+      '',
+    );
+    const swatchStyle = getBreedSwatchStyle(activeCat.id);
+    headerEl.innerHTML = `<span class="ap-header-swatch" style="${swatchStyle}" aria-hidden="true"></span><span>摸摸鱼 · ${bareName || getBreedLabelZh(activeCat.id)}</span>`;
+    headerEl.style.color = '';
   }
   if (wardrobeCurrentCharEl && activeCat) {
     wardrobeCurrentCharEl.textContent = formatBreedPillLabel(activeCat);
@@ -2797,7 +2810,12 @@ async function bootstrap(): Promise<void> {
       list.filter(
         (c) =>
           c.builtin === false ||
-          (c.id !== 'silver-shaded' && c.id !== 'maodie' && c.id !== 'banana-cat' && c.id !== 'doge'),
+          (c.id !== 'silver-shaded' &&
+            c.id !== 'maodie' &&
+            c.id !== 'banana-cat' &&
+            c.id !== 'doge' &&
+            c.id !== 'dafeiyu' &&
+            c.id !== 'naiwa'),
       );
     if (Array.isArray(loadedCats) && loadedCats.length > 0) {
       catList = filterRemovedBuiltins(loadedCats);
@@ -2932,14 +2950,14 @@ async function bootstrap(): Promise<void> {
       const [c, s, l] = qBag.split(',').map((v) => Math.max(0, Math.floor(Number(v) || 0)));
       fishingState.treatBag = { chicken: c ?? 0, salmon: s ?? 0, lobster: l ?? 0 };
     }
-    // Populate built-in characters (+ optional ?custom=N for multi-skin layout verification outside Tauri)
+    // Populate Momoyu core 6 cats (+ optional ?custom=N for multi-skin layout verification outside Tauri)
     catList = [
-      ...DEFAULT_BUILTIN_CATS.slice(0, 2),
-      { ...DEFAULT_BUILTIN_CATS[0], id: 'orange-tabby', name: '大橘猫', emoji: '🍊', furColor: '#e89844', accentColor: '#ff9f43', builtin: true },
+      { ...DEFAULT_BUILTIN_CATS[0], id: 'ragdoll', name: '布偶猫', emoji: '🎀', furColor: '#f6f2eb', accentColor: '#7eb8ff', builtin: true },
+      { ...DEFAULT_BUILTIN_CATS[0], id: 'black', name: '黑猫', emoji: '🐈‍⬛', furColor: '#1d1e24', accentColor: '#007aff', builtin: true },
       { ...DEFAULT_BUILTIN_CATS[0], id: 'calico', name: '三花猫', emoji: '🌸', furColor: '#fbf7f0', accentColor: '#ff7eb3', builtin: true },
+      { ...DEFAULT_BUILTIN_CATS[0], id: 'orange-tabby', name: '大橘猫', emoji: '🍊', furColor: '#e89844', accentColor: '#ff9f43', builtin: true },
       { ...DEFAULT_BUILTIN_CATS[0], id: 'tuxedo', name: '奶牛猫', emoji: '🐄', furColor: '#1a1b1f', accentColor: '#d0d7de', builtin: true },
       { ...DEFAULT_BUILTIN_CATS[0], id: 'siamese', name: '暹罗猫', emoji: '☕', furColor: '#eee5d8', accentColor: '#c9a679', builtin: true },
-      ...DEFAULT_BUILTIN_CATS.slice(2),
     ];
     const customN = Math.max(0, Math.min(24, Number(params.get('custom') || '0') || 0));
     for (let i = 1; i <= customN; i++) {
@@ -3467,6 +3485,14 @@ async function bootstrap(): Promise<void> {
 
 void bootstrap();
 
+interface MenuQuickFriend {
+  id: string;
+  name: string;
+  breed: string;
+  unread: number;
+  muted: boolean;
+}
+
 interface MenuSocialSummary {
   signedIn: boolean;
   petId: string | null;
@@ -3475,6 +3501,7 @@ interface MenuSocialSummary {
   unreadCount: number;
   incomingRequests: number;
   friendCount: number;
+  quickFriends?: MenuQuickFriend[];
 }
 
 let cachedFriendPetId = '';
@@ -3490,10 +3517,88 @@ let previewVisitIdx = 0;
 
 function syncSocialDndButton(): void {
   const btn = document.getElementById('btn-toggle-social-dnd');
+  const label = document.getElementById('btn-toggle-social-dnd-label');
   if (!btn) return;
   btn.classList.toggle('active', cachedSocialDnd);
   btn.setAttribute('aria-pressed', String(cachedSocialDnd));
-  btn.textContent = cachedSocialDnd ? '🔕 免打扰已开' : '🔕 开会免打扰';
+  if (label) {
+    label.textContent = cachedSocialDnd ? '免打扰已开' : '开会免打扰';
+  }
+}
+
+function renderMenuQuickFriends(list: MenuQuickFriend[] | undefined, signedIn: boolean): void {
+  const host = document.getElementById('menu-quick-friends');
+  if (!host) return;
+  const friends = signedIn && Array.isArray(list) ? list.slice(0, 3) : [];
+  if (!friends.length) {
+    host.classList.add('hidden');
+    host.replaceChildren();
+    return;
+  }
+  host.classList.remove('hidden');
+  const rows = friends.map((f) => {
+    const row = document.createElement('div');
+    row.className = 'ap-qf-row';
+
+    const left = document.createElement('div');
+    left.className = 'ap-qf-left';
+
+    const avatar = document.createElement('span');
+    avatar.className = 'ap-qf-avatar';
+    avatar.setAttribute('style', getBreedSwatchStyle(f.breed));
+    avatar.setAttribute('aria-hidden', 'true');
+
+    const info = document.createElement('div');
+    info.className = 'ap-qf-info';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'ap-qf-name';
+    nameEl.textContent = f.name || '好友小猫';
+    const subEl = document.createElement('span');
+    subEl.className = 'ap-qf-sub';
+    subEl.textContent = f.unread > 0 ? `${getBreedLabelZh(f.breed)} · ${f.unread} 条未读` : `${getBreedLabelZh(f.breed)} · 串门就绪`;
+    info.append(nameEl, subEl);
+    left.append(avatar, info);
+
+    const acts = document.createElement('div');
+    acts.className = 'ap-qf-acts';
+    const makeQuickBtn = (label: string, kind: 'peek' | 'mischief') => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ap-qf-btn';
+      btn.textContent = label;
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (btn.disabled) return;
+        btn.disabled = true;
+        const orig = btn.textContent || label;
+        btn.textContent = '已出发';
+        void invoke('social_rpc', {
+          operation: 'send',
+          payload: {
+            petId: f.id,
+            peerName: f.name,
+            kind,
+            body: '',
+            clientId: crypto.randomUUID(),
+          },
+        })
+          .catch(() => {
+            btn.textContent = '重试';
+          })
+          .finally(() => {
+            window.setTimeout(() => {
+              btn.textContent = orig;
+              btn.disabled = false;
+            }, 1300);
+          });
+      });
+      return btn;
+    };
+    acts.append(makeQuickBtn('偷瞄', 'peek'), makeQuickBtn('捣蛋', 'mischief'));
+    row.append(left, acts);
+    return row;
+  });
+  host.replaceChildren(...rows);
 }
 
 function applyMenuSocialSummary(summary: MenuSocialSummary | null | undefined): void {
@@ -3512,6 +3617,7 @@ function applyMenuSocialSummary(summary: MenuSocialSummary | null | undefined): 
     } catch {}
   }
   syncSocialDndButton();
+  renderMenuQuickFriends(summary.quickFriends, cachedSocialSignedIn);
 
   cachedFriendPetId = summary.petId || '';
   if (copyBtn) copyBtn.classList.toggle('hidden', !cachedFriendPetId);
@@ -3533,12 +3639,30 @@ function applyMenuSocialSummary(summary: MenuSocialSummary | null | undefined): 
   if (metaEl) {
     if (summary.signedIn && summary.petId) {
       const name = summary.petName || '摸摸鱼';
-      metaEl.textContent = `${name} · ID: ${summary.petId}`;
+      metaEl.textContent = `${name} · ID ${summary.petId}`;
     } else {
       metaEl.textContent = '开启后好友小猫可从屏边钻出偷瞄、抢键捣蛋、同频摸鱼与投喂小鱼干';
     }
   }
 }
+
+initAppleTheme((pref) => {
+  document.querySelectorAll<HTMLButtonElement>('[data-apple-theme]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.appleTheme === pref);
+  });
+});
+
+document.querySelectorAll<HTMLButtonElement>('[data-apple-theme]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const next = btn.dataset.appleTheme as AppleThemePreference | undefined;
+    if (next === 'auto' || next === 'light' || next === 'dark') {
+      saveAndBroadcastAppleTheme(next);
+      document.querySelectorAll<HTMLButtonElement>('[data-apple-theme]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.appleTheme === next);
+      });
+    }
+  });
+});
 
 // Official Momoyu 2D Silhouette & Eye Agility Controls
 let menuAgility: CatAgilityTuning = loadSavedAgilityTuning();

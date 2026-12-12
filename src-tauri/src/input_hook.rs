@@ -79,6 +79,9 @@ enum RawHookMsg {
 
 static HOOK_TX: OnceLock<mpsc::SyncSender<RawHookMsg>> = OnceLock::new();
 static KEY_EVENTS_RECEIVED: AtomicU64 = AtomicU64::new(0);
+static LAST_KEY_EMIT_MS: AtomicU64 = AtomicU64::new(0);
+static PACKET_KEY_SEQ: AtomicU32 = AtomicU32::new(0);
+static LAST_PACKET_MAPPED_VK: AtomicU32 = AtomicU32::new(0x41);
 static ALT_HELD: AtomicBool = AtomicBool::new(false);
 static CTRL_HELD: AtomicBool = AtomicBool::new(false);
 static HOOKS_PAUSED: AtomicBool = AtomicBool::new(false);
@@ -472,6 +475,95 @@ pub fn request_windows_kb_rehook() {
 #[cfg(target_os = "macos")]
 pub fn trackpad_suspended() -> bool {
     HOOKS_PAUSED.load(Ordering::Relaxed) || PASSWORD_PRIVACY_ACTIVE.load(Ordering::Relaxed)
+}
+
+const PACKET_HOME_ROW_VKS: [u32; 16] = [
+    0x41, // A (left)
+    0x4A, // J (right)
+    0x53, // S (left)
+    0x4B, // K (right)
+    0x44, // D (left)
+    0x4C, // L (right)
+    0x46, // F (left)
+    0x48, // H (right)
+    0x51, // Q (left)
+    0x55, // U (right)
+    0x57, // W (left)
+    0x49, // I (right)
+    0x45, // E (left)
+    0x4F, // O (right)
+    0x52, // R (left)
+    0x50, // P (right)
+];
+
+/// Maps Windows `VK_PACKET` (`0xE7`, used by Unicode `SendInput` / remote desktop / IME commits)
+/// and `VK_PROCESSKEY` (`0xE5`, used by Windows Chinese/CJK IMEs) onto alternating left/right
+/// home-row virtual key codes so the cat taps both paws naturally instead of dropping keystrokes.
+pub(crate) fn map_ime_or_packet_vk(vk: u32, scan: u32, is_down: bool) -> u32 {
+    if vk != 0xE7 && vk != 0xE5 {
+        return vk;
+    }
+    if is_down {
+        let step = PACKET_KEY_SEQ.fetch_add(1, Ordering::Relaxed);
+        let idx = ((step as usize) ^ ((scan as usize) & 0x0F)) % PACKET_HOME_ROW_VKS.len();
+        let chosen = PACKET_HOME_ROW_VKS[idx];
+        LAST_PACKET_MAPPED_VK.store(chosen, Ordering::Relaxed);
+        chosen
+    } else {
+        LAST_PACKET_MAPPED_VK.load(Ordering::Relaxed)
+    }
+}
+
+/// Emits a lightweight synthetic key tap for Momoyu's own Friends chat input when OS IME/WebView2
+/// commits text without triggering a recent global key hook event (deduplicated within 90ms).
+pub fn emit_local_typing_tap(app: &AppHandle, vk_hint: Option<u32>) {
+    if HOOKS_PAUSED.load(Ordering::Relaxed) || PASSWORD_PRIVACY_ACTIVE.load(Ordering::Relaxed) {
+        return;
+    }
+    let now = monotonic_ms();
+    let prev = LAST_KEY_EMIT_MS.load(Ordering::Relaxed);
+    if now.saturating_sub(prev) < 90 {
+        return;
+    }
+    let vk = match vk_hint {
+        Some(v) if (0x08..=0xDF).contains(&v) && !matches!(v, 0x10..=0x12 | 0xA0..=0xA5) => v,
+        _ => map_ime_or_packet_vk(0xE7, (now & 0xFF) as u32, true),
+    };
+    LAST_KEY_EMIT_MS.store(now, Ordering::Relaxed);
+    let ev_down = InputEvent::KeyDown {
+        vk,
+        scan: 0,
+        repeat: false,
+    };
+    let ev_up = InputEvent::KeyUp { vk, scan: 0 };
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(json) = serde_json::to_string(&ev_down) {
+            if !crate::macos_window::eval_main_json_dispatch("__kuroDispatchInput", &json) {
+                let _ = app.emit_to("main", "kuro-input", ev_down);
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app.emit_to("main", "kuro-input", ev_down);
+    }
+    let app_up = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(75));
+        #[cfg(target_os = "macos")]
+        {
+            if let Ok(json) = serde_json::to_string(&ev_up) {
+                if !crate::macos_window::eval_main_json_dispatch("__kuroDispatchInput", &json) {
+                    let _ = app_up.emit_to("main", "kuro-input", ev_up);
+                }
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = app_up.emit_to("main", "kuro-input", ev_up);
+        }
+    });
 }
 
 pub fn set_password_privacy_active(active: bool) {
@@ -1489,6 +1581,7 @@ pub fn start_global_hooks(app: AppHandle) {
                             }
                             if !repeat {
                                 KEY_EVENTS_RECEIVED.fetch_add(1, Ordering::Relaxed);
+                                LAST_KEY_EMIT_MS.store(monotonic_ms(), Ordering::Relaxed);
                                 if crate::activity_stats::record_key_press()
                                     && app.get_webview_window("skill-host").is_some()
                                     && crate::activity_stats::should_emit_live_tick(1000)
@@ -3968,9 +4061,14 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: usize, lparam: i
         } else {
             0
         };
-        // Distinguish Numpad Enter (VK_RETURN with LLKHF_EXTENDED=0x01) from main Enter for 108-key layouts
+        // Distinguish Numpad Enter (VK_RETURN with LLKHF_EXTENDED=0x01) from main Enter for 108-key layouts,
+        // and map VK_PACKET (0xE7) / VK_PROCESSKEY (0xE5) from Windows Chinese IMEs & remote desktops onto
+        // alternating home-row keys so the desktop cat taps naturally on every character.
+        let is_key_down = matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN);
         let mapped_vk = if kb.vkCode == 0x0d && (kb.flags & 0x01) != 0 {
             0x10d
+        } else if kb.vkCode == 0xE7 || kb.vkCode == 0xE5 {
+            map_ime_or_packet_vk(kb.vkCode, kb.scanCode, is_key_down)
         } else {
             kb.vkCode
         };
@@ -10029,5 +10127,20 @@ mod tests {
                 "F-key vk=0x{vk:X} must not confirm CAD typing"
             );
         }
+    }
+
+    #[test]
+    fn maps_windows_ime_and_packet_vks_to_printable_keys_and_releases_cleanly() {
+        let down1 = map_ime_or_packet_vk(0xE7, 0x4E2D, true);
+        assert!(PACKET_HOME_ROW_VKS.contains(&down1));
+        assert_eq!(map_ime_or_packet_vk(0xE7, 0x4E2D, false), down1);
+
+        let down2 = map_ime_or_packet_vk(0xE5, 0x001E, true);
+        assert!(PACKET_HOME_ROW_VKS.contains(&down2));
+        assert_eq!(map_ime_or_packet_vk(0xE5, 0x001E, false), down2);
+
+        // Regular VKs pass through untouched
+        assert_eq!(map_ime_or_packet_vk(0x41, 0x1E, true), 0x41);
+        assert_eq!(map_ime_or_packet_vk(0x0D, 0x1C, false), 0x0D);
     }
 }
