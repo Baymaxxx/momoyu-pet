@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
@@ -527,9 +528,43 @@ fn clear_stored_session() {
 }
 
 #[cfg(not(windows))]
+fn write_temp_curl_cfg_in_dirs(
+    dirs: &[PathBuf],
+    file_name: &str,
+    content: &[u8],
+) -> Result<PathBuf, String> {
+    let mut last_err = String::from("no writable temp directory");
+    for dir in dirs {
+        if !dir.is_dir() {
+            if let Err(e) = fs::create_dir_all(dir) {
+                last_err = e.to_string();
+                continue;
+            }
+        }
+        let path = dir.join(file_name);
+        match fs::write(&path, content) {
+            Ok(()) => {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+                }
+                return Ok(path);
+            }
+            Err(e) => {
+                last_err = e.to_string();
+            }
+        }
+    }
+    Err(format!("无法准备网络请求: {last_err}"))
+}
+
+#[cfg(not(windows))]
 fn http_post_json(url: &str, bearer: Option<&str>, body: &Value) -> Result<(u16, String), String> {
     use std::io::Write;
     use std::process::{Command, Stdio};
+
+    static REQ_SEQ: AtomicU64 = AtomicU64::new(1);
 
     struct TempGuard(PathBuf);
     impl Drop for TempGuard {
@@ -540,17 +575,16 @@ fn http_post_json(url: &str, bearer: Option<&str>, body: &Value) -> Result<(u16,
 
     let body_bytes =
         serde_json::to_vec(body).map_err(|e| format!("构造好友请求失败: {e}"))?;
+    let seq = REQ_SEQ.fetch_add(1, Ordering::Relaxed);
     let nonce = format!(
-        "{}-{}",
+        "{}-{}-{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
-            .unwrap_or(0)
+            .unwrap_or(0),
+        seq
     );
-    let cfg_path = std::env::temp_dir().join(format!("momoyu-social-hdr-{nonce}.cfg"));
-    let _guard = TempGuard(cfg_path.clone());
-
     let mut cfg_text = String::from("header = \"Content-Type: application/json\"\n");
     cfg_text.push_str("header = \"User-Agent: Momoyu-Pet/0.2.0\"\n");
     if let Some(tok) = bearer {
@@ -558,12 +592,15 @@ fn http_post_json(url: &str, bearer: Option<&str>, body: &Value) -> Result<(u16,
         let clean: String = tok.chars().filter(|c| c.is_ascii_hexdigit()).collect();
         cfg_text.push_str(&format!("header = \"Authorization: Bearer {clean}\"\n"));
     }
-    fs::write(&cfg_path, cfg_text.as_bytes()).map_err(|e| format!("无法准备网络请求: {e}"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&cfg_path, fs::Permissions::from_mode(0o600));
+    let file_name = format!("momoyu-social-hdr-{nonce}.cfg");
+    let mut candidate_dirs = vec![app_data_dir().join("tmp")];
+    let env_tmp = std::env::temp_dir();
+    if env_tmp.is_dir() {
+        candidate_dirs.push(env_tmp);
     }
+    candidate_dirs.push(PathBuf::from("/tmp"));
+    let cfg_path = write_temp_curl_cfg_in_dirs(&candidate_dirs, &file_name, cfg_text.as_bytes())?;
+    let _guard = TempGuard(cfg_path.clone());
 
     let curl_bin = if cfg!(target_os = "macos") {
         "/usr/bin/curl"
@@ -1392,5 +1429,21 @@ mod tests {
         if let Err(payload) = run_result {
             std::panic::resume_unwind(payload);
         }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn temp_curl_cfg_falls_back_when_primary_dir_unavailable() {
+        let missing = PathBuf::from("/dev/null/momoyu-nonexistent-tmpdir");
+        let fallback = PathBuf::from("/tmp");
+        let path = write_temp_curl_cfg_in_dirs(
+            &[missing, fallback.clone()],
+            &format!("momoyu-test-fallback-{}.cfg", std::process::id()),
+            b"header = \"X-Test: 1\"\n",
+        )
+        .expect("should fall back to writable directory");
+        assert!(path.starts_with(&fallback));
+        assert!(path.exists());
+        let _ = fs::remove_file(&path);
     }
 }
