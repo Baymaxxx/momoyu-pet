@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.6.0.schema.json
+PackageIdentifier: Baymaxxx.Momoyu
+PackageVersion: 0.4.0
+PackageLocale: en-US
+Publisher: Baymaxxx
+PublisherUrl: https://github.com/Baymaxxx
+PublisherSupportUrl: https://github.com/Baymaxxx/momoyu-pet/issues
+PrivacyUrl: https://lingjidan.cn/privacy/
+PackageName: Momoyu
+PackageUrl: https://lingjidan.cn/
+License: MIT
+LicenseUrl: https://github.com/Baymaxxx/momoyu-pet/blob/main/LICENSE
+ShortDescription: Open-source lightweight desktop cat companion with real-time cross-desktop friend visits.
+Description: Momoyu is an MIT-licensed desktop pet built with Rust and Tauri v2. It animates a 2D illustrated cat typing along with your local keyboard cadence (without logging any keystrokes) and enables real-time Mac/Windows friend visits, dual-track free unlockables, Pomodoro focus timers, and warm editorial postcards.
+Tags:
+- desktop-pet
+- cat
+- companion
+- tauri
+- open-source
+ReleaseNotesUrl: https://github.com/Baymaxxx/momoyu-pet/releases/tag/v0.4.0
+ManifestType: locale
+ManifestVersion: 1.6.0
