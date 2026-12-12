@@ -302,13 +302,13 @@ let settings: AppSettings = {
   pauseHotkey: 'Alt+Shift+P',
   autostart: false,
   autostartAdmin: false,
-  catBreed: 'black',
+  catBreed: 'ragdoll',
   laoWuHandover: true,
   mcpEnabled: true,
   mcpPort: 27420,
-  keyboardLayout: isMacPlatform() ? 'macbook' : '65',
+  keyboardLayout: '65',
   trackpadEnabled: false,
-  whiteKeyboard: false,
+  whiteKeyboard: true,
   keyboardOrientation: 'cat',
   privacyPasswordGuard: true,
   tailKeyMode: 'smart',
@@ -332,6 +332,16 @@ let settings: AppSettings = {
 };
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
+
+function computeKeySoundPan(vk: number): number {
+  const kbLayout: KeyboardLayoutId = normalizeKeyboardLayout(settings.keyboardLayout);
+  const spec = resolveKeyByVk(vk, kbLayout);
+  if (!spec) return 0;
+  const layout = getKeyboardLayout(kbLayout);
+  const centerU = spec.uStart + spec.uWidth * 0.5;
+  const normX = Math.max(0, Math.min(1, centerU / layout.totalUnits));
+  return (normX * 2 - 1) * 0.35;
+}
 
 const canvas = document.getElementById('pet-canvas') as HTMLCanvasElement;
 let canvas3d = document.getElementById('pet-canvas-3d') as HTMLCanvasElement;
@@ -4787,6 +4797,7 @@ async function bootstrap(): Promise<void> {
               : 'background:rgba(255,255,255,0.12);color:#f4f6f8;');
           b.addEventListener('click', (ev) => {
             ev.stopPropagation();
+            b.blur();
             onClick();
           });
           parent.appendChild(b);
@@ -4864,6 +4875,10 @@ async function bootstrap(): Promise<void> {
 
         const burstVks = [0x41, 0x53, 0x44, 0x46, 0x4a, 0x4b, 0x4c, 0x20, 0x0d, 0x47, 0x48, 0x51, 0x57, 0x45, 0x52];
         const runBurst = (count: number, gapMs: number) => {
+          if (treatModeActive && engine) {
+            treatModeActive = false;
+            engine.stopTreatMode();
+          }
           for (let i = 0; i < count; i++) {
             const vk = burstVks[i % burstVks.length];
             window.setTimeout(() => {
@@ -5476,16 +5491,6 @@ async function bootstrap(): Promise<void> {
         ? engine3d.hitTestKeyAtClientPoint(clientX, clientY)
         : engine?.hitTestKeyAtClientPoint(clientX, clientY) ?? null;
     return hit && hit.vkCodes.length > 0 ? hit : null;
-  };
-
-  const computeKeySoundPan = (vk: number): number => {
-    const kbLayout: KeyboardLayoutId = normalizeKeyboardLayout(settings.keyboardLayout);
-    const spec = resolveKeyByVk(vk, kbLayout);
-    if (!spec) return 0;
-    const layout = getKeyboardLayout(kbLayout);
-    const centerU = spec.uStart + spec.uWidth * 0.5;
-    const normX = Math.max(0, Math.min(1, centerU / layout.totalUnits));
-    return (normX * 2 - 1) * 0.35;
   };
 
   const releaseVirtualKey = (silent = false) => {

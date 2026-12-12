@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn default_cat_breed() -> String {
-    "black".to_string()
+    "ragdoll".to_string()
 }
 
 fn default_lao_wu_handover() -> bool {
@@ -541,11 +541,13 @@ pub fn normalize_language(raw: &str) -> String {
 pub fn default_keyboard_layout() -> String {
     if cfg!(feature = "layout-108") {
         "108".to_string()
-    } else if cfg!(target_os = "macos") {
-        "macbook".to_string()
     } else {
         "65".to_string()
     }
+}
+
+fn default_white_keyboard() -> bool {
+    true
 }
 
 pub fn normalize_keyboard_layout(raw: &str) -> String {
@@ -665,7 +667,7 @@ pub struct AppSettings {
     pub keyboard_layout: String,
     #[serde(default)]
     pub trackpad_enabled: bool,
-    #[serde(default)]
+    #[serde(default = "default_white_keyboard")]
     pub white_keyboard: bool,
     #[serde(default = "default_keyboard_orientation")]
     pub keyboard_orientation: String,
@@ -749,7 +751,7 @@ impl Default for AppSettings {
             mcp_port: default_mcp_port(),
             keyboard_layout: default_keyboard_layout(),
             trackpad_enabled: false,
-            white_keyboard: false,
+            white_keyboard: default_white_keyboard(),
             keyboard_orientation: default_keyboard_orientation(),
             privacy_password_guard: default_privacy_password_guard(),
             tail_key_mode: default_tail_key_mode(),
@@ -834,7 +836,7 @@ pub fn load_settings() -> AppSettings {
             parsed.tail_key_ids = normalize_tail_key_ids(&parsed.tail_key_ids);
             parsed.render_mode = normalize_render_mode(&parsed.render_mode);
             if parsed.render_mode == "2d" && parsed.cat_breed == "naiwa" {
-                parsed.cat_breed = "black".to_string();
+                parsed.cat_breed = "ragdoll".to_string();
             }
             parsed.live_chroma_color = normalize_live_chroma_color(&parsed.live_chroma_color);
             parsed.collar_color = normalize_collar_color(&parsed.collar_color);
@@ -1459,16 +1461,17 @@ mod tests {
     }
 
     #[test]
-    fn default_keyboard_layout_uses_macbook_on_macos() {
+    fn default_keyboard_layout_prefers_white_65_and_ragdoll() {
         let expected = if cfg!(feature = "layout-108") {
             "108"
-        } else if cfg!(target_os = "macos") {
-            "macbook"
         } else {
             "65"
         };
         assert_eq!(default_keyboard_layout(), expected);
-        assert_eq!(AppSettings::default().keyboard_layout, expected);
+        let s = AppSettings::default();
+        assert_eq!(s.keyboard_layout, expected);
+        assert!(s.white_keyboard);
+        assert_eq!(s.cat_breed, "ragdoll");
     }
 
     #[test]
