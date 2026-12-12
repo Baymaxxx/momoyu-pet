@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>隐私政策 Privacy Policy — 摸摸鱼 Momoyu</title>
+    <style>
+      :root {
+        --bg: #faf6ef;
+        --card: #fffdf9;
+        --ink: #27201b;
+        --ink-2: #6b5e54;
+        --accent: #e46835;
+        --border: rgba(84, 58, 36, 0.12);
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        min-height: 100vh;
+        background: radial-gradient(circle at 12% 8%, rgba(228, 104, 53, 0.1), transparent 44%), var(--bg);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+        line-height: 1.72;
+        padding: 36px 20px 64px;
+      }
+      .wrap {
+        max-width: 760px;
+        margin: 0 auto;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        padding: 32px 30px;
+        box-shadow: 0 14px 36px rgba(62, 40, 18, 0.08);
+      }
+      .top-link {
+        display: inline-block;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--accent);
+        text-decoration: none;
+        margin-bottom: 14px;
+      }
+      h1 { font-size: 26px; font-weight: 850; letter-spacing: -0.02em; margin-bottom: 6px; }
+      .meta { font-size: 12.5px; color: var(--ink-2); margin-bottom: 22px; }
+      h2 { font-size: 16px; font-weight: 800; margin: 22px 0 8px; color: var(--ink); }
+      p, li { font-size: 14px; color: var(--ink-2); }
+      ul { padding-left: 20px; margin: 8px 0 12px; }
+      li { margin-bottom: 6px; }
+      strong { color: var(--ink); }
+      a { color: var(--accent); }
+      hr { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <a class="top-link" href="../">← 返回摸摸鱼 Momoyu 官网</a>
+      <h1>隐私政策 · Privacy Policy</h1>
+      <p class="meta">适用产品：摸摸鱼 Momoyu（macOS / Windows 桌面端）· 更新日期：2026-12-13</p>
+
+      <h2>1. 绝不记录或上传任何按键内容</h2>
+      <ul>
+        <li>本软件对本地键盘、鼠标信号的监听<strong>仅用于实时驱动桌面小猫拍键盘、追光标以及在本地估算打字节奏</strong>（如自动显示「专心敲字中 / 发呆摸鱼中」）。</li>
+        <li><strong>任何按键字符、密码、剪贴板、窗口内容或屏幕画面都不会被记录、落盘或上传至服务器。</strong></li>
+        <li>在密码输入场景下，软件自动启用防偷窥保护，小猫立即闭眼并暂停按键动作同步。</li>
+      </ul>
+
+      <h2>2. 匿名好友串门数据（完全可选）</h2>
+      <ul>
+        <li>软件<strong>无需注册手机号或邮箱</strong>；仅在开启好友串门时于本机生成匿名随机宠物 ID 与密钥（macOS Keychain / Windows DPAPI 加密保存）。</li>
+        <li>仅当你主动添加搭子并点击串门互动或发送悄悄话时，才会将你设定的昵称、猫种、状态标签及互动事件通过 HTTPS 发送给你的好友桌面。</li>
+      </ul>
+
+      <h2>3. 零广告、零追踪、开源透明</h2>
+      <p>
+        摸摸鱼采用 MIT 开源协议发布，不含任何广告或第三方统计 SDK。所有客户端代码与云端编译日志均可在
+        <a href="https://github.com/Baymaxxx/momoyu-pet" target="_blank" rel="noreferrer">GitHub 公开仓库</a>
+        完整核验。
+      </p>
+
+      <hr />
+
+      <h2>English Summary (Microsoft Store &amp; SignPath Compliance)</h2>
+      <p>
+        <strong>Momoyu</strong> processes keyboard and mouse events strictly locally on-device to animate the desktop
+        pet and derive local typing cadence. <strong>No keystroke text, clipboard contents, or screen captures are ever
+        logged or transmitted.</strong> Optional friend interactions use an anonymous locally stored device ID without
+        requiring phone numbers or emails. Full MIT-licensed source code and CI builds are publicly auditable at
+        <a href="https://github.com/Baymaxxx/momoyu-pet" target="_blank" rel="noreferrer">github.com/Baymaxxx/momoyu-pet</a>.
+      </p>
+      <p style="margin-top:10px;">
+        Contact &amp; Support:
+        <a href="https://github.com/Baymaxxx/momoyu-pet/issues" target="_blank" rel="noreferrer">GitHub Issues</a>
+      </p>
+    </main>
+  </body>
+</html>

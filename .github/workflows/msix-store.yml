@@ -1,0 +1,102 @@
+name: Build Microsoft Store MSIX
+
+on:
+  workflow_dispatch:
+    inputs:
+      identity_name:
+        description: "Microsoft Partner Center Package/Identity/Name (e.g. 12345Publisher.Momoyu)"
+        required: true
+        type: string
+      publisher:
+        description: "Microsoft Partner Center Package/Identity/Publisher (e.g. CN=XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX)"
+        required: true
+        type: string
+      publisher_display:
+        description: "Microsoft Partner Center Publisher Display Name"
+        required: true
+        default: "Momoyu"
+        type: string
+      msix_version:
+        description: "4-part MSIX Version (must end in .0 for Store, e.g. 0.4.0.0)"
+        required: true
+        default: "0.4.0.0"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-msix:
+    name: Package Windows MSIX (Microsoft Store)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - run: npm ci
+
+      - name: Build Tauri release binary (Windows x64)
+        run: npm run tauri:build -- --target x86_64-pc-windows-msvc --no-bundle
+
+      - name: Stage MSIX layout and run MakeAppx.exe
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ inputs.identity_name }}
+          MSIX_PUBLISHER: ${{ inputs.publisher }}
+          MSIX_PUBLISHER_DISPLAY: ${{ inputs.publisher_display }}
+          MSIX_VERSION: ${{ inputs.msix_version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $binExe = "src-tauri/target/x86_64-pc-windows-msvc/release/Momoyu.exe"
+          if (!(Test-Path $binExe)) {
+            $binExe = "src-tauri/target/release/Momoyu.exe"
+          }
+          if (!(Test-Path $binExe)) {
+            throw "Could not find compiled Momoyu.exe"
+          }
+
+          $staging = "src-tauri/target/msix-staging"
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $staging
+          New-Item -ItemType Directory -Force -Path "$staging/Assets" | Out-Null
+
+          Copy-Item $binExe "$staging/Momoyu.exe"
+          Copy-Item "src-tauri/msix/Assets/*.png" "$staging/Assets/"
+
+          $manifest = Get-Content -Raw -Encoding UTF8 "src-tauri/msix/AppxManifest.template.xml"
+          $manifest = $manifest.Replace("__MSIX_IDENTITY_NAME__", $env:MSIX_IDENTITY_NAME)
+          $manifest = $manifest.Replace("__MSIX_PUBLISHER__", $env:MSIX_PUBLISHER)
+          $manifest = $manifest.Replace("__MSIX_PUBLISHER_DISPLAY__", $env:MSIX_PUBLISHER_DISPLAY)
+          $manifest = $manifest.Replace("__MSIX_VERSION__", $env:MSIX_VERSION)
+          [System.IO.File]::WriteAllText((Join-Path (Resolve-Path $staging) "AppxManifest.xml"), $manifest, (New-Object System.Text.UTF8Encoding($false)))
+
+          $kitsRoot = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"
+          $makeAppx = Get-ChildItem -Path $kitsRoot -Recurse -Filter "MakeAppx.exe" |
+            Where-Object { $_.FullName -match "\\x64\\" } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          if (-not $makeAppx) {
+            throw "MakeAppx.exe not found under $kitsRoot"
+          }
+          Write-Host "Using MakeAppx: $($makeAppx.FullName)"
+
+          $outDir = "release-msix"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $outMsix = Join-Path $outDir "Momoyu_${env:MSIX_VERSION}_x64_store.msix"
+          & $makeAppx.FullName pack /d $staging /p $outMsix /o /v
+          if ($LASTEXITCODE -ne 0) {
+            throw "MakeAppx failed with exit code $LASTEXITCODE"
+          }
+          Get-Item $outMsix | Format-List Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: momoyu-msix-store
+          path: release-msix/*.msix

@@ -13,6 +13,7 @@ export default defineConfig({
       input: {
         index: path.resolve(__dirname, 'momoyu-web/index.html'),
         invite: path.resolve(__dirname, 'momoyu-web/invite/index.html'),
+        privacy: path.resolve(__dirname, 'momoyu-web/privacy/index.html'),
       },
     },
   },
