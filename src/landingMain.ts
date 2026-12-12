@@ -30,22 +30,15 @@ const bubbleText = document.getElementById('friend-bubble-text') as HTMLSpanElem
 
 const engine = new KuroCatEngine(canvas, { embedded: false });
 engine.setAgilityTuning({ ...DEFAULT_AGILITY_TUNING });
-engine.setKeyboardLayout('65');
-engine.setWhiteKeyboard(true);
-engine.setKeyboardOrientation('cat');
-engine.setShowKeyBubbles(true);
-engine.setCatBreed('ragdoll');
-engine.setScale(1.0);
+engine.setKeyboardConfig('65', 'cat', true);
+engine.showKeyBubbles = true;
+engine.setCatAppearance('ragdoll', DEFAULT_BUILTIN_CATS.find((c) => c.id === 'ragdoll') ?? null);
+engine.setRenderScale(1.0);
 engine.start();
 
 function applyBreed(breedId: string): void {
-  const found = DEFAULT_BUILTIN_CATS.find((c) => c.id === breedId);
-  if (breedId === 'ragdoll' || breedId === 'black') {
-    engine.setCustomSkin(null);
-    engine.setCatBreed(breedId);
-  } else if (found) {
-    engine.setCustomSkin(found);
-  }
+  const found = DEFAULT_BUILTIN_CATS.find((c) => c.id === breedId) ?? null;
+  engine.setCatAppearance(breedId, found);
 }
 
 let bubbleTimer: number | null = null;
