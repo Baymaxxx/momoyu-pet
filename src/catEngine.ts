@@ -283,12 +283,33 @@ const BODY_SLICES: Array<{ t: number; hw: number }> = [
 
 type RenderPacingTier = 'action' | 'ambient' | 'idle' | 'sleep';
 
+export interface CatAgilityTuning {
+  slimFactor: number;
+  eyeLiveliness: number;
+  bodyAgility: number;
+  catchlightAlways: boolean;
+}
+
+export const DEFAULT_AGILITY_TUNING: CatAgilityTuning = {
+  slimFactor: 0.84,
+  eyeLiveliness: 1.25,
+  bodyAgility: 1.22,
+  catchlightAlways: true,
+};
+
+export const LEGACY_AGILITY_TUNING: CatAgilityTuning = {
+  slimFactor: 1.0,
+  eyeLiveliness: 1.0,
+  bodyAgility: 1.0,
+  catchlightAlways: false,
+};
+
 const ACTION_RENDER_AFTER_MS = 2200;
 const AMBIENT_RENDER_AFTER_MS = 1800;
-const AMBIENT_FRAME_MS = 44;      // ~22.7 FPS (matches 33-45ms global cursor/mouse cadence)
-const MAC_AMBIENT_FRAME_MS = 58;  // ~17.2 FPS (leaner macOS WebKit submission when cursor is away, #161)
-const IDLE_FRAME_MS = 66;         // ~15.2 FPS (calm awake breathing & gentle tail sway)
-const MAC_IDLE_FRAME_MS = 100;    // 10.0 FPS (leaner macOS calm awake breathing, #161)
+const AMBIENT_FRAME_MS = 30;      // ~33 FPS silky cursor/gaze tracking
+const MAC_AMBIENT_FRAME_MS = 25;  // ~40 FPS silky eye darts & cursor follow on macOS
+const IDLE_FRAME_MS = 45;         // ~22 FPS crisp micro-saccades & ear twitches
+const MAC_IDLE_FRAME_MS = 40;     // ~25 FPS smooth awake breathing & micro-saccades on macOS
 const DEEP_SLEEP_FRAME_MS = 100;  // ~10.0 FPS (first 30s of deep sleep loaf & slow floating Zzz)
 const DEEP_SLEEP_ECO_FRAME_MS = 250; // ~4.0 FPS (30s-5min uninterrupted deep sleep)
 const DEEP_SLEEP_HIBERNATE_FRAME_MS = 500; // ~2.0 FPS (5-10min idle; reduces WebKit GPU compositing 5x, #161)
@@ -2335,12 +2356,19 @@ export class KuroCatEngine {
   private eyeLookY = 0;
   private faceTurnX = 0;
 
-  // Staggered 240Hz spring hierarchy: eyes fastest (9.5Hz near-critically damped -> liquid silky!) -> ears (5.2Hz) -> head (2.6Hz) -> spine (1.9Hz)
-  private eyeXSpring = new Spring(0, 9.5, 0.96);
-  private eyeYSpring = new Spring(0, 9.5, 0.96);
-  private earPerkSpring = new Spring(0, 5.2, 0.36);
-  private headTiltSpring = new Spring(0, 2.6, 0.62);
-  private faceTurnSpring = new Spring(0, 2.9, 0.74);
+  // Staggered 240Hz spring hierarchy: eyes fastest (14.5Hz snappy dart -> true eye-first, head-follows!) -> ears (6.2Hz) -> head (3.1Hz) -> spine (2.1Hz)
+  private agilityTuning: CatAgilityTuning = { ...DEFAULT_AGILITY_TUNING };
+  private eyeXSpring = new Spring(0, 14.5, 0.90);
+  private eyeYSpring = new Spring(0, 14.5, 0.90);
+  private earPerkSpring = new Spring(0, 6.2, 0.34);
+  private headTiltSpring = new Spring(0, 3.0, 0.58);
+  private faceTurnSpring = new Spring(0, 3.4, 0.70);
+  private saccadeX = 0;
+  private saccadeY = 0;
+  private saccadeHoldUntil = 0;
+  private nextSaccadeAt = 1.6;
+  private pendingDoubleBlink = false;
+  private prevCursorSide: -1 | 0 | 1 = 0;
   private spineLeanSpring = new Spring(0, 1.9, 0.72);
   private hunchSpring = new Spring(0, 2.0, 0.68);
   private squashSpring = new Spring(0, 2.6, 0.54);
@@ -3339,6 +3367,53 @@ export class KuroCatEngine {
     this.lastPointerSampleAt = now;
   }
 
+  public getAgilityTuning(): CatAgilityTuning {
+    return { ...this.agilityTuning };
+  }
+
+  public setAgilityTuning(patch: Partial<CatAgilityTuning>): void {
+    const next: CatAgilityTuning = {
+      slimFactor:
+        typeof patch.slimFactor === 'number' && Number.isFinite(patch.slimFactor)
+          ? Math.max(0.72, Math.min(1.05, patch.slimFactor))
+          : this.agilityTuning.slimFactor,
+      eyeLiveliness:
+        typeof patch.eyeLiveliness === 'number' && Number.isFinite(patch.eyeLiveliness)
+          ? Math.max(0.6, Math.min(1.6, patch.eyeLiveliness))
+          : this.agilityTuning.eyeLiveliness,
+      bodyAgility:
+        typeof patch.bodyAgility === 'number' && Number.isFinite(patch.bodyAgility)
+          ? Math.max(0.7, Math.min(1.6, patch.bodyAgility))
+          : this.agilityTuning.bodyAgility,
+      catchlightAlways:
+        typeof patch.catchlightAlways === 'boolean'
+          ? patch.catchlightAlways
+          : this.agilityTuning.catchlightAlways,
+    };
+    this.agilityTuning = next;
+    const eyeFreq = 9.5 + (next.eyeLiveliness - 1.0) * 16.0;
+    this.eyeXSpring = new Spring(this.eyeLookX, Math.max(7.5, Math.min(20, eyeFreq)), 0.9);
+    this.eyeYSpring = new Spring(this.eyeLookY, Math.max(7.5, Math.min(20, eyeFreq)), 0.9);
+    const faceFreq = 2.9 + (next.bodyAgility - 1.0) * 2.2;
+    this.faceTurnSpring = new Spring(this.faceTurnX, Math.max(2.2, Math.min(5.0, faceFreq)), 0.70);
+    this.wakeAction();
+  }
+
+  private getSlimWidthMultiplier(t: number): number {
+    const slimDelta = 1.0 - this.agilityTuning.slimFactor;
+    if (Math.abs(slimDelta) < 0.001) return 1.0;
+    if (t <= 0.14) return 1.0 - slimDelta * 0.30;
+    if (t <= 0.24) return 1.0 - slimDelta * 0.45;
+    if (t <= 0.33) return 1.0 - slimDelta * 0.72;
+    if (t <= 0.42) return 1.0 - slimDelta * 1.15;
+    if (t <= 0.58) return 1.0 - slimDelta * 1.25;
+    return 1.0 - slimDelta * 1.50;
+  }
+
+  private getArmSlimScale(): number {
+    return 0.58 + 0.42 * this.agilityTuning.slimFactor;
+  }
+
   /** Dedicated pointer-speed feed (e.g., full-window CSS-pixel/1440 space on web preview) for laser-pointer Curious mode. */
   public onPointerSpeedSample(sx: number, sy: number): void {
     const now = performance.now();
@@ -3692,8 +3767,10 @@ export class KuroCatEngine {
 
   private getLiveShoulder(paw: PawState, breath: number): Vec2 {
     const sp = this.spinePoint(paw.shoulderNormY, breath);
+    const slimDelta = Math.max(0, 1.0 - this.agilityTuning.slimFactor);
+    const shoulderMult = this.getSlimWidthMultiplier(paw.shoulderNormY) * (1.0 - slimDelta * 0.55);
     return {
-      x: sp.x + paw.shoulderHalfX,
+      x: sp.x + paw.shoulderHalfX * shoulderMult,
       y: sp.y,
     };
   }
@@ -3702,7 +3779,7 @@ export class KuroCatEngine {
     // Bent forearm elbow -> cute curled paw sitting near lower belly (matches 8.3s / 10.6s!)
     const sp = this.spinePoint(0.84, breath);
     const bob = Math.sin(this.elapsed * 12 + (paw.side === 'left' ? 0 : Math.PI)) * (1.5 + this.typingEnergy * 2.0);
-    const xOff = paw.side === 'left' ? -24 : 24;
+    const xOff = (paw.side === 'left' ? -24 : 24) * this.getSlimWidthMultiplier(0.84);
     return {
       x: sp.x + xOff,
       y: sp.y + bob,
@@ -4699,8 +4776,14 @@ export class KuroCatEngine {
       !boopActive &&
       !chinActive &&
       now - this.lastAnyKeyAt > 900;
-    if (canTriggerCurious && this.pointerSamples.length >= 4 && pointerSpeed > 0.92) {
-      this.curiousUntil = Math.max(this.curiousUntil, now + 2200);
+    const agility = this.agilityTuning.bodyAgility;
+    const curiousThreshold = 0.88 / Math.max(0.8, agility);
+    if (canTriggerCurious && this.pointerSamples.length >= 3 && pointerSpeed > curiousThreshold) {
+      this.curiousUntil = Math.max(this.curiousUntil, now + 2400);
+      if (this.curiousAmount < 0.25) {
+        this.curiousSpring.kick(2.1);
+        this.earPerkSpring.kick(1.8);
+      }
     }
     const curiousNow =
       isCatMode &&
@@ -4858,7 +4941,8 @@ export class KuroCatEngine {
           dur: durMap[kind],
           side: Math.random() < 0.5 ? -1 : 1,
         };
-        this.nextIdleActAt = now + durMap[kind] + 3200 + Math.random() * 4400;
+        const idleCadenceScale = 1 / Math.max(0.85, this.agilityTuning.bodyAgility);
+        this.nextIdleActAt = now + durMap[kind] + (2200 + Math.random() * 2800) * idleCadenceScale;
         this.wakeAmbient(now);
       }
     }
@@ -5067,7 +5151,7 @@ export class KuroCatEngine {
         : 0;
     const fidgetTilt = act && act.kind === 'tilt' ? act.side * 0.19 * actEnv : 0;
     // Continuous smooth head cock when curious (never snaps left/right across dx=0!)
-    const curiousCock = curiousClamped * 0.16 * gx;
+    const curiousCock = curiousClamped * (0.16 + Math.max(0, this.agilityTuning.bodyAgility - 1) * 0.24) * gx;
     const sleepTilt = this.sleepAmount * 0.08;
     const chinSway = this.chinAmount > 0.05 ? Math.sin(this.elapsed * 3.4) * 0.10 * this.chinAmount : 0;
     const scruffTilt = -scruffClamped * this.scruffSwing * 0.16;
@@ -5401,23 +5485,80 @@ export class KuroCatEngine {
       this.blinkProgress = 0;
     }
     if (this.isBlinking) {
-      this.blinkProgress += dt * 12;
+      this.blinkProgress += dt * (this.pendingDoubleBlink ? 15.5 : 12.5);
       if (this.blinkProgress >= 2) {
         this.isBlinking = false;
         this.blinkProgress = 0;
-        this.nextBlinkAt = this.elapsed + 2.8 + Math.random() * 3.6;
+        if (this.pendingDoubleBlink) {
+          this.pendingDoubleBlink = false;
+          this.nextBlinkAt = this.elapsed + 2.4 + Math.random() * 3.2;
+        } else if (this.agilityTuning.eyeLiveliness > 1.05 && Math.random() < 0.28) {
+          this.pendingDoubleBlink = true;
+          this.nextBlinkAt = this.elapsed + 0.14;
+        } else {
+          this.nextBlinkAt = this.elapsed + 2.5 + Math.random() * 3.2;
+        }
       }
     }
 
-    // 3) Silky normalized eye tracking (9.5Hz critically-damped -> liquid follow!) & 2.5D face turn (2.9Hz -> follows a beat behind!)
+    // Spontaneous feline micro-saccades + centerline ear-flick for lively eyes!
+    const eyeLive = this.agilityTuning.eyeLiveliness;
+    const cursorSideNow: -1 | 0 | 1 = gx < -0.18 ? -1 : gx > 0.18 ? 1 : 0;
+    if (
+      cursorSideNow !== 0 &&
+      this.prevCursorSide !== 0 &&
+      cursorSideNow !== this.prevCursorSide &&
+      this.agilityTuning.bodyAgility > 1.05 &&
+      !this.asleep
+    ) {
+      if (cursorSideNow < 0) this.earTwitchLeft = Math.max(this.earTwitchLeft, 0.72);
+      else this.earTwitchRight = Math.max(this.earTwitchRight, 0.72);
+    }
+    if (cursorSideNow !== 0) this.prevCursorSide = cursorSideNow;
+
+    const saccadeAllowed =
+      eyeLive > 1.02 &&
+      !this.asleep &&
+      !this.privacyMode &&
+      !curiousNow &&
+      !this.isCross &&
+      this.petEnergy < 0.2 &&
+      now - this.lastMouseMoveAt > 900 &&
+      now - this.lastCursorEyeAt > 900;
+    if (saccadeAllowed) {
+      if (this.elapsed >= this.nextSaccadeAt) {
+        const amp = Math.min(0.62, 0.28 + (eyeLive - 1.0) * 0.45);
+        this.saccadeX = (Math.random() * 2 - 1) * amp;
+        this.saccadeY = (Math.random() * 1.6 - 0.95) * (amp * 0.65);
+        const hold = 0.34 + Math.random() * 0.48;
+        this.saccadeHoldUntil = this.elapsed + hold;
+        this.nextSaccadeAt = this.elapsed + hold + 0.9 + Math.random() * 1.5;
+        if (Math.random() < 0.38) {
+          if (this.saccadeX < 0) this.earTwitchLeft = Math.max(this.earTwitchLeft, 0.55);
+          else this.earTwitchRight = Math.max(this.earTwitchRight, 0.55);
+        }
+      } else if (this.elapsed > this.saccadeHoldUntil) {
+        this.saccadeX *= Math.exp(-8 * dt);
+        this.saccadeY *= Math.exp(-8 * dt);
+      }
+    } else {
+      this.saccadeX *= Math.exp(-14 * dt);
+      this.saccadeY *= Math.exp(-14 * dt);
+    }
+
+    // 3) Silky normalized eye tracking (14.5Hz snappy dart -> true eye-first, head-follows!) & 2.5D face turn
     const cursorRecentlyMoved =
       now - this.lastCursorEyeAt < 2400 || now - this.lastMouseMoveAt < 2400;
     const pureTypingGlance = cursorRecentlyMoved || curiousNow ? 0 : this.typingHunch;
+    const gazeGain = 1 + Math.max(0, eyeLive - 1) * 0.35;
     let targetGazeX =
-      gx * (1 - pureTypingGlance * 0.45) +
-      pureTypingGlance * Math.max(-1, Math.min(1, this.typingSway * 0.55 + this.lastKeyBias * 0.32));
+      Math.max(-1.05, Math.min(1.05, gx * gazeGain)) * (1 - pureTypingGlance * 0.45) +
+      pureTypingGlance * Math.max(-1, Math.min(1, this.typingSway * 0.68 + this.lastKeyBias * 0.42)) +
+      this.saccadeX;
     let targetGazeY =
-      gy * (1 - pureTypingGlance * 0.45) + pureTypingGlance * 0.72;
+      Math.max(-1.05, Math.min(1.05, gy * gazeGain)) * (1 - pureTypingGlance * 0.45) +
+      pureTypingGlance * 0.72 +
+      this.saccadeY;
 
     if (act && act.kind === 'look') {
       targetGazeX = targetGazeX * (1 - actEnv) + act.side * 0.85 * actEnv;
@@ -5463,18 +5604,20 @@ export class KuroCatEngine {
           ? Math.sin(this.treatLickPhase * 0.5) * 4.5
           : Math.tanh((this.treatTipX - this.catCenterX) / 88) * 10.5
         : 0;
+    const faceAgility = this.agilityTuning.bodyAgility;
     const targetFaceTurn = this.privacyMode
       ? 0
       : this.treatActive && this.treatPhase !== 'idle'
         ? treatFace
-        : gx * (5.2 + curiousClamped * 3.8) * (1 - this.crossAmount * 0.75) * (1 - this.tailGlanceAmount * 0.7) * (1 - this.thinkAmt * 0.75) +
+        : gx * (5.6 * faceAgility + curiousClamped * 4.4) * (1 - this.crossAmount * 0.75) * (1 - this.tailGlanceAmount * 0.7) * (1 - this.thinkAmt * 0.75) +
           huffFace +
           lookFace +
           tailGlanceFace +
           thinkFace +
-          this.spineLean * 8.0 +
-          this.typingSway * 8.5 +
-          pureTypingGlance * 1.5;
+          this.saccadeX * 4.2 +
+          this.spineLean * (8.0 * faceAgility) +
+          this.typingSway * (9.2 * faceAgility) +
+          pureTypingGlance * 1.8;
     this.faceTurnX = this.faceTurnSpring.step(targetFaceTurn, dt);
 
     for (const anim of this.keyAnims.values()) {
@@ -6652,7 +6795,8 @@ export class KuroCatEngine {
 
     const isBuiltinRagdoll = !this.customSkin && this.catBreed === 'ragdoll';
     const isPlumeTail = this.customSkin ? this.customSkin.tailStyle === 'plume' : isBuiltinRagdoll;
-    const startX = hipRight.x + (isBuiltinRagdoll ? 48 : isPlumeTail ? 52 : 56);
+    const hipSlim = this.getSlimWidthMultiplier(0.84);
+    const startX = hipRight.x + (isBuiltinRagdoll ? 48 : isPlumeTail ? 52 : 56) * hipSlim;
     const startY = hipRight.y + (isBuiltinRagdoll ? 10 : isPlumeTail ? 4 : -2) + this.sleepAmount * 14;
     let restCp1X = startX + (isBuiltinRagdoll ? 38 : isPlumeTail ? 30 : 34);
     let restCp1Y = startY + (isBuiltinRagdoll ? -4 : isPlumeTail ? 14 : 4) + gentleDrift * 0.25;
@@ -7460,7 +7604,7 @@ export class KuroCatEngine {
         else if (slice.t <= 0.40) mult = yuumiHw * 1.02;
         else if (slice.t <= 0.50) mult *= 1.05;
       }
-      const hw = slice.hw * mult;
+      const hw = slice.hw * mult * this.getSlimWidthMultiplier(slice.t);
 
       if (slice.t <= 0.38) {
         const tiltW = slice.t <= 0.30 ? 1.0 : (0.42 - slice.t) / 0.12;
@@ -7507,9 +7651,10 @@ export class KuroCatEngine {
     const scruffFootRot = Math.min(1, this.scruffAmount) * this.scruffSwing * 0.24;
     const scruffFootScaleX = 1 - Math.min(1, this.scruffAmount) * 0.14;
     const scruffFootScaleY = 1 + Math.min(1, this.scruffAmount) * 0.24;
+    const pawSlimShift = 0.72 + 0.28 * this.agilityTuning.slimFactor;
     for (const [fx, fy, rx, ry] of [
-      [basePt.x - 42 + scruffFootSway, basePt.y - 3 + scruffFootDrop, 15.5 * scruffFootScaleX, 11.8 * scruffFootScaleY],
-      [basePt.x + 34 + scruffFootSway, basePt.y - 1 + scruffFootDrop, 15.5 * scruffFootScaleX, 11.8 * scruffFootScaleY],
+      [basePt.x - 42 * pawSlimShift + scruffFootSway, basePt.y - 3 + scruffFootDrop, 14.5 * scruffFootScaleX, 11.2 * scruffFootScaleY],
+      [basePt.x + 34 * pawSlimShift + scruffFootSway, basePt.y - 1 + scruffFootDrop, 14.5 * scruffFootScaleX, 11.2 * scruffFootScaleY],
     ]) {
       ctx.beginPath();
       ctx.ellipse(fx, fy, rx, ry, scruffFootRot, 0, Math.PI * 2);
@@ -7648,7 +7793,9 @@ export class KuroCatEngine {
 
     const drawOneEar = (sideSign: -1 | 1, twitch: number) => {
       ctx.save();
-      ctx.translate(sideSign * (33 + airplaneSpread) + this.faceTurnX * 0.18, -28 + airplaneDrop);
+      const earSlimX = 0.85 + 0.15 * this.agilityTuning.slimFactor;
+      const earPerkTall = 1.0 + Math.max(0, 1.0 - this.agilityTuning.slimFactor) * 0.85;
+      ctx.translate(sideSign * (33 * earSlimX + airplaneSpread) + this.faceTurnX * 0.22, -28 + airplaneDrop);
       ctx.rotate(sideSign * (0.08 - earPerk + twitch));
       if (isRagdoll) {
         const ragEarGrad = ctx.createLinearGradient(sideSign * 4, -26, sideSign * -6, 16.5);
@@ -7679,9 +7826,9 @@ export class KuroCatEngine {
       } else {
         ctx.fillStyle = catBlack;
         ctx.beginPath();
-        ctx.moveTo(sideSign * 19, 20);
-        ctx.bezierCurveTo(sideSign * 19, -8, sideSign * 12, -23, sideSign * 3, -21);
-        ctx.bezierCurveTo(sideSign * -8, -18, sideSign * -16, -6, sideSign * -21, 8);
+        ctx.moveTo(sideSign * 17.5, 20);
+        ctx.bezierCurveTo(sideSign * 17.5, -9 * earPerkTall, sideSign * 11, -24.5 * earPerkTall, sideSign * 2.5, -23.0 * earPerkTall);
+        ctx.bezierCurveTo(sideSign * -7.5, -19.5 * earPerkTall, sideSign * -15, -6, sideSign * -19.5, 8);
         ctx.closePath();
         ctx.fill();
       }
@@ -7759,10 +7906,11 @@ export class KuroCatEngine {
     const leftLen = Math.max(8, (isRagdoll ? 13 : 12) - this.faceTurnX * 0.55);
     const rightLen = Math.max(8, (isRagdoll ? 13 : 12) + this.faceTurnX * 0.55);
     const whiskerCount = isRagdoll ? 2 : 3;
+    const cheekSlim = this.getSlimWidthMultiplier(0.28);
     for (let i = 0; i < whiskerCount; i++) {
       const wy = isRagdoll ? 16.5 + i * 6.2 : 16 + i * 5.0;
       const slant = isRagdoll ? (i === 0 ? -1.4 : 2.2) : 2.0 + i * 1.1;
-      const wxOff = isRagdoll ? 36 : 34;
+      const wxOff = (isRagdoll ? 36 : 34) * cheekSlim;
       ctx.beginPath();
       ctx.moveTo(-wxOff + wShift, wy);
       ctx.lineTo(-wxOff + wShift - leftLen, wy + slant);
@@ -8155,15 +8303,29 @@ export class KuroCatEngine {
     const scruff = Math.min(1, this.scruffAmount);
     const cross = this.crossAmount;
 
-    // Exact measured eye spacing & size from original 0.3s & 10.6s!
-    const eyeXs = isRagdoll ? [cx - 24.5, cx + 24.5] : [cx - 23.0, cx + 23.0];
-    const rx = (isRagdoll ? 17.0 : 14.8 + this.typingHunch * 1.0) * (1 + curious * 0.06 + scruff * 0.09);
-    const ry = (isRagdoll ? 17.4 : 13.4 - this.typingHunch * 0.5) * (1 + curious * 0.09 + scruff * 0.13);
+    // Exact measured eye spacing & size (2.5D head-turn foreshortening + eye-lead socket anticipation!)
+    const liveEyeK = Math.max(0, this.agilityTuning.eyeLiveliness - 1.0);
+    const faceTurnNorm = Math.max(-1, Math.min(1, this.faceTurnX / 15));
+    const eyeSpaceMul = (0.90 + 0.10 * this.agilityTuning.slimFactor) * (1 - Math.abs(faceTurnNorm) * 0.045 * Math.min(1.4, liveEyeK * 2.5));
+    const socketLeadX = this.eyeLookX * 2.5 * Math.min(1.5, liveEyeK * 3.0);
+    const socketLeadY = this.eyeLookY * 1.5 * Math.min(1.5, liveEyeK * 3.0);
+    const eyeXs = isRagdoll
+      ? [cx + socketLeadX - 24.5 * eyeSpaceMul, cx + socketLeadX + 24.5 * eyeSpaceMul]
+      : [cx + socketLeadX - 22.0 * eyeSpaceMul, cx + socketLeadX + 22.0 * eyeSpaceMul];
+    const baseRx = (isRagdoll ? 17.0 : 15.2 + this.typingHunch * 1.0) * (1 + curious * 0.08 + scruff * 0.09);
+    const baseRy = (isRagdoll ? 17.4 : 13.6 - this.typingHunch * 0.5) * (1 + curious * 0.11 + scruff * 0.13);
 
     for (let idx = 0; idx < 2; idx++) {
+      const eyeSide: -1 | 1 = idx === 0 ? -1 : 1;
+      const turnForeshorten =
+        liveEyeK > 0.01 ? 1 + eyeSide * (-faceTurnNorm) * 0.085 * Math.min(1.3, liveEyeK * 3.0) : 1;
+      const rx = baseRx * turnForeshorten;
+      const upLookOpen = liveEyeK > 0.01 ? 1 + Math.max(0, -this.eyeLookY) * 0.055 * Math.min(1.3, liveEyeK * 3.0) : 1;
+      const ry = baseRy * upLookOpen;
       const ex = eyeXs[idx];
+      const arcLiftY = liveEyeK > 0.01 ? -eyeSide * faceTurnNorm * 0.9 * Math.min(1.3, liveEyeK * 3.0) : 0;
       ctx.save();
-      ctx.translate(ex, eyeY);
+      ctx.translate(ex, eyeY + socketLeadY + arcLiftY);
 
       if (this.privacyClose > 0.45 || this.sleepAmount > 0.52) {
         ctx.strokeStyle = isRagdoll ? '#212533' : '#d4f044';
@@ -8241,15 +8403,19 @@ export class KuroCatEngine {
       ctx.rotate(curiousTilt);
 
       const suspLid = Math.max(this.tailGlanceAmount * 0.45, this.treatImpatientAmt * 0.62);
-      const hasGrumpyLid = this.dizzyAmount < 0.2 && (cross > 0.04 || suspLid > 0.04);
+      const downLookLid =
+        liveEyeK > 0.01 && curious < 0.25 && scruff < 0.2 && this.dizzyAmount < 0.1
+          ? Math.max(0, this.eyeLookY - 0.12) * 0.26 * Math.min(1.3, liveEyeK * 3.0)
+          : 0;
+      const hasGrumpyLid = this.dizzyAmount < 0.2 && (cross > 0.04 || suspLid > 0.04 || downLookLid > 0.02);
       const lidEff = Math.max(cross, suspLid);
-      const innerDrop = -openRy + openRy * 0.90 * lidEff;
-      const outerDrop = -openRy + openRy * 0.56 * lidEff;
+      const flatDownDrop = -openRy + openRy * 0.58 * downLookLid;
+      const innerDrop = Math.max(flatDownDrop, -openRy + openRy * 0.90 * lidEff);
+      const outerDrop = Math.max(flatDownDrop, -openRy + openRy * 0.56 * lidEff);
       const leftDrop = idx === 0 ? outerDrop : innerDrop;
       const rightDrop = idx === 0 ? innerDrop : outerDrop;
 
       // Clip the eye cleanly below the slanted grumpy eyelid & Ragdoll sculpted upper eyeliner!
-      const eyeSide: -1 | 1 = idx === 0 ? -1 : 1;
       const useRagdollEyeliner = isRagdoll && this.dizzyAmount < 0.5 && openRy > 2.6 && !hasGrumpyLid;
       ctx.save();
       if (useRagdollEyeliner) {
@@ -8274,6 +8440,14 @@ export class KuroCatEngine {
         irisGrad.addColorStop(1.0, '#59b0ff');
         ctx.fillStyle = irisGrad;
         ctx.fill();
+      } else if (this.agilityTuning.catchlightAlways) {
+        const irisGrad = ctx.createLinearGradient(0, -openRy, 0, openRy);
+        irisGrad.addColorStop(0.0, '#9fcb1c');
+        irisGrad.addColorStop(0.24, '#c4ee32');
+        irisGrad.addColorStop(0.62, '#dcfa50');
+        irisGrad.addColorStop(1.0, '#eeff8a');
+        ctx.fillStyle = irisGrad;
+        ctx.fill();
       } else {
         ctx.fillStyle = '#d4f044';
         ctx.fill();
@@ -8284,35 +8458,49 @@ export class KuroCatEngine {
       ctx.ellipse(0, 0, rx, openRy, 0, 0, Math.PI * 2);
       ctx.clip();
 
+      if (!isRagdoll && this.agilityTuning.catchlightAlways && openRy > 4.5) {
+        // Delicate glassy depth: soft top-lid shadow crescent & luminous bottom rim inside the iris
+        ctx.fillStyle = 'rgba(32, 48, 8, 0.20)';
+        ctx.beginPath();
+        ctx.ellipse(0, -openRy * 0.92, rx * 1.12, openRy * 0.44, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(248, 255, 198, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(0, openRy * 0.68, rx * 0.70, openRy * 0.34, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       if (openRy > 3.2) {
         const normalAlpha = 1 - this.dizzyAmount;
         if (normalAlpha > 0.02) {
           ctx.save();
           if (normalAlpha < 0.99) ctx.globalAlpha *= normalAlpha;
-          // Dilated huge round pupils when Curious/Scruffed, slightly tightened on Boop surprise, narrow slits when Cross!
+          // Sleeker feline almond pupil at rest -> dramatic round boba-eye explosion on mouse shake / Curious!
           const boopShrink = 1 - this.boopCrossEye * 0.26;
+          const liveK = Math.max(0, this.agilityTuning.eyeLiveliness - 1.0);
           let pupilRx: number;
           let pupilRy: number;
           if (isRagdoll) {
             // Default cute large circular pupil (软萌圆瞳) on 朵朵
-            const rP = (12.2 + curious * 1.2 + scruff * 1.0 + this.typingEnergy * 0.35) * (1 - cross * 0.16) * boopShrink;
+            const rP = (11.4 + curious * 1.8 + scruff * 1.0 + this.typingEnergy * 0.35) * (1 - cross * 0.16) * boopShrink;
             const maxR = Math.max(2.6, Math.min(rx - 1.2, openRy - 1.0));
             const rCircle = Math.min(maxR, rP);
             pupilRx = rCircle;
             pupilRy = rCircle;
           } else {
+            const baseRx = Math.max(4.4, 6.2 - liveK * 3.4);
             pupilRx = Math.min(
-              rx - 2.4,
-              (6.2 + curious * 4.2 + scruff * 3.4 + this.typingEnergy * 0.8) * (1 - cross * 0.34) * boopShrink,
+              rx - 1.8,
+              (baseRx + curious * (4.6 + liveK * 2.8) + scruff * 3.4 + this.typingEnergy * 0.9) * (1 - cross * 0.34) * boopShrink,
             );
             pupilRy = Math.min(
-              openRy - 1.4,
-              (8.8 + curious * 1.9 + scruff * 2.2) * (1 - cross * 0.08) * boopShrink,
+              openRy - 1.1,
+              (8.6 + curious * (2.4 + liveK * 1.2) + scruff * 2.2) * (1 - cross * 0.08) * boopShrink,
             );
           }
-          // Scale normalized gaze (-1..+1) smoothly into available travel room (never sticks on a clamp wall!)
-          const maxTravelX = Math.max(isRagdoll ? 1.8 : 2.6, rx - pupilRx - 1.0);
-          const maxTravelY = Math.max(isRagdoll ? 1.2 : 2.2, openRy - pupilRy - 0.6);
+          // Scale normalized gaze (-1..+1) smoothly into full available iris travel room!
+          const maxTravelX = Math.max(isRagdoll ? 2.6 : 3.6, rx - pupilRx - 0.7);
+          const maxTravelY = Math.max(isRagdoll ? 1.8 : 2.6, openRy - pupilRy - 0.5);
           const crossEyeDir = idx === 0 ? 1 : -1;
           const gazeXEff =
             this.eyeLookX * (1 - this.boopCrossEye) + crossEyeDir * 1.0 * this.boopCrossEye;
@@ -8327,24 +8515,25 @@ export class KuroCatEngine {
           ctx.fill();
 
           const sparkleBoost = Math.max(curious, scruff * 0.75, this.boopCrossEye * 0.65);
-          if (isRagdoll || sparkleBoost > 0.25) {
-            // Single crisp dot catchlight (高光一) on Ragdoll matching 3D 朵朵; double sparkle on Black Cat when curious!
-            const ca = isRagdoll ? 0.94 : Math.min(0.92, sparkleBoost * 0.95);
+          if (isRagdoll || this.agilityTuning.catchlightAlways || sparkleBoost > 0.25) {
+            // Permanent sparkling double catchlight with subtle gaze parallax so black-cat eyes feel glossy & intelligent!
+            const ca = isRagdoll
+              ? 0.94
+              : this.agilityTuning.catchlightAlways
+                ? Math.min(0.98, 0.90 + sparkleBoost * 0.08)
+                : Math.min(0.92, sparkleBoost * 0.95);
+            const hlX = px * 0.76 - (isRagdoll ? 3.2 : 2.9) - sparkleBoost * 0.9;
+            const hlY = py * 0.76 - (isRagdoll ? 4.2 : 3.5) - sparkleBoost * 0.6;
+            const hlR = (isRagdoll ? 2.75 : 2.35) + sparkleBoost * 0.95;
             ctx.fillStyle = `rgba(255, 255, 255, ${ca.toFixed(2)})`;
             ctx.beginPath();
-            ctx.arc(
-              px - (isRagdoll ? 3.2 : 3.6) - sparkleBoost * 0.8,
-              py - (isRagdoll ? 4.2 : 4.0) - sparkleBoost * 0.5,
-              (isRagdoll ? 2.75 : 2.5) + sparkleBoost * 0.7,
-              0,
-              Math.PI * 2,
-            );
+            ctx.arc(hlX, hlY, hlR, 0, Math.PI * 2);
             ctx.fill();
 
             if (!isRagdoll) {
-              ctx.fillStyle = `rgba(255, 255, 255, ${(ca * 0.76).toFixed(2)})`;
+              ctx.fillStyle = `rgba(255, 255, 255, ${(ca * 0.80).toFixed(2)})`;
               ctx.beginPath();
-              ctx.arc(px + 3.2, py + 3.2, 1.2 + sparkleBoost * 0.4, 0, Math.PI * 2);
+              ctx.arc(px * 0.82 + 2.6, py * 0.82 + 2.8, 1.15 + sparkleBoost * 0.45, 0, Math.PI * 2);
               ctx.fill();
             }
           }
@@ -10190,11 +10379,12 @@ export class KuroCatEngine {
     const wx = sx + ux * wristDist;
     const wy = sy + uy * wristDist;
 
-    // Cute chubby plush proportions!
-    const rShoulder = 15.0;
-    const rWrist = 10.6;
-    const pawRx = 14.8 * (1 + squash * 0.14);
-    const pawRy = 12.0 * (1 - squash * 0.12);
+    // Sleek agile proportions scaling continuously with slimFactor (1.00 = exact legacy)!
+    const armSlim = this.getArmSlimScale();
+    const rShoulder = 15.0 * armSlim;
+    const rWrist = 10.6 * armSlim;
+    const pawRx = 14.8 * armSlim * (1 + squash * 0.14);
+    const pawRy = 12.0 * armSlim * (1 - squash * 0.12);
 
     if (this.customSkin) {
       this.drawCustomPlumpArm(ctx, this.customSkin, side, sx, sy, px, py, squash, withCrease, isSmear);
@@ -10444,8 +10634,9 @@ export class KuroCatEngine {
     ctx.lineJoin = 'round';
 
     // Continuous bent velvety arm + plump curled paw
+    const armSlim = this.getArmSlimScale();
     ctx.strokeStyle = isRagdoll ? '#f6f2ea' : '#141314';
-    ctx.lineWidth = 20;
+    ctx.lineWidth = 20 * armSlim;
     ctx.beginPath();
     ctx.moveTo(sh.x, sh.y);
     ctx.quadraticCurveTo(elbowX, elbowY, cp.x, cp.y);
@@ -10463,7 +10654,7 @@ export class KuroCatEngine {
 
     ctx.fillStyle = isRagdoll ? '#fcfaf4' : '#141314';
     ctx.beginPath();
-    ctx.ellipse(cp.x, cp.y, 12.5, 11.0, sign * 0.2, 0, Math.PI * 2);
+    ctx.ellipse(cp.x, cp.y, 12.5 * armSlim, 11.0 * armSlim, sign * 0.2, 0, Math.PI * 2);
     ctx.fill();
 
     // Clear crisp contour along the bent curled forearm & kitten paw
@@ -10507,18 +10698,23 @@ export class KuroCatEngine {
       if (paw.side === 'right' && this.leftPaw.mode === 'mouse') {
         const sh = this.getLiveShoulder(paw, breath);
         const baseSp = this.spinePoint(1.0, breath);
-        this.drawPlumpCatArm(ctx, 'right', sh.x, sh.y + 4, baseSp.x + 30, baseSp.y - 2, 0, true);
+        const supportFootX = baseSp.x + 30 * this.getSlimWidthMultiplier(0.92);
+        this.drawPlumpCatArm(ctx, 'right', sh.x, sh.y + 4, supportFootX, baseSp.y - 2, 0, true);
       } else {
-        // Exact 4-line seated leg silhouette from ORIG 0.3s (outer curved leg line + crisp inner center-gap line!)
+        // Exact 4-line seated leg silhouette from ORIG 0.3s (scales cleanly with slimFactor!)
         const topSp = this.spinePoint(0.66, breath);
         const midSp = this.spinePoint(0.84, breath);
         const botSp = this.spinePoint(1.0, breath);
         const sign = paw.side === 'left' ? -1 : 1;
+        const topSlim = this.getSlimWidthMultiplier(0.66);
+        const midSlim = this.getSlimWidthMultiplier(0.84);
+        const botSlim = this.getSlimWidthMultiplier(0.96);
 
-        const outerTopX = topSp.x + sign * 41;
-        const outerBotX = botSp.x + sign * 35;
-        const innerTopX = topSp.x + sign * 6.5;
-        const innerBotX = botSp.x + sign * 9.5;
+        const outerTopX = topSp.x + sign * 41 * topSlim;
+        const outerMidX = midSp.x + sign * 41 * midSlim;
+        const outerBotX = botSp.x + sign * 35 * botSlim;
+        const innerTopX = topSp.x + sign * 6.5 * topSlim;
+        const innerBotX = botSp.x + sign * 9.5 * botSlim;
 
         if (this.customSkin) {
           this.drawCustomIdleLegDetails(ctx, this.customSkin, paw, topSp, midSp, botSp, sign, outerTopX, outerBotX, innerTopX, innerBotX);
@@ -10529,7 +10725,7 @@ export class KuroCatEngine {
             ctx.save();
             ctx.fillStyle = '#968579';
             ctx.beginPath();
-            ctx.ellipse(midSp.x + 21, midSp.y + 12, 9.5, 13.5, 0.22, 0, Math.PI * 2);
+            ctx.ellipse(midSp.x + 21 * midSlim, midSp.y + 12, 9.5 * midSlim, 13.5, 0.22, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
           }
@@ -10540,7 +10736,7 @@ export class KuroCatEngine {
           ctx.beginPath();
           // Outer front-leg separation line (gently curves inward toward paw!)
           ctx.moveTo(outerTopX, topSp.y);
-          ctx.quadraticCurveTo(midSp.x + sign * 41, midSp.y, outerBotX, botSp.y - 1);
+          ctx.quadraticCurveTo(outerMidX, midSp.y, outerBotX, botSp.y - 1);
           // Inner front-leg gap line (tapers slightly outward toward paws, exact inverted narrow V from ORIG 0.3s!)
           ctx.moveTo(innerTopX, topSp.y + 10);
           ctx.lineTo(innerBotX, botSp.y - 1);
@@ -10918,7 +11114,7 @@ export class KuroCatEngine {
       } else {
         mult = chubby * (slice.t > 0.45 ? bellySwell : 1) * (isYuumi && slice.t <= 0.50 ? 1.05 : 1.0);
       }
-      const hw = slice.hw * mult;
+      const hw = slice.hw * mult * this.getSlimWidthMultiplier(slice.t);
 
       if (slice.t <= 0.38) {
         const tiltW = slice.t <= 0.30 ? 1.0 : (0.42 - slice.t) / 0.12;
@@ -10960,9 +11156,10 @@ export class KuroCatEngine {
     const scruffFootRot = Math.min(1, this.scruffAmount) * this.scruffSwing * 0.24;
     const scruffFootScaleX = 1 - Math.min(1, this.scruffAmount) * 0.14;
     const scruffFootScaleY = 1 + Math.min(1, this.scruffAmount) * 0.24;
+    const pawSlimCustom = 0.72 + 0.28 * this.agilityTuning.slimFactor;
     for (const [fx, fy, rx, ry] of [
-      [basePt.x - 42 + scruffFootSway, basePt.y - 3 + scruffFootDrop, 14.5 * scruffFootScaleX, 11.5 * scruffFootScaleY],
-      [basePt.x + 32 + scruffFootSway, basePt.y - 1 + scruffFootDrop, 15.0 * scruffFootScaleX, 11.5 * scruffFootScaleY],
+      [basePt.x - 42 * pawSlimCustom + scruffFootSway, basePt.y - 3 + scruffFootDrop, 13.8 * scruffFootScaleX, 11.0 * scruffFootScaleY],
+      [basePt.x + 32 * pawSlimCustom + scruffFootSway, basePt.y - 1 + scruffFootDrop, 14.2 * scruffFootScaleX, 11.0 * scruffFootScaleY],
     ]) {
       ctx.beginPath();
       ctx.ellipse(fx, fy, rx, ry, scruffFootRot, 0, Math.PI * 2);
@@ -11294,7 +11491,8 @@ export class KuroCatEngine {
       (33 * (0.45 + 0.55 * hwScale) +
         jawSq * 5.0 +
         (earShape === 'floppy' ? 6.5 : earShape === 'folded' ? 3.5 : 0)) *
-      contour.earSpacing;
+      contour.earSpacing *
+      (0.85 + 0.15 * this.agilityTuning.slimFactor);
     const earMountY =
       -28 -
       jawSq * 2.5 -
@@ -11636,7 +11834,7 @@ export class KuroCatEngine {
 
     // Whiskers (whiskerLength = 0 cleanly hides whiskers for non-cat animals!)
     if (contour.whiskerLength > 0.01) {
-      const whiskerAnchorX = 34 * (0.55 + 0.45 * hwScale);
+      const whiskerAnchorX = 34 * (0.55 + 0.45 * hwScale) * this.getSlimWidthMultiplier(0.28);
       ctx.strokeStyle = s.whiskerColor;
       ctx.lineWidth = 1.1;
       ctx.lineCap = 'round';
@@ -11689,14 +11887,28 @@ export class KuroCatEngine {
     const contour = s.contour;
     const eScale = contour.eyeScale;
     const eAspect = contour.eyeAspect;
-    const eyeXs = [cx - 23.0 * contour.eyeSpacing, cx + 23.0 * contour.eyeSpacing];
-    const rx = (14.8 * eScale + this.typingHunch * 1.0) * (1 + curious * 0.06 + scruff * 0.09);
-    const ry = (13.4 * eScale * eAspect - this.typingHunch * 0.5) * (1 + curious * 0.09 + scruff * 0.13);
+    const liveEyeKC = Math.max(0, this.agilityTuning.eyeLiveliness - 1.0);
+    const faceTurnNormC = Math.max(-1, Math.min(1, this.faceTurnX / 15));
+    const eyeSpaceMulC = (0.90 + 0.10 * this.agilityTuning.slimFactor) * (1 - Math.abs(faceTurnNormC) * 0.045 * Math.min(1.4, liveEyeKC * 2.5));
+    const socketLeadXC = this.eyeLookX * 2.5 * Math.min(1.5, liveEyeKC * 3.0);
+    const socketLeadYC = this.eyeLookY * 1.5 * Math.min(1.5, liveEyeKC * 3.0);
+    const eyeXs = [
+      cx + socketLeadXC - 23.0 * contour.eyeSpacing * eyeSpaceMulC,
+      cx + socketLeadXC + 23.0 * contour.eyeSpacing * eyeSpaceMulC,
+    ];
+    const baseRxC = (14.8 * eScale + this.typingHunch * 1.0) * (1 + curious * 0.06 + scruff * 0.09);
+    const baseRyC = (13.4 * eScale * eAspect - this.typingHunch * 0.5) * (1 + curious * 0.09 + scruff * 0.13);
 
     for (let idx = 0; idx < 2; idx++) {
       const side: -1 | 1 = idx === 0 ? -1 : 1;
+      const turnForeshortenC =
+        liveEyeKC > 0.01 ? 1 + side * (-faceTurnNormC) * 0.085 * Math.min(1.3, liveEyeKC * 3.0) : 1;
+      const rx = baseRxC * turnForeshortenC;
+      const upLookOpenC = liveEyeKC > 0.01 ? 1 + Math.max(0, -this.eyeLookY) * 0.055 * Math.min(1.3, liveEyeKC * 3.0) : 1;
+      const ry = baseRyC * upLookOpenC;
+      const arcLiftYC = liveEyeKC > 0.01 ? -side * faceTurnNormC * 0.9 * Math.min(1.3, liveEyeKC * 3.0) : 0;
       ctx.save();
-      ctx.translate(eyeXs[idx], eyeY);
+      ctx.translate(eyeXs[idx], eyeY + socketLeadYC + arcLiftYC);
 
       if (this.privacyClose > 0.45 || this.sleepAmount > 0.52) {
         ctx.strokeStyle = s.squintColor;
@@ -11751,8 +11963,12 @@ export class KuroCatEngine {
 
       const restSquint = this.dizzyAmount > 0.2 ? 0 : contour.eyeSquint;
       const lidEff = this.dizzyAmount > 0.2 ? 0 : Math.max(cross, this.tailGlanceAmount * 0.45, this.treatImpatientAmt * 0.62);
-      const hasLid = lidEff > 0.04 || restSquint > 0.02;
-      const restDrop = -openRy + openRy * 1.12 * restSquint;
+      const downLookLidC =
+        liveEyeKC > 0.01 && curious < 0.25 && scruff < 0.2 && this.dizzyAmount < 0.1
+          ? Math.max(0, this.eyeLookY - 0.12) * 0.24 * Math.min(1.3, liveEyeKC * 3.0)
+          : 0;
+      const hasLid = lidEff > 0.04 || restSquint > 0.02 || downLookLidC > 0.02;
+      const restDrop = Math.max(-openRy + openRy * 1.12 * restSquint, -openRy + openRy * 0.56 * downLookLidC);
       const innerDrop = Math.max(restDrop, -openRy + openRy * 0.90 * lidEff);
       const outerDrop = Math.max(restDrop, -openRy + openRy * 0.56 * lidEff);
       const leftDrop = idx === 0 ? outerDrop : innerDrop;
@@ -11813,37 +12029,39 @@ export class KuroCatEngine {
           const pShape = contour.pupilShape;
           let pupilRx: number;
           let pupilRy: number;
+          const liveKC = Math.max(0, this.agilityTuning.eyeLiveliness - 1.0);
           if (pShape === 'round') {
-            const rP = (10.6 + curious * 1.1 + scruff * 1.0 + this.typingEnergy * 0.35) * pMul * (1 - cross * 0.16) * boopShrink;
+            const rP = (9.6 + curious * (1.8 + liveKC * 1.4) + scruff * 1.0 + this.typingEnergy * 0.35) * pMul * (1 - cross * 0.16) * boopShrink;
             const maxR = Math.max(2.6, Math.min(rx - 1.0, openRy - 0.8));
             const rCircle = Math.min(maxR, rP);
             pupilRx = rCircle;
             pupilRy = rCircle;
           } else if (pShape === 'slit') {
             pupilRx = Math.min(
-              rx - 2.4,
-              (2.8 + curious * 4.6 + scruff * 3.8 + this.typingEnergy * 0.4) * pMul * (1 - cross * 0.35) * boopShrink,
+              rx - 2.0,
+              (2.8 + curious * (5.2 + liveKC * 2.0) + scruff * 3.8 + this.typingEnergy * 0.4) * pMul * (1 - cross * 0.35) * boopShrink,
             );
             pupilRy = Math.min(
               openRy - 1.0,
-              (9.8 + curious * 1.4 + scruff * 1.6) * pMul * eAspect * boopShrink,
+              (9.8 + curious * 1.8 + scruff * 1.6) * pMul * eAspect * boopShrink,
             );
           } else if (pShape === 'dot') {
-            const rDot = (4.0 + curious * 1.8 + scruff * 1.6) * pMul * boopShrink;
-            pupilRx = Math.min(rx - 2.4, rDot);
+            const rDot = (4.0 + curious * 2.2 + scruff * 1.6) * pMul * boopShrink;
+            pupilRx = Math.min(rx - 2.2, rDot);
             pupilRy = Math.min(openRy - 1.4, rDot);
           } else {
+            const baseCustomRx = Math.max(4.4, 6.2 - liveKC * 3.0);
             pupilRx = Math.min(
-              rx - 2.4,
-              (6.2 + curious * 4.2 + scruff * 3.4 + this.typingEnergy * 0.8) * pMul * (1 - cross * 0.34) * boopShrink,
+              rx - 1.8,
+              (baseCustomRx + curious * (4.6 + liveKC * 2.6) + scruff * 3.4 + this.typingEnergy * 0.8) * pMul * (1 - cross * 0.34) * boopShrink,
             );
             pupilRy = Math.min(
-              openRy - 1.4,
-              (8.8 + curious * 1.9 + scruff * 2.2) * pMul * eAspect * (1 - cross * 0.08) * boopShrink,
+              openRy - 1.1,
+              (8.6 + curious * (2.3 + liveKC * 1.1) + scruff * 2.2) * pMul * eAspect * (1 - cross * 0.08) * boopShrink,
             );
           }
-          const maxTravelX = Math.max(pShape === 'round' ? 1.4 : 2.0, rx - pupilRx - (pShape === 'round' ? 0.9 : 1.0));
-          const maxTravelY = Math.max(pShape === 'round' ? 0.8 : 1.8, openRy - pupilRy - (pShape === 'round' ? 0.5 : 0.6));
+          const maxTravelX = Math.max(pShape === 'round' ? 2.2 : 3.2, rx - pupilRx - 0.7);
+          const maxTravelY = Math.max(pShape === 'round' ? 1.6 : 2.4, openRy - pupilRy - 0.5);
           const crossEyeDir = idx === 0 ? 1 : -1;
           const gazeXEff =
             this.eyeLookX * (1 - this.boopCrossEye) + crossEyeDir * 1.0 * this.boopCrossEye;
@@ -12026,10 +12244,11 @@ export class KuroCatEngine {
     const wristDist = Math.max(6, len - 8);
     const wx = sx + ux * wristDist;
     const wy = sy + uy * wristDist;
-    const rShoulder = s.isDarkBase && s.bellyBibColor ? 13.8 : 15.2;
-    const rWrist = 10.8;
-    const pawRx = 14.8 * (1 + squash * 0.14);
-    const pawRy = 12.0 * (1 - squash * 0.12);
+    const armSlim = this.getArmSlimScale();
+    const rShoulder = (s.isDarkBase && s.bellyBibColor ? 13.8 : 15.2) * armSlim;
+    const rWrist = 10.8 * armSlim;
+    const pawRx = 14.8 * armSlim * (1 + squash * 0.14);
+    const pawRy = 12.0 * armSlim * (1 - squash * 0.12);
 
     // Subtle organic plush kitten-arm bow (eliminates stiff straight-stick look!)
     const bowSide = side === 'left' ? -1 : 1;
@@ -12312,7 +12531,8 @@ export class KuroCatEngine {
       ];
     }
 
-    ctx.lineWidth = 21;
+    const armSlimC = this.getArmSlimScale();
+    ctx.lineWidth = 21 * armSlimC;
     ctx.beginPath();
     ctx.moveTo(sh.x, sh.y);
     ctx.quadraticCurveTo(elbowX, elbowY, cp.x, cp.y);
@@ -12331,7 +12551,7 @@ export class KuroCatEngine {
 
     ctx.fillStyle = s.pawColor;
     ctx.beginPath();
-    ctx.ellipse(cp.x, cp.y, 12.8, 11.2, sign * 0.2, 0, Math.PI * 2);
+    ctx.ellipse(cp.x, cp.y, 12.8 * armSlimC, 11.2 * armSlimC, sign * 0.2, 0, Math.PI * 2);
     ctx.fill();
 
     const outlineCol = s.pawOutlineColor || s.legLineColor;
@@ -12372,13 +12592,15 @@ export class KuroCatEngine {
     innerBotX: number,
   ): void {
     const armPart = paw.side === 'left' ? 'leftArm' : 'rightArm';
+    const midSlim = this.getSlimWidthMultiplier(0.84);
+    const botSlim = this.getSlimWidthMultiplier(0.96);
     for (const sp of s.spots) {
       if (sp.part !== armPart) continue;
       ctx.save();
       ctx.globalAlpha = sp.opacity ?? 0.82;
       ctx.fillStyle = sp.color;
       ctx.beginPath();
-      ctx.ellipse(midSp.x + sign * 21, midSp.y + (sp.x - 0.5) * 28, Math.max(3, sp.rx * 0.8), Math.max(3, sp.ry * 1.1), 0.2 * sign, 0, Math.PI * 2);
+      ctx.ellipse(midSp.x + sign * 21 * midSlim, midSp.y + (sp.x - 0.5) * 28, Math.max(3, sp.rx * 0.8 * midSlim), Math.max(3, sp.ry * 1.1), 0.2 * sign, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -12388,7 +12610,7 @@ export class KuroCatEngine {
       ctx.save();
       ctx.fillStyle = s.pawColor;
       ctx.beginPath();
-      ctx.ellipse(botSp.x + sign * 22, botSp.y - 4, 13.5, 9.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(botSp.x + sign * 22 * botSlim, botSp.y - 4, 13.5 * botSlim, 9.5, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -12398,7 +12620,7 @@ export class KuroCatEngine {
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(outerTopX, topSp.y);
-    ctx.quadraticCurveTo(midSp.x + sign * 41, midSp.y, outerBotX, botSp.y - 1);
+    ctx.quadraticCurveTo(midSp.x + sign * 41 * midSlim, midSp.y, outerBotX, botSp.y - 1);
     ctx.stroke();
 
     ctx.beginPath();

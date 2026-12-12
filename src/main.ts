@@ -4651,6 +4651,8 @@ async function bootstrap(): Promise<void> {
       if (qCat) settings.catBreed = qCat;
       settings.renderMode = q.get('mode') === '3d' ? '3d' : '2d';
       settings.typingSoundEnabled = true;
+      settings.keyboardLayout = q.get('kb') === 'macbook' ? 'macbook' : '65';
+      settings.whiteKeyboard = q.get('kb') === 'dark' ? false : true;
       await setActiveLocaleAsync(settings.language, resolvedBackendLocale);
       onLocaleLoaded(() => {
         syncMenuUI();
@@ -4660,6 +4662,21 @@ async function bootstrap(): Promise<void> {
         await ensureEngine2D();
       }
       activateRenderEngine();
+      if (q.get('tuning') === 'legacy' && engine) {
+        engine.setAgilityTuning({ slimFactor: 1.0, eyeLiveliness: 1.0, bodyAgility: 1.0, catchlightAlways: false });
+      } else {
+        const qSlim = Number(q.get('slim'));
+        if (Number.isFinite(qSlim) && qSlim >= 0.72 && qSlim <= 1.0 && engine) {
+          engine.setAgilityTuning({ slimFactor: qSlim });
+        }
+      }
+      if (q.get('curious') === '1' && engine) {
+        engine.triggerCuriousDemo(6000);
+      }
+      if (q.get('bg') === 'warm') {
+        document.documentElement.style.setProperty('background', 'linear-gradient(145deg, #f6f1e8 0%, #ebe2d3 100%)', 'important');
+        document.body.style.setProperty('background', 'transparent', 'important');
+      }
       const mapCodeToVk = (e: KeyboardEvent): number => {
         if (e.code === 'Space') return 0x20;
         if (e.code === 'Enter') return 0x0d;
@@ -4731,28 +4748,120 @@ async function bootstrap(): Promise<void> {
         else engine?.onCatTapAtClientPoint(e.clientX, e.clientY);
       });
 
-      // Instant browser audition bar (`?studio=1`): preview motion & skins in 0.3s without Rust rebuild!
+      // Instant browser audition studio (`?studio=1`): A/B compare & live-tune slimness + eye agility in 0.3s!
       if (q.get('studio') === '1') {
-        const bar = document.createElement('div');
-        bar.id = 'momoyu-dev-studio';
-        bar.style.cssText =
-          'position:fixed;left:12px;bottom:12px;z-index:99999;display:flex;flex-wrap:wrap;gap:6px;' +
-          'max-width:calc(100vw - 24px);padding:8px 10px;border-radius:12px;' +
-          'background:rgba(18,20,26,0.88);border:1px solid rgba(255,255,255,0.16);' +
-          'font:600 12px/1.2 -apple-system,sans-serif;color:#f4f6f8;backdrop-filter:blur(10px);';
-        const mkBtn = (label: string, onClick: () => void) => {
+        document.documentElement.style.setProperty('background', 'linear-gradient(135deg, #f4efe6 0%, #e7dfd1 100%)', 'important');
+        document.body.style.setProperty('background', 'transparent', 'important');
+        const stageEl = document.getElementById('pet-stage');
+        if (stageEl) {
+          stageEl.style.width = '420px';
+          stageEl.style.height = '440px';
+          stageEl.style.left = '50%';
+          stageEl.style.bottom = '165px';
+          stageEl.style.transform = 'translateX(-50%)';
+        }
+        const panel = document.createElement('div');
+        panel.id = 'momoyu-dev-studio';
+        panel.style.cssText =
+          'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:99999;' +
+          'display:flex;flex-direction:column;gap:8px;width:min(760px,calc(100vw - 24px));' +
+          'padding:12px 14px;border-radius:16px;background:rgba(20,22,28,0.92);' +
+          'border:1px solid rgba(255,255,255,0.16);box-shadow:0 14px 36px rgba(0,0,0,0.32);' +
+          'font:600 12px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;color:#f4f6f8;backdrop-filter:blur(12px);';
+
+        const topRow = document.createElement('div');
+        topRow.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;';
+        const sliderRow = document.createElement('div');
+        sliderRow.style.cssText = 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:center;';
+        const actRow = document.createElement('div');
+        actRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
+
+        const mkBtn = (parent: HTMLElement, label: string, onClick: () => void, accent = false) => {
           const b = document.createElement('button');
           b.type = 'button';
           b.textContent = label;
           b.style.cssText =
-            'border:0;border-radius:8px;padding:6px 10px;background:rgba(255,255,255,0.12);' +
-            'color:#fff;cursor:pointer;font-size:12px;font-weight:600;';
+            `border:0;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12px;font-weight:600;` +
+            (accent
+              ? 'background:#c8f538;color:#14161a;'
+              : 'background:rgba(255,255,255,0.12);color:#f4f6f8;');
           b.addEventListener('click', (ev) => {
             ev.stopPropagation();
             onClick();
           });
-          bar.appendChild(b);
+          parent.appendChild(b);
+          return b;
         };
+
+        const sliders: Record<string, { input: HTMLInputElement; val: HTMLSpanElement }> = {};
+        const mkSlider = (key: string, label: string, min: number, max: number, step: number, init: number, onInput: (v: number) => void) => {
+          const wrap = document.createElement('label');
+          wrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;font-size:11px;color:rgba(244,246,248,0.85);';
+          const head = document.createElement('div');
+          head.style.cssText = 'display:flex;justify-content:space-between;';
+          const title = document.createElement('span');
+          title.textContent = label;
+          const val = document.createElement('span');
+          val.textContent = init.toFixed(2);
+          val.style.color = '#c8f538';
+          head.append(title, val);
+          const input = document.createElement('input');
+          input.type = 'range';
+          input.min = String(min);
+          input.max = String(max);
+          input.step = String(step);
+          input.value = String(init);
+          input.style.cssText = 'width:100%;accent-color:#c8f538;cursor:pointer;';
+          input.addEventListener('input', () => {
+            const v = Number(input.value);
+            val.textContent = v.toFixed(2);
+            onInput(v);
+          });
+          wrap.append(head, input);
+          sliderRow.appendChild(wrap);
+          sliders[key] = { input, val };
+        };
+
+        const syncSliders = () => {
+          const cur = engine?.getAgilityTuning();
+          if (!cur) return;
+          sliders.slim.input.value = String(cur.slimFactor);
+          sliders.slim.val.textContent = cur.slimFactor.toFixed(2);
+          sliders.eye.input.value = String(cur.eyeLiveliness);
+          sliders.eye.val.textContent = cur.eyeLiveliness.toFixed(2);
+          sliders.body.input.value = String(cur.bodyAgility);
+          sliders.body.val.textContent = cur.bodyAgility.toFixed(2);
+        };
+
+        const curInit = engine?.getAgilityTuning() ?? { slimFactor: 0.84, eyeLiveliness: 1.25, bodyAgility: 1.22, catchlightAlways: true };
+        mkSlider('slim', '身材瘦身（越小越苗条）', 0.74, 1.0, 0.01, curInit.slimFactor, (v) => engine?.setAgilityTuning({ slimFactor: v }));
+        mkSlider('eye', '眼神灵动度', 0.8, 1.5, 0.05, curInit.eyeLiveliness, (v) => engine?.setAgilityTuning({ eyeLiveliness: v }));
+        mkSlider('body', '肢体/转头活度', 0.8, 1.5, 0.05, curInit.bodyAgility, (v) => engine?.setAgilityTuning({ bodyAgility: v }));
+
+        mkBtn(topRow, '✨ 新版·修长活眼（推荐）', () => {
+          engine?.setAgilityTuning({ slimFactor: 0.84, eyeLiveliness: 1.25, bodyAgility: 1.22, catchlightAlways: true });
+          syncSliders();
+        }, true);
+        mkBtn(topRow, '🐆 更瘦更机灵 (0.78)', () => {
+          engine?.setAgilityTuning({ slimFactor: 0.78, eyeLiveliness: 1.35, bodyAgility: 1.30, catchlightAlways: true });
+          syncSliders();
+        });
+        mkBtn(topRow, '📦 对照旧版（偏胖/无高光）', () => {
+          engine?.setAgilityTuning({ slimFactor: 1.0, eyeLiveliness: 1.0, bodyAgility: 1.0, catchlightAlways: false });
+          syncSliders();
+        });
+        let darkBg = false;
+        mkBtn(topRow, '🌓 切壁纸底色', () => {
+          darkBg = !darkBg;
+          document.documentElement.style.setProperty(
+            'background',
+            darkBg
+              ? 'linear-gradient(135deg, #1b1f2a 0%, #2a2433 100%)'
+              : 'linear-gradient(135deg, #f4efe6 0%, #e7dfd1 100%)',
+            'important',
+          );
+        });
+
         const burstVks = [0x41, 0x53, 0x44, 0x46, 0x4a, 0x4b, 0x4c, 0x20, 0x0d, 0x47, 0x48, 0x51, 0x57, 0x45, 0x52];
         const runBurst = (count: number, gapMs: number) => {
           for (let i = 0; i < count; i++) {
@@ -4764,21 +4873,30 @@ async function bootstrap(): Promise<void> {
           }
         };
         const breeds = ['black', 'calico', 'ragdoll', 'orange-tabby', 'tuxedo', 'siamese'];
+        const breedNames: Record<string, string> = {
+          black: '小黑猫',
+          calico: '三花猫',
+          ragdoll: '布偶猫',
+          'orange-tabby': '大橘猫',
+          tuxedo: '奶牛猫',
+          siamese: '暹罗猫',
+        };
         let breedIdx = Math.max(0, breeds.indexOf(settings.catBreed));
-        mkBtn('⌨️ 狂打连击', () => runBurst(24, 65));
-        mkBtn('🖱️ 扶鼠滑动', () => {
+        mkBtn(actRow, '⌨️ 狂打连击', () => runBurst(24, 60));
+        mkBtn(actRow, '👀 晃鼠波霸眼', () => engine?.triggerCuriousDemo(3600));
+        mkBtn(actRow, '🖱️ 扶鼠滑动', () => {
           for (let i = 0; i < 16; i++) {
             window.setTimeout(() => {
               engine?.onGlobalMouseMove(0.2 + 0.6 * Math.sin(i * 0.5) * 0.5 + 0.3, 0.3 + (i % 4) * 0.12);
             }, i * 55);
           }
         });
-        mkBtn('💕 摸头边打', () => {
+        mkBtn(actRow, '💕 摸头边打', () => {
           engine?.onWindowCursor(0.5, 0.35, true);
           runBurst(18, 80);
           window.setTimeout(() => engine?.onWindowCursor(-1, -1, false), 1900);
         });
-        mkBtn('🍖 喂猫条', () => {
+        mkBtn(actRow, '🍖 喂猫条', () => {
           if (engine) {
             if (treatModeActive) {
               treatModeActive = false;
@@ -4789,16 +4907,19 @@ async function bootstrap(): Promise<void> {
             }
           }
         });
-        mkBtn('🐱 切皮肤', () => {
+        const skinBtn = mkBtn(actRow, `🐱 换猫 (${breedNames[breeds[breedIdx]] || breeds[breedIdx]})`, () => {
           breedIdx = (breedIdx + 1) % breeds.length;
           settings.catBreed = breeds[breedIdx];
           syncEngine2DState();
+          skinBtn.textContent = `🐱 换猫 (${breedNames[breeds[breedIdx]] || breeds[breedIdx]})`;
         });
-        mkBtn('👀 贴边探头', () => {
+        mkBtn(actRow, '👀 贴边探头', () => {
           const nextEdge: PeekEdge = currentPeekEdge === 'none' ? 'right' : currentPeekEdge === 'right' ? 'left' : 'none';
           setAllPeekEdge(nextEdge);
         });
-        document.body.appendChild(bar);
+
+        panel.append(topRow, sliderRow, actRow);
+        document.body.appendChild(panel);
       }
       if (q.get('cafe') === '1') {
         void startCafeDesktop();
