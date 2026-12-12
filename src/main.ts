@@ -363,11 +363,21 @@ let chankeConfig: ChankePersistedConfig = loadChankeConfig();
 let chankeEngine: Chanke25DEngine | null = null;
 let friendStageCtrl: FriendStageController | null = null;
 let lastSyncedSocialBreed = '';
+let wasSocialSignedIn = false;
 
 function syncSocialBreedIfSignedIn(breed: string): void {
   const clean = (breed || '').trim();
   if (!clean || clean === lastSyncedSocialBreed || !isTauriRuntime) return;
-  const allowed = new Set(['ragdoll', 'black', 'calico', 'orange-tabby', 'tuxedo', 'siamese']);
+  const allowed = new Set([
+    'ragdoll',
+    'black',
+    'calico',
+    'orange-tabby',
+    'tuxedo',
+    'siamese',
+    'golden-chinchilla',
+    'sakura-mochi',
+  ]);
   if (!allowed.has(clean)) return;
   lastSyncedSocialBreed = clean;
   void invoke('social_rpc', { operation: 'profile', payload: { breed: clean } }).catch(() => {
@@ -6170,9 +6180,14 @@ async function bootstrap(): Promise<void> {
   syncSocialBreedIfSignedIn(settings.catBreed);
   try {
     await listen<{ signedIn?: boolean }>('momoyu-social-summary', (ev) => {
-      if (ev.payload?.signedIn) {
+      const signedIn = Boolean(ev.payload?.signedIn);
+      if (signedIn && !wasSocialSignedIn) {
+        wasSocialSignedIn = true;
         lastSyncedSocialBreed = '';
         syncSocialBreedIfSignedIn(settings.catBreed);
+      } else if (!signedIn) {
+        wasSocialSignedIn = false;
+        lastSyncedSocialBreed = '';
       }
     });
   } catch {}

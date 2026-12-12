@@ -644,7 +644,10 @@ fn http_post_json(url: &str, bearer: Option<&str>, body: &Value) -> Result<(u16,
         seq
     );
     let mut cfg_text = String::from("header = \"Content-Type: application/json\"\n");
-    cfg_text.push_str("header = \"User-Agent: Momoyu-Pet/0.3.0\"\n");
+    cfg_text.push_str(&format!(
+        "header = \"User-Agent: Momoyu-Pet/{}\"\n",
+        env!("CARGO_PKG_VERSION")
+    ));
     if let Some(tok) = bearer {
         // Token only contains hex characters; write inside 0600 temp file so it never appears in argv/ps.
         let clean: String = tok.chars().filter(|c| c.is_ascii_hexdigit()).collect();
@@ -1331,6 +1334,28 @@ pub fn extract_invite_from_args(args: &[String]) -> Option<String> {
 }
 
 pub fn start_social_watcher(app: AppHandle) {
+    // Sweep stale curl header files left over if a previous process exited abruptly.
+    if let Ok(entries) = fs::read_dir(app_data_dir().join("tmp")) {
+        let cutoff = SystemTime::now()
+            .checked_sub(Duration::from_secs(120))
+            .unwrap_or(UNIX_EPOCH);
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let s = name.to_string_lossy();
+            if s.starts_with("momoyu-social-hdr-") && s.ends_with(".cfg") {
+                let is_old = entry
+                    .metadata()
+                    .ok()
+                    .and_then(|m| m.modified().ok())
+                    .map(|t| t < cutoff)
+                    .unwrap_or(true);
+                if is_old {
+                    let _ = fs::remove_file(entry.path());
+                }
+            }
+        }
+    }
+
     std::thread::Builder::new()
         .name("momoyu-social-watcher".to_string())
         .spawn(move || {
