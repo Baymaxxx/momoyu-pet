@@ -1253,7 +1253,7 @@ pub fn sync_live_capture_window(app: &AppHandle, enabled: bool, layout: &str) {
             "live",
             tauri::WebviewUrl::App("obs.html?live=1".into()),
         )
-        .title("KuroCat Live")
+        .title("摸摸鱼直播")
         .inner_size(lw, lh)
         .min_inner_size(240.0, 170.0)
         .decorations(false)
@@ -2714,7 +2714,7 @@ async fn open_context_menu_with_anchor(
                 "menu",
                 tauri::WebviewUrl::App("menu.html".into()),
             )
-            .title("KuroCat Menu")
+            .title("摸摸鱼菜单")
             .inner_size(lw, lh)
             .decorations(false)
             .resizable(false)
@@ -3097,7 +3097,7 @@ async fn open_wardrobe_window(
                 "wardrobe",
                 tauri::WebviewUrl::App("wardrobe.html".into()),
             )
-            .title("KuroCat Wardrobe")
+            .title("摸摸鱼换装")
             .inner_size(lw, lh)
             .decorations(false)
             .resizable(false)
@@ -5901,10 +5901,9 @@ fn is_allowed_release_url(url: &str) -> bool {
     if u.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return false;
     }
-    u.starts_with("https://github.com/qianyiai/KuroCat/")
-        || u.starts_with("https://kurocat.org/")
-        || u.starts_with("https://cnb.cool/kurocat/KuroCat/")
-        || u.starts_with("https://qianyi.one/kurocat/")
+    u.starts_with("https://github.com/Baymaxxx/momoyu-pet/")
+        || u.starts_with("https://www.dianmm.site/momoyu/")
+        || u.starts_with("https://dianmm.site/momoyu/")
 }
 
 #[tauri::command]
@@ -5913,7 +5912,7 @@ fn open_release_page(url: Option<String>) {
     let safe = if is_allowed_release_url(candidate) {
         candidate.trim()
     } else {
-        "https://github.com/qianyiai/KuroCat/releases/latest"
+        "https://github.com/Baymaxxx/momoyu-pet/releases/latest"
     };
     updater::open_url_in_browser(safe);
 }

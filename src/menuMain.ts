@@ -687,7 +687,7 @@ function formatHeaderCatName(cat: CatSkinConfig): string {
     cat.emoji && displayName.startsWith(cat.emoji)
       ? displayName.slice(cat.emoji.length).trimStart()
       : displayName;
-  return `${emoji} KuroCat · ${bareName}`;
+  return `${emoji} 摸摸鱼 · ${bareName}`;
 }
 
 function switchTab(nextTab: MenuTabId, persist = true): void {
@@ -2572,7 +2572,7 @@ async function bootstrap(): Promise<void> {
           const url =
             cachedUpdateInfo?.changelogUrl ||
             cachedUpdateInfo?.releaseUrl ||
-            'https://github.com/qianyiai/KuroCat/releases/latest';
+            'https://github.com/Baymaxxx/momoyu-pet/releases/latest';
           void invoke('open_release_page', { url });
           closeMenu();
           break;
