@@ -40,7 +40,7 @@ export interface ChankePersistedConfig {
   kbTheme: ChankeKbThemeId;
 }
 
-const STORAGE_KEY = 'momoyu_chanke25d_v1';
+const STORAGE_KEY = 'momoyu_chanke25d_v2';
 export const CHANKE_CONFIG_EVENT = 'momoyu-chanke-config';
 
 export function loadChankeConfig(): ChankePersistedConfig {
@@ -56,14 +56,14 @@ export function loadChankeConfig(): ChankePersistedConfig {
           ? parsed.kbTheme
           : 'classicMilk';
       return {
-        enabled: parsed.enabled !== false,
+        enabled: parsed.enabled === true,
         skinId: validSkin,
         kbTheme: validKb,
       };
     }
   } catch {}
   return {
-    enabled: true,
+    enabled: false,
     skinId: 'black',
     kbTheme: 'classicMilk',
   };

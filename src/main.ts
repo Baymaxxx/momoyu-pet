@@ -295,7 +295,7 @@ let settings: AppSettings = {
   showKeyBubbles: true,
   soundEnabled: true,
   idlePurrEnabled: false,
-  typingSoundEnabled: false,
+  typingSoundEnabled: true,
   soundVolume: 1,
   soundMuted: false,
   expressionHotkeys: true,
@@ -317,7 +317,7 @@ let settings: AppSettings = {
   liveCaptureEnabled: false,
   liveChromaColor: 'blue',
   liveHidePet: false,
-  renderMode: '3d',
+  renderMode: '2d',
   collarColor: 'none',
   catNameTags: {},
   headphoneMode: 'off',
@@ -4649,12 +4649,17 @@ async function bootstrap(): Promise<void> {
       const q = new URLSearchParams(window.location.search);
       const qCat = q.get('cat')?.trim();
       if (qCat) settings.catBreed = qCat;
-      settings.renderMode = q.get('mode') === '2d' ? '2d' : '3d';
+      settings.renderMode = q.get('mode') === '3d' ? '3d' : '2d';
+      settings.typingSoundEnabled = true;
       await setActiveLocaleAsync(settings.language, resolvedBackendLocale);
       onLocaleLoaded(() => {
         syncMenuUI();
       });
       syncMenuUI();
+      if (settings.renderMode === '2d') {
+        await ensureEngine2D();
+      }
+      activateRenderEngine();
       const mapCodeToVk = (e: KeyboardEvent): number => {
         if (e.code === 'Space') return 0x20;
         if (e.code === 'Enter') return 0x0d;
@@ -4672,35 +4677,129 @@ async function bootstrap(): Promise<void> {
           return;
         }
         const vk = mapCodeToVk(e);
-        if (vk && engine3d) engine3d.onKeyDown(vk, e.repeat, false);
+        if (!vk) return;
+        if (!e.repeat && settings.typingSoundEnabled) {
+          catAudio.playKeyDown(vk, computeKeySoundPan(vk));
+        }
+        if (active3d && engine3d) engine3d.onKeyDown(vk, e.repeat, false);
+        else engine?.onKeyDown(vk, e.repeat, false);
       });
       window.addEventListener('keyup', (e) => {
         if (cafeModeActive) return;
         const vk = mapCodeToVk(e);
-        if (vk && engine3d) engine3d.onKeyUp(vk);
+        if (!vk) return;
+        if (settings.typingSoundEnabled) {
+          catAudio.playKeyUp(vk, computeKeySoundPan(vk));
+        }
+        if (active3d && engine3d) engine3d.onKeyUp(vk);
+        else engine?.onKeyUp(vk);
       });
       const isInsideOverlayUi = (target: EventTarget | null): boolean =>
-        Boolean(target instanceof HTMLElement && target.closest('#update-toast, #cafe-top-bar'));
+        Boolean(target instanceof HTMLElement && target.closest('#update-toast, #cafe-top-bar, #momoyu-dev-studio'));
       window.addEventListener('pointermove', (e) => {
-        if (!engine3d || cafeModeActive || isInsideOverlayUi(e.target)) return;
+        if (cafeModeActive || isInsideOverlayUi(e.target)) return;
         const nx = e.clientX / Math.max(1, window.innerWidth);
         const ny = e.clientY / Math.max(1, window.innerHeight);
-        engine3d.onGlobalMouseMove(nx, ny);
+        if (active3d && engine3d) {
+          engine3d.onGlobalMouseMove(nx, ny);
+        } else if (engine) {
+          engine.onGlobalMouseMove(nx, ny);
+          const rect = canvas.getBoundingClientRect();
+          if (rect.width > 4 && rect.height > 4) {
+            const relX = (e.clientX - rect.left) / rect.width;
+            const relY = (e.clientY - rect.top) / rect.height;
+            const zone = engine.hitTestCatZoneAtClientPoint(e.clientX, e.clientY);
+            engine.onWindowCursor(relX, relY, zone !== null);
+          }
+        }
       });
       window.addEventListener('mousedown', (e) => {
-        if (!engine3d || cafeModeActive || isInsideOverlayUi(e.target)) return;
-        if (e.button === 0) engine3d.onMouseDown('left');
-        if (e.button === 2) engine3d.onMouseDown('right');
+        if (cafeModeActive || isInsideOverlayUi(e.target)) return;
+        const btn = e.button === 2 ? 'right' : 'left';
+        if (active3d && engine3d) engine3d.onMouseDown(btn);
+        else engine?.onMouseDown(btn);
       });
       window.addEventListener('mouseup', (e) => {
-        if (!engine3d || cafeModeActive || isInsideOverlayUi(e.target)) return;
-        if (e.button === 0) engine3d.onMouseUp('left');
-        if (e.button === 2) engine3d.onMouseUp('right');
+        if (cafeModeActive || isInsideOverlayUi(e.target)) return;
+        const btn = e.button === 2 ? 'right' : 'left';
+        if (active3d && engine3d) engine3d.onMouseUp(btn);
+        else engine?.onMouseUp(btn);
       });
       window.addEventListener('click', (e) => {
-        if (!engine3d || fishingSnapshot.active || cafeModeActive || isInsideOverlayUi(e.target)) return;
-        engine3d.onCatTapAtClientPoint(e.clientX, e.clientY);
+        if (fishingSnapshot.active || cafeModeActive || isInsideOverlayUi(e.target)) return;
+        if (active3d && engine3d) engine3d.onCatTapAtClientPoint(e.clientX, e.clientY);
+        else engine?.onCatTapAtClientPoint(e.clientX, e.clientY);
       });
+
+      // Instant browser audition bar (`?studio=1`): preview motion & skins in 0.3s without Rust rebuild!
+      if (q.get('studio') === '1') {
+        const bar = document.createElement('div');
+        bar.id = 'momoyu-dev-studio';
+        bar.style.cssText =
+          'position:fixed;left:12px;bottom:12px;z-index:99999;display:flex;flex-wrap:wrap;gap:6px;' +
+          'max-width:calc(100vw - 24px);padding:8px 10px;border-radius:12px;' +
+          'background:rgba(18,20,26,0.88);border:1px solid rgba(255,255,255,0.16);' +
+          'font:600 12px/1.2 -apple-system,sans-serif;color:#f4f6f8;backdrop-filter:blur(10px);';
+        const mkBtn = (label: string, onClick: () => void) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = label;
+          b.style.cssText =
+            'border:0;border-radius:8px;padding:6px 10px;background:rgba(255,255,255,0.12);' +
+            'color:#fff;cursor:pointer;font-size:12px;font-weight:600;';
+          b.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            onClick();
+          });
+          bar.appendChild(b);
+        };
+        const burstVks = [0x41, 0x53, 0x44, 0x46, 0x4a, 0x4b, 0x4c, 0x20, 0x0d, 0x47, 0x48, 0x51, 0x57, 0x45, 0x52];
+        const runBurst = (count: number, gapMs: number) => {
+          for (let i = 0; i < count; i++) {
+            const vk = burstVks[i % burstVks.length];
+            window.setTimeout(() => {
+              engine?.onKeyDown(vk, false, false);
+              window.setTimeout(() => engine?.onKeyUp(vk), Math.max(40, gapMs * 0.8));
+            }, i * gapMs);
+          }
+        };
+        const breeds = ['black', 'calico', 'ragdoll', 'orange-tabby', 'tuxedo', 'siamese'];
+        let breedIdx = Math.max(0, breeds.indexOf(settings.catBreed));
+        mkBtn('⌨️ 狂打连击', () => runBurst(24, 65));
+        mkBtn('🖱️ 扶鼠滑动', () => {
+          for (let i = 0; i < 16; i++) {
+            window.setTimeout(() => {
+              engine?.onGlobalMouseMove(0.2 + 0.6 * Math.sin(i * 0.5) * 0.5 + 0.3, 0.3 + (i % 4) * 0.12);
+            }, i * 55);
+          }
+        });
+        mkBtn('💕 摸头边打', () => {
+          engine?.onWindowCursor(0.5, 0.35, true);
+          runBurst(18, 80);
+          window.setTimeout(() => engine?.onWindowCursor(-1, -1, false), 1900);
+        });
+        mkBtn('🍖 喂猫条', () => {
+          if (engine) {
+            if (treatModeActive) {
+              treatModeActive = false;
+              engine.stopTreatMode();
+            } else {
+              treatModeActive = true;
+              engine.startTreatMode('tuna');
+            }
+          }
+        });
+        mkBtn('🐱 切皮肤', () => {
+          breedIdx = (breedIdx + 1) % breeds.length;
+          settings.catBreed = breeds[breedIdx];
+          syncEngine2DState();
+        });
+        mkBtn('👀 贴边探头', () => {
+          const nextEdge: PeekEdge = currentPeekEdge === 'none' ? 'right' : currentPeekEdge === 'right' ? 'left' : 'none';
+          setAllPeekEdge(nextEdge);
+        });
+        document.body.appendChild(bar);
+      }
       if (q.get('cafe') === '1') {
         void startCafeDesktop();
       }

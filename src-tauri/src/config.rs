@@ -292,14 +292,18 @@ pub fn normalize_live_chroma_color(raw: &str) -> String {
 }
 
 pub fn default_render_mode() -> String {
-    "3d".to_string()
+    "2d".to_string()
 }
 
 pub fn normalize_render_mode(raw: &str) -> String {
     match raw.trim().to_ascii_lowercase().as_str() {
-        "2d" => "2d".to_string(),
-        _ => "3d".to_string(),
+        "3d" => "3d".to_string(),
+        _ => "2d".to_string(),
     }
+}
+
+fn default_typing_sound_enabled() -> bool {
+    true
 }
 
 pub fn default_collar_color() -> String {
@@ -635,7 +639,7 @@ pub struct AppSettings {
     pub sound_enabled: bool,
     #[serde(default)]
     pub idle_purr_enabled: bool,
-    #[serde(default)]
+    #[serde(default = "default_typing_sound_enabled")]
     pub typing_sound_enabled: bool,
     #[serde(default = "default_sound_volume")]
     pub sound_volume: f64,
@@ -732,7 +736,7 @@ impl Default for AppSettings {
             show_key_bubbles: true,
             sound_enabled: true,
             idle_purr_enabled: false,
-            typing_sound_enabled: false,
+            typing_sound_enabled: default_typing_sound_enabled(),
             sound_volume: default_sound_volume(),
             sound_muted: false,
             expression_hotkeys: default_expression_hotkeys(),
@@ -1112,7 +1116,7 @@ mod tests {
         let parsed: AppSettings = serde_json::from_str(legacy).expect("legacy json should parse");
         assert_eq!(parsed.tail_key_mode, "smart");
         assert_eq!(parsed.tail_key_ids, default_tail_key_ids());
-        assert!(!parsed.typing_sound_enabled);
+        assert!(parsed.typing_sound_enabled);
     }
 
     #[test]
