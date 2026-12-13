@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default capabilities for Momoyu Pet",
-  "windows": ["main", "menu", "wardrobe", "live", "friends"],
+  "windows": ["main", "menu", "wardrobe", "live", "friends", "cat-studio"],
   "permissions": [
     "core:default",
     "core:event:default",

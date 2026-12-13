@@ -6,12 +6,13 @@ import { renderCatPortraitSvg } from './catIcons';
 import { publishDesktopMail, PLUGIN_PENDING_OPEN_KEY } from '../plugins/desktopPresenceBridge';
 import {
   awardInteractionPoints,
+  getLatestMissedVisit,
   loadProgression,
   playWarmAtelierSound,
   queueMissedVisit,
   resolveFriendDisplayName,
-  shiftMissedVisit,
 } from './progression';
+import { trackEvent } from '../analytics/telemetry';
 
 export interface FriendInteractionEvent {
   kind:
@@ -47,21 +48,21 @@ export interface FriendStageOptions {
 }
 
 const ACTION_COPY: Record<string, { verb: string; emotion: string; durationMs: number }> = {
-  peek: { verb: '正探头偷瞄你的屏幕，点它抓包！', emotion: 'curious', durationMs: 4200 },
-  mischief: { verb: '钻上来抢拍键盘！直接点它脑袋拍飞', emotion: 'cross', durationMs: 4600 },
-  sync_typing: { verb: '邀你双猫同频狂打 60s！', emotion: 'happy', durationMs: 4800 },
-  offer: { verb: '叼来小鱼干贴贴投喂！点它蹭蹭回礼', emotion: 'chin', durationMs: 4600 },
-  wave: { verb: '串门向你的小猫招了招手', emotion: 'happy', durationMs: 3600 },
-  highfive: { verb: '蹦过来和你隔空击掌！', emotion: 'chin', durationMs: 3800 },
-  coffee: { verb: '叼来一杯冰美式给你续命！', emotion: 'chin', durationMs: 4600 },
-  fireworks: { verb: '邀你同屏放暖金摸鱼烟花！', emotion: 'happy', durationMs: 5000 },
-  pomodoro: { verb: '邀你一起开启 25 分钟番茄专注！', emotion: 'happy', durationMs: 4800 },
+  peek: { verb: '来探头偷瞄你啦', emotion: 'curious', durationMs: 4200 },
+  mischief: { verb: '钻上键盘捣蛋啦', emotion: 'cross', durationMs: 4600 },
+  sync_typing: { verb: '邀你 60s 同频狂打', emotion: 'happy', durationMs: 4800 },
+  offer: { verb: '叼来小鱼干贴贴', emotion: 'chin', durationMs: 4600 },
+  wave: { verb: '向小猫招了招手', emotion: 'happy', durationMs: 3600 },
+  highfive: { verb: '隔空击了个掌！', emotion: 'chin', durationMs: 3800 },
+  coffee: { verb: '递来冰美式续命', emotion: 'chin', durationMs: 4600 },
+  fireworks: { verb: '一起放暖金烟花！', emotion: 'happy', durationMs: 5000 },
+  pomodoro: { verb: '邀你 25m 专注', emotion: 'happy', durationMs: 4800 },
   whisper: { verb: '发来悄悄话', emotion: 'curious', durationMs: 4400 },
-  counter_slap: { verb: '一爪反拍回来了！', emotion: 'cross', durationMs: 4000 },
-  counter_caught: { verb: '当场把你抓包啦！', emotion: 'curious', durationMs: 3800 },
-  counter_hug: { verb: '贴贴蹭脸回礼啦！', emotion: 'chin', durationMs: 4200 },
-  travel_postcard: { verb: '的小猫寄来一张采风联名明信片！', emotion: 'happy', durationMs: 6200 },
-  travel_reply: { verb: '的小猫寄来一份暖心手信回礼！', emotion: 'chin', durationMs: 5600 },
+  counter_slap: { verb: '一爪反拍回来啦', emotion: 'cross', durationMs: 4000 },
+  counter_caught: { verb: '把你当场抓包啦', emotion: 'curious', durationMs: 3800 },
+  counter_hug: { verb: '贴贴蹭脸回礼啦', emotion: 'chin', durationMs: 4200 },
+  travel_postcard: { verb: '寄来采风明信片！', emotion: 'happy', durationMs: 6200 },
+  travel_reply: { verb: '寄来暖心手信回礼', emotion: 'chin', durationMs: 5600 },
 };
 
 function parseTravelPayload(raw?: string): {
@@ -126,9 +127,12 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     }
   })();
 
+  let cloudUnreadCount = 0;
+
   const syncUnreadBadge = () => {
     if (!unreadBadge) return;
-    const count = loadProgression().missedVisits.length;
+    const localMissed = loadProgression().missedVisits.length;
+    const count = Math.max(localMissed, cloudUnreadCount);
     if (count > 0) {
       if (unreadCountEl) unreadCountEl.textContent = count > 9 ? '9+' : String(count);
       unreadBadge.classList.remove('hidden');
@@ -195,21 +199,50 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     const stop = (ev: Event) => ev.stopPropagation();
     unreadBadge.addEventListener('mousedown', stop);
     unreadBadge.addEventListener('pointerdown', stop);
-    unreadBadge.addEventListener('click', (ev) => {
+    unreadBadge.addEventListener('click', async (ev) => {
       ev.stopPropagation();
-      const { visit } = shiftMissedVisit();
-      syncUnreadBadge();
-      if (!visit) return;
-      triggerVisit({
-        kind: visit.kind,
-        sender: visit.senderName,
-        senderId: visit.senderId || undefined,
-        breed: visit.breed,
-        body: visit.body || undefined,
-        replayed: true,
-      });
+      const latest = getLatestMissedVisit();
+      let targetPeerId = latest?.senderId || null;
+      let targetPeerName = latest?.senderName || '';
+      let targetPeerBreed = latest?.breed || 'ragdoll';
+      if (!targetPeerId && cloudUnreadCount > 0) {
+        try {
+          const homeRes = await invoke<{
+            contacts?: Array<{ id: string; name?: string; breed?: string; unread?: number }>;
+          }>('social_rpc', {
+            operation: 'home',
+            payload: {},
+          });
+          const withUnread = (homeRes?.contacts || []).find((c) => Number(c.unread || 0) > 0);
+          if (withUnread?.id) {
+            targetPeerId = withUnread.id;
+            targetPeerName = withUnread.name || '';
+            targetPeerBreed = withUnread.breed || 'ragdoll';
+          }
+        } catch {}
+      }
+      if (targetPeerId && targetPeerName) {
+        try {
+          window.localStorage.setItem(
+            'momoyu_pending_room_peer_v1',
+            JSON.stringify({ id: targetPeerId, name: targetPeerName, breed: targetPeerBreed }),
+          );
+        } catch {}
+      }
+      trackEvent('unread_badge_click', { hasPeer: Boolean(targetPeerId) });
+      void invoke('open_companion_panel', {
+        tab: targetPeerId ? 'room' : 'friends',
+        peerId: targetPeerId,
+        pinned: true,
+      }).catch(() => {});
     });
   }
+
+  window.addEventListener('storage', (ev) => {
+    if (ev.key === 'momoyu_v040_progression_v1') {
+      syncUnreadBadge();
+    }
+  });
 
   const sendCounterMove = (peerId: string, peerName: string, peerBreed: string, kind: string, body = '') => {
     hideBubble();
@@ -369,27 +402,27 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
         });
       } else if (payload.kind === 'mischief' || payload.kind === 'counter_slap') {
         actions.push({
-          label: '一爪反拍',
+          label: '反拍',
           onClick: () => sendCounterMove(senderId, sender, breed, 'counter_slap'),
         });
         actions.push({
-          label: '递鱼干和解',
+          label: '投喂',
           secondary: true,
           onClick: () => sendCounterMove(senderId, sender, breed, 'offer'),
         });
       } else if (payload.kind === 'peek') {
         actions.push({
-          label: '抓到你啦!',
+          label: '抓包',
           onClick: () => sendCounterMove(senderId, sender, breed, 'counter_caught'),
         });
       } else if (payload.kind === 'offer' || payload.kind === 'coffee') {
         actions.push({
-          label: '贴贴回礼',
+          label: '回礼',
           onClick: () => sendCounterMove(senderId, sender, breed, 'counter_hug'),
         });
       } else if (payload.kind === 'sync_typing') {
         actions.push({
-          label: '同频开打',
+          label: '同频',
           onClick: () => sendCounterMove(senderId, sender, breed, 'sync_typing'),
         });
       } else if (payload.kind === 'whisper') {
@@ -535,6 +568,47 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
   } catch {
     // non-Tauri browser preview
   }
+
+  try {
+    await listen<FriendInteractionEvent>('momoyu-replay-friend-visit', (ev) => {
+      if (!ev.payload) return;
+      syncUnreadBadge();
+      triggerVisit({
+        kind: ev.payload.kind || 'wave',
+        sender: ev.payload.sender || '工位搭子',
+        senderId: ev.payload.senderId,
+        breed: ev.payload.breed || 'calico',
+        body: ev.payload.body,
+        replayed: true,
+      });
+    });
+  } catch {
+    // non-Tauri browser preview
+  }
+
+  try {
+    await listen<{ unreadCount?: number; incomingRequests?: number; dnd?: boolean }>('momoyu-social-summary', (ev) => {
+      if (!ev.payload) return;
+      cloudUnreadCount = Number(ev.payload.unreadCount || 0) + Number(ev.payload.incomingRequests || 0);
+      if (typeof ev.payload.dnd === 'boolean') localDnd = ev.payload.dnd;
+      syncUnreadBadge();
+    });
+  } catch {}
+
+  try {
+    const initSum = await invoke<{ unreadCount?: number; incomingRequests?: number; dnd?: boolean }>('social_status');
+    if (initSum) {
+      cloudUnreadCount = Number(initSum.unreadCount || 0) + Number(initSum.incomingRequests || 0);
+      if (typeof initSum.dnd === 'boolean') localDnd = initSum.dnd;
+      syncUnreadBadge();
+    }
+  } catch {}
+
+  try {
+    await listen('momoyu-progression-updated', () => {
+      syncUnreadBadge();
+    });
+  } catch {}
 
   const tryHandleClick = (clientX: number, clientY: number): boolean => {
     if (!guestStage) return false;

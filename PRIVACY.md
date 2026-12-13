@@ -14,8 +14,11 @@
    - 启用「工位搭子」好友功能时，软件会在本机生成一个随机匿名宠物 ID 与密钥（macOS 存于 Keychain、Windows 使用 DPAPI 加密，**不要求手机号、邮箱或实名信息**）。
    - 仅在你主动添加好友并点击互动或发送悄悄话时，将你设定的昵称、猫种、当前状态与互动指令通过 HTTPS 发送至好友服务（`https://www.dianmm.site/black-cat/`），用于实时同步至你的好友桌面。
    - 你可随时在设置面板导出「小猫护照」或关闭/清空本地数据。
-3. **无广告、无第三方追踪 SDK**：
-   - 本项目不包含任何广告 SDK、用户画像追踪器或静默后台数据采集代码。
+3. **匿名体验改进统计（可选，设置页一键开关）**：
+   - 为优化功能优先级与展示百宝箱道具热度榜，软件默认通过匿名随机 ID 批量上报脱敏的功能事件（如打开的 Tab、百宝箱领用道具、捏脸保存状态），**绝不采集任何键盘按键内容、聊天正文、窗口标题或个人身份信息**。
+   - 你可随时在设置页关闭「匿名体验改进统计」开关，关闭后不再发送任何统计请求。
+4. **无广告、无第三方追踪 SDK**：
+   - 本项目不包含任何广告 SDK 或第三方用户画像追踪器。
    - 全部源码与 GitHub Actions 构建流水线公开可审阅：[https://github.com/Baymaxxx/momoyu-pet](https://github.com/Baymaxxx/momoyu-pet)。
 
 ---
@@ -26,7 +29,8 @@
 
 1. **Zero Keystroke Logging**: Global keyboard/mouse hooks are processed strictly on-device to animate the desktop cat, track cursor gaze, and estimate local typing cadence. **No keystroke text, clipboard content, screen pixels, or window contents are ever recorded or transmitted.** Password fields automatically trigger privacy guard mode.
 2. **Optional Anonymous Friend Sync**: If you opt in to friend visits, the app generates a random anonymous device pet ID stored securely on your machine (macOS Keychain / Windows DPAPI) without requiring an email or phone number. Only your chosen display name, cat breed, mood label, and explicit friend interactions/whispers are transmitted over HTTPS to deliver cross-desktop animations.
-3. **No Ads or Telemetry**: Momoyu contains no ad networks, analytics SDKs, or hidden background tracking. Full source code and reproducible CI builds are publicly auditable at [https://github.com/Baymaxxx/momoyu-pet](https://github.com/Baymaxxx/momoyu-pet).
+3. **Optional Anonymous Feature Usage Statistics**: To rank Toolbox popularity and prioritize improvements, Momoyu sends minimal anonymous feature events (e.g., tab switches, plugin enables, studio saves) using a random local ID — **never keystroke content, chat messages, window titles, or personal identifiers**. You can turn this off anytime in Settings.
+4. **No Ads or Third-Party Trackers**: Momoyu contains no ad networks or third-party tracking SDKs. Full source code and reproducible CI builds are publicly auditable at [https://github.com/Baymaxxx/momoyu-pet](https://github.com/Baymaxxx/momoyu-pet).
 
 ## Contact
 

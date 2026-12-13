@@ -25,6 +25,7 @@ import {
 } from './agentCompanion';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
+import { trackEvent } from './analytics/telemetry';
 import { initDesktopDock, type DesktopDockController } from './social/desktopDock';
 import { confirmHotUpdateHealthy } from './hotUpdateClient';
 import {
@@ -37,6 +38,7 @@ import {
 window.addEventListener('DOMContentLoaded', () => {
   window.requestAnimationFrame(() => {
     void confirmHotUpdateHealthy();
+    trackEvent('app_boot', { platform: /Mac/i.test(navigator.platform || navigator.userAgent) ? 'macos' : 'windows' });
   });
 });
 import {
@@ -630,7 +632,7 @@ let canvas3dMouseDownListener: ((e: MouseEvent) => void) | null = null;
 let canvas3dMouseMoveListener: ((e: MouseEvent) => void) | null = null;
 let canvas3dMouseLeaveListener: (() => void) | null = null;
 let canvas3dContextMenuListener: ((e: MouseEvent) => void) | null = null;
-let canvas3dDblClickListener: (() => void) | null = null;
+let canvas3dDblClickListener: ((e: MouseEvent) => void) | null = null;
 let canvas3dDirty = false;
 let settingsPatchSeq = 0;
 let menuEl: HTMLDivElement | null = null;
@@ -6901,8 +6903,13 @@ async function bootstrap(): Promise<void> {
     void runPetWindowDrag();
   };
 
+  let lastDragTriggeredAt = 0;
+  let lastTapDownX = 0;
+  let lastTapDownY = 0;
   const handleCanvasMouseDown = async (e: MouseEvent) => {
     if (e.button !== 0) return;
+    lastTapDownX = e.clientX;
+    lastTapDownY = e.clientY;
     closeContextMenu();
     if (fishingSnapshot.active || cafeModeActive) return;
     if (treatModeActive) {
@@ -7085,6 +7092,7 @@ async function bootstrap(): Promise<void> {
     };
 
     const beginDrag = () => {
+      lastDragTriggeredAt = performance.now();
       if (settled) return;
       settled = true;
       cleanup();
@@ -7146,7 +7154,7 @@ async function bootstrap(): Promise<void> {
   canvas3dMouseDownListener = handleCanvasMouseDown;
   canvas.addEventListener('mousedown', handleCanvasMouseDown);
 
-  // Right-click opens sleek dark glass settings menu (both 2D & 3D canvases!)
+  // Right-click opens Warm Editorial companion panel (both 2D & 3D canvases!)
   const handleCanvasContextMenu = (e: MouseEvent) => {
     e.preventDefault();
     if (treatModeActive) {
@@ -7158,18 +7166,35 @@ async function bootstrap(): Promise<void> {
       closeTailPicker();
     }
     if (settings.clickThroughLocked && !altOverride && !e.altKey && !fishingSnapshot.active && !cafeModeActive) return;
+    trackEvent('panel_open', { source: 'contextmenu' });
     openContextMenu(e.clientX, e.clientY);
   };
   canvas3dContextMenuListener = handleCanvasContextMenu;
   canvas.addEventListener('contextmenu', handleCanvasContextMenu);
   fishingHudCanvasEl?.addEventListener('contextmenu', handleCanvasContextMenu);
   cafeHudCanvasEl?.addEventListener('contextmenu', handleCanvasContextMenu);
-  const handleCanvasDblClick = () => {
-    if (currentPeekEdge !== 'none' || (engine?.getPeekEdge() ?? 'none') !== 'none' || (engine3d?.getPeekEdge() ?? 'none') !== 'none') {
+  const handleCanvasDblClick = (e: MouseEvent) => {
+    if (e.button !== 0) return;
+    if (treatModeActive || tailPickerSaving || tailPickerOpen) return;
+    if (nativeDragActive || dragInFlight || performance.now() - lastDragTriggeredAt < 450) return;
+    if (Math.hypot(e.clientX - lastTapDownX, e.clientY - lastTapDownY) > 4) return;
+    if (settings.clickThroughLocked && !altOverride && !e.altKey && !fishingSnapshot.active && !cafeModeActive) return;
+    const wasPeeking =
+      currentPeekEdge !== 'none' ||
+      (engine?.getPeekEdge() ?? 'none') !== 'none' ||
+      (engine3d?.getPeekEdge() ?? 'none') !== 'none';
+    if (wasPeeking) {
       setAllPeekEdge('none');
       scheduleAgentBubbleLayout();
       void invoke('set_peek_edge', { edge: 'none' }).catch(() => {});
+      trackEvent('panel_open', { source: 'dblclick_peek' });
+      const cx = e.clientX;
+      const cy = e.clientY;
+      window.setTimeout(() => openContextMenu(cx, cy), 160);
+      return;
     }
+    trackEvent('panel_open', { source: 'dblclick' });
+    openContextMenu(e.clientX, e.clientY);
   };
   canvas3dDblClickListener = handleCanvasDblClick;
   canvas.addEventListener('dblclick', handleCanvasDblClick);

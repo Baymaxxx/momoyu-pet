@@ -214,7 +214,7 @@ export function resolveCatContour(raw?: Partial<CatSkinConfig> | null): CatConto
 
   const psRaw = (raw?.pupilShape || 'oval').toLowerCase();
   const pupilShape: CatPupilShape =
-    psRaw === 'round' || psRaw === 'slit' || psRaw === 'dot'
+    psRaw === 'round' || psRaw === 'slit' || psRaw === 'dot' || psRaw === 'star'
       ? psRaw
       : 'oval';
 

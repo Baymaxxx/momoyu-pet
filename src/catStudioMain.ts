@@ -1,0 +1,1685 @@
+import { invoke } from '@tauri-apps/api/core';
+import { emit } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { initAppleTheme } from './appleTheme';
+import { KuroCatEngine } from './catEngine';
+import {
+  DEFAULT_BUILTIN_CATS,
+  type CatEarShape,
+  type CatEyeCatchlightStyle,
+  type CatEyebrowStyle,
+  type CatFaceShape,
+  type CatMouthShape,
+  type CatNoseShape,
+  type CatPattern,
+  type CatPupilShape,
+  type CatSkinConfig,
+} from './catSkins';
+import { drawAccessories2D } from './wardrobeAccessories';
+import { drawHeterochromiaEyeOverlay2D } from './wardrobeParts2d';
+import { createEmptyLoadout, type AccessoryLoadout, type WardrobeState } from './wardrobeTypes';
+import {
+  ATELIER_ICONS,
+  CUSTOM_CAT_NAME_STORAGE_KEY,
+  CUSTOM_CAT_THUMB_STORAGE_KEY,
+} from './social/catIcons';
+import {
+  isRewardUnlocked,
+  loadProgression,
+  playWarmAtelierSound,
+  saveProgression,
+  type ProgressionState,
+} from './social/progression';
+import { copyOrDownloadPoster } from './social/posterGenerator';
+import { flushTelemetry, trackEvent } from './analytics/telemetry';
+
+type StudioPart = 'coat' | 'contour' | 'eyes' | 'face' | 'wear';
+type CoatColorTarget = 'main' | 'secondary' | 'earInner';
+type EyeColorTarget = 'left' | 'right';
+
+interface StudioDraft {
+  name: string;
+  skin: CatSkinConfig;
+  accessories: AccessoryLoadout;
+  collarColor: string;
+  tryCrown: boolean;
+  trySunglasses: boolean;
+  tryHeadphones: boolean;
+}
+
+const MORANDI_FUR_SWATCHES: Array<{ name: string; hex: string }> = [
+  { name: '暖羊皮白', hex: '#faf5ec' },
+  { name: '奶油奶糕', hex: '#f5e6cf' },
+  { name: '焦糖大橘', hex: '#e79a4e' },
+  { name: '焦糖奶茶', hex: '#c88c5d' },
+  { name: '金渐层琥珀', hex: '#e8b96b' },
+  { name: '杏仁暖米', hex: '#e3cdb0' },
+  { name: '樱花奶糕', hex: '#f4dce2' },
+  { name: '烟粉肉垫', hex: '#e5aeb8' },
+  { name: '暖可可褐', hex: '#6f5545' },
+  { name: '雾松鼠棕', hex: '#9c7359' },
+  { name: '银渐层雾灰', hex: '#bcc3cd' },
+  { name: '蓝猫蓝灰', hex: '#7f8c9c' },
+  { name: '芝麻炭灰', hex: '#524e4c' },
+  { name: '暖胡桃黑', hex: '#2b2522' },
+  { name: '抹茶奶雾', hex: '#94a98c' },
+];
+
+const GEM_EYE_SWATCHES: Array<{ name: string; hex: string }> = [
+  { name: '冰海蓝', hex: '#4999f0' },
+  { name: '浅湖蓝', hex: '#6ec4e8' },
+  { name: '琥珀金', hex: '#e8a238' },
+  { name: '蜂蜜橘', hex: '#e57e3a' },
+  { name: '森林绿', hex: '#55ab57' },
+  { name: '青柠绿', hex: '#88c94b' },
+  { name: '琉璃青', hex: '#48b2a8' },
+  { name: '暮光紫', hex: '#9b7ed4' },
+  { name: '玫瑰粉', hex: '#e27ca0' },
+  { name: '暖茶棕', hex: '#8b5d3b' },
+  { name: '银月灰', hex: '#94a2b3' },
+  { name: '暖栗黑', hex: '#38302c' },
+];
+
+const PATTERNS: Array<{ id: CatPattern; label: string; svg: string }> = [
+  {
+    id: 'solid',
+    label: '纯色软毛',
+    svg: `<svg width="34" height="30" viewBox="0 0 34 30" fill="none"><path d="M8 12L7 4L13 8H21L27 4L26 12C27.5 18 24 25 17 25C10 25 6.5 18 8 12Z" fill="#E8D4B7" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+  },
+  {
+    id: 'bicolor',
+    label: '奶牛双色',
+    svg: `<svg width="34" height="30" viewBox="0 0 34 30" fill="none"><path d="M8 12L7 4L13 8H21L27 4L26 12C27.5 18 24 25 17 25C10 25 6.5 18 8 12Z" fill="#FAF5EC" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M7.5 4.8L13 8H17V15C13 15 10 13 8 12L7.5 4.8Z" fill="#766357"/><path d="M26.5 4.8L21 8H17V15C21 15 24 13 26 12L26.5 4.8Z" fill="#766357"/></svg>`,
+  },
+  {
+    id: 'tuxedo',
+    label: '燕尾礼服',
+    svg: `<svg width="34" height="30" viewBox="0 0 34 30" fill="none"><path d="M8 12L7 4L13 8H21L27 4L26 12C27.5 18 24 25 17 25C10 25 6.5 18 8 12Z" fill="#3B3532" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><ellipse cx="17" cy="20.5" rx="6.5" ry="4.2" fill="#FAF5EC"/></svg>`,
+  },
+  {
+    id: 'tabby',
+    label: '虎斑条纹',
+    svg: `<svg width="34" height="30" viewBox="0 0 34 30" fill="none"><path d="M8 12L7 4L13 8H21L27 4L26 12C27.5 18 24 25 17 25C10 25 6.5 18 8 12Z" fill="#E9A357" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14 9V13M17 8.5V13.5M20 9V13M9.5 16H13M21 16H24.5" stroke="#A65E24" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  },
+  {
+    id: 'calico',
+    label: '三花甜妹',
+    svg: `<svg width="34" height="30" viewBox="0 0 34 30" fill="none"><path d="M8 12L7 4L13 8H21L27 4L26 12C27.5 18 24 25 17 25C10 25 6.5 18 8 12Z" fill="#FAF5EC" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M7.5 4.8L13.5 8.2L15 14C11.5 14.5 9 13.5 8 12L7.5 4.8Z" fill="#E68B42"/><path d="M26.5 4.8L20.5 8.2L19 14C22.5 14.5 25 13.5 26 12L26.5 4.8Z" fill="#3C3532"/></svg>`,
+  },
+  {
+    id: 'siamese',
+    label: '重点暹罗',
+    svg: `<svg width="34" height="30" viewBox="0 0 34 30" fill="none"><path d="M8 12L7 4L13 8H21L27 4L26 12C27.5 18 24 25 17 25C10 25 6.5 18 8 12Z" fill="#EFE2CE" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M7.5 5L12.5 8L8.3 11.5L7.5 5ZM26.5 5L21.5 8L25.7 11.5L26.5 5Z" fill="#5D483B"/><ellipse cx="17" cy="17.5" rx="5.5" ry="4" fill="#5D483B" fill-opacity="0.88"/></svg>`,
+  },
+  {
+    id: 'shaded',
+    label: '柔毛渐层',
+    svg: `<svg width="34" height="30" viewBox="0 0 34 30" fill="none"><defs><linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#D7A154"/><stop offset="100%" stop-color="#FAF3E5"/></linearGradient></defs><path d="M8 12L7 4L13 8H21L27 4L26 12C27.5 18 24 25 17 25C10 25 6.5 18 8 12Z" fill="url(#sh)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+  },
+];
+
+const FACE_SHAPES: Array<{ id: CatFaceShape; label: string; svg: string }> = [
+  { id: 'round', label: '软糯圆脸', svg: `<svg width="30" height="24" viewBox="0 0 30 24" fill="none"><ellipse cx="15" cy="12" rx="10" ry="8.5" stroke="currentColor" stroke-width="1.6" fill="currentColor" fill-opacity="0.10"/></svg>` },
+  { id: 'square', label: '奶方包子', svg: `<svg width="30" height="24" viewBox="0 0 30 24" fill="none"><rect x="5" y="4.5" width="20" height="15" rx="5.5" stroke="currentColor" stroke-width="1.6" fill="currentColor" fill-opacity="0.10"/></svg>` },
+  { id: 'wide', label: '大饼宽脸', svg: `<svg width="30" height="24" viewBox="0 0 30 24" fill="none"><ellipse cx="15" cy="12.5" rx="12" ry="7.6" stroke="currentColor" stroke-width="1.6" fill="currentColor" fill-opacity="0.10"/></svg>` },
+  { id: 'fox', label: '机灵狐狸', svg: `<svg width="30" height="24" viewBox="0 0 30 24" fill="none"><path d="M5 10C5 6 9 4.5 15 4.5C21 4.5 25 6 25 10C25 14.5 19.5 20 15 20.5C10.5 20 5 14.5 5 10Z" stroke="currentColor" stroke-width="1.6" fill="currentColor" fill-opacity="0.10"/></svg>` },
+  { id: 'oval', label: '修长鹅蛋', svg: `<svg width="30" height="24" viewBox="0 0 30 24" fill="none"><ellipse cx="15" cy="12" rx="8.2" ry="9.5" stroke="currentColor" stroke-width="1.6" fill="currentColor" fill-opacity="0.10"/></svg>` },
+  { id: 'yuumi', label: '蓬松绒颊', svg: `<svg width="30" height="24" viewBox="0 0 30 24" fill="none"><path d="M6 11C6 6.5 10 4.5 15 4.5C20 4.5 24 6.5 24 11C25.8 12.8 25.2 16 22.8 17.2C20.5 19.3 17.8 20 15 20C12.2 20 9.5 19.3 7.2 17.2C4.8 16 4.2 12.8 6 11Z" stroke="currentColor" stroke-width="1.6" fill="currentColor" fill-opacity="0.10"/></svg>` },
+];
+
+const EAR_SHAPES: Array<{ id: CatEarShape; label: string; svg: string }> = [
+  { id: 'cat', label: '经典立耳', svg: `<svg width="30" height="22" viewBox="0 0 30 22" fill="none"><path d="M6 17L7 5L14 13H16L23 5L24 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` },
+  { id: 'round', label: '小熊圆耳', svg: `<svg width="30" height="22" viewBox="0 0 30 22" fill="none"><circle cx="9" cy="10" r="4.2" stroke="currentColor" stroke-width="1.6"/><circle cx="21" cy="10" r="4.2" stroke="currentColor" stroke-width="1.6"/><path d="M12.5 13H17.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>` },
+  { id: 'tall', label: '高挑长耳', svg: `<svg width="30" height="22" viewBox="0 0 30 22" fill="none"><path d="M7 18L8.5 2.5L14 14H16L21.5 2.5L23 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` },
+  { id: 'small', label: '迷你豆耳', svg: `<svg width="30" height="22" viewBox="0 0 30 22" fill="none"><path d="M8 16L9.5 10L13.5 14H16.5L20.5 10L22 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` },
+  { id: 'wide', label: '宽大阔耳', svg: `<svg width="30" height="22" viewBox="0 0 30 22" fill="none"><path d="M4 16L4.5 6L13.5 13H16.5L25.5 6L26 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` },
+  { id: 'folded', label: '软萌折耳', svg: `<svg width="30" height="22" viewBox="0 0 30 22" fill="none"><path d="M5 14C6 8.5 10 8 13.5 11.5H16.5C20 8 24 8.5 25 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>` },
+  { id: 'floppy', label: '耷拉垂耳', svg: `<svg width="30" height="22" viewBox="0 0 30 22" fill="none"><path d="M10 10C6.5 10.5 5 14.5 5.5 18M20 10C23.5 10.5 25 14.5 24.5 18M10 10H20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>` },
+  { id: 'none', label: '藏耳团子', svg: `<svg width="30" height="22" viewBox="0 0 30 22" fill="none"><path d="M7 15C9.5 11 20.5 11 23 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>` },
+];
+
+const PUPIL_SHAPES: Array<{ id: CatPupilShape; label: string; svg: string }> = [
+  { id: 'oval', label: '经典椭圆', svg: `<svg width="24" height="22" viewBox="0 0 24 22" fill="none"><circle cx="12" cy="11" r="8" stroke="currentColor" stroke-width="1.5" fill="currentColor" fill-opacity="0.12"/><ellipse cx="12" cy="11" rx="3.2" ry="5" fill="currentColor"/></svg>` },
+  { id: 'round', label: '水润圆瞳', svg: `<svg width="24" height="22" viewBox="0 0 24 22" fill="none"><circle cx="12" cy="11" r="8" stroke="currentColor" stroke-width="1.5" fill="currentColor" fill-opacity="0.12"/><circle cx="12" cy="11" r="4.6" fill="currentColor"/></svg>` },
+  { id: 'slit', label: '机灵竖瞳', svg: `<svg width="24" height="22" viewBox="0 0 24 22" fill="none"><circle cx="12" cy="11" r="8" stroke="currentColor" stroke-width="1.5" fill="currentColor" fill-opacity="0.12"/><ellipse cx="12" cy="11" rx="1.6" ry="5.8" fill="currentColor"/></svg>` },
+  { id: 'dot', label: '豆豆眼', svg: `<svg width="24" height="22" viewBox="0 0 24 22" fill="none"><circle cx="12" cy="11" r="8" stroke="currentColor" stroke-width="1.5" fill="currentColor" fill-opacity="0.12"/><circle cx="12" cy="11" r="2.2" fill="currentColor"/></svg>` },
+  { id: 'star', label: '星星眼', svg: `<svg width="24" height="22" viewBox="0 0 24 22" fill="none"><circle cx="12" cy="11" r="8" stroke="currentColor" stroke-width="1.5" fill="currentColor" fill-opacity="0.12"/><path d="M12 6.5L13.4 9.6L16.5 11L13.4 12.4L12 15.5L10.6 12.4L7.5 11L10.6 9.6L12 6.5Z" fill="currentColor"/></svg>` },
+];
+
+const CATCHLIGHTS: Array<{ id: CatEyeCatchlightStyle; label: string; svg: string }> = [
+  { id: 'double', label: '双星闪', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><circle cx="12" cy="10" r="7" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4"/><circle cx="9.6" cy="7.8" r="2" fill="#fff"/><circle cx="14.5" cy="12.2" r="1.1" fill="#fff"/></svg>` },
+  { id: 'single', label: '单点光', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><circle cx="12" cy="10" r="7" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4"/><circle cx="9.8" cy="7.8" r="2.1" fill="#fff"/></svg>` },
+  { id: 'star', label: '星芒闪', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><circle cx="12" cy="10" r="7" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4"/><path d="M10 5.8L10.9 8.1L13.2 9L10.9 9.9L10 12.2L9.1 9.9L6.8 9L9.1 8.1L10 5.8Z" fill="#fff"/></svg>` },
+  { id: 'none', label: '柔雾感', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><circle cx="12" cy="10" r="7" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4"/></svg>` },
+];
+
+const MOUTHS: Array<{ id: CatMouthShape; label: string; svg: string }> = [
+  { id: 'w', label: '经典 ω', svg: `<svg width="28" height="18" viewBox="0 0 28 18" fill="none"><path d="M7 9C8.5 13 12 13 14 9.5C16 13 19.5 13 21 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>` },
+  { id: 'smile', label: '甜甜笑', svg: `<svg width="28" height="18" viewBox="0 0 28 18" fill="none"><path d="M8 8.5C10.5 13.5 17.5 13.5 20 8.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>` },
+  { id: 'flat', label: '淡定一字', svg: `<svg width="28" height="18" viewBox="0 0 28 18" fill="none"><path d="M9 10H19" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>` },
+  { id: 'blep', label: '调皮吐舌', svg: `<svg width="28" height="18" viewBox="0 0 28 18" fill="none"><path d="M8 8.5C9.8 11.2 12.5 11 14 9C15.5 11 18.2 11.2 20 8.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M11.6 10.6C11.6 14 16.4 14 16.4 10.6" fill="#E87A8E" stroke="currentColor" stroke-width="1.2"/></svg>` },
+  { id: 'none', label: '安静抿嘴', svg: `<svg width="28" height="18" viewBox="0 0 28 18" fill="none"><circle cx="14" cy="10" r="1.4" fill="currentColor" fill-opacity="0.45"/></svg>` },
+];
+
+const EYEBROWS: Array<{ id: CatEyebrowStyle; label: string; svg: string }> = [
+  { id: 'none', label: '清爽无眉', svg: `<svg width="28" height="16" viewBox="0 0 28 16" fill="none"><line x1="8" y1="8" x2="20" y2="8" stroke="currentColor" stroke-opacity="0.25" stroke-width="1.5" stroke-dasharray="2 2"/></svg>` },
+  { id: 'soft', label: '温柔弯眉', svg: `<svg width="28" height="16" viewBox="0 0 28 16" fill="none"><path d="M5 10C7 7.5 10 7.5 12 9.5M16 9.5C18 7.5 21 7.5 23 10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>` },
+  { id: 'thick', label: '浓密小粗眉', svg: `<svg width="28" height="16" viewBox="0 0 28 16" fill="none"><path d="M5 9.5C7.2 7.2 10 7.2 12 9M16 9C18 7.2 20.8 7.2 23 9.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>` },
+  { id: 'angry', label: '凶萌斜眉', svg: `<svg width="28" height="16" viewBox="0 0 28 16" fill="none"><path d="M5 7L12 10.5M23 7L16 10.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>` },
+  { id: 'worried', label: '委屈八字', svg: `<svg width="28" height="16" viewBox="0 0 28 16" fill="none"><path d="M5 10.5L12 7M23 10.5L16 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>` },
+];
+
+const NOSES: Array<{ id: CatNoseShape; label: string; svg: string }> = [
+  { id: 'cat', label: '小三角鼻', svg: `<svg width="24" height="18" viewBox="0 0 24 18" fill="none"><path d="M8.5 7H15.5L12 12L8.5 7Z" fill="currentColor"/></svg>` },
+  { id: 'round', label: '圆钮扣鼻', svg: `<svg width="24" height="18" viewBox="0 0 24 18" fill="none"><ellipse cx="12" cy="9.5" rx="3.4" ry="2.5" fill="currentColor"/></svg>` },
+  { id: 'small', label: '迷你豆鼻', svg: `<svg width="24" height="18" viewBox="0 0 24 18" fill="none"><circle cx="12" cy="9.5" r="2" fill="currentColor"/></svg>` },
+  { id: 'wide', label: '宽萌猫鼻', svg: `<svg width="24" height="18" viewBox="0 0 24 18" fill="none"><rect x="7" y="7" width="10" height="4.8" rx="2.4" fill="currentColor"/></svg>` },
+];
+
+const HEAD_ACCESSORIES: Array<{ id: string | null; label: string; color?: string; accent?: string; reward?: 'crown'; svg: string }> = [
+  { id: null, label: '不戴帽子', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><circle cx="12" cy="10" r="6.5" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.5 2"/><path d="M8.5 13.5L15.5 6.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>` },
+  { id: 'beret', label: '奶油贝雷帽', color: '#c8524c', accent: '#f5d27a', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><path d="M4.5 13.5C5 8 8.5 5.5 13 5.5C17.2 5.5 19.8 8 19.5 13.5H4.5Z" fill="#C8524C" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12.5 5.5L13.2 3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4 13.8H20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>` },
+  { id: 'sprout', label: '幸运小发芽', color: '#68be56', accent: '#b7e878', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><path d="M12 16V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12 10C12 6.5 9 4.5 5.5 5.5C6.2 8.8 9 10.5 12 10Z" fill="#68BE56" fill-opacity="0.26" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 10C12 6.5 15 4.5 18.5 5.5C17.8 8.8 15 10.5 12 10Z" fill="#68BE56" fill-opacity="0.26" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>` },
+  { id: 'straw-hat', label: '海风草帽', color: '#e6c57a', accent: '#d9543e', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><path d="M7 12.5C7.3 8 9 5.5 12 5.5C15 5.5 16.7 8 17 12.5" fill="#E6C57A" fill-opacity="0.32" stroke="currentColor" stroke-width="1.5"/><path d="M3 13C6.5 14.2 17.5 14.2 21 13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M7.5 11.2H16.5" stroke="#D9543E" stroke-width="1.6"/></svg>` },
+  { id: 'fish-clip', label: '小鱼发卡', color: '#58a8dc', accent: '#f7dc7d', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><path d="M4.5 10C6.8 6.8 10 5.8 13.5 6.8C15.2 7.3 16.3 8.2 17.2 9.4L19.8 7.4V12.6L17.2 10.6C16.3 11.8 15.2 12.7 13.5 13.2C10 14.2 6.8 13.2 4.5 10Z" fill="#58A8DC" fill-opacity="0.24" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/><circle cx="8.6" cy="9.6" r="1" fill="currentColor"/></svg>` },
+  { id: 'bucket-hat', label: '奶酪渔夫帽', color: '#edd49c', accent: '#c95e47', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><path d="M7.2 11.5L8.2 6H15.8L16.8 11.5" fill="#EDD49C" fill-opacity="0.35" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M4.5 14.5C6.5 12 17.5 12 19.5 14.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>` },
+  { id: 'chef-hat', label: '小主厨高帽', color: '#f8f5ee', accent: '#dfd7c9', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><path d="M7.5 11.5C5.5 11.2 4.8 9 6.2 7.5C7.2 6.4 8.5 6.6 9.2 7C9.8 5 14.2 5 14.8 7C15.5 6.6 16.8 6.4 17.8 7.5C19.2 9 18.5 11.2 16.5 11.5V15.2H7.5V11.5Z" fill="#FAF6EF" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/></svg>` },
+  { id: 'witch-hat', label: '星夜巫师帽', color: '#3b3054', accent: '#f0c756', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><path d="M7 13.5L12.5 3.5L16.8 13.5" fill="#3B3054" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M3.5 14.5C8 13 16 13 20.5 14.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M8.5 11.5H15.5" stroke="#E4A332" stroke-width="1.6"/></svg>` },
+  { id: '__crown__', label: '摸鱼金皇冠', reward: 'crown', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><path d="M4.5 14.8L3.8 7L8.8 10.6L12 5L15.2 10.6L20.2 7L19.5 14.8H4.5Z" fill="#F0B443" fill-opacity="0.34" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>` },
+];
+
+const FACE_ACCESSORIES: Array<{ id: string | null; label: string; reward?: 'sunglasses'; svg: string }> = [
+  { id: null, label: '清爽素颜', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><circle cx="12" cy="10" r="6.5" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.5 2"/></svg>` },
+  { id: 'round-glasses', label: '金丝圆框镜', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><circle cx="7.8" cy="10.2" r="3.6" fill="#E6BE5A" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/><circle cx="16.2" cy="10.2" r="3.6" fill="#E6BE5A" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/><path d="M11.4 10.2H12.6" stroke="currentColor" stroke-width="1.5"/></svg>` },
+  { id: 'pixel-shades', label: '像素黑墨镜', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><rect x="3.5" y="7.2" width="7.2" height="5.2" rx="1" fill="currentColor" fill-opacity="0.82"/><rect x="13.3" y="7.2" width="7.2" height="5.2" rx="1" fill="currentColor" fill-opacity="0.82"/><path d="M10.7 8.8H13.3" stroke="currentColor" stroke-width="1.6"/></svg>` },
+  { id: 'heart-blush', label: '星光腮红贴', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><path d="M8.5 13C6 11.2 4.5 9.8 4.5 8.2C4.5 7 5.4 6.2 6.5 6.2C7.4 6.2 8 6.7 8.5 7.4C9 6.7 9.6 6.2 10.5 6.2C11.6 6.2 12.5 7 12.5 8.2C12.5 9.8 11 11.2 8.5 13Z" fill="#EC7298" fill-opacity="0.34" stroke="currentColor" stroke-width="1.35"/><path d="M17 6.8L17.9 9.1L20.2 10L17.9 10.9L17 13.2L16.1 10.9L13.8 10L16.1 9.1L17 6.8Z" fill="#F0B443" stroke="currentColor" stroke-width="1.1"/></svg>` },
+  { id: '__sunglasses__', label: '琥珀小墨镜', reward: 'sunglasses', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><rect x="3.5" y="7" width="7.4" height="5.6" rx="2.2" fill="#E48835" fill-opacity="0.36" stroke="currentColor" stroke-width="1.5"/><rect x="13.1" y="7" width="7.4" height="5.6" rx="2.2" fill="#E48835" fill-opacity="0.36" stroke="currentColor" stroke-width="1.5"/><path d="M10.9 9.4H13.1" stroke="currentColor" stroke-width="1.5"/></svg>` },
+];
+
+const NECK_OPTIONS: Array<{ id: string; kind: 'none' | 'bowtie' | 'collar'; label: string; color?: string; accent?: string; svg: string }> = [
+  { id: 'none', kind: 'none', label: '不佩戴', svg: `<svg width="22" height="18" viewBox="0 0 22 18" fill="none"><circle cx="11" cy="9" r="5.5" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.2 2"/></svg>` },
+  { id: 'red-bowtie', kind: 'bowtie', label: '丝绒蝴蝶结', color: '#cf4844', accent: '#f2ca68', svg: `<svg width="22" height="18" viewBox="0 0 22 18" fill="none"><path d="M4 5.5L10.2 9L4 12.5V5.5ZM18 5.5L11.8 9L18 12.5V5.5Z" fill="#CF4844" fill-opacity="0.3" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="11" cy="9" r="2" fill="#F2CA68" stroke="currentColor" stroke-width="1.3"/></svg>` },
+  { id: 'red', kind: 'collar', label: '落日橘铃铛', color: '#e46835', svg: `<svg width="22" height="18" viewBox="0 0 22 18" fill="none"><path d="M4.5 7.5C7 10.2 15 10.2 17.5 7.5" stroke="#E46835" stroke-width="2.4" stroke-linecap="round"/><circle cx="11" cy="11.5" r="2.8" fill="#F0B443" stroke="currentColor" stroke-width="1.3"/></svg>` },
+  { id: 'blue', kind: 'collar', label: '海盐蓝铃铛', color: '#4d92dc', svg: `<svg width="22" height="18" viewBox="0 0 22 18" fill="none"><path d="M4.5 7.5C7 10.2 15 10.2 17.5 7.5" stroke="#4D92DC" stroke-width="2.4" stroke-linecap="round"/><circle cx="11" cy="11.5" r="2.8" fill="#F0B443" stroke="currentColor" stroke-width="1.3"/></svg>` },
+  { id: 'pink', kind: 'collar', label: '樱花粉铃铛', color: '#e37299', svg: `<svg width="22" height="18" viewBox="0 0 22 18" fill="none"><path d="M4.5 7.5C7 10.2 15 10.2 17.5 7.5" stroke="#E37299" stroke-width="2.4" stroke-linecap="round"/><circle cx="11" cy="11.5" r="2.8" fill="#F0B443" stroke="currentColor" stroke-width="1.3"/></svg>` },
+  { id: 'green', kind: 'collar', label: '森林绿铃铛', color: '#3b9162', svg: `<svg width="22" height="18" viewBox="0 0 22 18" fill="none"><path d="M4.5 7.5C7 10.2 15 10.2 17.5 7.5" stroke="#3B9162" stroke-width="2.4" stroke-linecap="round"/><circle cx="11" cy="11.5" r="2.8" fill="#F0B443" stroke="currentColor" stroke-width="1.3"/></svg>` },
+];
+
+/** Curated Morandi combos for "手气摇一只" — guaranteed cozy & gorgeous every single roll! */
+const CURATED_ROLL_COMBOS: Array<{
+  title: string;
+  pattern: CatPattern;
+  furColor: string;
+  furSecondaryColor?: string;
+  maskColor?: string;
+  stripeColor?: string;
+  calicoPatchColor?: string;
+  earInnerColor: string;
+  eyeLeft: string;
+  eyeRight: string;
+}> = [
+  { title: '海盐布偶', pattern: 'bicolor', furColor: '#faf5ec', furSecondaryColor: '#8d7b6e', earInnerColor: '#f1c7c9', eyeLeft: '#4999f0', eyeRight: '#4999f0' },
+  { title: '异瞳奶糖', pattern: 'solid', furColor: '#faf5ec', earInnerColor: '#f3c6cc', eyeLeft: '#4999f0', eyeRight: '#e8a238' },
+  { title: '焦糖大橘', pattern: 'tabby', furColor: '#eba053', stripeColor: '#c9762c', earInnerColor: '#f4c0b5', eyeLeft: '#64b04c', eyeRight: '#64b04c' },
+  { title: '三花甜妹', pattern: 'calico', furColor: '#faf6ef', furSecondaryColor: '#36302d', calicoPatchColor: '#e68c44', earInnerColor: '#f2b8bc', eyeLeft: '#55ab57', eyeRight: '#e8a238' },
+  { title: '挖煤暹罗', pattern: 'siamese', furColor: '#efe2ce', maskColor: '#5c463a', furSecondaryColor: '#5c463a', earInnerColor: '#d9b5a6', eyeLeft: '#4999f0', eyeRight: '#6ec4e8' },
+  { title: '暖炭小黑', pattern: 'solid', furColor: '#2b2522', earInnerColor: '#765862', eyeLeft: '#88c94b', eyeRight: '#e8a238' },
+  { title: '银雾渐层', pattern: 'shaded', furColor: '#bcc3cd', furSecondaryColor: '#f5f2ed', earInnerColor: '#ecc3ca', eyeLeft: '#48b2a8', eyeRight: '#48b2a8' },
+  { title: '金渐层橘宝', pattern: 'shaded', furColor: '#e8b96b', furSecondaryColor: '#faf2df', earInnerColor: '#f3c5be', eyeLeft: '#55ab57', eyeRight: '#55ab57' },
+  { title: '樱花奶糕', pattern: 'bicolor', furColor: '#f7e5ea', furSecondaryColor: '#e3a5b4', earInnerColor: '#f8ccd6', eyeLeft: '#6ec4e8', eyeRight: '#e27ca0' },
+  { title: '燕尾绅士', pattern: 'tuxedo', furColor: '#332e2b', furSecondaryColor: '#faf5ec', earInnerColor: '#d89fa8', eyeLeft: '#e8a238', eyeRight: '#e8a238' },
+  { title: '蓝灰起司', pattern: 'bicolor', furColor: '#818f9f', furSecondaryColor: '#f7f3eb', earInnerColor: '#e5bcc4', eyeLeft: '#e8a238', eyeRight: '#e8a238' },
+  { title: '抹茶奶猫', pattern: 'tabby', furColor: '#c9d4be', stripeColor: '#7d9374', earInnerColor: '#eec6c2', eyeLeft: '#e57e3a', eyeRight: '#55ab57' },
+];
+
+let prog: ProgressionState = loadProgression();
+let activePart: StudioPart = 'coat';
+let coatColorTarget: CoatColorTarget = 'main';
+let eyeColorTarget: EyeColorTarget = 'left';
+let syncBothEyes = true;
+let engine: KuroCatEngine | null = null;
+let animPhase = 0;
+let lastFrameTs = performance.now();
+let initialDraft: StudioDraft;
+let draft: StudioDraft;
+let soundMuted = false;
+let toastTimer: number | null = null;
+let tapToggle = 0;
+
+// DOM Refs
+const nameInput = document.getElementById('st-cat-name') as HTMLInputElement;
+const pickerBody = document.getElementById('st-picker-body') as HTMLElement;
+const tabsNav = document.getElementById('st-tabs') as HTMLElement;
+const toastEl = document.getElementById('st-toast') as HTMLElement;
+const summaryEl = document.getElementById('st-summary') as HTMLElement;
+const tryonBanner = document.getElementById('st-tryon-banner') as HTMLElement;
+const stageHint = document.getElementById('st-stage-hint') as HTMLElement;
+const recipeBox = document.getElementById('st-recipe-box') as HTMLElement;
+const recipeInput = document.getElementById('st-recipe-input') as HTMLInputElement;
+const liveCanvas = document.getElementById('st-live-canvas') as HTMLCanvasElement;
+const diceIconEl = document.getElementById('st-ic-dice') as HTMLElement;
+
+function showToast(msg: string): void {
+  toastEl.textContent = msg;
+  toastEl.classList.remove('hidden');
+  if (toastTimer !== null) window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toastEl.classList.add('hidden'), 2400);
+}
+
+function cloneDraft(d: StudioDraft): StudioDraft {
+  return {
+    name: d.name,
+    skin: JSON.parse(JSON.stringify(d.skin)) as CatSkinConfig,
+    accessories: JSON.parse(JSON.stringify(d.accessories)) as AccessoryLoadout,
+    collarColor: d.collarColor,
+    tryCrown: d.tryCrown,
+    trySunglasses: d.trySunglasses,
+    tryHeadphones: d.tryHeadphones,
+  };
+}
+
+function pick<T>(arr: readonly T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function shiftHex(hex: string, delta: number): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const clamp = (v: number) => Math.max(0, Math.min(255, v));
+  const r = clamp(((n >> 16) & 255) + delta);
+  const g = clamp(((n >> 8) & 255) + delta);
+  const b = clamp((n & 255) + delta);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
+function applyDraftToStage(): void {
+  if (!engine) return;
+  const s = draft.skin;
+  engine.setCatAppearance(s.id || 'momoyu-custom-cat-2d', s);
+  engine.setCrownVisible(draft.tryCrown);
+  engine.setSunglassesVisible(draft.trySunglasses);
+  engine.setHeadphones(draft.tryHeadphones);
+  const hasCollar = draft.collarColor !== 'none' && !draft.accessories.neck;
+  const strapVal =
+    draft.collarColor === 'red' ||
+    draft.collarColor === 'blue' ||
+    draft.collarColor === 'pink' ||
+    draft.collarColor === 'green'
+      ? draft.collarColor
+      : 'red';
+  engine.setNameTag({
+    enabled: hasCollar,
+    collarEnabled: hasCollar,
+    name: prog.equipped.collarTagText.trim() || draft.name || '摸摸鱼',
+    strap: strapVal,
+    withBell: hasCollar,
+  });
+  engine.setMechanical65Theme(prog.equipped.keyboardTheme || 'white');
+  updateSummaryAndTryon();
+}
+
+function getLockedTryonMessages(): string[] {
+  const msgs: string[] = [];
+  if (draft.tryHeadphones && !isRewardUnlocked(prog, 'headphones')) {
+    msgs.push('降噪耳机（邀 1 位搭子免费解锁）');
+  }
+  if (draft.trySunglasses && !isRewardUnlocked(prog, 'sunglasses')) {
+    msgs.push('琥珀墨镜（互动值满 30 分解锁）');
+  }
+  if (draft.tryCrown && !isRewardUnlocked(prog, 'crown')) {
+    msgs.push('摸鱼金皇冠（邀 5 位搭子解锁）');
+  }
+  return msgs;
+}
+
+function updateSummaryAndTryon(): void {
+  const locked = getLockedTryonMessages();
+  if (locked.length > 0) {
+    tryonBanner.textContent = `试戴预览中 · ${locked[0]}`;
+    tryonBanner.classList.remove('hidden');
+  } else {
+    tryonBanner.classList.add('hidden');
+  }
+
+  const patName = PATTERNS.find((p) => p.id === (draft.skin.pattern || 'solid'))?.label || '纯色软毛';
+  const faceName = FACE_SHAPES.find((f) => f.id === (draft.skin.faceShape || 'round'))?.label || '软糯圆脸';
+  const isHet = Boolean(
+    draft.skin.rightEyeColorTop &&
+      draft.skin.rightEyeColorTop.toLowerCase() !== draft.skin.eyeColorTop.toLowerCase(),
+  );
+  const parts = [patName, faceName];
+  if (isHet) parts.push('异瞳');
+  if (draft.skin.mouthShape === 'blep') parts.push('吐舌');
+  const hat = HEAD_ACCESSORIES.find((h) => h.id === draft.accessories.headTop);
+  if (hat && hat.id) parts.push(hat.label);
+  else if (draft.tryCrown) parts.push('摸鱼金皇冠');
+  summaryEl.textContent = `当前方案：${parts.join(' · ')}`;
+}
+
+function encodeCatRecipe(d: StudioDraft): string {
+  const compact = {
+    v: 1,
+    n: d.name,
+    s: {
+      furColor: d.skin.furColor,
+      furSecondaryColor: d.skin.furSecondaryColor,
+      pattern: d.skin.pattern,
+      maskColor: d.skin.maskColor,
+      stripeColor: d.skin.stripeColor,
+      calicoPatchColor: d.skin.calicoPatchColor,
+      earInnerColor: d.skin.earInnerColor,
+      tailFluffy: d.skin.tailFluffy,
+      tailStripes: d.skin.tailStripes,
+      tailStyle: d.skin.tailStyle,
+      eyeColorTop: d.skin.eyeColorTop,
+      eyeColorBottom: d.skin.eyeColorBottom,
+      rightEyeColorTop: d.skin.rightEyeColorTop,
+      rightEyeColorBottom: d.skin.rightEyeColorBottom,
+      pupilShape: d.skin.pupilShape,
+      eyeCatchlight: d.skin.eyeCatchlight,
+      eyeCatchlightStyle: d.skin.eyeCatchlightStyle,
+      eyeEyeliner: d.skin.eyeEyeliner,
+      eyeScale: d.skin.eyeScale,
+      faceShape: d.skin.faceShape,
+      earShape: d.skin.earShape,
+      mouthShape: d.skin.mouthShape,
+      eyebrowStyle: d.skin.eyebrowStyle,
+      noseShape: d.skin.noseShape,
+      whiskerLength: d.skin.whiskerLength,
+      blushAlways: d.skin.blushAlways,
+      blushScale: d.skin.blushScale,
+      bodyChubbiness: d.skin.bodyChubbiness,
+      headWidth: d.skin.headWidth,
+    },
+    a: {
+      headTop: d.accessories.headTop,
+      headTopColor: d.accessories.headTopColor,
+      headTopAccent: d.accessories.headTopAccent,
+      face: d.accessories.face,
+      neck: d.accessories.neck,
+      neckColor: d.accessories.neckColor,
+      neckAccent: d.accessories.neckAccent,
+    },
+    c: d.collarColor,
+  };
+  const bytes = new TextEncoder().encode(JSON.stringify(compact));
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `MOMOYU-CAT-${b64}`;
+}
+
+function decodeCatRecipe(raw: string): StudioDraft | null {
+  const cleaned = raw.trim();
+  const idx = cleaned.indexOf('MOMOYU-CAT-');
+  if (idx < 0) return null;
+  try {
+    let b64 = cleaned.slice(idx + 'MOMOYU-CAT-'.length).replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const obj = JSON.parse(new TextDecoder().decode(bytes)) as {
+      n?: string;
+      s?: Partial<CatSkinConfig>;
+      a?: Partial<AccessoryLoadout>;
+      c?: string;
+    };
+    if (!obj || !obj.s || typeof obj.s.furColor !== 'string') return null;
+    const next = cloneDraft(draft);
+    if (typeof obj.n === 'string' && obj.n.trim()) next.name = obj.n.trim().slice(0, 12);
+    next.skin = {
+      ...next.skin,
+      ...obj.s,
+      id: 'momoyu-custom-cat-2d',
+      name: next.name,
+      builtin: false,
+    };
+    next.accessories = {
+      ...createEmptyLoadout(),
+      ...(obj.a || {}),
+    };
+    next.collarColor = typeof obj.c === 'string' ? obj.c : 'none';
+    return next;
+  } catch {
+    return null;
+  }
+}
+
+function setSkinSecondaryColor(hex: string): void {
+  draft.skin.furSecondaryColor = hex;
+  draft.skin.stripeColor = hex;
+  draft.skin.maskColor = hex;
+  draft.skin.earOuterColor = draft.skin.pattern === 'siamese' ? hex : draft.skin.furColor;
+  draft.skin.calicoPatchColor = draft.skin.pattern === 'calico' ? shiftHex(hex, 28) : hex;
+}
+
+function getCurrentCoatColor(): string {
+  if (coatColorTarget === 'main') return draft.skin.furColor || '#faf5ec';
+  if (coatColorTarget === 'secondary') {
+    return (
+      draft.skin.furSecondaryColor ||
+      draft.skin.stripeColor ||
+      draft.skin.maskColor ||
+      '#8d7b6e'
+    );
+  }
+  return draft.skin.earInnerColor || '#f2c6ca';
+}
+
+function applyCoatColor(hex: string): void {
+  if (coatColorTarget === 'main') {
+    draft.skin.furColor = hex;
+    if (draft.skin.pattern !== 'siamese') draft.skin.earOuterColor = hex;
+  } else if (coatColorTarget === 'secondary') {
+    setSkinSecondaryColor(hex);
+  } else {
+    draft.skin.earInnerColor = hex;
+    draft.skin.noseColor = shiftHex(hex, -28);
+    draft.skin.blushColor = hex;
+  }
+  applyDraftToStage();
+  renderPicker();
+}
+
+function getCurrentEyeColor(): string {
+  if (!syncBothEyes && eyeColorTarget === 'right') {
+    return draft.skin.rightEyeColorTop || draft.skin.eyeColorTop || '#4999f0';
+  }
+  return draft.skin.eyeColorTop || '#4999f0';
+}
+
+function applyEyeColor(hex: string): void {
+  const bottom = shiftHex(hex, 30);
+  if (syncBothEyes) {
+    draft.skin.eyeColorTop = hex;
+    draft.skin.eyeColorBottom = bottom;
+    draft.skin.rightEyeColorTop = hex;
+    draft.skin.rightEyeColorBottom = bottom;
+  } else if (eyeColorTarget === 'left') {
+    draft.skin.eyeColorTop = hex;
+    draft.skin.eyeColorBottom = bottom;
+    if (!draft.skin.rightEyeColorTop) {
+      draft.skin.rightEyeColorTop = hex;
+      draft.skin.rightEyeColorBottom = bottom;
+    }
+  } else {
+    draft.skin.rightEyeColorTop = hex;
+    draft.skin.rightEyeColorBottom = bottom;
+  }
+  applyDraftToStage();
+  renderPicker();
+}
+
+function getChubbyKey(): 'slim' | 'standard' | 'round' | 'chonk' {
+  const c = draft.skin.bodyChubbiness ?? 1;
+  if (c <= 0.88) return 'slim';
+  if (c <= 1.04) return 'standard';
+  if (c <= 1.16) return 'round';
+  return 'chonk';
+}
+
+function getTailKey(): 'classic' | 'plume' | 'striped' {
+  if (draft.skin.tailStripes) return 'striped';
+  if (draft.skin.tailFluffy || draft.skin.tailStyle === 'plume') return 'plume';
+  return 'classic';
+}
+
+function getEyeSizeKey(): 'gentle' | 'lively' | 'big' {
+  const s = draft.skin.eyeScale ?? 1;
+  if (s <= 0.94) return 'gentle';
+  if (s <= 1.07) return 'lively';
+  return 'big';
+}
+
+function getWhiskerKey(): 'short' | 'mid' | 'long' {
+  const w = draft.skin.whiskerLength ?? 1;
+  if (w <= 0.78) return 'short';
+  if (w <= 1.08) return 'mid';
+  return 'long';
+}
+
+function getBlushKey(): 'subtle' | 'always' | 'sweet' {
+  if (!draft.skin.blushAlways) return 'subtle';
+  return (draft.skin.blushScale ?? 1) >= 1.2 ? 'sweet' : 'always';
+}
+
+function renderPicker(): void {
+  tabsNav.querySelectorAll<HTMLButtonElement>('.st-tab').forEach((btn) => {
+    const isAct = btn.dataset.part === activePart;
+    btn.classList.toggle('active', isAct);
+    btn.setAttribute('aria-pressed', String(isAct));
+  });
+
+  if (activePart === 'coat') {
+    const curPattern = draft.skin.pattern || 'solid';
+    const curColor = getCurrentCoatColor().toLowerCase();
+    pickerBody.innerHTML = `
+      <div class="st-group">
+        <div class="st-group-head">
+          <strong>毛色花纹</strong>
+          <small>点击轮廓卡切换猫咪花纹</small>
+        </div>
+        <div class="st-card-grid-4">
+          ${PATTERNS.map(
+            (p) => `
+            <button type="button" class="st-tile ${curPattern === p.id ? 'active' : ''}" data-pattern="${p.id}">
+              ${p.svg}
+              <span class="st-tile-label">${p.label}</span>
+            </button>`,
+          ).join('')}
+        </div>
+      </div>
+
+      <div class="st-group">
+        <div class="st-group-head">
+          <strong>奶油绘本色板</strong>
+          <small>莫兰迪暖调 · 怎么搭都顺眼</small>
+        </div>
+        <div class="st-seg-row">
+          <button type="button" class="st-pill ${coatColorTarget === 'main' ? 'active' : ''}" data-coat-target="main">主毛色</button>
+          <button type="button" class="st-pill ${coatColorTarget === 'secondary' ? 'active' : ''}" data-coat-target="secondary">花纹 / 重点色</button>
+          <button type="button" class="st-pill ${coatColorTarget === 'earInner' ? 'active' : ''}" data-coat-target="earInner">耳内 / 肉垫</button>
+        </div>
+        <div class="st-swatches">
+          ${MORANDI_FUR_SWATCHES.map(
+            (sw) => `
+            <button type="button" class="st-swatch ${curColor === sw.hex.toLowerCase() ? 'active' : ''}" data-coat-hex="${sw.hex}" style="background:${sw.hex}" title="${sw.name}"></button>`,
+          ).join('')}
+          <label class="st-swatch-custom" title="自由微调颜色">+
+            <input type="color" id="st-coat-custom-color" value="${curColor.startsWith('#') && curColor.length === 7 ? curColor : '#faf5ec'}" />
+          </label>
+        </div>
+      </div>
+    `;
+
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-pattern]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pat = btn.dataset.pattern as CatPattern;
+        draft.skin.pattern = pat;
+        if (pat !== 'solid' && !draft.skin.furSecondaryColor) {
+          setSkinSecondaryColor('#8d7b6e');
+        }
+        if (pat === 'calico' && !draft.skin.calicoPatchColor) {
+          draft.skin.calicoPatchColor = '#e68c44';
+        }
+        if (pat === 'siamese') {
+          draft.skin.maskColor = draft.skin.furSecondaryColor || '#5c463a';
+          draft.skin.earOuterColor = draft.skin.maskColor;
+        } else {
+          draft.skin.earOuterColor = draft.skin.furColor;
+        }
+        applyDraftToStage();
+        renderPicker();
+      });
+    });
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-coat-target]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        coatColorTarget = (btn.dataset.coatTarget as CoatColorTarget) || 'main';
+        renderPicker();
+      });
+    });
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-coat-hex]').forEach((btn) => {
+      btn.addEventListener('click', () => applyCoatColor(btn.dataset.coatHex || '#faf5ec'));
+    });
+    document.getElementById('st-coat-custom-color')?.addEventListener('input', (e) => {
+      applyCoatColor((e.target as HTMLInputElement).value);
+    });
+    return;
+  }
+
+  if (activePart === 'contour') {
+    const curFace = draft.skin.faceShape || 'round';
+    const curEar = draft.skin.earShape || 'cat';
+    const curChubby = getChubbyKey();
+    const curTail = getTailKey();
+
+    pickerBody.innerHTML = `
+      <div class="st-group">
+        <div class="st-group-head">
+          <strong>小猫脸型</strong>
+          <small>6 款轮廓线稿</small>
+        </div>
+        <div class="st-card-grid-3">
+          ${FACE_SHAPES.map(
+            (f) => `
+            <button type="button" class="st-tile ${curFace === f.id ? 'active' : ''}" data-face="${f.id}">
+              ${f.svg}
+              <span class="st-tile-label">${f.label}</span>
+            </button>`,
+          ).join('')}
+        </div>
+      </div>
+
+      <div class="st-group">
+        <div class="st-group-head">
+          <strong>耳朵形状</strong>
+          <small>立耳 / 圆耳 / 折耳 / 垂耳</small>
+        </div>
+        <div class="st-card-grid-4">
+          ${EAR_SHAPES.map(
+            (e) => `
+            <button type="button" class="st-tile ${curEar === e.id ? 'active' : ''}" data-ear="${e.id}">
+              ${e.svg}
+              <span class="st-tile-label">${e.label}</span>
+            </button>`,
+          ).join('')}
+        </div>
+      </div>
+
+      <div class="st-group">
+        <div class="st-group-head">
+          <strong>身材与尾巴</strong>
+          <small>一键切圆润度与尾毛</small>
+        </div>
+        <div class="st-seg-row">
+          ${(
+            [
+              ['slim', '纤细轻盈'],
+              ['standard', '标准匀称'],
+              ['round', '软糯圆润'],
+              ['chonk', '敦实胖橘'],
+            ] as const
+          )
+            .map(
+              ([k, lbl]) =>
+                `<button type="button" class="st-pill ${curChubby === k ? 'active' : ''}" data-chubby="${k}">${lbl}</button>`,
+            )
+            .join('')}
+        </div>
+        <div class="st-seg-row">
+          ${(
+            [
+              ['classic', '经典长尾'],
+              ['plume', '蓬松大尾'],
+              ['striped', '条纹蓬尾'],
+            ] as const
+          )
+            .map(
+              ([k, lbl]) =>
+                `<button type="button" class="st-pill ${curTail === k ? 'active' : ''}" data-tail="${k}">${lbl}</button>`,
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
+
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-face]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draft.skin.faceShape = btn.dataset.face as CatFaceShape;
+        applyDraftToStage();
+        renderPicker();
+      });
+    });
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-ear]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draft.skin.earShape = btn.dataset.ear as CatEarShape;
+        applyDraftToStage();
+        renderPicker();
+      });
+    });
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-chubby]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.chubby;
+        if (k === 'slim') {
+          draft.skin.bodyChubbiness = 0.84;
+          draft.skin.headWidth = 0.94;
+        } else if (k === 'standard') {
+          draft.skin.bodyChubbiness = 1.0;
+          draft.skin.headWidth = 1.0;
+        } else if (k === 'round') {
+          draft.skin.bodyChubbiness = 1.12;
+          draft.skin.headWidth = 1.08;
+        } else {
+          draft.skin.bodyChubbiness = 1.24;
+          draft.skin.headWidth = 1.14;
+        }
+        applyDraftToStage();
+        renderPicker();
+      });
+    });
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-tail]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.tail;
+        draft.skin.tailFluffy = k !== 'classic';
+        draft.skin.tailStyle = k === 'classic' ? 'classic' : 'plume';
+        draft.skin.tailStripes = k === 'striped';
+        applyDraftToStage();
+        renderPicker();
+      });
+    });
+    return;
+  }
+
+  if (activePart === 'eyes') {
+    const curEyeHex = getCurrentEyeColor().toLowerCase();
+    const curPupil = draft.skin.pupilShape || 'oval';
+    const curCatch: CatEyeCatchlightStyle =
+      draft.skin.eyeCatchlight === false ? 'none' : draft.skin.eyeCatchlightStyle || 'double';
+    const curEyeSize = getEyeSizeKey();
+
+    pickerBody.innerHTML = `
+      <div class="st-group">
+        <div class="st-toggle-row">
+          <div>
+            <strong style="font-size:12px;">同步双眼瞳色</strong>
+            <div style="font-size:10.5px;color:var(--st-ink-2);">关闭即可分别挑左右眼，配出仙气异瞳</div>
+          </div>
+          <button type="button" class="st-switch ${syncBothEyes ? 'on' : ''}" id="st-sw-sync-eyes"></button>
+        </div>
+        ${
+          !syncBothEyes
+            ? `<div class="st-seg-row">
+                 <button type="button" class="st-pill ${eyeColorTarget === 'left' ? 'active' : ''}" data-eye-side="left">左眼瞳色</button>
+                 <button type="button" class="st-pill ${eyeColorTarget === 'right' ? 'active' : ''}" data-eye-side="right">右眼瞳色</button>
+               </div>`
+            : ''
+        }
+        <div class="st-swatches">
+          ${GEM_EYE_SWATCHES.map(
+            (sw) => `
+            <button type="button" class="st-swatch ${curEyeHex === sw.hex.toLowerCase() ? 'active' : ''}" data-eye-hex="${sw.hex}" style="background:${sw.hex}" title="${sw.name}"></button>`,
+          ).join('')}
+          <label class="st-swatch-custom" title="自由挑眼色">+
+            <input type="color" id="st-eye-custom-color" value="${curEyeHex.startsWith('#') && curEyeHex.length === 7 ? curEyeHex : '#4999f0'}" />
+          </label>
+        </div>
+      </div>
+
+      <div class="st-group">
+        <div class="st-group-head">
+          <strong>瞳孔形状</strong>
+          <small>眼神气质灵魂</small>
+        </div>
+        <div class="st-card-grid-5">
+          ${PUPIL_SHAPES.map(
+            (p) => `
+            <button type="button" class="st-tile ${curPupil === p.id ? 'active' : ''}" data-pupil="${p.id}">
+              ${p.svg}
+              <span class="st-tile-label">${p.label}</span>
+            </button>`,
+          ).join('')}
+        </div>
+      </div>
+
+      <div class="st-group">
+        <div class="st-group-head">
+          <strong>眼神高光与眼线</strong>
+          <small>点亮水润活眼</small>
+        </div>
+        <div class="st-card-grid-4">
+          ${CATCHLIGHTS.map(
+            (c) => `
+            <button type="button" class="st-tile ${curCatch === c.id ? 'active' : ''}" data-catch="${c.id}">
+              ${c.svg}
+              <span class="st-tile-label">${c.label}</span>
+            </button>`,
+          ).join('')}
+        </div>
+        <div class="st-toggle-row" style="margin-top:2px;">
+          <div class="st-seg-row">
+            ${(
+              [
+                ['gentle', '温柔眼'],
+                ['lively', '灵动眼'],
+                ['big', '水灵大眼'],
+              ] as const
+            )
+              .map(
+                ([k, lbl]) =>
+                  `<button type="button" class="st-pill ${curEyeSize === k ? 'active' : ''}" data-eye-size="${k}">${lbl}</button>`,
+              )
+              .join('')}
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:11.5px;color:var(--st-ink-2);">眼线</span>
+            <button type="button" class="st-switch ${draft.skin.eyeEyeliner !== false ? 'on' : ''}" id="st-sw-eyeliner"></button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('st-sw-sync-eyes')?.addEventListener('click', () => {
+      syncBothEyes = !syncBothEyes;
+      if (syncBothEyes) {
+        draft.skin.rightEyeColorTop = draft.skin.eyeColorTop;
+        draft.skin.rightEyeColorBottom = draft.skin.eyeColorBottom;
+        applyDraftToStage();
+      } else {
+        eyeColorTarget = 'right';
+      }
+      renderPicker();
+    });
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-eye-side]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        eyeColorTarget = btn.dataset.eyeSide === 'right' ? 'right' : 'left';
+        renderPicker();
+      });
+    });
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-eye-hex]').forEach((btn) => {
+      btn.addEventListener('click', () => applyEyeColor(btn.dataset.eyeHex || '#4999f0'));
+    });
+    document.getElementById('st-eye-custom-color')?.addEventListener('input', (e) => {
+      applyEyeColor((e.target as HTMLInputElement).value);
+    });
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-pupil]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draft.skin.pupilShape = btn.dataset.pupil as CatPupilShape;
+        applyDraftToStage();
+        renderPicker();
+      });
+    });
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-catch]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const c = btn.dataset.catch as CatEyeCatchlightStyle;
+        draft.skin.eyeCatchlight = c !== 'none';
+        draft.skin.eyeCatchlightStyle = c;
+        applyDraftToStage();
+        renderPicker();
+      });
+    });
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-eye-size]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.eyeSize;
+        draft.skin.eyeScale = k === 'gentle' ? 0.90 : k === 'big' ? 1.14 : 1.02;
+        applyDraftToStage();
+        renderPicker();
+      });
+    });
+    document.getElementById('st-sw-eyeliner')?.addEventListener('click', () => {
+      draft.skin.eyeEyeliner = draft.skin.eyeEyeliner === false;
+      applyDraftToStage();
+      renderPicker();
+    });
+    return;
+  }
+
+  if (activePart === 'face') {
+    const curMouth = draft.skin.mouthShape || 'w';
+    const curBrow = draft.skin.eyebrowStyle || 'none';
+    const curNose = draft.skin.noseShape || 'cat';
+    const curWhisker = getWhiskerKey();
+    const curBlush = getBlushKey();
+
+    pickerBody.innerHTML = `
+      <div class="st-group">
+        <div class="st-group-head">
+          <strong>嘴巴表情</strong>
+          <small>吐舌 / 甜甜笑 / 经典猫嘴</small>
+        </div>
+        <div class="st-card-grid-5">
+          ${MOUTHS.map(
+            (m) => `
+            <button type="button" class="st-tile ${curMouth === m.id ? 'active' : ''}" data-mouth="${m.id}">
+              ${m.svg}
+              <span class="st-tile-label">${m.label}</span>
+            </button>`,
+          ).join('')}
+        </div>
+      </div>
+
+      <div class="st-group">
+        <div class="st-group-head">
+          <strong>眉毛气质</strong>
+          <small>秒换奶凶或委屈小表情</small>
+        </div>
+        <div class="st-card-grid-5">
+          ${EYEBROWS.map(
+            (b) => `
+            <button type="button" class="st-tile ${curBrow === b.id ? 'active' : ''}" data-brow="${b.id}">
+              ${b.svg}
+              <span class="st-tile-label">${b.label}</span>
+            </button>`,
+          ).join('')}
+        </div>
+      </div>
+
+      <div class="st-group">
+        <div class="st-group-head">
+          <strong>鼻型、胡须与腮红</strong>
+          <small>点选档位免折腾</small>
+        </div>
+        <div class="st-card-grid-4">
+          ${NOSES.map(
+            (n) => `
+            <button type="button" class="st-tile ${curNose === n.id ? 'active' : ''}" data-nose="${n.id}">
+              ${n.svg}
+              <span class="st-tile-label">${n.label}</span>
+            </button>`,
+          ).join('')}
+        </div>
+        <div class="st-seg-row">
+          ${(
+            [
+              ['short', '清爽短须'],
+              ['mid', '标准胡须'],
+              ['long', '长须绅士'],
+            ] as const
+          )
+            .map(
+              ([k, lbl]) =>
+                `<button type="button" class="st-pill ${curWhisker === k ? 'active' : ''}" data-whisker="${k}">${lbl}</button>`,
+            )
+            .join('')}
+        </div>
+        <div class="st-seg-row">
+          ${(
+            [
+              ['subtle', '含蓄淡红'],
+              ['always', '元气常驻腮红'],
+              ['sweet', '甜妹大红晕'],
+            ] as const
+          )
+            .map(
+              ([k, lbl]) =>
+                `<button type="button" class="st-pill ${curBlush === k ? 'active' : ''}" data-blush="${k}">${lbl}</button>`,
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
+
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-mouth]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draft.skin.mouthShape = btn.dataset.mouth as CatMouthShape;
+        applyDraftToStage();
+        renderPicker();
+      });
+    });
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-brow]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draft.skin.eyebrowStyle = btn.dataset.brow as CatEyebrowStyle;
+        applyDraftToStage();
+        renderPicker();
+      });
+    });
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-nose]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draft.skin.noseShape = btn.dataset.nose as CatNoseShape;
+        applyDraftToStage();
+        renderPicker();
+      });
+    });
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-whisker]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.whisker;
+        draft.skin.whiskerLength = k === 'short' ? 0.68 : k === 'long' ? 1.25 : 1.0;
+        applyDraftToStage();
+        renderPicker();
+      });
+    });
+    pickerBody.querySelectorAll<HTMLButtonElement>('[data-blush]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.blush;
+        draft.skin.blushAlways = k !== 'subtle';
+        draft.skin.blushScale = k === 'sweet' ? 1.35 : 1.0;
+        applyDraftToStage();
+        renderPicker();
+      });
+    });
+    return;
+  }
+
+  // Tab 5: Wearables (supports live try-on preview of locked Growth Reward items!)
+  const hasCrown = isRewardUnlocked(prog, 'crown');
+  const hasSunglasses = isRewardUnlocked(prog, 'sunglasses');
+  const hasHeadphones = isRewardUnlocked(prog, 'headphones');
+
+  pickerBody.innerHTML = `
+    <div class="st-group">
+      <div class="st-group-head">
+        <strong>头顶帽饰</strong>
+        <small>带小锁的成长奖励支持点击试戴预览</small>
+      </div>
+      <div class="st-card-grid-3">
+        ${HEAD_ACCESSORIES.map((item) => {
+          const isCrownItem = item.id === '__crown__';
+          const locked = isCrownItem && !hasCrown;
+          const active = isCrownItem ? draft.tryCrown : !draft.tryCrown && draft.accessories.headTop === item.id;
+          return `
+            <button type="button" class="st-tile ${active ? 'active' : ''} ${locked ? 'locked' : ''}" data-wear-head="${item.id ?? ''}">
+              ${locked ? `<span class="st-lock-tag">${ATELIER_ICONS.lock}</span>` : ''}
+              ${item.svg}
+              <span class="st-tile-label">${item.label}</span>
+              ${locked ? `<small class="st-tile-sub">邀 5 人解锁 · 可试戴</small>` : ''}
+            </button>`;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="st-group">
+      <div class="st-group-head">
+        <strong>面部眼镜与贴纸</strong>
+        <small>知性 / 酷哥 / 甜妹</small>
+      </div>
+      <div class="st-card-grid-3">
+        ${FACE_ACCESSORIES.map((item) => {
+          const isRewardGlass = item.id === '__sunglasses__';
+          const locked = isRewardGlass && !hasSunglasses;
+          const active = isRewardGlass
+            ? draft.trySunglasses
+            : !draft.trySunglasses && draft.accessories.face === item.id;
+          return `
+            <button type="button" class="st-tile ${active ? 'active' : ''} ${locked ? 'locked' : ''}" data-wear-face="${item.id ?? ''}">
+              ${locked ? `<span class="st-lock-tag">${ATELIER_ICONS.lock}</span>` : ''}
+              ${item.svg}
+              <span class="st-tile-label">${item.label}</span>
+              ${locked ? `<small class="st-tile-sub">30 分解锁 · 可试戴</small>` : ''}
+            </button>`;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="st-group">
+      <div class="st-group-head">
+        <strong>颈部项圈与工位耳机</strong>
+        <small>轻配饰点睛</small>
+      </div>
+      <div class="st-card-grid-3">
+        ${NECK_OPTIONS.map((item) => {
+          const active =
+            item.kind === 'none'
+              ? !draft.accessories.neck && draft.collarColor === 'none'
+              : item.kind === 'bowtie'
+                ? draft.accessories.neck === item.id
+                : !draft.accessories.neck && draft.collarColor === item.id;
+          return `
+            <button type="button" class="st-tile ${active ? 'active' : ''}" data-wear-neck="${item.id}" data-neck-kind="${item.kind}">
+              ${item.svg}
+              <span class="st-tile-label">${item.label}</span>
+            </button>`;
+        }).join('')}
+      </div>
+      <div class="st-toggle-row" style="margin-top:2px;">
+        <div>
+          <strong style="font-size:12px;">工位降噪头戴耳机 ${hasHeadphones ? '' : '（邀 1 人解锁 · 支持试戴）'}</strong>
+        </div>
+        <button type="button" class="st-switch ${draft.tryHeadphones ? 'on' : ''}" id="st-sw-headphones"></button>
+      </div>
+    </div>
+  `;
+
+  pickerBody.querySelectorAll<HTMLButtonElement>('[data-wear-head]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const val = btn.dataset.wearHead || '';
+      if (val === '__crown__') {
+        draft.tryCrown = !draft.tryCrown;
+        if (draft.tryCrown) draft.accessories.headTop = null;
+      } else {
+        draft.tryCrown = false;
+        const meta = HEAD_ACCESSORIES.find((h) => h.id === (val || null));
+        draft.accessories.headTop = val || null;
+        draft.accessories.headTopColor = meta?.color;
+        draft.accessories.headTopAccent = meta?.accent;
+      }
+      applyDraftToStage();
+      renderPicker();
+    });
+  });
+
+  pickerBody.querySelectorAll<HTMLButtonElement>('[data-wear-face]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const val = btn.dataset.wearFace || '';
+      if (val === '__sunglasses__') {
+        draft.trySunglasses = !draft.trySunglasses;
+        if (draft.trySunglasses) draft.accessories.face = null;
+      } else {
+        draft.trySunglasses = false;
+        draft.accessories.face = val || null;
+      }
+      applyDraftToStage();
+      renderPicker();
+    });
+  });
+
+  pickerBody.querySelectorAll<HTMLButtonElement>('[data-wear-neck]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const val = btn.dataset.wearNeck || 'none';
+      const kind = btn.dataset.neckKind;
+      if (kind === 'bowtie') {
+        const meta = NECK_OPTIONS.find((n) => n.id === val);
+        draft.accessories.neck = val;
+        draft.accessories.neckColor = meta?.color;
+        draft.accessories.neckAccent = meta?.accent;
+        draft.collarColor = 'none';
+      } else if (kind === 'collar') {
+        draft.accessories.neck = null;
+        draft.collarColor = val;
+      } else {
+        draft.accessories.neck = null;
+        draft.collarColor = 'none';
+      }
+      applyDraftToStage();
+      renderPicker();
+    });
+  });
+
+  document.getElementById('st-sw-headphones')?.addEventListener('click', () => {
+    draft.tryHeadphones = !draft.tryHeadphones;
+    applyDraftToStage();
+    renderPicker();
+  });
+}
+
+function captureCatSquareThumbnail(): string | null {
+  try {
+    const out = document.createElement('canvas');
+    out.width = 160;
+    out.height = 160;
+    const ctx = out.getContext('2d');
+    if (!ctx) return null;
+    const sw = liveCanvas.width;
+    const sh = liveCanvas.height;
+    if (sw < 16 || sh < 16) return null;
+    // Close-up portrait crop centered tightly on the cat's head & ears so it matches watercolor avatars
+    const cropSize = Math.min(sw, sh) * 0.44;
+    const sx = Math.max(0, (sw - cropSize) * 0.46);
+    const sy = Math.max(0, sh * 0.24);
+    const grad = ctx.createRadialGradient(80, 68, 12, 80, 80, 82);
+    grad.addColorStop(0, '#fdfaf4');
+    grad.addColorStop(1, '#f3eadb');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(80, 80, 80, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(80, 80, 78, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(liveCanvas, sx, sy, cropSize, cropSize, 0, 0, 160, 160);
+    ctx.restore();
+    return out.toDataURL('image/png');
+  } catch {
+    return null;
+  }
+}
+
+async function exportIdentityCard(): Promise<void> {
+  try {
+    const w = 840;
+    const h = 1040;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Warm cream parchment background
+    ctx.fillStyle = '#FAF6EF';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle dot grid
+    ctx.fillStyle = 'rgba(138, 108, 76, 0.10)';
+    for (let y = 36; y < h - 36; y += 28) {
+      for (let x = 36; x < w - 36; x += 28) {
+        ctx.beginPath();
+        ctx.arc(x, y, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Editorial frame
+    ctx.strokeStyle = 'rgba(114, 86, 56, 0.24)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(36, 36, w - 72, h - 72, 36);
+    ctx.stroke();
+
+    // Header
+    ctx.fillStyle = '#E46835';
+    ctx.font = '700 22px "PingFang SC", -apple-system, sans-serif';
+    ctx.fillText('MOMOYU ATELIER · 专属桌面小猫档案', 76, 102);
+
+    // Stamp badge top right
+    ctx.save();
+    ctx.translate(w - 154, 104);
+    ctx.rotate(-0.11);
+    ctx.strokeStyle = 'rgba(228, 104, 53, 0.78)';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.roundRect(-74, -26, 148, 52, 12);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#C94B1E';
+    ctx.font = '700 18px "PingFang SC", -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('摸摸鱼捏脸', 0, 7);
+    ctx.restore();
+
+    // Stage Card
+    ctx.fillStyle = '#F5EDE0';
+    ctx.beginPath();
+    ctx.roundRect(76, 142, w - 152, 560, 32);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(114, 86, 56, 0.16)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Draw live cat snapshot centered inside stage card
+    const sw = liveCanvas.width;
+    const sh = liveCanvas.height;
+    const aspect = sw / Math.max(1, sh);
+    const drawH = 520;
+    const drawW = Math.min(w - 180, drawH * aspect);
+    ctx.drawImage(liveCanvas, (w - drawW) / 2, 162, drawW, drawH);
+
+    // Cat name & tags
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#27201B';
+    ctx.font = '800 44px "PingFang SC", -apple-system, sans-serif';
+    ctx.fillText(draft.name || '我的专属小猫', 76, 774);
+
+    const patName = PATTERNS.find((p) => p.id === (draft.skin.pattern || 'solid'))?.label || '纯色软毛';
+    const faceName = FACE_SHAPES.find((f) => f.id === (draft.skin.faceShape || 'round'))?.label || '软糯圆脸';
+    const isHet = Boolean(
+      draft.skin.rightEyeColorTop &&
+        draft.skin.rightEyeColorTop.toLowerCase() !== draft.skin.eyeColorTop.toLowerCase(),
+    );
+    const tagLine = [patName, faceName, isHet ? '异瞳眼神' : '灵动双眸', draft.skin.mouthShape === 'blep' ? '俏皮吐舌' : '奶油暖纸风'].join('  ·  ');
+    ctx.fillStyle = '#76695E';
+    ctx.font = '600 22px "PingFang SC", -apple-system, sans-serif';
+    ctx.fillText(tagLine, 76, 822);
+
+    // Divider
+    ctx.strokeStyle = 'rgba(114, 86, 56, 0.18)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(76, 870);
+    ctx.lineTo(w - 76, 870);
+    ctx.stroke();
+
+    ctx.fillStyle = '#9E9083';
+    ctx.font = '500 18px "PingFang SC", -apple-system, sans-serif';
+    ctx.fillText('下载摸摸鱼（lingjidan.cn）打开「猫咪捏脸工坊」，一起养只桌面小猫', 76, 922);
+    ctx.fillStyle = '#E46835';
+    ctx.font = '700 19px "PingFang SC", -apple-system, sans-serif';
+    ctx.fillText('已自动备好同款猫猫配方码，欢迎发给搭子晒娃', 76, 960);
+
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) return;
+    const mode = await copyOrDownloadPoster(blob, `momoyu-cat-card-${Date.now()}.png`);
+    playWarmAtelierSound('bell', soundMuted);
+    trackEvent('studio_export_card', { mode });
+    showToast(mode === 'copied' ? '高清形象卡已复制到剪贴板，直接 Cmd+V 晒图！' : '高清形象卡 PNG 已保存！');
+  } catch (err) {
+    showToast(`生成形象卡失败：${String(err)}`);
+  }
+}
+
+function rollCuratedCat(): void {
+  const combo = pick(CURATED_ROLL_COMBOS);
+  const face = pick(['round', 'wide', 'fox', 'yuumi', 'oval'] as CatFaceShape[]);
+  const ear = pick(['cat', 'round', 'tall', 'folded', 'small'] as CatEarShape[]);
+  const pupil = pick(['oval', 'round', 'slit', 'star'] as CatPupilShape[]);
+  const mouth = pick(['w', 'smile', 'blep', 'w'] as CatMouthShape[]);
+  const brow = pick(['none', 'none', 'soft', 'worried'] as CatEyebrowStyle[]);
+  const chub = pick([0.92, 1.0, 1.12, 1.2]);
+  const freeHats = HEAD_ACCESSORIES.filter((h) => !h.reward);
+  const pickedHat = Math.random() < 0.65 ? pick(freeHats) : freeHats[0];
+  const freeFaces = FACE_ACCESSORIES.filter((f) => !f.reward);
+  const pickedFace = Math.random() < 0.35 ? pick(freeFaces) : freeFaces[0];
+
+  draft.skin = {
+    ...draft.skin,
+    id: 'momoyu-custom-cat-2d',
+    builtin: false,
+    pattern: combo.pattern,
+    furColor: combo.furColor,
+    furSecondaryColor: combo.furSecondaryColor || combo.furColor,
+    maskColor: combo.maskColor,
+    stripeColor: combo.stripeColor || combo.furSecondaryColor,
+    calicoPatchColor: combo.calicoPatchColor,
+    earOuterColor: combo.pattern === 'siamese' ? combo.maskColor : combo.furColor,
+    earInnerColor: combo.earInnerColor,
+    eyeColorTop: combo.eyeLeft,
+    eyeColorBottom: shiftHex(combo.eyeLeft, 30),
+    rightEyeColorTop: combo.eyeRight,
+    rightEyeColorBottom: shiftHex(combo.eyeRight, 30),
+    eyeCatchlight: true,
+    eyeCatchlightStyle: pick(['double', 'single', 'star'] as CatEyeCatchlightStyle[]),
+    eyeEyeliner: true,
+    eyeScale: pick([1.0, 1.08, 1.12]),
+    pupilShape: pupil,
+    faceShape: face,
+    earShape: ear,
+    mouthShape: mouth,
+    eyebrowStyle: brow,
+    noseShape: pick(['cat', 'round', 'small'] as CatNoseShape[]),
+    blushAlways: Math.random() < 0.55,
+    blushScale: 1.08,
+    bodyChubbiness: chub,
+    headWidth: chub > 1.08 ? 1.08 : 1.0,
+    tailFluffy: Math.random() < 0.65,
+    tailStyle: Math.random() < 0.65 ? 'plume' : 'classic',
+    tailStripes: combo.pattern === 'tabby',
+  };
+  syncBothEyes = combo.eyeLeft.toLowerCase() === combo.eyeRight.toLowerCase();
+  draft.tryCrown = false;
+  draft.trySunglasses = false;
+  draft.accessories = {
+    ...createEmptyLoadout(),
+    headTop: pickedHat.id,
+    headTopColor: pickedHat.color,
+    headTopAccent: pickedHat.accent,
+    face: pickedFace.id,
+  };
+  if (!nameInput.value.trim() || nameInput.value.trim() === '我的专属小猫') {
+    draft.name = combo.title;
+    nameInput.value = combo.title;
+  }
+
+  playWarmAtelierSound('boop', soundMuted);
+  applyDraftToStage();
+  engine?.triggerHappyDemo(1800);
+  renderPicker();
+  trackEvent('studio_random', { pattern: combo.pattern, heterochromia: !syncBothEyes });
+  showToast(`手气摇出「${combo.title}」！不满意可以继续摇～`);
+}
+
+async function saveAndApplyToDesktop(): Promise<void> {
+  const saveBtn = document.getElementById('st-btn-save') as HTMLButtonElement;
+  saveBtn.disabled = true;
+  saveBtn.textContent = '正在换上桌面…';
+  try {
+    const cleanName = (nameInput.value || '').trim().slice(0, 12) || '我的专属小猫';
+    draft.name = cleanName;
+    draft.skin.name = cleanName;
+    draft.skin.id = 'momoyu-custom-cat-2d';
+    draft.skin.builtin = false;
+
+    const lockedSkipped: string[] = [];
+    const allowCrown = draft.tryCrown && isRewardUnlocked(prog, 'crown');
+    const allowGlasses = draft.trySunglasses && isRewardUnlocked(prog, 'sunglasses');
+    const allowHeadphones = draft.tryHeadphones && isRewardUnlocked(prog, 'headphones');
+    if (draft.tryCrown && !allowCrown) lockedSkipped.push('摸鱼金皇冠');
+    if (draft.trySunglasses && !allowGlasses) lockedSkipped.push('琥珀小墨镜');
+    if (draft.tryHeadphones && !allowHeadphones) lockedSkipped.push('工位降噪耳机');
+
+    // Sync unlocked growth wearables to progression state
+    prog.equipped.crown = allowCrown;
+    prog.equipped.sunglasses = allowGlasses;
+    prog.equipped.headphones = allowHeadphones;
+    saveProgression(prog);
+
+    // Temporarily reflect actual saved wearables before snapping thumbnail
+    const prevTry = { c: draft.tryCrown, s: draft.trySunglasses, h: draft.tryHeadphones };
+    draft.tryCrown = allowCrown;
+    draft.trySunglasses = allowGlasses;
+    draft.tryHeadphones = allowHeadphones;
+    applyDraftToStage();
+    await new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
+
+    const thumb = captureCatSquareThumbnail();
+    try {
+      if (thumb) localStorage.setItem(CUSTOM_CAT_THUMB_STORAGE_KEY, thumb);
+      localStorage.setItem(CUSTOM_CAT_NAME_STORAGE_KEY, cleanName);
+    } catch {}
+
+    const payload = {
+      id: 'momoyu-custom-cat',
+      title: cleanName,
+      preferredMode: '2d',
+      dimensions: ['2d'],
+      skin: draft.skin,
+      accessories: draft.accessories,
+    };
+
+    await invoke('import_wardrobe_skin', { payload });
+    // Update collar color & broadcast progression + social nickname
+    try {
+      const curSettings = await invoke<Record<string, unknown>>('get_settings');
+      await invoke('update_settings', {
+        patch: {
+          ...curSettings,
+          catBreed: 'momoyu-custom-cat-2d',
+          collarColor: draft.collarColor || 'none',
+        },
+      });
+    } catch {}
+
+    void emit('momoyu-progression-updated', { at: Date.now() }).catch(() => {});
+    void emit('momoyu-custom-cat-saved', { name: cleanName, id: 'momoyu-custom-cat-2d' }).catch(() => {});
+    void invoke('social_rpc', { operation: 'profile', payload: { name: cleanName } }).catch(() => {});
+
+    playWarmAtelierSound('unlock', soundMuted);
+    trackEvent('studio_save', {
+      pattern: draft.skin.pattern || 'solid',
+      heterochromia: Boolean(
+        draft.skin.rightEyeColorTop &&
+          draft.skin.rightEyeColorTop.toLowerCase() !== draft.skin.eyeColorTop.toLowerCase(),
+      ),
+      hasHat: Boolean(draft.accessories.headTop || allowCrown),
+      hasFaceAcc: Boolean(draft.accessories.face || allowGlasses),
+    });
+
+    await flushTelemetry();
+    if (lockedSkipped.length > 0) {
+      showToast(`已换上桌面！未解锁的「${lockedSkipped.join('、')}」已自动收起`);
+      draft.tryCrown = prevTry.c;
+      draft.trySunglasses = prevTry.s;
+      draft.tryHeadphones = prevTry.h;
+      window.setTimeout(() => void closeStudioWindow(), 1200);
+    } else {
+      showToast(`「${cleanName}」已换上桌面，快去看看吧！`);
+      window.setTimeout(() => void closeStudioWindow(), 680);
+    }
+  } catch (err) {
+    showToast(`保存失败：${String(err)}`);
+  } finally {
+    saveBtn.disabled = false;
+    saveBtn.textContent = '保存并换上桌面';
+  }
+}
+
+async function closeStudioWindow(): Promise<void> {
+  try {
+    await invoke('close_cat_studio_window');
+  } catch {
+    try {
+      await getCurrentWindow().close();
+    } catch {}
+  }
+}
+
+async function boot(): Promise<void> {
+  initAppleTheme();
+  diceIconEl.innerHTML = ATELIER_ICONS.dice;
+  prog = loadProgression();
+
+  // Load current settings, cats, and wardrobe from Rust backend
+  let curBreed = 'ragdoll';
+  let curCollar = 'none';
+  let cats: CatSkinConfig[] = DEFAULT_BUILTIN_CATS;
+  let wardrobe: WardrobeState | null = null;
+  let profileName = '';
+
+  try {
+    const s = await invoke<Record<string, unknown>>('get_settings');
+    if (typeof s?.catBreed === 'string') curBreed = s.catBreed;
+    if (typeof s?.collarColor === 'string') curCollar = s.collarColor;
+    soundMuted = Boolean(s?.soundMuted);
+  } catch {}
+  try {
+    const loadedCats = await invoke<CatSkinConfig[]>('get_cats');
+    if (Array.isArray(loadedCats) && loadedCats.length > 0) cats = loadedCats;
+  } catch {}
+  try {
+    wardrobe = await invoke<WardrobeState>('get_wardrobe_state');
+  } catch {}
+  try {
+    const sum = await invoke<{ petName?: string }>('social_status');
+    if (sum?.petName) profileName = sum.petName;
+  } catch {}
+
+  const baseCat =
+    cats.find((c) => c.id === curBreed) ||
+    cats.find((c) => c.id === 'momoyu-custom-cat-2d') ||
+    DEFAULT_BUILTIN_CATS.find((c) => c.id === curBreed) ||
+    DEFAULT_BUILTIN_CATS[0];
+
+  const baseSkin: CatSkinConfig = {
+    ...JSON.parse(JSON.stringify(baseCat)),
+    id: 'momoyu-custom-cat-2d',
+    builtin: false,
+  };
+  if (!baseSkin.rightEyeColorTop) {
+    baseSkin.rightEyeColorTop = baseSkin.eyeColorTop;
+    baseSkin.rightEyeColorBottom = baseSkin.eyeColorBottom;
+  }
+  syncBothEyes =
+    !baseSkin.rightEyeColorTop ||
+    baseSkin.rightEyeColorTop.toLowerCase() === baseSkin.eyeColorTop.toLowerCase();
+
+  const savedCustomName = (() => {
+    try {
+      return (localStorage.getItem(CUSTOM_CAT_NAME_STORAGE_KEY) || '').trim();
+    } catch {
+      return '';
+    }
+  })();
+
+  const cleanBaseName =
+    savedCustomName && savedCustomName !== '摸摸鱼'
+      ? savedCustomName
+      : profileName && profileName !== '摸摸鱼'
+        ? profileName
+        : baseCat.name && baseCat.name !== '摸摸鱼'
+          ? baseCat.name
+          : '专属小猫';
+
+  draft = {
+    name: cleanBaseName,
+    skin: baseSkin,
+    accessories: {
+      ...createEmptyLoadout(),
+      ...(wardrobe?.activeAccessories || {}),
+    },
+    collarColor: curCollar,
+    tryCrown: Boolean(prog.equipped.crown),
+    trySunglasses: Boolean(prog.equipped.sunglasses),
+    tryHeadphones: Boolean(prog.equipped.headphones),
+  };
+  initialDraft = cloneDraft(draft);
+  nameInput.value = draft.name;
+
+  // Boot embedded live 40FPS KuroCatEngine on the left stage
+  engine = new KuroCatEngine(liveCanvas, { embedded: true, allowDeepSleepFreeze: false });
+  engine.setFpsCap(40);
+  engine.setRenderScale(0.95);
+  engine.setMouseVisible(false);
+  engine.setKeyboardConfig('65', 'cat', prog.equipped.keyboardTheme !== 'dark');
+  engine.onAfterRender = () => {
+    const ctx = liveCanvas.getContext('2d');
+    if (!ctx || !engine) return;
+    drawHeterochromiaEyeOverlay2D(ctx, engine, draft.skin, { inCatSpace: false });
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0, (now - lastFrameTs) / 1000));
+    lastFrameTs = now;
+    animPhase = (animPhase + dt) % 628;
+    const hasAcc = Boolean(draft.accessories.headTop || draft.accessories.face || draft.accessories.neck);
+    if (hasAcc) {
+      drawAccessories2D(ctx, engine, draft.accessories, animPhase, false, false);
+    }
+  };
+  engine.start();
+  applyDraftToStage();
+  renderPicker();
+  trackEvent('studio_open', { fromBreed: curBreed });
+
+  // Interactive pet/boop directly on the live cat stage
+  liveCanvas.addEventListener('click', () => {
+    if (!engine) return;
+    tapToggle = (tapToggle + 1) % 3;
+    if (tapToggle === 0) {
+      engine.triggerHappyDemo(2200);
+      stageHint.textContent = '喵～舒服得眯起眼啦';
+    } else if (tapToggle === 1) {
+      engine.triggerBoopDemo();
+      stageHint.textContent = '戳到小鼻头了，打个小喷嚏！';
+    } else {
+      engine.triggerChinScratchDemo(2400);
+      stageHint.textContent = '呼噜呼噜～最喜欢挠下巴';
+    }
+    playWarmAtelierSound('boop', soundMuted);
+  });
+
+  // Tab switching
+  tabsNav.querySelectorAll<HTMLButtonElement>('.st-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activePart = (btn.dataset.part as StudioPart) || 'coat';
+      renderPicker();
+    });
+  });
+
+  // Name editing
+  nameInput.addEventListener('input', () => {
+    draft.name = nameInput.value.trim().slice(0, 12) || '我的专属小猫';
+    applyDraftToStage();
+  });
+
+  // Stage quick buttons
+  document.getElementById('st-btn-random')?.addEventListener('click', rollCuratedCat);
+  document.getElementById('st-btn-reset')?.addEventListener('click', () => {
+    draft = cloneDraft(initialDraft);
+    nameInput.value = draft.name;
+    syncBothEyes =
+      !draft.skin.rightEyeColorTop ||
+      draft.skin.rightEyeColorTop.toLowerCase() === draft.skin.eyeColorTop.toLowerCase();
+    applyDraftToStage();
+    renderPicker();
+    showToast('已还原到刚打开工坊时的样子');
+  });
+  document.getElementById('st-btn-export-card')?.addEventListener('click', () => void exportIdentityCard());
+
+  // Recipe code drawer
+  document.getElementById('st-btn-recipe')?.addEventListener('click', () => {
+    recipeBox.classList.toggle('hidden');
+  });
+  document.getElementById('st-recipe-close')?.addEventListener('click', () => {
+    recipeBox.classList.add('hidden');
+  });
+  document.getElementById('st-recipe-copy')?.addEventListener('click', async () => {
+    const code = encodeCatRecipe(draft);
+    try {
+      await navigator.clipboard.writeText(code);
+      playWarmAtelierSound('bell', soundMuted);
+      showToast('猫猫配方码已复制！发给搭子粘贴即可套用同款');
+    } catch {
+      recipeInput.value = code;
+      recipeInput.select();
+      showToast('已填入下方输入框，请手动复制');
+    }
+  });
+  document.getElementById('st-recipe-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const parsed = decodeCatRecipe(recipeInput.value);
+    if (!parsed) {
+      showToast('配方码格式不对哦，请粘贴完整的 MOMOYU-CAT-... 配方码');
+      return;
+    }
+    draft = parsed;
+    nameInput.value = draft.name;
+    syncBothEyes =
+      !draft.skin.rightEyeColorTop ||
+      draft.skin.rightEyeColorTop.toLowerCase() === draft.skin.eyeColorTop.toLowerCase();
+    recipeInput.value = '';
+    recipeBox.classList.add('hidden');
+    playWarmAtelierSound('unlock', soundMuted);
+    applyDraftToStage();
+    engine?.triggerHappyDemo(2000);
+    renderPicker();
+    showToast(`已套用「${draft.name}」的猫猫配方！`);
+  });
+
+  // Footer & Close
+  document.getElementById('st-btn-save')?.addEventListener('click', () => void saveAndApplyToDesktop());
+  document.getElementById('st-btn-cancel')?.addEventListener('click', () => void closeStudioWindow());
+  document.getElementById('st-btn-close')?.addEventListener('click', () => void closeStudioWindow());
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') void closeStudioWindow();
+  });
+}
+
+void boot();

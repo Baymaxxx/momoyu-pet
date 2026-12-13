@@ -446,6 +446,67 @@ export function importCatPassport(
   }
 }
 
+export interface CatLevelInfo {
+  level: number;
+  title: string;
+  minScore: number;
+  nextScore: number | null;
+  progressPct: number;
+}
+
+const CAT_LEVEL_TIERS: Array<{ level: number; title: string; minScore: number }> = [
+  { level: 1, title: '见习萌猫', minScore: 0 },
+  { level: 2, title: '键盘搭子', minScore: 30 },
+  { level: 3, title: '熟络搭子', minScore: 80 },
+  { level: 4, title: '摸鱼大师', minScore: 180 },
+  { level: 5, title: '桌宠传奇', minScore: 360 },
+];
+
+export function getCatLevelInfo(score: number): CatLevelInfo {
+  const safe = Math.max(0, Number(score) || 0);
+  let cur = CAT_LEVEL_TIERS[0];
+  let next: { level: number; title: string; minScore: number } | null = null;
+  for (let i = 0; i < CAT_LEVEL_TIERS.length; i += 1) {
+    if (safe >= CAT_LEVEL_TIERS[i].minScore) {
+      cur = CAT_LEVEL_TIERS[i];
+      next = CAT_LEVEL_TIERS[i + 1] ?? null;
+    }
+  }
+  const progressPct = next
+    ? Math.max(4, Math.min(100, Math.round(((safe - cur.minScore) / Math.max(1, next.minScore - cur.minScore)) * 100)))
+    : 100;
+  return {
+    level: cur.level,
+    title: cur.title,
+    minScore: cur.minScore,
+    nextScore: next ? next.minScore : null,
+    progressPct,
+  };
+}
+
+export function getLatestMissedVisit(): PendingMissedVisit | null {
+  const st = loadProgression();
+  if (st.missedVisits.length === 0) return null;
+  return st.missedVisits[st.missedVisits.length - 1] ?? null;
+}
+
+export function getMissedVisitsForPeer(peerId: string): PendingMissedVisit[] {
+  if (!peerId) return [];
+  const st = loadProgression();
+  return st.missedVisits.filter((v) => v.senderId === peerId);
+}
+
+export function consumeMissedVisitsForPeer(peerId: string): PendingMissedVisit[] {
+  if (!peerId) return [];
+  const st = loadProgression();
+  const matched = st.missedVisits.filter((v) => v.senderId === peerId);
+  if (matched.length > 0) {
+    st.missedVisits = st.missedVisits.filter((v) => v.senderId !== peerId);
+    saveProgression(st);
+  }
+  return matched;
+}
+
 /** Gentle warm WebAudio chime & wooden key boop (zero external sound files) */
 let warmAudioCtx: AudioContext | null = null;
 export function playWarmAtelierSound(variant: 'bell' | 'boop' | 'unlock', muted = false): void {

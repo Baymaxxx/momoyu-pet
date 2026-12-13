@@ -5,7 +5,7 @@
     "version": "1.1.0",
     "name": "下班倒计时",
     "subtitle": "自定义下班点与任意发薪日（支持遇周末提前），过点自动点亮黄铜加班暖灯",
-    "badge": "热更升级",
+    "badge": "焕新推荐",
     "iconKey": "lamp",
     "minNativeVersion": "0.5.0",
     "notes": "新增 1–31 号自定义发薪日与遇周末提前至周五开关"
@@ -16,7 +16,7 @@
     "version": "1.0.0",
     "name": "暖纸桌历",
     "subtitle": "奶油暖纸月历 + 法定小长假倒计时，点任意日期记一句工位日程便签",
-    "badge": "云端新上",
+    "badge": "新上架",
     "iconKey": "calendar",
     "minNativeVersion": "0.5.0",
     "notes": "按需领取暖纸桌历、中国法定节假日倒计时与每日工位小记"
@@ -27,7 +27,7 @@
     "version": "1.0.0",
     "name": "窗边小天气",
     "subtitle": "实时温度、未来三天天气与小猫穿搭带伞提示，支持全国任意城市搜索切换",
-    "badge": "云端新上",
+    "badge": "新上架",
     "iconKey": "weather",
     "minNativeVersion": "0.5.0",
     "notes": "按需领取窗边水彩实时天气与穿衣带伞贴心提醒"

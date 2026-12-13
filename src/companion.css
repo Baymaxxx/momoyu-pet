@@ -199,9 +199,15 @@ body {
 }
 
 .cp-round-btn.dnd-on {
-  background: var(--cp-gold);
-  border-color: var(--cp-gold);
-  color: #ffffff;
+  background: #fdece4;
+  border-color: var(--cp-accent);
+  color: var(--cp-accent);
+}
+
+:root[data-momoyu-theme="dark"] .cp-round-btn.dnd-on {
+  background: rgba(240, 126, 76, 0.22);
+  border-color: var(--cp-accent);
+  color: var(--cp-accent);
 }
 
 /* Toast Banner */
@@ -230,7 +236,7 @@ body {
   background: var(--cp-soft);
   border: 1px solid var(--cp-border);
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 3px;
   flex-shrink: 0;
 }
@@ -241,7 +247,7 @@ body {
   background: transparent;
   color: var(--cp-ink-2);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 650;
   height: 29px;
   border-radius: 999px;
@@ -249,7 +255,9 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
+  white-space: nowrap;
+  padding: 0 4px;
   transition: all 0.16s cubic-bezier(0.22, 1.15, 0.36, 1);
 }
 
@@ -1670,4 +1678,549 @@ body {
 .cp-round-btn.soft-active.has-badge::after {
   background: var(--cp-accent);
   box-shadow: 0 0 0 1.5px var(--cp-paper);
+}
+
+
+/* ============================================================================
+ * Momoyu v0.6.0 Refactor Styles:
+ * - In-Chat Replay Banner & Bubble Replay Button
+ * - "我的猫咪" Profile Card, Quick Breed Strip, Studio CTA & Growth Card
+ * - "百宝箱" Search, Sort Leaderboard, TOP 1/2/3 Badges & Anti-Wrap Footer
+ * ============================================================================ */
+
+/* In-Chat Missed Visit Banner */
+.cp-missed-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 11px;
+  background: var(--cp-accent-soft);
+  border: 1px solid rgba(228, 104, 53, 0.34);
+  font-size: 11px;
+  color: var(--cp-ink);
+  flex-shrink: 0;
+}
+
+.cp-missed-banner span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.cp-missed-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cp-missed-replay-btn {
+  appearance: none;
+  border: none;
+  background: var(--cp-accent);
+  color: #ffffff;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cp-missed-replay-btn:hover {
+  background: var(--cp-accent-hover);
+}
+
+.cp-missed-dismiss {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--cp-ink-2);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+/* Message Bubble Inline Replay Button (20px discreet circle/pill) */
+.cp-msg-wrap {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  max-width: 100%;
+}
+
+.cp-msg-wrap.event-row {
+  justify-content: center;
+  align-items: center;
+}
+
+.cp-msg-replay-btn {
+  appearance: none;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-border-strong);
+  background: var(--cp-card);
+  color: var(--cp-accent);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.cp-msg-replay-btn:hover {
+  background: var(--cp-accent-soft);
+  border-color: var(--cp-accent);
+}
+
+/* My Cat Profile Card */
+.cp-profile-card {
+  background: var(--cp-card);
+  border: 1px solid var(--cp-border);
+  border-radius: 16px;
+  padding: 12px;
+  box-shadow: var(--cp-card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+.cp-profile-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cp-profile-avatar {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--cp-soft);
+  border: 1.5px solid var(--cp-border-strong);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.cp-profile-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cp-profile-name-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cp-profile-name {
+  font-size: 14px;
+  font-weight: 750;
+  color: var(--cp-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-lv-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--cp-accent-soft);
+  color: var(--cp-accent);
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cp-profile-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cp-id-copy {
+  appearance: none;
+  border: 1px solid var(--cp-border);
+  background: var(--cp-soft);
+  color: var(--cp-ink-2);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cp-id-copy:hover {
+  border-color: var(--cp-accent);
+  color: var(--cp-accent);
+}
+
+.cp-cap-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+  border-top: 1px dashed var(--cp-border);
+}
+
+.cp-cap-pill {
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--cp-ink-2);
+  background: var(--cp-soft);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.cp-cap-pill.accent {
+  background: var(--cp-accent-soft);
+  color: var(--cp-accent);
+}
+
+/* Quick Breed Bar & Cat Studio CTA */
+.cp-quick-breeds {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.cp-qbreed-btn {
+  appearance: none;
+  border: 1.5px solid var(--cp-border);
+  background: var(--cp-paper);
+  color: var(--cp-ink);
+  border-radius: 12px;
+  padding: 6px 2px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  font: inherit;
+  transition: all 0.14s ease;
+}
+
+.cp-qbreed-btn:hover {
+  border-color: var(--cp-border-strong);
+  transform: translateY(-1px);
+}
+
+.cp-qbreed-btn.selected {
+  border-color: var(--cp-accent);
+  background: var(--cp-accent-soft);
+  color: var(--cp-accent);
+}
+
+.cp-qbreed-btn span {
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-studio-cta {
+  appearance: none;
+  width: 100%;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--cp-accent), #ec7d48);
+  color: #ffffff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 750;
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(228, 104, 53, 0.24);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.cp-studio-cta:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
+/* Compact Growth & Souvenir Card (Bottom of My Cat Tab) */
+.cp-growth-card {
+  background: var(--cp-card);
+  border: 1px solid var(--cp-border);
+  border-radius: 15px;
+  padding: 10px 12px;
+  box-shadow: var(--cp-card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.cp-growth-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--cp-ink);
+}
+
+.cp-growth-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cp-growth-head-left span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-growth-ic {
+  color: var(--cp-accent);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.cp-growth-pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.cp-growth-pill-btn {
+  appearance: none;
+  border: 1px solid var(--cp-border);
+  background: var(--cp-soft);
+  color: var(--cp-ink);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  padding: 6px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: all 0.13s ease;
+}
+
+.cp-growth-pill-btn:hover {
+  border-color: var(--cp-accent);
+  color: var(--cp-accent);
+  background: var(--cp-accent-soft);
+}
+
+/* Toolbox Tab: Search + Sort Leaderboard + TOP 1/2/3 + Anti-Wrap Actions */
+.cp-tb-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--cp-soft);
+  border: 1px solid var(--cp-border);
+  border-radius: 999px;
+  padding: 0 10px;
+  height: 32px;
+  color: var(--cp-ink-2);
+  flex-shrink: 0;
+}
+
+.cp-tb-search:focus-within {
+  border-color: var(--cp-accent);
+  background: var(--cp-card);
+}
+
+.cp-tb-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--cp-ink);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+  user-select: text;
+}
+
+.cp-tb-search input::placeholder {
+  color: var(--cp-ink-3);
+}
+
+.cp-tb-clear {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--cp-ink-3);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.cp-tb-clear:hover {
+  color: var(--cp-ink);
+}
+
+.cp-tb-sort-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cp-tb-sort-pills {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cp-sort-pill {
+  appearance: none;
+  border: 1px solid var(--cp-border);
+  background: var(--cp-card);
+  color: var(--cp-ink-2);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.13s ease;
+}
+
+.cp-sort-pill.active {
+  background: var(--cp-accent-soft);
+  border-color: var(--cp-accent);
+  color: var(--cp-accent);
+}
+
+.cp-tool-card {
+  position: relative;
+}
+
+.cp-rank-badge {
+  position: absolute;
+  top: -6px;
+  left: 10px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #4a3520;
+  box-shadow: 0 2px 5px rgba(58, 38, 20, 0.12);
+  pointer-events: none;
+}
+
+.cp-rank-badge.r1 {
+  background: #f5d69e;
+  color: #6b420b;
+}
+
+.cp-rank-badge.r2 {
+  background: #e6e1da;
+  color: #4e4740;
+}
+
+.cp-rank-badge.r3 {
+  background: #ecd3c2;
+  color: #6b3f27;
+}
+
+.cp-tool-card.has-rank {
+  padding-top: 14px;
+}
+
+.cp-tool-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cp-tool-size {
+  font-size: 10.5px;
+  color: var(--cp-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.cp-tool-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cp-tool-act-btn {
+  padding: 5px 11px;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cp-desk-mounted-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+
+/* Single-line scrollable quick reply row so chat composer NEVER clips in 344×576! */
+.cp-chips.cp-chips-scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+
+.cp-chips.cp-chips-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.cp-chips.cp-chips-scroll .cp-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
 }

@@ -160,6 +160,9 @@ fn allowed_operations() -> HashSet<&'static str> {
         "report",
         "hide",
         "travel_postcards",
+        "analytics_batch",
+        "plugin_stats",
+        "analytics_summary",
     ]
     .into_iter()
     .collect()

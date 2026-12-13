@@ -19,13 +19,20 @@ import {
   ATELIER_STAGE_ART,
   ATELIER_STAMP_ART,
   ATELIER_TOOL_ART,
+  CUSTOM_CAT_ID,
+  CUSTOM_CAT_NAME_STORAGE_KEY,
   getBreedMeta,
+  getCustomCatThumb,
+  isCustomCatId,
   renderCatPortraitSvg,
 } from './social/catIcons';
 import {
   awardInteractionPoints,
+  consumeMissedVisitsForPeer,
   exportCatPassport,
   getBondLevel,
+  getCatLevelInfo,
+  getMissedVisitsForPeer,
   getNextMilestone,
   getUnlockedCount,
   importCatPassport,
@@ -40,6 +47,14 @@ import {
   type ProgressionState,
   type UnlockTrack,
 } from './social/progression';
+import {
+  fetchPluginPopularityStats,
+  formatPopularityBadge,
+  isAnalyticsEnabled,
+  setAnalyticsEnabled,
+  trackEvent,
+  type PluginPopularityRecord,
+} from './analytics/telemetry';
 import {
   copyOrDownloadPoster,
   generateInvitePostcardBlob,
@@ -199,13 +214,14 @@ let coachMessages: ChatMessage[] = [
   { id: 'c1', mine: false, body: '嗨！我是小橘官猫，先拿我练练手：点上方「捣蛋」或「投喂」，凑满 30 互动值免费戴墨镜！', kind: 'text', createdAt: '' },
 ];
 let pinned = false;
-let moodMode: 'auto' | '🐟 摸鱼中' | '🔥 写代码' | '☕ 喝奶茶' = (() => {
-  try {
-    const v = localStorage.getItem('momoyu_mood_mode');
-    if (v === '🐟 摸鱼中' || v === '🔥 写代码' || v === '☕ 喝奶茶') return v;
-  } catch {}
-  return 'auto';
-})();
+let editingMyName = false;
+let showAllBreeds = false;
+let toolboxQuery = '';
+let toolboxSort: 'hot' | 'new' | 'installed' = 'hot';
+let pluginStats: Record<string, PluginPopularityRecord> = {};
+let pluginStatsLoadedAt = 0;
+let emptySearchTimer: number | null = null;
+const dismissedMissedPeerIds = new Set<string>();
 let pendingUpdate: UpdateInfo | null = null;
 let hotStatus: HotUpdateStatus | null = null;
 let hotContentPack: HotContentPack | null = null;
@@ -236,11 +252,11 @@ const bodyEl = document.getElementById('cp-body') as HTMLElement;
 const tabsNav = document.getElementById('cp-tabs') as HTMLElement;
 const tabFriendsBtn = document.getElementById('tab-btn-friends') as HTMLButtonElement;
 const tabCatsBtn = document.getElementById('tab-btn-cats') as HTMLButtonElement;
+const tabToolboxBtn = document.getElementById('tab-btn-toolbox') as HTMLButtonElement;
 const toastEl = document.getElementById('cp-toast') as HTMLElement;
 const headerSwatch = document.getElementById('header-cat-swatch') as HTMLElement;
 const headerTitle = document.getElementById('header-cat-title') as HTMLElement;
 const headerStatus = document.getElementById('header-status-line') as HTMLElement;
-const btnToolbox = document.getElementById('btn-header-toolbox') as HTMLButtonElement;
 const btnDnd = document.getElementById('btn-header-dnd') as HTMLButtonElement;
 const btnSettings = document.getElementById('btn-header-settings') as HTMLButtonElement;
 const btnClose = document.getElementById('btn-header-close') as HTMLButtonElement;
@@ -273,7 +289,31 @@ function getSelectedContact(): ContactCard | null {
       todayInteractions: prog.peerScores[COACH_PEER_ID] || 0,
     };
   }
-  return home?.contacts.find((c) => c.id === selectedPeerId) ?? null;
+  const found = home?.contacts.find((c) => c.id === selectedPeerId);
+  if (found) return found;
+  // Cold-start race guard: hydrate cached real peer name/breed passed by cat-head unread badge
+  if (!home) {
+    let cachedName = '';
+    let cachedBreed = 'ragdoll';
+    try {
+      const raw = window.localStorage.getItem('momoyu_pending_room_peer_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as { id?: string; name?: string; breed?: string };
+        if (parsed?.id === selectedPeerId) {
+          cachedName = parsed.name || '';
+          cachedBreed = parsed.breed || 'ragdoll';
+        }
+      }
+    } catch {}
+    return {
+      id: selectedPeerId,
+      name: resolveFriendDisplayName(prog, selectedPeerId, cachedName || '工位搭子'),
+      breed: cachedBreed,
+      mood: '正在同步搭子消息…',
+      friend: true,
+    };
+  }
+  return null;
 }
 
 function getAllFriends(): ContactCard[] {
@@ -299,41 +339,46 @@ async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
 
 function renderChrome(): void {
   const b = getBreedMeta(settings.catBreed);
-  headerSwatch.innerHTML = renderCatPortraitSvg(b.id, 30, settings.collarColor || 'none');
-  headerTitle.textContent = `摸摸鱼 · ${b.name}`;
+  const myDisplayName = (home?.profile.name || summary?.petName || '').trim();
+  const safeBreedLabel = b.name && b.name !== '摸摸鱼' ? b.name : '定制小猫';
+  headerSwatch.innerHTML = renderCatPortraitSvg(settings.catBreed, 30, settings.collarColor || 'none');
+  headerTitle.textContent =
+    myDisplayName && myDisplayName !== '摸摸鱼' ? `摸摸鱼 · ${myDisplayName}` : `摸摸鱼 · ${safeBreedLabel}`;
 
   const dndOn = Boolean(home?.profile.dnd ?? summary?.dnd);
   if (dndOn) {
     headerStatus.textContent = '免打扰 · 猫耳已亮淡金弯月';
   } else if (home?.profile.id || summary?.petId) {
     const id = home?.profile.id || summary?.petId || '';
-    headerStatus.textContent = `ID ${id} · 可拖拽`;
+    headerStatus.textContent = `ID ${id} · 双击猫可唤出`;
   } else {
     headerStatus.textContent = '单机陪伴中 · 联网即串门';
   }
 
-  btnToolbox.innerHTML = ATELIER_ICONS.toolbox;
-  btnToolbox.classList.toggle('soft-active', activeView === 'toolbox' || activeView === 'plugin');
-  btnToolbox.classList.toggle('has-badge', pluginSnapshot.enabled.length > 0);
   btnDnd.innerHTML = ATELIER_ICONS.moon;
   btnDnd.classList.toggle('dnd-on', dndOn);
   btnSettings.innerHTML = ATELIER_ICONS.gear;
   btnSettings.classList.toggle('soft-active', activeView === 'settings');
   btnClose.innerHTML = ATELIER_ICONS.close;
 
-  const unreadBadgeCount = (home?.requests.length ?? 0) + (summary?.unreadCount ?? 0);
+  const unreadBadgeCount =
+    (home?.requests.length ?? 0) + (summary?.unreadCount ?? 0) + prog.missedVisits.length;
   tabFriendsBtn.innerHTML = `${ATELIER_ICONS.paw}<span>工位搭子</span>${unreadBadgeCount > 0 ? `<span class="cp-tab-dot">${unreadBadgeCount}</span>` : ''}`;
-  tabCatsBtn.innerHTML = `${ATELIER_ICONS.cat}<span>猫咪图鉴</span>`;
+  tabCatsBtn.innerHTML = `${ATELIER_ICONS.cat}<span>我的猫咪</span>`;
+  tabToolboxBtn.innerHTML = `${ATELIER_ICONS.toolbox}<span>百宝箱</span>`;
   tabFriendsBtn.classList.toggle('active', activeView === 'friends');
   tabCatsBtn.classList.toggle('active', activeView === 'cats');
+  tabToolboxBtn.classList.toggle('active', activeView === 'toolbox');
+  tabFriendsBtn.setAttribute('aria-selected', String(activeView === 'friends'));
+  tabCatsBtn.setAttribute('aria-selected', String(activeView === 'cats'));
+  tabToolboxBtn.setAttribute('aria-selected', String(activeView === 'toolbox'));
 
-  // Hide top segmented tabs on drill-down views (Room / Stamp Book / Add / Settings) so content breathes!
-  const isTopTab = activeView === 'friends' || activeView === 'cats';
+  const isTopTab = activeView === 'friends' || activeView === 'cats' || activeView === 'toolbox';
   tabsNav.classList.toggle('hidden', !isTopTab);
   bodyEl.classList.toggle('room-mode', activeView === 'room');
 
   if (hotStatus?.stagedWebVersion) {
-    btnUpdate.textContent = `热更就绪 v${hotStatus.stagedWebVersion} · 点此生效`;
+    btnUpdate.textContent = `有新体验 · 点此刷新`;
     btnUpdate.classList.add('has-update');
   } else if (hotStatus?.isStorePackaged || pendingUpdate?.install_kind === 'windows-msix-store') {
     btnUpdate.textContent = '微软商店自动更新 ✓';
@@ -342,7 +387,7 @@ function renderChrome(): void {
     btnUpdate.textContent = `有新版 v${pendingUpdate.latest_version} →`;
     btnUpdate.classList.add('has-update');
   } else if (hotStatus?.activeWebVersion) {
-    btnUpdate.textContent = `热更版 ${hotStatus.activeWebVersion}`;
+    btnUpdate.textContent = '已是最新体验';
     btnUpdate.classList.remove('has-update');
   } else {
     btnUpdate.textContent = '检查更新';
@@ -665,7 +710,7 @@ function stopSyncSession(completed: boolean): void {
     playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
     showToast(`同频 60s 完成！双猫合击 ${syncCombo} 键，互动值 +${res.awarded}`);
     if (res.newlyUnlocked.length > 0) {
-      showToast(`恭喜解锁新集章：${res.newlyUnlocked[0].title}！`);
+      showToast(`恭喜解锁新成长奖励：${res.newlyUnlocked[0].title}！`);
     }
   }
   syncActive = false;
@@ -724,14 +769,15 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
 
   if (res.newlyUnlocked.length > 0) {
     playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
-    showToast(`恭喜解锁新集章：${res.newlyUnlocked[0].title}！`);
+    showToast(`恭喜解锁新成长奖励：${res.newlyUnlocked[0].title}！`);
   }
+  trackEvent('friend_send', { kind, isCoach: peer.id === COACH_PEER_ID });
 
   if (kind === 'sync_typing') {
     startSyncSession(peer);
   }
   if (kind === 'pomodoro' && !pluginSnapshot.enabled.includes('focus-timer')) {
-    showToast('提示：去顶栏「百宝箱」领个番茄喝水钟，可开启完整倒计时与喝水打卡～');
+    showToast('提示：去「百宝箱」领个番茄喝水钟，可开启完整倒计时与喝水打卡～');
   }
 
   // Official Starter Coach Cat runs locally with playful instant reply!
@@ -835,10 +881,10 @@ async function refreshHome(force = false): Promise<void> {
 
 async function connectIfNeeded(): Promise<void> {
   try {
-    summary = await invoke<SocialSummary>('get_social_summary');
+    summary = await invoke<SocialSummary>('social_status');
     if (!summary?.signedIn) {
       await invoke('social_connect', { initialName: null });
-      summary = await invoke<SocialSummary>('get_social_summary');
+      summary = await invoke<SocialSummary>('social_status');
     }
     await refreshHome(true);
   } catch {
@@ -862,21 +908,6 @@ function renderFriendsHub(): void {
         },
       ]
     : realFriends;
-
-  const myMood = moodMode === 'auto' ? `自动感知 · ${(home?.profile.mood || '发呆摸鱼中').replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '')}` : moodMode.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '');
-  const nextGoal = getNextMilestone(prog);
-  const unlockedCount = getUnlockedCount(prog);
-  const activePluginStripsHtml = pluginSnapshot.enabled
-    .map((id) => {
-      if (pluginSnapshot.faulted[id]) return '';
-      const mod = pluginRuntime.getLoaded(id);
-      if (!mod) return '';
-      return pluginRuntime.safeRenderStrip(mod, createPluginHost(id), (pid, reason) => {
-        void handlePluginFault(pid, reason);
-      }) || '';
-    })
-    .filter(Boolean)
-    .join('');
 
   const pendingTok = summary?.pendingInvite || '';
   if (pendingTok && pendingTok !== previewingInviteToken && pendingInvitePreview?.token !== pendingTok) {
@@ -943,7 +974,7 @@ function renderFriendsHub(): void {
       hotBanner
         ? `<div class="cp-card" style="gap:5px;padding:10px 12px;border-style:dashed;border-color:var(--cp-accent);">
              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-               <span style="font-size:10.5px;font-weight:750;color:var(--cp-accent);">${esc(hotBanner.badge || '热更新快讯')}</span>
+               <span style="font-size:10.5px;font-weight:750;color:var(--cp-accent);">${esc(hotBanner.badge || '小猫快讯')}</span>
                <button type="button" class="cp-link-btn" id="btn-dismiss-hot-banner" style="font-size:10.5px;">知道了</button>
              </div>
              <strong style="font-size:12px;">${esc(hotBanner.title)}</strong>
@@ -979,13 +1010,13 @@ function renderFriendsHub(): void {
 
     <div class="cp-sec-head">
       <span>工位搭子 · ${realFriends.length > 0 ? `${realFriends.length} 位` : '新手陪练中'}</span>
-      <button type="button" class="cp-link-btn" id="btn-open-add">${ATELIER_ICONS.postcard}<span>+ 邀搭子 / 明信片</span></button>
+      <button type="button" class="cp-link-btn" id="btn-open-add">${ATELIER_ICONS.postcard}<span>+ 邀搭子</span></button>
     </div>
 
     <div class="cp-friend-list">
       ${
         displayList.length === 0
-          ? `<div class="cp-card" style="align-items:center;text-align:center;padding:16px 12px;">
+          ? `<div class="cp-card" style="align-items:center;text-align:center;padding:18px 12px;">
                ${renderCatPortraitSvg('calico', 46, 'red')}
                <strong style="font-size:12.5px;">还没有工位搭子</strong>
                <small style="font-size:11px;color:var(--cp-ink-2);">发一张暖纸邀请明信片给同事，互加双方立解「工位降噪耳机」！</small>
@@ -998,9 +1029,13 @@ function renderFriendsHub(): void {
                 const breedMeta = getBreedMeta(c.breed);
                 const isEditing = editingAliasPeerId === c.id;
                 const hasAlias = !isCoach && Boolean(prog.aliases[c.id]);
+                const missedCnt = getMissedVisitsForPeer(c.id).length;
+                const unreadTotal = (c.unread || 0) + missedCnt;
                 const subText = isCoach
                   ? c.mood || '新手陪练 · 随时接招'
-                  : `${hasAlias ? `原昵称「${c.name}」· ` : ''}${(c.mood || '摸鱼中').replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '')}`;
+                  : missedCnt > 0
+                    ? `刚刚来串过门（点进聊天框重演）`
+                    : `${hasAlias ? `原昵称「${c.name}」· ` : ''}${(c.mood || '在线摸鱼中').replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '')}`;
                 return `
                   <div class="cp-card" data-friend-card="${esc(c.id)}">
                     <div class="cp-friend-top" data-enter-room="${esc(c.id)}">
@@ -1020,9 +1055,10 @@ function renderFriendsHub(): void {
                                    <span class="cp-friend-name">${esc(displayName)}</span>
                                    ${!isCoach ? `<button type="button" class="cp-remark-btn" data-edit-alias="${esc(c.id)}" title="修改备注（仅自己可见）">${ATELIER_ICONS.pencil}</button>` : ''}
                                    <span class="cp-breed-pill">${esc(breedMeta.name)}</span>
+                                   ${unreadTotal > 0 ? `<span class="cp-tab-dot">${unreadTotal}</span>` : ''}
                                  </div>`
                           }
-                          <div class="cp-friend-sub">${esc(subText)}</div>
+                          <div class="cp-friend-sub" ${missedCnt > 0 ? 'style="color:var(--cp-accent);font-weight:600;"' : ''}>${esc(subText)}</div>
                         </div>
                       </div>
                       <span class="cp-enter-pill">${isCoach ? '试玩 ›' : '串门 ›'}</span>
@@ -1036,41 +1072,6 @@ function renderFriendsHub(): void {
               .join('')
       }
     </div>
-
-    ${activePluginStripsHtml}
-
-    <div class="cp-card" style="padding:8px 10px;gap:6px;">
-      <div class="cp-status-top">
-        <span class="cp-status-label"><i class="cp-status-dot"></i>${esc(myMood)}</span>
-        <span class="cp-stamp">${ATELIER_ICONS.spark} 互动值 ${prog.score}</span>
-      </div>
-      <div class="cp-chips">
-        ${(['auto', '🐟 摸鱼中', '🔥 写代码', '☕ 喝奶茶'] as const)
-          .map((m) => {
-            const label = m === 'auto' ? '自动感知' : m.replace(/^[^\u4e00-\u9fa5]+/, '');
-            return `<button type="button" class="cp-chip ${moodMode === m ? 'active' : ''}" data-set-mood="${esc(m)}">${label}</button>`;
-          })
-          .join('')}
-      </div>
-    </div>
-
-    <div class="cp-milestone" id="btn-open-stamps">
-      <div class="cp-mile-row">
-        <span style="display:inline-flex;align-items:center;gap:6px;"><img src="${ATELIER_TOOL_ART.stampBox}" alt="" width="22" height="22" style="width:22px;height:22px;object-fit:contain;flex-shrink:0;" /> ${
-          nextGoal.milestone ? `下一档：${esc(nextGoal.milestone.title)}` : '全套 9 枚摸鱼邮票已集齐！'
-        }</span>
-        <span style="color:var(--cp-accent);">集章册 ${unlockedCount}/9 ›</span>
-      </div>
-      <div class="cp-mile-bar"><div class="cp-mile-fill" style="width:${nextGoal.pct}%"></div></div>
-      <div style="display:flex;align-items:center;justify-content:space-between;font-size:10.5px;color:var(--cp-ink-2);">
-        <span>${
-          nextGoal.milestone
-            ? `${nextGoal.milestone.track === 'invite' ? `已邀 ${nextGoal.current}/${nextGoal.target} 位` : `互动值 ${nextGoal.current}/${nextGoal.target}`} · 点此查看全部奖励`
-            : '恭喜成为摸摸鱼荣誉合伙人！'
-        }</span>
-        <button type="button" class="cp-link-btn" id="btn-weekly-poster" style="font-size:10.5px;">周报明信片</button>
-      </div>
-    </div>
   `;
 
   // Wire events
@@ -1078,6 +1079,7 @@ function renderFriendsHub(): void {
     btn.addEventListener('click', async () => {
       try {
         await invoke('social_rpc', { operation: 'accept', payload: { petId: btn.dataset.accept } });
+        trackEvent('friend_accept', { via: 'request' });
         showToast('已同意好友申请！双方立刻解锁「工位降噪头戴耳机」');
         await refreshHome(true);
       } catch (e) {
@@ -1101,6 +1103,7 @@ function renderFriendsHub(): void {
       await invoke('social_rpc', { operation: 'redeem', payload: { token: tok } });
       pendingInvitePreview = null;
       previewingInviteToken = '';
+      trackEvent('friend_accept', { via: 'invite_card' });
       playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
       showToast('牵手成功！已互加搭子并解锁「工位降噪头戴耳机」');
       await refreshHome(true);
@@ -1128,14 +1131,6 @@ function renderFriendsHub(): void {
   document.getElementById('btn-empty-invite')?.addEventListener('click', () => {
     activeView = 'add';
     renderView();
-  });
-  document.getElementById('btn-open-stamps')?.addEventListener('click', () => {
-    activeView = 'stamps';
-    renderView();
-  });
-  document.getElementById('btn-weekly-poster')?.addEventListener('click', async (ev) => {
-    ev.stopPropagation();
-    await triggerWeeklyReportPoster();
   });
 
   bodyEl.querySelectorAll<HTMLElement>('[data-stop-click]').forEach((el) => {
@@ -1196,33 +1191,47 @@ function renderFriendsHub(): void {
       if (peer) void sendAction(peer, btn.dataset.quickAct || 'mischief');
     });
   });
+}
 
-  bodyEl.querySelectorAll<HTMLButtonElement>('[data-set-mood]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const m = (btn.dataset.setMood || 'auto') as typeof moodMode;
-      moodMode = m;
-      try {
-        localStorage.setItem('momoyu_mood_mode', m);
-      } catch {}
-      if (m !== 'auto') {
-        void invoke('social_rpc', { operation: 'profile', payload: { mood: m } }).catch(() => {});
-        if (home) home.profile.mood = m;
-      }
-      renderView();
-    });
-  });
+const REPLAYABLE_VISIT_KINDS = new Set([
+  'peek',
+  'mischief',
+  'offer',
+  'coffee',
+  'fireworks',
+  'sync_typing',
+  'wave',
+  'highfive',
+  'pomodoro',
+  'counter_bonk',
+  'counter_poke',
+  'counter_feed',
+]);
 
-  for (const id of pluginSnapshot.enabled) {
-    if (pluginSnapshot.faulted[id]) continue;
-    const mod = pluginRuntime.getLoaded(id);
-    if (mod?.bindStatusStrip) {
-      try {
-        mod.bindStatusStrip(bodyEl, createPluginHost(id));
-      } catch (err) {
-        void handlePluginFault(id, `状态条交互异常：${String(err)}`);
-      }
-    }
+async function replayVisitOnDesktop(
+  peer: ContactCard,
+  kind: string,
+  body = '',
+): Promise<void> {
+  const displayName = resolveFriendDisplayName(prog, peer.id, peer.name);
+  consumeMissedVisitsForPeer(peer.id);
+  prog = loadProgression();
+  dismissedMissedPeerIds.add(peer.id);
+  broadcastProgression();
+  trackEvent('room_replay_click', { kind });
+  try {
+    await invoke('hide_companion_panel_briefly', { durationMs: 3600 });
+  } catch {
+    // non-Tauri preview
   }
+  await emit('momoyu-replay-friend-visit', {
+    kind,
+    sender: displayName,
+    senderId: peer.id,
+    breed: peer.breed || 'calico',
+    body,
+  }).catch(() => {});
+  renderView();
 }
 
 function renderFriendRoom(): void {
@@ -1240,6 +1249,10 @@ function renderFriendRoom(): void {
   const hasFireworks = isRewardUnlocked(prog, 'move_fireworks');
   const msgs = isCoach ? coachMessages : roomMessages;
   const isEditing = editingAliasPeerId === peer.id;
+  const missedForPeer = dismissedMissedPeerIds.has(peer.id)
+    ? []
+    : getMissedVisitsForPeer(peer.id);
+  const latestMissed = missedForPeer.length > 0 ? missedForPeer[missedForPeer.length - 1] : null;
 
   bodyEl.innerHTML = `
     <div class="cp-room-bar">
@@ -1257,6 +1270,18 @@ function renderFriendRoom(): void {
       </div>
       <span class="cp-stamp ${hasGoldStamp ? 'gold' : ''}">${ATELIER_ICONS.spark} ${esc(bond.label)}</span>
     </div>
+
+    ${
+      latestMissed
+        ? `<div class="cp-missed-banner" id="cp-missed-banner">
+             <span>TA 刚刚来串过门${missedForPeer.length > 1 ? `（${missedForPeer.length} 次）` : ''}</span>
+             <div class="cp-missed-acts">
+               <button type="button" class="cp-missed-replay-btn" id="btn-missed-replay">在桌面演一遍</button>
+               <button type="button" class="cp-missed-dismiss" id="btn-missed-dismiss" title="收起提示">×</button>
+             </div>
+           </div>`
+        : ''
+    }
 
     <div class="cp-theater">
       <div class="cp-theater-top">
@@ -1314,7 +1339,7 @@ function renderFriendRoom(): void {
         msgs.length === 0
           ? `<div class="cp-msg event">点上方按钮派猫去对方桌面，或发一句悄悄话吧</div>`
           : msgs
-              .map((m) => {
+              .map((m, idx) => {
                 const isText = m.kind === 'text' || m.kind === 'whisper';
                 const cls = !isText ? 'event' : m.mine ? 'mine' : 'theirs';
                 let displayText = m.body;
@@ -1329,6 +1354,23 @@ function renderFriendRoom(): void {
                   } catch {
                     displayText = m.kind === 'travel_reply' ? '寄出一份暖心手信回礼' : '寄出一张采风联名明信片';
                   }
+                } else if (!displayText) {
+                  const defaultLabel: Record<string, string> = {
+                    peek: `${m.mine ? '你' : displayName}派小猫在屏边探头偷瞄了一下`,
+                    mischief: `${m.mine ? '你' : displayName}派小猫钻上键盘抢键捣蛋`,
+                    offer: `${m.mine ? '你' : displayName}叼来一根小鱼干投喂贴贴`,
+                    coffee: `${m.mine ? '你' : displayName}递来一杯冰美式续命`,
+                    fireworks: `${m.mine ? '你' : displayName}一起放起了暖金摸鱼烟花`,
+                    sync_typing: `${m.mine ? '你' : displayName}发起了 60s 双猫同频狂打`,
+                  };
+                  displayText = defaultLabel[m.kind] || '发来一次串门互动';
+                }
+                const canReplay = !m.mine && REPLAYABLE_VISIT_KINDS.has(m.kind);
+                if (canReplay) {
+                  return `<div class="cp-msg-wrap ${cls === 'event' ? 'event-row' : ''}">
+                    <div class="cp-msg ${cls}">${esc(displayText)}</div>
+                    <button type="button" class="cp-msg-replay-btn" data-replay-msg="${idx}" title="在桌面重演这次串门动画">${ATELIER_ICONS.replay}<span>重播</span></button>
+                  </div>`;
                 }
                 return `<div class="cp-msg ${cls}">${esc(displayText)}</div>`;
               })
@@ -1336,7 +1378,7 @@ function renderFriendRoom(): void {
       }
     </div>
 
-    <div class="cp-chips" style="flex-shrink:0;">
+    <div class="cp-chips cp-chips-scroll" style="flex-shrink:0;">
       <button type="button" class="cp-chip" data-quick-msg="喝杯冰拿铁歇五分钟？">喝咖啡?</button>
       <button type="button" class="cp-chip" data-quick-msg="干饭时间到，楼下集合！">干饭了</button>
       <button type="button" class="cp-chip" data-quick-msg="摸会儿鱼，保护发际线">摸会儿鱼</button>
@@ -1356,6 +1398,26 @@ function renderFriendRoom(): void {
     editingAliasPeerId = null;
     activeView = 'friends';
     renderView();
+  });
+  document.getElementById('btn-missed-replay')?.addEventListener('click', () => {
+    if (!latestMissed) return;
+    void replayVisitOnDesktop(peer, latestMissed.kind, latestMissed.body);
+  });
+  document.getElementById('btn-missed-dismiss')?.addEventListener('click', () => {
+    consumeMissedVisitsForPeer(peer.id);
+    prog = loadProgression();
+    dismissedMissedPeerIds.add(peer.id);
+    broadcastProgression();
+    renderView();
+  });
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-replay-msg]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.replayMsg);
+      const targetMsg = msgs[idx];
+      if (targetMsg) {
+        void replayVisitOnDesktop(peer, targetMsg.kind, targetMsg.body);
+      }
+    });
   });
   document.getElementById('btn-room-alias-edit')?.addEventListener('click', () => {
     editingAliasPeerId = peer.id;
@@ -1415,8 +1477,8 @@ function renderStampBook(): void {
 
   bodyEl.innerHTML = `
     <div class="cp-room-bar">
-      <button type="button" class="cp-back-btn" id="btn-stamps-back">‹ 返回搭子</button>
-      <span class="cp-stamp">${ATELIER_ICONS.stamp} 已集齐 ${unlockedCount} / 9</span>
+      <button type="button" class="cp-back-btn" id="btn-stamps-back">‹ 返回我的猫咪</button>
+      <span class="cp-stamp">${ATELIER_ICONS.gift} 成长奖励 ${unlockedCount} / 9</span>
     </div>
 
     <div class="cp-mini-seg" style="width:100%;display:grid;grid-template-columns:1fr 1fr;padding:3px;">
@@ -1443,13 +1505,13 @@ function renderStampBook(): void {
             <div class="cp-postage-card ${unlocked ? 'unlocked' : 'locked'}">
               <div class="cp-postage-frame">
                 <img class="cp-postage-img" src="${stampArt}" alt="${esc(m.title)}" draggable="false" />
-                ${unlocked ? `<span class="cp-postage-seal">已盖章</span>` : `<span class="cp-postage-req">${esc(m.badge)}</span>`}
+                ${unlocked ? `<span class="cp-postage-seal">已解锁</span>` : `<span class="cp-postage-req">${esc(m.badge)}</span>`}
               </div>
               <strong class="cp-postage-title">${esc(m.title)}</strong>
               <small class="cp-postage-sub">${esc(m.subtitle)}</small>
               <div class="cp-mile-bar" style="margin-top:4px;"><div class="cp-mile-fill" style="width:${pct}%"></div></div>
               <div class="cp-postage-foot">
-                <span>${unlocked ? '已收入邮册' : `${Math.min(cur, m.target)}/${m.target}`}</span>
+                <span>${unlocked ? '已收入衣柜' : `${Math.min(cur, m.target)}/${m.target}`}</span>
                 ${
                   unlocked
                     ? `<button type="button" class="cp-link-btn" style="font-size:10.5px;" data-equip-reward="${m.id}">去使用 ›</button>`
@@ -1463,7 +1525,7 @@ function renderStampBook(): void {
   `;
 
   document.getElementById('btn-stamps-back')?.addEventListener('click', () => {
-    activeView = 'friends';
+    activeView = 'cats';
     renderView();
   });
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-track]').forEach((btn) => {
@@ -1495,103 +1557,328 @@ function renderStampBook(): void {
   });
 }
 
+function collectCatCapabilities(): Array<{ label: string; accent?: boolean }> {
+  const caps: Array<{ label: string; accent?: boolean }> = [];
+  if (isCustomCatId(settings.catBreed)) caps.push({ label: '专属捏脸', accent: true });
+  if (prog.equipped.headphones) caps.push({ label: '降噪耳机', accent: true });
+  else if (isRewardUnlocked(prog, 'headphones')) caps.push({ label: '耳机已解' });
+  if (prog.equipped.sunglasses) caps.push({ label: '琥珀墨镜', accent: true });
+  else if (isRewardUnlocked(prog, 'sunglasses')) caps.push({ label: '墨镜已解' });
+  if (prog.equipped.crown) caps.push({ label: '摸鱼皇冠', accent: true });
+  if (isRewardUnlocked(prog, 'move_coffee')) caps.push({ label: '递冰美式' });
+  if (isRewardUnlocked(prog, 'move_fireworks')) caps.push({ label: '齐放烟花' });
+  if (prog.equipped.keyboardTheme === 'matcha') caps.push({ label: '抹茶键盘' });
+  if (pluginSnapshot.enabled.includes('travel-frog')) caps.push({ label: '出门采风' });
+  if (caps.length === 0) {
+    caps.push({ label: '双爪拍键' }, { label: '桌面串门' });
+  }
+  return caps;
+}
+
 function renderCatsGallery(): void {
-  const bodyKey = getBodyPresetKey();
-  const kbTheme = prog.equipped.keyboardTheme === 'matcha' ? 'matcha' : settings.whiteKeyboard === false ? 'dark' : 'white';
+  const breedMeta = getBreedMeta(settings.catBreed);
+  const myName = (home?.profile.name || summary?.petName || breedMeta.name).trim();
+  const myId = home?.profile.id || summary?.petId || '';
+  const lv = getCatLevelInfo(prog.score);
+  const nextGoal = getNextMilestone(prog);
+  const unlockedCount = getUnlockedCount(prog);
+  const allCaps = collectCatCapabilities();
+  const visibleCaps = allCaps.slice(0, 4);
+  const extraCapCount = Math.max(0, allCaps.length - 4);
+
+  const hasCustomThumb = Boolean(getCustomCatThumb());
+  const quickBreeds: Array<{ id: string; label: string }> = hasCustomThumb
+    ? [
+        { id: CUSTOM_CAT_ID, label: '专属猫' },
+        { id: 'ragdoll', label: '布偶' },
+        { id: 'calico', label: '三花' },
+        { id: 'orange-tabby', label: '大橘' },
+        { id: 'black', label: '小黑' },
+      ]
+    : [
+        { id: 'ragdoll', label: '布偶' },
+        { id: 'calico', label: '三花' },
+        { id: 'orange-tabby', label: '大橘' },
+        { id: 'black', label: '小黑' },
+        { id: 'siamese', label: '暹罗' },
+      ];
+
+  const kbTheme =
+    prog.equipped.keyboardTheme === 'matcha'
+      ? 'matcha'
+      : settings.whiteKeyboard === false
+        ? 'dark'
+        : 'white';
   const hasMatcha = isRewardUnlocked(prog, 'kb_matcha');
   const hasGlasses = isRewardUnlocked(prog, 'sunglasses');
   const hasHeadset = isRewardUnlocked(prog, 'headphones');
   const hasCrown = isRewardUnlocked(prog, 'crown');
   const hasEngrave = isRewardUnlocked(prog, 'breed_sakura_mochi');
+  const bodyKey = getBodyPresetKey();
 
   bodyEl.innerHTML = `
-    <div class="cp-cat-grid">
-      ${ATELIER_CAT_CATALOG.map((c) => {
-        const locked = Boolean(c.unlockRewardId && !isRewardUnlocked(prog, c.unlockRewardId));
-        const selected = settings.catBreed === c.id;
-        return `
-          <button type="button" class="cp-cat-tile ${selected ? 'selected' : ''} ${locked ? 'locked' : ''}" data-pick-breed="${c.id}" title="${esc(c.unlockHint || c.vibe)}">
-            ${locked ? `<span class="cp-lock-badge">${ATELIER_ICONS.lock}</span>` : ''}
-            ${renderCatPortraitSvg(c.id, 46, selected ? settings.collarColor || 'none' : 'none')}
-            <strong>${esc(c.name.replace('猫', ''))}</strong>
-            <small>${esc(c.vibe)}</small>
-          </button>`;
-      }).join('')}
+    <!-- Section 1: Cat Identity Profile Card -->
+    <div class="cp-profile-card">
+      <div class="cp-profile-top">
+        <div class="cp-profile-avatar">
+          ${renderCatPortraitSvg(settings.catBreed, 44, settings.collarColor || 'none')}
+        </div>
+        <div class="cp-profile-meta">
+          ${
+            editingMyName
+              ? `<div class="cp-remark-inline">
+                   <input class="cp-remark-input" id="my-cat-name-input" value="${esc(myName)}" maxlength="12" placeholder="输入小猫昵称" />
+                   <button type="button" class="cp-remark-save" id="btn-save-my-name">保存</button>
+                 </div>`
+              : `<div class="cp-profile-name-row">
+                   <span class="cp-profile-name">${esc(myName)}</span>
+                   <button type="button" class="cp-remark-btn" id="btn-edit-my-name" title="修改小猫昵称（同步给好友）">${ATELIER_ICONS.pencil}</button>
+                   <span class="cp-lv-badge">Lv.${lv.level} ${esc(lv.title)}</span>
+                 </div>`
+          }
+          <div class="cp-profile-sub-row">
+            ${
+              myId
+                ? `<button type="button" class="cp-id-copy" id="btn-profile-copy-id" title="点此复制宠物 ID">ID ${esc(myId)} · 复制</button>`
+                : `<span class="cp-breed-pill">单机模式</span>`
+            }
+            <span class="cp-breed-pill">互动值 ${prog.score}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="cp-cap-row">
+        ${visibleCaps
+          .map((c) => `<span class="cp-cap-pill ${c.accent ? 'accent' : ''}">${esc(c.label)}</span>`)
+          .join('')}
+        ${extraCapCount > 0 ? `<span class="cp-cap-pill">+${extraCapCount}</span>` : ''}
+      </div>
     </div>
 
-    <div class="cp-card" style="gap:8px;">
-      <div class="cp-ctrl-row">
-        <span>猫咪身材</span>
-        <div class="cp-mini-seg">
-          <button type="button" class="${bodyKey === 'standard' ? 'active' : ''}" data-body="standard">修长</button>
-          <button type="button" class="${bodyKey === 'slim' ? 'active' : ''}" data-body="slim">幼猫</button>
-          <button type="button" class="${bodyKey === 'chubby' ? 'active' : ''}" data-body="chubby">圆润</button>
-        </div>
+    <!-- Section 2: Quick Breed Switch + Independent Cat Studio Entry -->
+    <div class="cp-card" style="gap:9px;">
+      <div class="cp-sec-head" style="padding:0;">
+        <span>快捷换猫与定制</span>
+        <button type="button" class="cp-link-btn" id="btn-toggle-all-breeds" style="font-size:11px;">
+          ${showAllBreeds ? '收起装扮 ▴' : '更多品种与桌搭 ▾'}
+        </button>
       </div>
 
-      <div class="cp-ctrl-row">
-        <span>65 机械键盘</span>
-        <div class="cp-mini-seg">
-          <button type="button" class="${kbTheme === 'white' ? 'active' : ''}" data-kb="white">奶油白</button>
-          <button type="button" class="${kbTheme === 'dark' ? 'active' : ''}" data-kb="dark">深空黑</button>
-          <button type="button" class="${kbTheme === 'matcha' ? 'active' : ''}" data-kb="matcha">${hasMatcha ? '抹茶' : `抹茶 ${ATELIER_ICONS.lock}`}</button>
-        </div>
+      <div class="cp-quick-breeds">
+        ${quickBreeds
+          .map((qb) => {
+            const sel = settings.catBreed === qb.id;
+            return `
+              <button type="button" class="cp-qbreed-btn ${sel ? 'selected' : ''}" data-pick-breed="${qb.id}">
+                ${renderCatPortraitSvg(qb.id, 34, sel ? settings.collarColor || 'none' : 'none')}
+                <span>${esc(qb.label)}</span>
+              </button>`;
+          })
+          .join('')}
       </div>
 
-      <div class="cp-ctrl-row">
-        <span>铃铛项圈</span>
-        <div class="cp-dots">
-          ${(['none', 'red', 'blue', 'pink', 'green'] as const)
-            .map((col) => {
-              const bg =
-                col === 'none'
-                  ? 'linear-gradient(135deg,#fff 46%,#e46835 48%,#e46835 52%,#fff 54%)'
-                  : col === 'red'
-                    ? '#e46835'
-                    : col === 'blue'
-                      ? '#3b8df5'
-                      : col === 'pink'
-                        ? '#ec6294'
-                        : '#2c8f5d';
-              return `<span class="cp-dot ${(settings.collarColor || 'none') === col ? 'active' : ''}" data-collar="${col}" style="background:${bg}"></span>`;
-            })
-            .join('')}
-        </div>
-      </div>
+      <button type="button" class="cp-studio-cta" id="btn-open-cat-studio">
+        ${ATELIER_ICONS.spark}<span>打开猫咪捏脸工坊 ›</span>
+      </button>
 
       ${
-        hasEngrave && settings.collarColor && settings.collarColor !== 'none'
-          ? `<div class="cp-ctrl-row">
-               <span>项圈刻字</span>
-               <div class="cp-remark-inline">
-                 <input class="cp-remark-input" id="collar-engrave-input" value="${esc(prog.equipped.collarTagText)}" placeholder="准点下班" maxlength="4" style="width:88px;" />
-                 <button type="button" class="cp-remark-save" id="btn-save-engrave">刻上</button>
+        showAllBreeds
+          ? `<div style="display:flex;flex-direction:column;gap:9px;padding-top:4px;border-top:1px dashed var(--cp-border);">
+               <div class="cp-cat-grid">
+                 ${ATELIER_CAT_CATALOG.map((c) => {
+                   const locked = Boolean(c.unlockRewardId && !isRewardUnlocked(prog, c.unlockRewardId));
+                   const selected = settings.catBreed === c.id;
+                   return `
+                     <button type="button" class="cp-cat-tile ${selected ? 'selected' : ''} ${locked ? 'locked' : ''}" data-pick-breed="${c.id}" title="${esc(c.unlockHint || c.vibe)}">
+                       ${locked ? `<span class="cp-lock-badge">${ATELIER_ICONS.lock}</span>` : ''}
+                       ${renderCatPortraitSvg(c.id, 40, selected ? settings.collarColor || 'none' : 'none')}
+                       <strong>${esc(c.name.replace('猫', ''))}</strong>
+                       <small>${esc(c.vibe)}</small>
+                     </button>`;
+                 }).join('')}
                </div>
+
+               <div class="cp-ctrl-row">
+                 <span>猫咪身材</span>
+                 <div class="cp-mini-seg">
+                   <button type="button" class="${bodyKey === 'standard' ? 'active' : ''}" data-body="standard">修长</button>
+                   <button type="button" class="${bodyKey === 'slim' ? 'active' : ''}" data-body="slim">幼猫</button>
+                   <button type="button" class="${bodyKey === 'chubby' ? 'active' : ''}" data-body="chubby">圆润</button>
+                 </div>
+               </div>
+
+               <div class="cp-ctrl-row">
+                 <span>65 机械键盘</span>
+                 <div class="cp-mini-seg">
+                   <button type="button" class="${kbTheme === 'white' ? 'active' : ''}" data-kb="white">奶油白</button>
+                   <button type="button" class="${kbTheme === 'dark' ? 'active' : ''}" data-kb="dark">深空黑</button>
+                   <button type="button" class="${kbTheme === 'matcha' ? 'active' : ''}" data-kb="matcha">${hasMatcha ? '抹茶' : `抹茶 ${ATELIER_ICONS.lock}`}</button>
+                 </div>
+               </div>
+
+               <div class="cp-ctrl-row">
+                 <span>铃铛项圈</span>
+                 <div class="cp-dots">
+                   ${(['none', 'red', 'blue', 'pink', 'green'] as const)
+                     .map((col) => {
+                       const bg =
+                         col === 'none'
+                           ? 'linear-gradient(135deg,#fff 46%,#e46835 48%,#e46835 52%,#fff 54%)'
+                           : col === 'red'
+                             ? '#e46835'
+                             : col === 'blue'
+                               ? '#3b8df5'
+                               : col === 'pink'
+                                 ? '#ec6294'
+                                 : '#2c8f5d';
+                       return `<span class="cp-dot ${(settings.collarColor || 'none') === col ? 'active' : ''}" data-collar="${col}" style="background:${bg}"></span>`;
+                     })
+                     .join('')}
+                 </div>
+               </div>
+
+               ${
+                 hasEngrave && settings.collarColor && settings.collarColor !== 'none'
+                   ? `<div class="cp-ctrl-row">
+                        <span>项圈刻字</span>
+                        <div class="cp-remark-inline">
+                          <input class="cp-remark-input" id="collar-engrave-input" value="${esc(prog.equipped.collarTagText)}" placeholder="准点下班" maxlength="4" style="width:88px;" />
+                          <button type="button" class="cp-remark-save" id="btn-save-engrave">刻上</button>
+                        </div>
+                      </div>`
+                   : ''
+               }
+
+               <div class="cp-ctrl-row">
+                 <span>奖励穿戴</span>
+                 <div class="cp-acc-pills">
+                   <button type="button" class="cp-chip ${prog.equipped.sunglasses ? 'active' : ''}" data-acc="sunglasses"><img src="${ATELIER_STAMP_ART.sunglasses}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 墨镜${hasGlasses ? '' : ATELIER_ICONS.lock}</button>
+                   <button type="button" class="cp-chip ${prog.equipped.headphones ? 'active' : ''}" data-acc="headphones"><img src="${ATELIER_STAMP_ART.headphones}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 耳机${hasHeadset ? '' : ATELIER_ICONS.lock}</button>
+                   <button type="button" class="cp-chip ${prog.equipped.crown ? 'active' : ''}" data-acc="crown"><img src="${ATELIER_STAMP_ART.crown}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 皇冠${hasCrown ? '' : ATELIER_ICONS.lock}</button>
+                 </div>
+               </div>
+
+               <button type="button" class="cp-btn" id="btn-feed-churu" style="width:100%;padding:7px;">
+                 <img src="${ATELIER_PROP_ART.fish}" alt="" width="18" height="18" style="width:18px;height:18px;object-fit:contain;" /><span>喂一根金枪鱼小鱼干猫条</span>
+               </button>
              </div>`
           : ''
       }
-
-      <div class="cp-ctrl-row">
-        <span>集章穿戴</span>
-        <div class="cp-acc-pills">
-          <button type="button" class="cp-chip ${prog.equipped.sunglasses ? 'active' : ''}" data-acc="sunglasses"><img src="${ATELIER_STAMP_ART.sunglasses}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 墨镜${hasGlasses ? '' : ATELIER_ICONS.lock}</button>
-          <button type="button" class="cp-chip ${prog.equipped.headphones ? 'active' : ''}" data-acc="headphones"><img src="${ATELIER_STAMP_ART.headphones}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 耳机${hasHeadset ? '' : ATELIER_ICONS.lock}</button>
-          <button type="button" class="cp-chip ${prog.equipped.crown ? 'active' : ''}" data-acc="crown"><img src="${ATELIER_STAMP_ART.crown}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 皇冠${hasCrown ? '' : ATELIER_ICONS.lock}</button>
-        </div>
-      </div>
     </div>
 
-    <button type="button" class="cp-btn primary" id="btn-feed-churu" style="width:100%;padding:9px;">
-      <img src="${ATELIER_PROP_ART.fish}" alt="" width="20" height="20" style="width:20px;height:20px;object-fit:contain;" /><span>喂一根金枪鱼小鱼干猫条</span>
-    </button>
+    <!-- Section 3: Compact Growth Rewards & Weekly Postcard Card -->
+    <div class="cp-growth-card">
+      <div class="cp-growth-head">
+        <div class="cp-growth-head-left">
+          <span class="cp-growth-ic">${ATELIER_ICONS.gift}</span>
+          <span>${
+            nextGoal.milestone
+              ? `下一档解锁：${esc(nextGoal.milestone.title)}`
+              : '全套 9 项成长奖励已解锁！'
+          }</span>
+        </div>
+        <span style="font-size:10.5px;color:var(--cp-ink-2);flex-shrink:0;">${
+          nextGoal.milestone
+            ? `${Math.min(nextGoal.current, nextGoal.target)}/${nextGoal.target}`
+            : '已集齐'
+        }</span>
+      </div>
+      <div class="cp-mile-bar"><div class="cp-mile-fill" style="width:${nextGoal.pct}%"></div></div>
+      <div class="cp-growth-pills">
+        <button type="button" class="cp-growth-pill-btn" id="btn-open-growth">
+          ${ATELIER_ICONS.gift}<span>成长奖励 ${unlockedCount}/9 ›</span>
+        </button>
+        <button type="button" class="cp-growth-pill-btn" id="btn-mycat-weekly">
+          ${ATELIER_ICONS.postcard}<span>周报明信片 ›</span>
+        </button>
+      </div>
+    </div>
   `;
+
+  // Wire Profile Card events
+  document.getElementById('btn-edit-my-name')?.addEventListener('click', () => {
+    editingMyName = true;
+    renderView();
+    const inp = document.getElementById('my-cat-name-input') as HTMLInputElement | null;
+    inp?.focus();
+    inp?.select();
+  });
+  const commitMyName = async () => {
+    const inp = document.getElementById('my-cat-name-input') as HTMLInputElement | null;
+    const nextName = (inp?.value || '').trim().slice(0, 12);
+    editingMyName = false;
+    if (!nextName) {
+      renderView();
+      return;
+    }
+    if (home?.profile) home.profile.name = nextName;
+    if (summary) summary.petName = nextName;
+    try {
+      if (isCustomCatId(settings.catBreed)) {
+        localStorage.setItem(CUSTOM_CAT_NAME_STORAGE_KEY, nextName);
+      }
+    } catch {}
+    try {
+      await invoke('social_rpc', { operation: 'profile', payload: { name: nextName } });
+    } catch {}
+    trackEvent('cat_rename', { len: nextName.length });
+    showToast(`小猫已改名为「${nextName}」并同步给搭子！`);
+    renderView();
+  };
+  document.getElementById('btn-save-my-name')?.addEventListener('click', () => void commitMyName());
+  document.getElementById('my-cat-name-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') void commitMyName();
+    else if (e.key === 'Escape') {
+      editingMyName = false;
+      renderView();
+    }
+  });
+  document.getElementById('btn-profile-copy-id')?.addEventListener('click', async () => {
+    if (!myId) return;
+    try {
+      await navigator.clipboard.writeText(myId);
+      showToast(`已复制宠物 ID：${myId}`);
+    } catch {}
+  });
+
+  // Wire Studio CTA & Expand toggle
+  document.getElementById('btn-open-cat-studio')?.addEventListener('click', async () => {
+    trackEvent('studio_open', { source: 'my_cat_tab' });
+    try {
+      await invoke('open_cat_studio_window');
+    } catch (err) {
+      showToast(`打开捏脸工坊失败：${String(err)}`, true);
+    }
+  });
+  document.getElementById('btn-toggle-all-breeds')?.addEventListener('click', () => {
+    showAllBreeds = !showAllBreeds;
+    renderView();
+  });
+
+  // Wire Growth Card
+  document.getElementById('btn-open-growth')?.addEventListener('click', () => {
+    activeView = 'stamps';
+    renderView();
+  });
+  document.getElementById('btn-mycat-weekly')?.addEventListener('click', () => {
+    void triggerWeeklyReportPoster();
+  });
 
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-pick-breed]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.pickBreed || 'ragdoll';
+      if (isCustomCatId(id)) {
+        playWarmAtelierSound('bell', Boolean(settings.soundMuted));
+        void invoke('apply_wardrobe_skin', { id }).catch(() => {
+          void applySettingsPatch({ catBreed: id });
+        });
+        settings.catBreed = id;
+        renderView();
+        return;
+      }
       const meta = getBreedMeta(id);
       if (meta.unlockRewardId && !isRewardUnlocked(prog, meta.unlockRewardId)) {
-        showToast(meta.unlockHint || '尚未解锁，请到「摸鱼集章册」查看条件');
+        showToast(meta.unlockHint || '尚未解锁，请到「成长奖励」查看条件');
         return;
       }
       playWarmAtelierSound('bell', Boolean(settings.soundMuted));
@@ -1781,6 +2068,7 @@ function renderAddFriendView(): void {
       const res = await invoke<{ link?: string }>('social_rpc', { operation: 'invite', payload: {} });
       const url = res?.link ? enrichInviteUrl(res.link) : 'https://lingjidan.cn/invite/';
       await navigator.clipboard.writeText(url);
+      trackEvent('invite_copy', { via: 'link' });
       showToast('邀请链接已复制，发给搭子粘贴即可互加！');
     } catch (e) {
       showToast(`生成链接失败：${String(e)}`, true);
@@ -1822,7 +2110,7 @@ function renderSettingsView(): void {
   bodyEl.innerHTML = `
     <div class="cp-room-bar">
       <button type="button" class="cp-back-btn" id="btn-set-back">‹ 返回</button>
-      <span class="cp-stamp">极简设置 · 6 项高频</span>
+      <span class="cp-stamp">常用设置</span>
     </div>
 
     <div class="cp-card" style="gap:9px;">
@@ -1859,11 +2147,19 @@ function renderSettingsView(): void {
         <span>桌宠缩放 (${scalePct}%)</span>
         <input type="range" id="rng-scale" min="45" max="110" value="${scalePct}" style="width:128px;accent-color:var(--cp-accent);" />
       </div>
+
+      <div class="cp-ctrl-row">
+        <div style="min-width:0;">
+          <span style="display:block;">匿名体验改进统计</span>
+          <small style="font-size:10px;color:var(--cp-ink-3);">仅统计功能热度，绝不采集按键与聊天</small>
+        </div>
+        <button type="button" class="cp-switch ${isAnalyticsEnabled() ? 'on' : ''}" id="sw-analytics"></button>
+      </div>
     </div>
 
     <div class="cp-card" style="gap:8px;">
       <div class="cp-sec-head" style="padding:0;"><span>小猫护照备份码（换电脑 10 秒无缝漫游）</span></div>
-      <div style="font-size:10.5px;color:var(--cp-ink-2);">无需注册账号，导出/粘贴口令即可同步全部搭子备注、互动值与 9 项集章解锁。</div>
+      <div style="font-size:10.5px;color:var(--cp-ink-2);">无需注册账号，导出/粘贴口令即可同步全部搭子备注、互动值与 9 项成长奖励。</div>
       <button type="button" class="cp-btn primary" id="btn-export-pass" style="width:100%;">一键复制我的小猫护照口令</button>
       <form class="cp-composer" id="cp-import-pass-form">
         <input class="cp-input" id="cp-import-pass-input" placeholder="粘贴 MOMOYU-PASS-... 口令恢复" />
@@ -1871,12 +2167,18 @@ function renderSettingsView(): void {
       </form>
     </div>
 
-    <div style="padding:2px 4px;font-size:10px;color:var(--cp-ink-3);line-height:1.45;">
-      ${
-        pluginSnapshot.isStorePackaged
-          ? '运行模式：微软商店版（合规懒加载分包 · 签名内容包自动同步）'
-          : `运行模式：官网直装版（Ed25519 签名热更 · 已启用 ${pluginSnapshot.enabled.length} 个扩展）`
-      }${hotContentPack?.packVersion ? ` · 内容包 ${esc(hotContentPack.packVersion)}` : ''}
+    <div style="padding:2px 4px;font-size:10.5px;color:var(--cp-ink-3);line-height:1.5;">
+      <div>当前版本 ${esc(versionLabel.textContent?.replace(/^摸摸鱼\s*/, '') || 'v0.6.0')} · 已领用 ${pluginSnapshot.enabled.length} 件小道具</div>
+      <details style="margin-top:4px;">
+        <summary style="cursor:pointer;color:var(--cp-ink-2);font-size:10px;outline:none;">关于与诊断信息</summary>
+        <div style="margin-top:3px;font-size:10px;color:var(--cp-ink-3);">
+          ${
+            pluginSnapshot.isStorePackaged
+              ? '分发渠道：微软商店版（自动更新）'
+              : '分发渠道：官网直装版（已开启安全签名校验）'
+          }${hotContentPack?.packVersion ? ` · 资料集 ${esc(hotContentPack.packVersion)}` : ''}
+        </div>
+      </details>
     </div>
   `;
 
@@ -1917,6 +2219,12 @@ function renderSettingsView(): void {
     void applySettingsPatch({ scale: Math.max(0.45, Math.min(1.1, val)) });
     renderView();
   });
+  document.getElementById('sw-analytics')?.addEventListener('click', () => {
+    const next = !isAnalyticsEnabled();
+    setAnalyticsEnabled(next);
+    showToast(next ? '已开启匿名体验改进统计，感谢帮助摸摸鱼变更好' : '已关闭匿名统计，不会再上报任何数据');
+    renderView();
+  });
 
   document.getElementById('btn-export-pass')?.addEventListener('click', async () => {
     const token = exportCatPassport({
@@ -1949,122 +2257,169 @@ function renderSettingsView(): void {
   });
 }
 
-function renderToolboxView(): void {
+const TOOLBOX_CURATED_HOT_ORDER: Record<string, number> = {
+  'travel-frog': 100,
+  'offwork-clock': 95,
+  'desk-weather': 90,
+  'desk-calendar': 85,
+  'focus-timer': 80,
+};
+
+const TOOLBOX_CURATED_NEW_ORDER: Record<string, number> = {
+  'desk-weather': 100,
+  'desk-calendar': 95,
+  'offwork-clock': 90,
+  'travel-frog': 85,
+  'focus-timer': 80,
+};
+
+const TOOLBOX_FUZZY_ALIASES: Record<string, string> = {
+  'travel-frog': '旅行青蛙 采风 明信片 手信 背包 出门 寄信 lvxing qingwa',
+  'offwork-clock': '下班倒计时 加班 暖灯 发薪日 工资 倒计时 xiaban djs faxin',
+  'desk-calendar': '暖纸桌历 月历 日历 节假日 小长假 放假 小记 rili zhuoli',
+  'desk-weather': '窗边小天气 天气 温度 下雨 带伞 穿搭 预报 tianqi',
+  'focus-timer': '番茄喝水钟 番茄钟 专注 喝水 久坐 计时器 fanqie heshui',
+};
+
+function matchesToolboxQuery(item: ReturnType<typeof buildMergedToolboxCatalog>[number], rawQ: string): boolean {
+  const q = rawQ.trim().toLowerCase();
+  if (!q) return true;
+  const hay = `${item.id} ${item.name} ${item.subtitle} ${item.badge} ${TOOLBOX_FUZZY_ALIASES[item.id] || ''}`.toLowerCase();
+  if (hay.includes(q)) return true;
+  // Character subsequence fuzzy match (e.g. "旅蛙" matches "旅行青蛙")
+  const tokens = q.split(/\s+/).filter(Boolean);
+  return tokens.every((tok) => {
+    if (hay.includes(tok)) return true;
+    let pos = 0;
+    for (const ch of tok) {
+      const idx = hay.indexOf(ch, pos);
+      if (idx < 0) return false;
+      pos = idx + 1;
+    }
+    return true;
+  });
+}
+
+function ensurePluginStatsLoaded(): void {
+  const now = Date.now();
+  if (now - pluginStatsLoadedAt < 60_000) return;
+  pluginStatsLoadedAt = now;
+  void fetchPluginPopularityStats().then((stats) => {
+    if (Object.keys(stats).length > 0) {
+      pluginStats = stats;
+      if (activeView === 'toolbox') renderToolboxListOnly();
+    }
+  });
+}
+
+function buildToolboxListHtml(): string {
   const catalog = buildMergedToolboxCatalog(pluginSnapshot);
-  const equipped = catalog.filter((c) => pluginSnapshot.enabled.includes(c.id));
-  const shelf = catalog.filter((c) => !pluginSnapshot.enabled.includes(c.id));
+  const q = toolboxQuery.trim();
+  let filtered = catalog.filter((item) => matchesToolboxQuery(item, q));
 
-  const renderCard = (item: (typeof catalog)[number], isEquipped: boolean) => {
-    const faultReason = pluginSnapshot.faulted[item.id];
-    const isBusy = busyPluginId === item.id;
-    const installedOta = pluginSnapshot.installedOta[item.id];
-    const isOtaInstalled = Boolean(installedOta);
-    const hasOtaUpdate = Boolean(
-      isEquipped &&
-        item.delivery === 'signed-ota' &&
-        installedOta &&
-        item.version &&
-        installedOta.version !== item.version,
+  if (toolboxSort === 'installed') {
+    filtered = filtered.filter((item) => pluginSnapshot.enabled.includes(item.id));
+  } else if (toolboxSort === 'new') {
+    filtered.sort(
+      (a, b) => (TOOLBOX_CURATED_NEW_ORDER[b.id] || 50) - (TOOLBOX_CURATED_NEW_ORDER[a.id] || 50),
     );
-    const deliveryLabel = hasOtaUpdate
-      ? `已备好 v${installedOta.version} · 可升至 v${item.version}`
-      : isOtaInstalled
-        ? `已备好 · v${installedOta.version}`
-        : item.sizeHint;
+  } else {
+    filtered.sort((a, b) => {
+      const aCats = pluginStats[a.id]?.activeCats || 0;
+      const bCats = pluginStats[b.id]?.activeCats || 0;
+      if (bCats !== aCats) return bCats - aCats;
+      return (TOOLBOX_CURATED_HOT_ORDER[b.id] || 50) - (TOOLBOX_CURATED_HOT_ORDER[a.id] || 50);
+    });
+  }
 
-    return `
-      <div class="cp-tool-card ${isEquipped ? 'is-equipped' : ''} ${faultReason ? 'is-faulted' : ''}">
-        <div class="cp-tool-head">
-          <span class="cp-tool-icon">${getToolIconSvg(item.iconKey)}</span>
-          <div class="cp-tool-meta">
-            <div class="cp-tool-title-row">
-              <strong>${esc(item.name)}</strong>
-              <span class="cp-breed-pill">${esc(item.badge)}</span>
+  const showTopBadges = toolboxSort === 'hot' && !q;
+
+  if (filtered.length === 0) {
+    return `<div class="cp-card" style="text-align:center;padding:18px 12px;color:var(--cp-ink-2);font-size:11.5px;">
+      ${
+        toolboxSort === 'installed' && !q
+          ? '还没有领用小道具，切到「热门」挑一件放上桌面吧～'
+          : `没找到和「${esc(q)}」相关的道具，试试搜“旅行”“天气”或“倒计时”`
+      }
+    </div>`;
+  }
+
+  return filtered
+    .map((item, idx) => {
+      const isEquipped = pluginSnapshot.enabled.includes(item.id);
+      const faultReason = pluginSnapshot.faulted[item.id];
+      const isBusy = busyPluginId === item.id;
+      const installedOta = pluginSnapshot.installedOta[item.id];
+      const hasOtaUpdate = Boolean(
+        isEquipped &&
+          item.delivery === 'signed-ota' &&
+          installedOta &&
+          item.version &&
+          installedOta.version !== item.version,
+      );
+      const rankNum = showTopBadges && idx < 3 ? idx + 1 : 0;
+      const activeCats = pluginStats[item.id]?.activeCats || 0;
+      const isNewTool = (TOOLBOX_CURATED_NEW_ORDER[item.id] || 0) >= 90;
+      const cleanBadge = (raw: string): string => {
+        if (/热更|OTA/i.test(raw)) return '焕新推荐';
+        if (/云端/.test(raw)) return '新上架';
+        return raw;
+      };
+      const popularityText = hasOtaUpdate
+        ? `有新版可刷新体验`
+        : formatPopularityBadge(activeCats, isNewTool);
+
+      return `
+        <div class="cp-tool-card ${isEquipped ? 'is-equipped' : ''} ${faultReason ? 'is-faulted' : ''} ${rankNum > 0 ? 'has-rank' : ''}">
+          ${rankNum > 0 ? `<span class="cp-rank-badge r${rankNum}">TOP ${rankNum}</span>` : ''}
+          <div class="cp-tool-head">
+            <span class="cp-tool-icon">${getToolIconSvg(item.iconKey)}</span>
+            <div class="cp-tool-meta">
+              <div class="cp-tool-title-row">
+                <strong>${esc(item.name)}</strong>
+                <span class="cp-breed-pill">${esc(cleanBadge(item.badge))}</span>
+              </div>
+              <div class="cp-tool-desc">${esc(item.subtitle)}</div>
             </div>
-            <div class="cp-tool-desc">${esc(item.subtitle)}</div>
           </div>
-        </div>
-        ${
-          faultReason
-            ? `<div style="font-size:10.5px;color:var(--cp-red);line-height:1.4;">已隔离保护主猫：${esc(faultReason)}</div>`
-            : ''
-        }
-        <div class="cp-tool-foot">
-          <span class="cp-tool-size">${esc(deliveryLabel)}</span>
-          <div class="cp-tool-acts">
-            ${
-              faultReason
-                ? `<button type="button" class="cp-btn" style="padding:4px 9px;font-size:11px;" data-recover-plugin="${esc(item.id)}">恢复</button>
-                   <button type="button" class="cp-btn" style="padding:4px 9px;font-size:11px;" data-disable-plugin="${esc(item.id)}">收起卸载</button>`
-                : isEquipped
-                  ? `${
-                      hasOtaUpdate
-                        ? `<button type="button" class="cp-btn" style="padding:4px 9px;font-size:11px;border-color:var(--cp-accent);color:var(--cp-accent);background:var(--cp-accent-soft);" data-upgrade-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>${isBusy ? '升级中…' : `升至 v${esc(item.version)}`}</button>`
-                        : ''
-                    }
-                     <button type="button" class="cp-btn primary" style="padding:4px 10px;font-size:11px;" data-open-plugin-btn="${esc(item.id)}">打开使用</button>
-                     <button type="button" class="cp-btn" style="padding:4px 9px;font-size:11px;" data-disable-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>收起</button>`
-                  : `<button type="button" class="cp-btn primary" style="padding:4px 11px;font-size:11px;" data-enable-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>${isBusy ? '装入中…' : '+ 领上桌面'}</button>`
-            }
+          ${
+            faultReason
+              ? `<div style="font-size:10.5px;color:var(--cp-red);line-height:1.4;">已隔离保护主猫：${esc(faultReason)}</div>`
+              : ''
+          }
+          <div class="cp-tool-foot">
+            <span class="cp-tool-size">${esc(popularityText)}</span>
+            <div class="cp-tool-acts">
+              ${
+                faultReason
+                  ? `<button type="button" class="cp-btn cp-tool-act-btn" data-recover-plugin="${esc(item.id)}">恢复</button>
+                     <button type="button" class="cp-btn cp-tool-act-btn" data-disable-plugin="${esc(item.id)}">收起</button>`
+                  : isEquipped
+                    ? hasOtaUpdate
+                      ? `<button type="button" class="cp-btn primary cp-tool-act-btn" data-upgrade-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>${isBusy ? '更新中…' : '更新'}</button>
+                         <button type="button" class="cp-btn cp-tool-act-btn" data-disable-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>收起</button>`
+                      : `<button type="button" class="cp-btn primary cp-tool-act-btn" data-open-plugin-btn="${esc(item.id)}">打开</button>
+                         <button type="button" class="cp-btn cp-tool-act-btn" data-disable-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>收起</button>`
+                    : `<button type="button" class="cp-btn primary cp-tool-act-btn" data-enable-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>${isBusy ? '装入中…' : '+ 领上桌面'}</button>`
+              }
+            </div>
           </div>
-        </div>
-      </div>`;
-  };
+        </div>`;
+    })
+    .join('');
+}
 
-  bodyEl.innerHTML = `
-    <div class="cp-room-bar">
-      <button type="button" class="cp-back-btn" id="btn-toolbox-back">‹ 返回搭子</button>
-      <span class="cp-stamp">${ATELIER_ICONS.toolbox} 已领 ${equipped.length} 件</span>
-    </div>
-
-    <div class="cp-card" style="gap:4px;padding:9px 12px;background:var(--cp-soft);box-shadow:none;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-        <strong style="font-size:11.5px;">小道具抽屉 · 随取随用</strong>
-        <button type="button" class="cp-link-btn" id="btn-sync-catalog" style="font-size:10.5px;">看看新道具</button>
-      </div>
-      <small style="font-size:10.5px;color:var(--cp-ink-2);line-height:1.45;">
-        不领的道具会安静收在抽屉里，随时领用、随时收起，桌面永远保持清爽。
-      </small>
-    </div>
-
-    ${
-      equipped.length > 0
-        ? `<div class="cp-sec-head"><span>已放到桌面 (${equipped.length})</span></div>
-           ${equipped.map((item) => renderCard(item, true)).join('')}`
-        : ''
-    }
-
-    <div class="cp-sec-head"><span>道具架 · 按需领取 (${shelf.length})</span></div>
-    ${
-      shelf.length === 0
-        ? `<div class="cp-card" style="text-align:center;padding:14px 12px;color:var(--cp-ink-2);font-size:11px;">道具架上的小玩具都已领到桌面啦！</div>`
-        : shelf.map((item) => renderCard(item, false)).join('')
-    }
-  `;
-
-  document.getElementById('btn-toolbox-back')?.addEventListener('click', () => {
-    activeView = 'friends';
-    renderView();
-  });
-  document.getElementById('btn-sync-catalog')?.addEventListener('click', async () => {
-    try {
-      pluginSnapshot = await syncPluginCatalog();
-      showToast(`道具架已同步${pluginSnapshot.catalogVersion ? `（${pluginSnapshot.catalogVersion}）` : ''} ✓`);
-    } catch {
-      showToast('当前道具架已是最新 ✓');
-    }
-    renderView();
-  });
-
-  bodyEl.querySelectorAll<HTMLButtonElement>('[data-enable-plugin]').forEach((btn) => {
+function wireToolboxCardEvents(container: HTMLElement): void {
+  container.querySelectorAll<HTMLButtonElement>('[data-enable-plugin]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.dataset.enablePlugin || '';
       if (!id || busyPluginId) return;
       busyPluginId = id;
-      renderView();
+      renderToolboxListOnly();
       try {
         pluginSnapshot = await enableToolboxPlugin(id);
         const mod = await pluginRuntime.ensureLoaded(id, pluginSnapshot, handlePluginFault);
+        trackEvent('plugin_enable', { pluginId: id });
         if (mod) {
           playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
           activePluginId = id;
@@ -2080,21 +2435,22 @@ function renderToolboxView(): void {
     });
   });
 
-  bodyEl.querySelectorAll<HTMLButtonElement>('[data-upgrade-plugin]').forEach((btn) => {
+  container.querySelectorAll<HTMLButtonElement>('[data-upgrade-plugin]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.dataset.upgradePlugin || '';
       if (!id || busyPluginId) return;
       busyPluginId = id;
-      renderView();
+      renderToolboxListOnly();
       try {
         pluginRuntime.unload(id);
         pluginSnapshot = await enableToolboxPlugin(id);
         const mod = await pluginRuntime.ensureLoaded(id, pluginSnapshot, handlePluginFault);
+        trackEvent('plugin_enable', { pluginId: id, upgrade: true });
         if (mod) {
           playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
           activePluginId = id;
           activeView = 'plugin';
-          showToast(`道具已免重装热升级至 v${pluginSnapshot.installedOta[id]?.version || mod.version}！`);
+          showToast(`道具已免重装热升级至新版！`);
         }
       } catch (err) {
         showToast(`升级失败：${String(err)}`, true);
@@ -2105,22 +2461,23 @@ function renderToolboxView(): void {
     });
   });
 
-  bodyEl.querySelectorAll<HTMLButtonElement>('[data-open-plugin-btn]').forEach((btn) => {
+  container.querySelectorAll<HTMLButtonElement>('[data-open-plugin-btn]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.openPluginBtn || '';
       if (!id) return;
+      trackEvent('plugin_open', { pluginId: id });
       activePluginId = id;
       activeView = 'plugin';
       renderView();
     });
   });
 
-  bodyEl.querySelectorAll<HTMLButtonElement>('[data-disable-plugin]').forEach((btn) => {
+  container.querySelectorAll<HTMLButtonElement>('[data-disable-plugin]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.dataset.disablePlugin || '';
       if (!id || busyPluginId) return;
       busyPluginId = id;
-      renderView();
+      renderToolboxListOnly();
       try {
         const mod = pluginRuntime.getLoaded(id);
         if (mod?.onDisable) {
@@ -2129,8 +2486,9 @@ function renderToolboxView(): void {
         pluginRuntime.unload(id);
         pluginSnapshot = await disableToolboxPlugin(id, true);
         if (activePluginId === id) activePluginId = null;
+        trackEvent('plugin_disable', { pluginId: id });
         playWarmAtelierSound('boop', Boolean(settings.soundMuted));
-        showToast('已收起道具并释放本地空间，桌面恢复极简清净');
+        showToast('已收起道具，桌面恢复极简清净');
       } catch (err) {
         showToast(`收起失败：${String(err)}`, true);
       } finally {
@@ -2140,7 +2498,7 @@ function renderToolboxView(): void {
     });
   });
 
-  bodyEl.querySelectorAll<HTMLButtonElement>('[data-recover-plugin]').forEach((btn) => {
+  container.querySelectorAll<HTMLButtonElement>('[data-recover-plugin]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.dataset.recoverPlugin || '';
       if (!id) return;
@@ -2151,6 +2509,136 @@ function renderToolboxView(): void {
       renderView();
     });
   });
+}
+
+function renderToolboxListOnly(): void {
+  const host = document.getElementById('cp-tb-list-host');
+  if (!host) {
+    renderToolboxView();
+    return;
+  }
+  host.innerHTML = buildToolboxListHtml();
+  wireToolboxCardEvents(host);
+}
+
+function renderToolboxView(): void {
+  ensurePluginStatsLoaded();
+  const activePluginStripsHtml = pluginSnapshot.enabled
+    .map((id) => {
+      if (pluginSnapshot.faulted[id]) return '';
+      const mod = pluginRuntime.getLoaded(id);
+      if (!mod) return '';
+      return (
+        pluginRuntime.safeRenderStrip(mod, createPluginHost(id), (pid, reason) => {
+          void handlePluginFault(pid, reason);
+        }) || ''
+      );
+    })
+    .filter(Boolean)
+    .join('');
+
+  bodyEl.innerHTML = `
+    <div class="cp-tb-search">
+      ${ATELIER_ICONS.search}
+      <input id="cp-tb-search-input" type="text" value="${esc(toolboxQuery)}" placeholder="搜道具，如 倒计时、旅行、天气…" />
+      ${toolboxQuery ? `<button type="button" class="cp-tb-clear" id="cp-tb-clear-btn" title="清空搜索">×</button>` : ''}
+    </div>
+
+    <div class="cp-tb-sort-row">
+      <div class="cp-tb-sort-pills">
+        <button type="button" class="cp-sort-pill ${toolboxSort === 'hot' ? 'active' : ''}" data-tb-sort="hot">热门</button>
+        <button type="button" class="cp-sort-pill ${toolboxSort === 'new' ? 'active' : ''}" data-tb-sort="new">最新</button>
+        <button type="button" class="cp-sort-pill ${toolboxSort === 'installed' ? 'active' : ''}" data-tb-sort="installed">已领用 (${pluginSnapshot.enabled.length})</button>
+      </div>
+      <button type="button" class="cp-link-btn" id="btn-sync-catalog" style="font-size:10.5px;">看看新道具</button>
+    </div>
+
+    ${
+      activePluginStripsHtml
+        ? `<div class="cp-desk-mounted-wrap" id="cp-desk-mounted-wrap">${activePluginStripsHtml}</div>`
+        : ''
+    }
+
+    <div id="cp-tb-list-host" style="display:flex;flex-direction:column;gap:9px;">
+      ${buildToolboxListHtml()}
+    </div>
+  `;
+
+  const searchInp = document.getElementById('cp-tb-search-input') as HTMLInputElement | null;
+  searchInp?.addEventListener('input', () => {
+    toolboxQuery = searchInp.value;
+    const clearBtn = document.getElementById('cp-tb-clear-btn');
+    if (toolboxQuery && !clearBtn) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cp-tb-clear';
+      btn.id = 'cp-tb-clear-btn';
+      btn.title = '清空搜索';
+      btn.textContent = '×';
+      btn.addEventListener('click', () => {
+        toolboxQuery = '';
+        renderToolboxView();
+      });
+      searchInp.parentElement?.appendChild(btn);
+    } else if (!toolboxQuery && clearBtn) {
+      clearBtn.remove();
+    }
+    renderToolboxListOnly();
+    if (emptySearchTimer !== null) window.clearTimeout(emptySearchTimer);
+    const trimmed = toolboxQuery.trim();
+    if (trimmed) {
+      emptySearchTimer = window.setTimeout(() => {
+        const matches = buildMergedToolboxCatalog(pluginSnapshot).filter((item) =>
+          matchesToolboxQuery(item, trimmed),
+        );
+        if (matches.length === 0) {
+          trackEvent('toolbox_search_empty', { q: trimmed.slice(0, 20) });
+        }
+      }, 600);
+    }
+  });
+  document.getElementById('cp-tb-clear-btn')?.addEventListener('click', () => {
+    toolboxQuery = '';
+    renderToolboxView();
+  });
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-tb-sort]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      toolboxSort = (btn.dataset.tbSort as 'hot' | 'new' | 'installed') || 'hot';
+      renderToolboxView();
+    });
+  });
+
+  document.getElementById('btn-sync-catalog')?.addEventListener('click', async () => {
+    try {
+      pluginSnapshot = await syncPluginCatalog();
+      pluginStatsLoadedAt = 0;
+      ensurePluginStatsLoaded();
+      showToast('百宝箱已同步最新道具 ✓');
+    } catch {
+      showToast('当前百宝箱已是最新 ✓');
+    }
+    renderView();
+  });
+
+  // Bind enabled daily tool quick strips at top of Toolbox
+  const mountedWrap = document.getElementById('cp-desk-mounted-wrap');
+  if (mountedWrap) {
+    for (const id of pluginSnapshot.enabled) {
+      if (pluginSnapshot.faulted[id]) continue;
+      const mod = pluginRuntime.getLoaded(id);
+      if (mod?.bindStatusStrip) {
+        try {
+          mod.bindStatusStrip(mountedWrap, createPluginHost(id));
+        } catch (err) {
+          void handlePluginFault(id, `状态条交互异常：${String(err)}`);
+        }
+      }
+    }
+  }
+
+  const listHost = document.getElementById('cp-tb-list-host');
+  if (listHost) wireToolboxCardEvents(listHost);
 }
 
 function renderPluginView(): void {
@@ -2196,18 +2684,22 @@ function renderView(): void {
 // Header & Tab Controls
 document.getElementById('btn-identity')?.addEventListener('click', () => {
   activeView = activeView === 'cats' ? 'friends' : 'cats';
+  trackEvent('tab_switch', { tab: activeView });
   renderView();
 });
 tabFriendsBtn.addEventListener('click', () => {
   activeView = 'friends';
+  trackEvent('tab_switch', { tab: 'friends' });
   renderView();
 });
 tabCatsBtn.addEventListener('click', () => {
   activeView = 'cats';
+  trackEvent('tab_switch', { tab: 'cats' });
   renderView();
 });
-btnToolbox.addEventListener('click', () => {
-  activeView = activeView === 'toolbox' ? 'friends' : 'toolbox';
+tabToolboxBtn.addEventListener('click', () => {
+  activeView = 'toolbox';
+  trackEvent('tab_switch', { tab: 'toolbox' });
   renderView();
 });
 btnDnd.addEventListener('click', async () => {
@@ -2217,10 +2709,11 @@ btnDnd.addEventListener('click', async () => {
   } catch {}
   if (home) home.profile.dnd = nextDnd;
   if (summary) summary.dnd = nextDnd;
+  trackEvent('dnd_toggle', { on: nextDnd });
   void emit('momoyu-social-dnd-changed', { dnd: nextDnd }).catch(() => {});
   void invoke('social_rpc', { operation: 'profile', payload: { dnd: nextDnd } }).catch(() => {});
   renderChrome();
-  showToast(nextDnd ? '免打扰已开启（猫耳亮起淡金小弯月，来访自动留痕补播）' : '免打扰已关闭，恢复实时串门');
+  showToast(nextDnd ? '免打扰已开启（猫耳亮起淡金小弯月，来访自动留痕）' : '免打扰已关闭，恢复实时串门');
 });
 btnSettings.addEventListener('click', () => {
   activeView = activeView === 'settings' ? 'friends' : 'settings';
@@ -2397,14 +2890,27 @@ async function boot(): Promise<void> {
           activeView = 'toolbox';
         }
       } else if (tab === 'cats') activeView = 'cats';
+      else if (tab === 'toolbox') activeView = 'toolbox';
       else if (tab === 'settings') activeView = 'settings';
       else if (tab === 'room' && ev.payload?.peerId) {
         selectedPeerId = ev.payload.peerId;
+        dismissedMissedPeerIds.delete(selectedPeerId);
         activeView = 'room';
         void loadRoomMessages(selectedPeerId);
       } else {
         activeView = 'friends';
       }
+      renderView();
+    });
+  } catch {}
+
+  try {
+    await listen<{ name?: string; id?: string }>('momoyu-custom-cat-saved', async () => {
+      try {
+        const loaded = await invoke<Partial<AppSettings>>('get_settings');
+        if (loaded) settings = { ...settings, ...loaded };
+      } catch {}
+      await refreshHome(true);
       renderView();
     });
   } catch {}

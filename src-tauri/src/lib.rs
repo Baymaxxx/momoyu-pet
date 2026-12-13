@@ -2977,6 +2977,89 @@ async fn open_friends_window(app: AppHandle) -> Result<(), String> {
     open_companion_panel(app, Some("friends".to_string()), None, Some(true)).await
 }
 
+#[tauri::command]
+async fn hide_companion_panel_briefly(app: AppHandle, duration_ms: Option<u64>) -> Result<(), String> {
+    if let Some(menu) = app.get_webview_window("menu") {
+        let _ = menu.hide();
+    }
+    let ms = duration_ms.unwrap_or(3600).clamp(1200, 8000);
+    let app_restore = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(ms));
+        let app_inner = app_restore.clone();
+        let _ = app_restore.run_on_main_thread(move || {
+            if let Some(menu) = app_inner.get_webview_window("menu") {
+                let _ = menu.show();
+            }
+        });
+    });
+    Ok(())
+}
+
+#[tauri::command]
+async fn open_cat_studio_window(app: AppHandle) -> Result<(), String> {
+    // hide menu before opening cat studio so 344px popup never blocks the 780x560 stage
+    if let Some(menu) = app.get_webview_window("menu") {
+        let _ = menu.hide();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(mtm) = objc2::MainThreadMarker::new() {
+            let ns_app = objc2_app_kit::NSApplication::sharedApplication(mtm);
+            #[allow(deprecated)]
+            ns_app.activateIgnoringOtherApps(true);
+        }
+    }
+    if let Some(existing) = app.get_webview_window("cat-studio") {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        let _ = app.emit_to("cat-studio", "momoyu-cat-studio-opened", ());
+        return Ok(());
+    }
+
+    #[cfg(windows)]
+    let use_transparent = !win_needs_win7_ulw();
+    #[cfg(not(windows))]
+    let use_transparent = true;
+
+    let win = tauri::WebviewWindowBuilder::new(
+        &app,
+        "cat-studio",
+        tauri::WebviewUrl::App("cat-studio.html".into()),
+    )
+    .title("摸摸鱼 · 猫咪捏脸工坊")
+    .inner_size(780.0, 560.0)
+    .center()
+    .decorations(false)
+    .resizable(false)
+    .transparent(use_transparent)
+    .shadow(true)
+    .always_on_top(false)
+    .visible(false)
+    .additional_browser_args(WEBVIEW_BROWSER_ARGS)
+    .build()
+    .map_err(|e| format!("无法打开猫咪捏脸工坊：{e}"))?;
+
+    #[cfg(windows)]
+    win_apply_webview_low_memory(&win);
+    #[cfg(target_os = "macos")]
+    macos_window::apply_webview_low_memory(&win);
+    #[cfg(target_os = "linux")]
+    linux_webview::apply_low_memory(&win);
+
+    let _ = win.show();
+    let _ = win.set_focus();
+    Ok(())
+}
+
+#[tauri::command]
+fn close_cat_studio_window(app: AppHandle) {
+    if let Some(win) = app.get_webview_window("cat-studio") {
+        let _ = win.close();
+    }
+}
+
 #[allow(dead_code)]
 fn open_friends_window_on_main(app: &AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -11938,6 +12021,9 @@ pub fn run() {
             open_context_menu,
             close_context_menu,
             open_companion_panel,
+            hide_companion_panel_briefly,
+            open_cat_studio_window,
+            close_cat_studio_window,
             set_companion_pinned,
             open_friends_window,
             social_status,

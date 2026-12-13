@@ -183,8 +183,41 @@ export const ATELIER_CAT_CATALOG: CatPortraitMeta[] = [
   },
 ];
 
+export const CUSTOM_CAT_THUMB_STORAGE_KEY = 'momoyu_custom_cat_thumb_v1';
+export const CUSTOM_CAT_NAME_STORAGE_KEY = 'momoyu_custom_cat_name_v1';
+export const CUSTOM_CAT_ID = 'momoyu-custom-cat-2d';
+
+export function isCustomCatId(breedId?: string): boolean {
+  const k = (breedId || '').trim().toLowerCase();
+  return k === CUSTOM_CAT_ID || k.startsWith('momoyu-custom-cat') || k.startsWith('plaza-');
+}
+
+export function getCustomCatThumb(): string | null {
+  try {
+    const raw = localStorage.getItem(CUSTOM_CAT_THUMB_STORAGE_KEY);
+    if (raw && raw.startsWith('data:image/')) return raw;
+  } catch {}
+  return null;
+}
+
+export function getCustomCatSavedName(): string {
+  try {
+    const raw = (localStorage.getItem(CUSTOM_CAT_NAME_STORAGE_KEY) || '').trim();
+    if (raw) return raw;
+  } catch {}
+  return '定制小猫';
+}
+
 export function getBreedMeta(breedId?: string): CatPortraitMeta {
   const k = (breedId || 'ragdoll').trim().toLowerCase();
+  if (isCustomCatId(k)) {
+    return {
+      ...ATELIER_CAT_CATALOG[0],
+      id: k,
+      name: getCustomCatSavedName(),
+      vibe: '专属捏脸',
+    };
+  }
   return ATELIER_CAT_CATALOG.find((x) => x.id === k) ?? ATELIER_CAT_CATALOG[0];
 }
 
@@ -200,7 +233,11 @@ export const ATELIER_ICONS = {
   mute: `<svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="M4 8H7.2L11.4 4.5V15.5L7.2 12H4V8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14 8L17 12M17 8L14 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
   moon: `<svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="M15.4 12.9A6.4 6.4 0 0 1 7.1 4.6a6.4 6.4 0 1 0 8.3 8.3Z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
   pin: `<svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="M7.5 3.5H12.5L11.7 8.5L14.3 11.2V12.5H5.7V11.2L8.3 8.5L7.5 3.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 12.5V17" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
-  gear: `<svg width="14" height="14" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="2.6" stroke="currentColor" stroke-width="1.5"/><path d="M10 3.2V5M10 15V16.8M3.2 10H5M15 10H16.8M5.2 5.2L6.5 6.5M13.5 13.5L14.8 14.8M14.8 5.2L13.5 6.5M6.5 13.5L5.2 14.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  gear: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M10.3 2.4h3.4l.7 2.5a7.7 7.7 0 0 1 2 .8l2.2-1.3 2.4 2.4-1.3 2.2c.3.6.6 1.3.8 2l2.5.7v3.4l-2.5.7c-.2.7-.5 1.4-.8 2l1.3 2.2-2.4 2.4-2.2-1.3c-.6.3-1.3.6-2 .8l-.7 2.5h-3.4l-.7-2.5a7.7 7.7 0 0 1-2-.8l-2.2 1.3-2.4-2.4 1.3-2.2a7.7 7.7 0 0 1-.8-2L1 13.7v-3.4l2.5-.7c.2-.7.5-1.4.8-2L3 5.4 5.4 3l2.2 1.3c.6-.3 1.3-.6 2-.8l.7-2.5Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.1" fill="var(--cp-card, #FAF6EF)" stroke="currentColor" stroke-width="1.8"/></svg>`,
+  gift: `<svg width="15" height="15" viewBox="0 0 20 20" fill="none"><rect x="3" y="8.2" width="14" height="8.6" rx="2.2" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.5"/><path d="M2.2 6.5C2.2 5.7 2.8 5.1 3.6 5.1H16.4C17.2 5.1 17.8 5.7 17.8 6.5V8.2H2.2V6.5Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5"/><path d="M10 5.1V16.8" stroke="currentColor" stroke-width="1.5"/><path d="M10 5.1C9.5 3.3 7.9 2.4 6.7 3.1C5.6 3.7 6.2 5.1 8.2 5.1H10ZM10 5.1C10.5 3.3 12.1 2.4 13.3 3.1C14.4 3.7 13.8 5.1 11.8 5.1H10Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>`,
+  replay: `<svg width="12" height="12" viewBox="0 0 20 20" fill="none"><path d="M4.2 9.8A5.8 5.8 0 1 1 5.9 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3.6 6.2V10.1H7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  search: `<svg width="13" height="13" viewBox="0 0 20 20" fill="none"><circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.6"/><path d="M13.2 13.2L17 17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+  dice: `<svg width="14" height="14" viewBox="0 0 20 20" fill="none"><rect x="3.2" y="3.2" width="13.6" height="13.6" rx="3.2" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.5"/><circle cx="7.4" cy="7.4" r="1.15" fill="currentColor"/><circle cx="12.6" cy="7.4" r="1.15" fill="currentColor"/><circle cx="10" cy="10" r="1.15" fill="currentColor"/><circle cx="7.4" cy="12.6" r="1.15" fill="currentColor"/><circle cx="12.6" cy="12.6" r="1.15" fill="currentColor"/></svg>`,
   close: `<svg width="13" height="13" viewBox="0 0 20 20" fill="none"><path d="M5.5 5.5L14.5 14.5M14.5 5.5L5.5 14.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
   glasses: `<svg width="14" height="14" viewBox="0 0 20 20" fill="none"><rect x="2.2" y="7" width="6.5" height="5.5" rx="2" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5"/><rect x="11.3" y="7" width="6.5" height="5.5" rx="2" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5"/><path d="M8.7 9.5H11.3" stroke="currentColor" stroke-width="1.5"/></svg>`,
   headset: `<svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="M4 11V10A6 6 0 0 1 16 10V11" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/><rect x="2.8" y="10.2" width="3" height="5" rx="1.4" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.4"/><rect x="14.2" y="10.2" width="3" height="5" rx="1.4" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.4"/></svg>`,
@@ -216,7 +253,11 @@ export const ATELIER_ICONS = {
 
 export function renderCatPortraitSvg(breedId: string | undefined, size = 44, collarColor = 'none'): string {
   const b = getBreedMeta(breedId);
-  const imgUrl = ATELIER_CAT_ART[b.id] || ATELIER_CAT_ART.ragdoll;
+  const customThumb = isCustomCatId(breedId) ? getCustomCatThumb() : null;
+  const imgUrl = customThumb || ATELIER_CAT_ART[b.id] || ATELIER_CAT_ART.ragdoll;
+  const imgStyle = customThumb
+    ? `width:${size}px;height:${size}px;object-fit:cover;border-radius:50%;display:block;pointer-events:none;user-select:none;filter:drop-shadow(0 2px 3px rgba(58,38,20,0.12));`
+    : `width:${size}px;height:${size}px;object-fit:contain;display:block;pointer-events:none;user-select:none;filter:drop-shadow(0 2px 3px rgba(58,38,20,0.12));`;
   const collarHex: Record<string, string> = {
     red: '#e46835',
     blue: '#3b8df5',
@@ -228,5 +269,5 @@ export function renderCatPortraitSvg(breedId: string | undefined, size = 44, col
     strap && size >= 28
       ? `<span style="position:absolute;bottom:1px;left:50%;transform:translateX(-50%);width:${Math.max(6, Math.round(size * 0.19))}px;height:${Math.max(6, Math.round(size * 0.19))}px;border-radius:50%;background:${strap};border:1.5px solid #faf6ef;box-shadow:0 1px 3px rgba(45,28,14,0.28);pointer-events:none;"></span>`
       : '';
-  return `<span style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;flex-shrink:0;vertical-align:middle;" aria-hidden="true"><img src="${imgUrl}" alt="" width="${size}" height="${size}" draggable="false" style="width:${size}px;height:${size}px;object-fit:contain;display:block;pointer-events:none;user-select:none;filter:drop-shadow(0 2px 3px rgba(58,38,20,0.12));"/>${bellDot}</span>`;
+  return `<span style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;flex-shrink:0;vertical-align:middle;" aria-hidden="true"><img src="${imgUrl}" alt="" width="${size}" height="${size}" draggable="false" style="${imgStyle}"/>${bellDot}</span>`;
 }

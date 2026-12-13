@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>摸摸鱼 · 猫咪捏脸工坊</title>
+    <link rel="stylesheet" href="/src/catStudio.css" />
+  </head>
+  <body>
+    <div id="studio-shell" class="st-shell">
+      <header class="st-header" data-tauri-drag-region>
+        <div class="st-brand" data-tauri-drag-region>
+          <span class="st-brand-dot" aria-hidden="true"></span>
+          <div>
+            <h1>猫咪捏脸工坊</h1>
+            <small>所见即所得 · 捏一只全网独一无二的工位小猫</small>
+          </div>
+        </div>
+        <div class="st-head-right">
+          <div class="st-name-box" title="给你的定制小猫起个名字">
+            <label for="st-cat-name">小猫名</label>
+            <input id="st-cat-name" type="text" maxlength="12" placeholder="我的专属小猫" />
+          </div>
+          <button type="button" class="st-close-btn" id="st-btn-close" title="关闭工坊" aria-label="关闭工坊">×</button>
+        </div>
+      </header>
+
+      <div id="st-toast" class="st-toast hidden" role="status" aria-live="polite"></div>
+
+      <div class="st-main">
+        <!-- Left 42%: Live 40FPS Interactive Cat Stage -->
+        <aside class="st-stage-col">
+          <div class="st-stage-card">
+            <button type="button" class="st-card-export-btn" id="st-btn-export-card" title="保存高清暖纸晒图形象卡 PNG">
+              存形象卡
+            </button>
+            <span class="st-stage-hint" id="st-stage-hint">点点小猫可以摸头互动哦</span>
+            <canvas id="st-live-canvas" class="st-live-canvas"></canvas>
+            <div class="st-tryon-banner hidden" id="st-tryon-banner"></div>
+          </div>
+
+          <div class="st-stage-actions">
+            <button type="button" class="st-action-pill primary-soft" id="st-btn-random">
+              <span class="st-ic" id="st-ic-dice"></span>
+              <span>手气摇一只</span>
+            </button>
+            <button type="button" class="st-action-pill" id="st-btn-recipe">
+              <span>猫猫配方码</span>
+            </button>
+            <button type="button" class="st-action-pill" id="st-btn-reset">
+              <span>还原</span>
+            </button>
+          </div>
+
+          <!-- Inline Recipe Popover Drawer (Zero JSON/Base64 jargon!) -->
+          <div class="st-recipe-box hidden" id="st-recipe-box">
+            <div class="st-recipe-head">
+              <strong>分享或导入猫猫配方码</strong>
+              <button type="button" class="st-link" id="st-recipe-close">收起</button>
+            </div>
+            <div class="st-recipe-row">
+              <button type="button" class="st-mini-btn primary" id="st-recipe-copy">复制当前配方码</button>
+              <span class="st-recipe-tip">发给搭子就能领同款长相</span>
+            </div>
+            <form class="st-recipe-form" id="st-recipe-form">
+              <input id="st-recipe-input" type="text" placeholder="粘贴好友发来的 MOMOYU-CAT-... 配方码" />
+              <button type="submit" class="st-mini-btn">套用</button>
+            </form>
+          </div>
+        </aside>
+
+        <!-- Right 58%: 5-Category Tactile Picker (No Slider Hell) -->
+        <section class="st-picker-col">
+          <div class="st-tabs" id="st-tabs" aria-label="捏脸分区">
+            <button type="button" class="st-tab active" data-part="coat" aria-pressed="true">花色毛纹</button>
+            <button type="button" class="st-tab" data-part="contour" aria-pressed="false">脸型耳朵</button>
+            <button type="button" class="st-tab" data-part="eyes" aria-pressed="false">异瞳眼神</button>
+            <button type="button" class="st-tab" data-part="face" aria-pressed="false">嘴眉表情</button>
+            <button type="button" class="st-tab" data-part="wear" aria-pressed="false">穿戴配饰</button>
+          </div>
+
+          <div class="st-picker-body" id="st-picker-body"></div>
+        </section>
+      </div>
+
+      <footer class="st-footer">
+        <div class="st-summary" id="st-summary">挑好花色与表情，保存即刻换上桌面</div>
+        <div class="st-footer-btns">
+          <button type="button" class="st-btn" id="st-btn-cancel">取消</button>
+          <button type="button" class="st-btn primary" id="st-btn-save">保存并换上桌面</button>
+        </div>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/catStudioMain.ts"></script>
+  </body>
+</html>

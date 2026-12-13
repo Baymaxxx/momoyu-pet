@@ -226,7 +226,7 @@ export async function initDesktopDock(): Promise<DesktopDockController> {
   }
 
   try {
-    const initial = await invoke<SocialSummaryPayload>('get_social_summary');
+    const initial = await invoke<SocialSummaryPayload>('social_status');
     applySummary(initial);
   } catch {
     renderFriendButton();

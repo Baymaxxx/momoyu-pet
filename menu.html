@@ -9,7 +9,7 @@
   <body>
     <div id="companion-shell" class="companion-shell">
       <header class="cp-header" data-tauri-drag-region>
-        <button type="button" class="cp-identity-btn" id="btn-identity" title="点我切换猫咪或查看宠物 ID">
+        <button type="button" class="cp-identity-btn" id="btn-identity" title="点我查看我的猫咪档案与捏脸工坊">
           <span class="cp-cat-swatch" id="header-cat-swatch" aria-hidden="true"></span>
           <span class="cp-title-col">
             <strong id="header-cat-title">摸摸鱼 · 布偶猫</strong>
@@ -18,24 +18,24 @@
         </button>
 
         <div class="cp-header-acts">
-          <button type="button" class="cp-round-btn" id="btn-header-toolbox" title="摸鱼百宝箱（按需领取小道具）" aria-label="摸鱼百宝箱"></button>
-          <button type="button" class="cp-round-btn" id="btn-header-dnd" title="独立免打扰开关（桌面亮淡金弯月）" aria-label="免打扰"></button>
-          <button type="button" class="cp-round-btn" id="btn-header-settings" title="极简设置、静音与常驻" aria-label="系统设置"></button>
+          <button type="button" class="cp-round-btn" id="btn-header-dnd" title="免打扰（开启后桌面猫亮淡金弯月）" aria-label="免打扰"></button>
+          <button type="button" class="cp-round-btn" id="btn-header-settings" title="设置、主题与隐私统计" aria-label="系统设置"></button>
           <button type="button" class="cp-round-btn" id="btn-header-close" title="收起面板" aria-label="收起面板"></button>
         </div>
       </header>
 
       <div id="cp-toast" class="cp-toast hidden" role="status" aria-live="polite"></div>
 
-      <nav class="cp-tabs" id="cp-tabs" role="tablist" aria-label="摸摸鱼主切换">
+      <nav class="cp-tabs cp-tabs-3" id="cp-tabs" role="tablist" aria-label="摸摸鱼主切换">
         <button type="button" class="cp-tab active" data-tab="friends" id="tab-btn-friends" role="tab" aria-selected="true"></button>
         <button type="button" class="cp-tab" data-tab="cats" id="tab-btn-cats" role="tab" aria-selected="false"></button>
+        <button type="button" class="cp-tab" data-tab="toolbox" id="tab-btn-toolbox" role="tab" aria-selected="false"></button>
       </nav>
 
       <main class="cp-body" id="cp-body"></main>
 
       <footer class="cp-footer">
-        <span class="cp-version" id="cp-version-label">摸摸鱼 v0.5.0</span>
+        <span class="cp-version" id="cp-version-label">摸摸鱼 v0.6.0</span>
         <div class="cp-footer-acts">
           <button type="button" class="cp-upd-pill" id="btn-check-update">检查更新</button>
           <button type="button" class="cp-quit-btn" id="btn-quit-app">退出</button>

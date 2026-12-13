@@ -4327,23 +4327,10 @@ export class KuroCatEngine {
 
   private getMouseButtonColors(): { left: string; right: string; middle: string } {
     const primary = this.customSkin
-      ? this.customSkin.accentColor
-      : this.catBreed === 'dafeiyu'
-        ? '#5cc8ff'
-        : this.catBreed === 'ragdoll'
-          ? '#7ac7ff'
-          : '#d4f044';
-    const scroll = this.customSkin
-      ? this.customSkin.accentSideColor
-      : this.catBreed === 'dafeiyu'
-        ? '#2563eb'
-        : this.catBreed === 'ragdoll'
-          ? '#4690d8'
-          : '#92ba12';
-
-    // Pick a high-contrast complementary color for RMB so Left vs Right click are unmistakable on every skin
-    const isWarmAccent = /^#(f[a-f0-9][89a-c]|ff[789a-c]|e[89a-f][789a])/i.test(primary);
-    const rightColor = isWarmAccent ? '#58c7ff' : '#ff7b3b';
+      ? '#e46835'
+      : '#e46835';
+    const scroll = '#c67a42';
+    const rightColor = '#e8a846';
     return { left: primary, right: rightColor, middle: scroll };
   }
 
@@ -8223,16 +8210,17 @@ export class KuroCatEngine {
   }
 
   private getHeadphoneLedColors(): { ring: string; glow: string; mic: string } {
-    const rgbMix = 0.5 + 0.5 * Math.sin(this.elapsed * 2.3 + this.typingEnergy * 2.0);
-    const pulse = 0.88 + 0.12 * Math.sin(this.elapsed * 5.2) + this.typingEnergy * 0.14;
-    const t = rgbMix * 0.58;
-    const r = Math.min(255, Math.round((212 * (1 - t) + 61 * t) * pulse));
-    const g = Math.min(255, Math.round((245 * (1 - t) + 242 * t) * pulse));
-    const b = Math.min(255, Math.round((61 * (1 - t) + 232 * t) * pulse));
+    const warmMix = 0.5 + 0.5 * Math.sin(this.elapsed * 2.0 + this.typingEnergy * 1.6);
+    const pulse = 0.90 + 0.10 * Math.sin(this.elapsed * 4.2) + this.typingEnergy * 0.10;
+    const t = warmMix * 0.55;
+    // Warm Editorial Sunset Apricot (#E8763C) <-> Warm Amber Gold (#F2BA54)
+    const r = Math.min(255, Math.round((232 * (1 - t) + 242 * t) * pulse));
+    const g = Math.min(255, Math.round((118 * (1 - t) + 186 * t) * pulse));
+    const b = Math.min(255, Math.round((60 * (1 - t) + 84 * t) * pulse));
     return {
       ring: `rgb(${r}, ${g}, ${b})`,
-      glow: `rgba(${r}, ${g}, ${b}, 0.58)`,
-      mic: `rgba(82, 247, 212, ${(0.82 + 0.18 * Math.sin(this.elapsed * 3.8)).toFixed(2)})`,
+      glow: `rgba(${r}, ${g}, ${b}, 0.48)`,
+      mic: `rgba(242, 168, 88, ${(0.82 + 0.18 * Math.sin(this.elapsed * 3.4)).toFixed(2)})`,
     };
   }
 
@@ -10364,22 +10352,8 @@ export class KuroCatEngine {
       }
     };
 
-    const pickerAccentTop =
-      isFoundationRgb
-        ? '#ff9ec2'
-        : this.catBreed === 'dafeiyu'
-          ? '#5cc8ff'
-          : this.catBreed === 'ragdoll'
-            ? '#7ac7ff'
-            : '#c8f538';
-    const pickerAccentSide =
-      isFoundationRgb
-        ? '#d86e96'
-        : this.catBreed === 'dafeiyu'
-          ? '#2563eb'
-          : this.catBreed === 'ragdoll'
-            ? '#4690d8'
-            : '#8cb014';
+    const pickerAccentTop = isFoundationRgb ? '#ff9ec2' : '#e46835';
+    const pickerAccentSide = isFoundationRgb ? '#d86e96' : '#c45324';
 
     if (isFoundationRgb) {
       ctx.save();
