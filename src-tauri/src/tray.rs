@@ -1,6 +1,6 @@
 use crate::cats::{all_cats, CatSkinConfig};
 use crate::config::AppSettings;
-use crate::i18n::{platform_click_through_key, platform_hover_fade_ctrl_key, t, tf};
+use crate::i18n::{effective_locale, platform_click_through_key, platform_hover_fade_ctrl_key, t, tf};
 use crate::{
     apply_breed_and_save, apply_keyboard_layout_and_save, apply_keyboard_orientation_and_save,
     apply_scale_and_save, apply_tail_key_mode_and_save, is_pet_visible, reset_window_position,
@@ -84,6 +84,8 @@ struct TrayCheckHandles {
     lang_pt_br: CheckMenuItem<Wry>,
     lang_ru_ru: CheckMenuItem<Wry>,
     lang_de_de: CheckMenuItem<Wry>,
+    version_info: MenuItem<Wry>,
+    check_update: MenuItem<Wry>,
 }
 
 fn active_handles() -> &'static Mutex<Option<TrayCheckHandles>> {
@@ -91,14 +93,255 @@ fn active_handles() -> &'static Mutex<Option<TrayCheckHandles>> {
     HANDLES.get_or_init(|| Mutex::new(None))
 }
 
-fn default_tray_tooltip(lang: &str) -> String {
-    #[cfg(windows)]
-    {
-        if crate::win_is_elevated() {
-            return t(lang, "tray.tooltip_admin");
+fn clean_version_str(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    trimmed.strip_prefix('v').or_else(|| trimmed.strip_prefix('V')).unwrap_or(trimmed)
+}
+
+pub(crate) fn format_tray_version_label(
+    lang: &str,
+    native_version: &str,
+    hot: Option<&crate::hot_update::HotUpdateStatus>,
+) -> String {
+    let ver = clean_version_str(native_version);
+    let loc = effective_locale(lang);
+    let has_staged = hot.and_then(|h| h.staged_web_version.as_deref()).is_some();
+    let has_synced = hot.is_some_and(|h| {
+        h.active_web_version.is_some() || h.content_pack_version.is_some()
+    });
+    match loc {
+        "zh-CN" => {
+            if has_staged {
+                format!("摸摸鱼 v{ver} · 小更新待生效")
+            } else if has_synced {
+                format!("摸摸鱼 v{ver} · 已同步最新内容")
+            } else {
+                format!("摸摸鱼 v{ver}")
+            }
+        }
+        "zh-TW" => {
+            if has_staged {
+                format!("摸摸魚 v{ver} · 小更新待生效")
+            } else if has_synced {
+                format!("摸摸魚 v{ver} · 已同步最新內容")
+            } else {
+                format!("摸摸魚 v{ver}")
+            }
+        }
+        _ => {
+            if has_staged {
+                format!("Momoyu v{ver} · Update Ready")
+            } else if has_synced {
+                format!("Momoyu v{ver} · Up to Date")
+            } else {
+                format!("Momoyu v{ver}")
+            }
         }
     }
-    t(lang, "tray.tooltip")
+}
+
+pub(crate) fn format_tray_check_update_label(
+    lang: &str,
+    hot: Option<&crate::hot_update::HotUpdateStatus>,
+) -> String {
+    let loc = effective_locale(lang);
+    let has_staged = hot.and_then(|h| h.staged_web_version.as_deref()).is_some();
+    match loc {
+        "zh-CN" => {
+            if has_staged {
+                "应用小更新（立即刷新）".to_string()
+            } else {
+                "检查更新".to_string()
+            }
+        }
+        "zh-TW" => {
+            if has_staged {
+                "套用小更新（立即重新整理）".to_string()
+            } else {
+                "檢查更新".to_string()
+            }
+        }
+        _ => {
+            if has_staged {
+                "Apply Update (Reload)".to_string()
+            } else {
+                "Check for Updates".to_string()
+            }
+        }
+    }
+}
+
+pub(crate) fn format_tray_tooltip(
+    lang: &str,
+    native_version: &str,
+    hot: Option<&crate::hot_update::HotUpdateStatus>,
+    paused: bool,
+    is_admin: bool,
+) -> String {
+    let ver = clean_version_str(native_version);
+    let loc = effective_locale(lang);
+    let has_staged = hot.and_then(|h| h.staged_web_version.as_deref()).is_some();
+    match loc {
+        "zh-CN" => {
+            if paused {
+                format!("摸摸鱼 v{ver} · 小猫正在桌底躲猫猫（点击或按老板键唤回）")
+            } else if has_staged {
+                format!("摸摸鱼 v{ver} · 已同步小更新待生效")
+            } else if is_admin {
+                format!("摸摸鱼 v{ver}（管理员）")
+            } else {
+                format!("摸摸鱼 v{ver}")
+            }
+        }
+        "zh-TW" => {
+            if paused {
+                format!("摸摸魚 v{ver} · 小貓正在桌底躲貓貓（點擊或按老闆鍵喚回）")
+            } else if has_staged {
+                format!("摸摸魚 v{ver} · 已同步小更新待生效")
+            } else if is_admin {
+                format!("摸摸魚 v{ver}（系統管理員）")
+            } else {
+                format!("摸摸魚 v{ver}")
+            }
+        }
+        _ => {
+            if paused {
+                format!("Momoyu v{ver} · Paused")
+            } else if has_staged {
+                format!("Momoyu v{ver} · Update Ready")
+            } else if is_admin {
+                format!("Momoyu v{ver} (Admin)")
+            } else {
+                format!("Momoyu v{ver}")
+            }
+        }
+    }
+}
+
+pub(crate) fn summarize_tray_update_check(
+    lang: &str,
+    native_version: &str,
+    hot: Option<&crate::hot_update::HotUpdateStatus>,
+    native_res: Result<crate::updater::UpdateInfo, String>,
+) -> (String, String, Option<crate::updater::UpdateInfo>) {
+    let ver = clean_version_str(native_version);
+    let is_zh = matches!(effective_locale(lang), "zh-CN" | "zh-TW");
+    let has_content_sync = hot.is_some_and(|h| {
+        h.active_web_version.is_some() || h.content_pack_version.is_some()
+    });
+
+    if hot.and_then(|h| h.staged_web_version.as_deref()).is_some() {
+        let msg = if is_zh {
+            "已同步最新小更新，重启或刷新后生效".to_string()
+        } else {
+            "Small update synced. Reload or restart to apply.".to_string()
+        };
+        return ("hot_staged".to_string(), msg, native_res.ok());
+    }
+
+    let is_store = hot.is_some_and(|h| h.is_store_packaged)
+        || native_res
+            .as_ref()
+            .is_ok_and(|info| info.install_kind == "windows-msix-store");
+
+    if is_store {
+        let hot_failed = hot.is_some_and(|h| h.last_error.is_some());
+        if hot_failed && !has_content_sync {
+            let msg = if is_zh {
+                "网络不太顺畅，暂时连不上更新服务，请稍后再试".to_string()
+            } else {
+                "Unable to reach update service. Please try again later.".to_string()
+            };
+            return ("error".to_string(), msg, native_res.ok());
+        }
+        let msg = if is_zh {
+            if has_content_sync {
+                format!("已是最新版本 (v{ver})，已同步最新内容")
+            } else {
+                "当前为微软商店版，主程序由商店自动更新".to_string()
+            }
+        } else if has_content_sync {
+            format!("Up to date (v{ver}), latest content synced.")
+        } else {
+            "Managed by Microsoft Store auto-updates.".to_string()
+        };
+        return ("up_to_date".to_string(), msg, native_res.ok());
+    }
+
+    match native_res {
+        Ok(info) if info.has_update => {
+            let latest = clean_version_str(&info.latest_version);
+            let msg = if is_zh {
+                format!("发现新版本 v{latest}，前往更新")
+            } else {
+                tf(lang, "toast.available", &[("ver", latest.to_string())])
+            };
+            ("available".to_string(), msg, Some(info))
+        }
+        Ok(info) => {
+            let cur = clean_version_str(&info.current_version);
+            let msg = if is_zh {
+                if has_content_sync {
+                    format!("已是最新版本 (v{cur})，已同步最新内容")
+                } else {
+                    format!("已是最新版本 (v{cur})")
+                }
+            } else {
+                tf(lang, "toast.up_to_date", &[("ver", cur.to_string())])
+            };
+            ("up_to_date".to_string(), msg, Some(info))
+        }
+        Err(_) => {
+            let hot_ok = hot.is_some_and(|h| h.last_error.is_none());
+            let msg = if is_zh {
+                if hot_ok && has_content_sync {
+                    "最新内容已同步，但暂未查到主程序版本，请稍后再试".to_string()
+                } else {
+                    "网络不太顺畅，暂时无法检查更新，请稍后再试".to_string()
+                }
+            } else {
+                "Unable to check for updates right now. Please try again later.".to_string()
+            };
+            ("error".to_string(), msg, None)
+        }
+    }
+}
+
+fn current_tray_tooltip(lang: &str, paused: bool, hot: Option<&crate::hot_update::HotUpdateStatus>) -> String {
+    #[cfg(windows)]
+    let is_admin = crate::win_is_elevated();
+    #[cfg(not(windows))]
+    let is_admin = false;
+    format_tray_tooltip(lang, crate::updater::CURRENT_VERSION, hot, paused, is_admin)
+}
+
+fn default_tray_tooltip(lang: &str) -> String {
+    let hot = crate::hot_update::runtime().status();
+    current_tray_tooltip(lang, false, Some(&hot))
+}
+
+pub fn sync_version_status(app: &AppHandle, status: &crate::hot_update::HotUpdateStatus) {
+    let (lang, paused) = {
+        let state = app.state::<AppState>();
+        let lang = state.settings.lock().unwrap().language.clone();
+        let paused = state.paused_guard.load(std::sync::atomic::Ordering::SeqCst);
+        (lang, paused)
+    };
+
+    if let Some(h) = active_handles().lock().ok().and_then(|g| g.clone()) {
+        let _ = h.version_info.set_text(format_tray_version_label(
+            &lang,
+            &status.native_version,
+            Some(status),
+        ));
+        let _ = h
+            .check_update
+            .set_text(format_tray_check_update_label(&lang, Some(status)));
+    }
+
+    if let Some(tray) = app.tray_by_id("kuro-tray") {
+        let _ = tray.set_tooltip(Some(current_tray_tooltip(&lang, paused, Some(status))));
+    }
 }
 
 fn format_tray_breed_label(lang: &str, cat: &CatSkinConfig) -> String {
@@ -873,14 +1116,18 @@ fn build_tray_menu(
             ],
         )?
     };
+    let hot_status = crate::hot_update::runtime().status();
+    let version_info = MenuItem::with_id(
+        app,
+        "version_info",
+        format_tray_version_label(lang, crate::updater::CURRENT_VERSION, Some(&hot_status)),
+        false,
+        None::<&str>,
+    )?;
     let check_update = MenuItem::with_id(
         app,
         "check_update",
-        tf(
-            lang,
-            "tray.check_update",
-            &[("ver", crate::updater::CURRENT_VERSION.to_string())],
-        ),
+        format_tray_check_update_label(lang, Some(&hot_status)),
         true,
         None::<&str>,
     )?;
@@ -978,6 +1225,7 @@ fn build_tray_menu(
             &appearance_menu,
             &system_menu,
             &sep2,
+            &version_info,
             &check_update,
             &quit,
         ],
@@ -999,6 +1247,7 @@ fn build_tray_menu(
             &appearance_menu,
             &system_menu,
             &sep2,
+            &version_info,
             &check_update,
             &quit,
         ],
@@ -1075,6 +1324,8 @@ fn build_tray_menu(
         lang_pt_br,
         lang_ru_ru,
         lang_de_de,
+        version_info,
+        check_update,
     };
 
     Ok((menu, handles))
@@ -1150,11 +1401,8 @@ pub fn refresh_tray_menu(app: &AppHandle) {
     let state = app.state::<AppState>();
     let settings = state.settings.lock().unwrap().clone();
     let paused = state.paused_guard.load(std::sync::atomic::Ordering::SeqCst);
-    let tip = if paused {
-        "摸摸鱼 · 小猫正在桌底躲猫猫（点击或按老板键唤回）".to_string()
-    } else {
-        default_tray_tooltip(&settings.language)
-    };
+    let hot_status = crate::hot_update::runtime().status();
+    let tip = current_tray_tooltip(&settings.language, paused, Some(&hot_status));
     if use_custom_webview_tray_menu() {
         if let Some(tray) = app.tray_by_id("kuro-tray") {
             let _ = tray.set_tooltip(Some(tip));
@@ -1196,11 +1444,8 @@ pub fn set_pause_guard(app: &AppHandle, paused: bool) -> bool {
         (s.language.clone(), crate::should_hide_desktop_pet(&s))
     };
     if let Some(tray) = app.tray_by_id("kuro-tray") {
-        let tip = if paused {
-            "摸摸鱼 · 小猫正在桌底躲猫猫（点击或按老板键唤回）".to_string()
-        } else {
-            default_tray_tooltip(&lang)
-        };
+        let hot_status = crate::hot_update::runtime().status();
+        let tip = current_tray_tooltip(&lang, paused, Some(&hot_status));
         let _ = tray.set_tooltip(Some(tip));
     }
     set_pet_visible(
@@ -1796,6 +2041,34 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     let app_clone = app.clone();
                     let lang = state.settings.lock().unwrap().language.clone();
                     set_pet_visible(app, true);
+                    let current_hot = crate::hot_update::runtime().status();
+                    if current_hot.staged_web_version.is_some() {
+                        match crate::hot_update::runtime().activate_staged() {
+                            Ok(applied) => {
+                                crate::hot_update::reload_webviews_after_hot_apply(&app_clone);
+                                sync_version_status(&app_clone, &applied);
+                                let _ = app_clone.emit(
+                                    "kuro-update-status",
+                                    crate::updater::UpdateProgressEvent {
+                                        stage: "up_to_date".to_string(),
+                                        message: "最新小更新已同步生效".to_string(),
+                                        info: None,
+                                    },
+                                );
+                            }
+                            Err(_) => {
+                                let _ = app_clone.emit(
+                                    "kuro-update-status",
+                                    crate::updater::UpdateProgressEvent {
+                                        stage: "error".to_string(),
+                                        message: "暂时未能应用小更新，请重启后再试".to_string(),
+                                        info: None,
+                                    },
+                                );
+                            }
+                        }
+                        return;
+                    }
                     let _ = app_clone.emit(
                         "kuro-update-status",
                         crate::updater::UpdateProgressEvent {
@@ -1804,38 +2077,25 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                             info: None,
                         },
                     );
-                    std::thread::spawn(move || match crate::updater::check_latest_update() {
-                        Ok(info) => {
-                            let (stage, msg) = if info.has_update {
-                                (
-                                    "available",
-                                    tf(&lang, "toast.available", &[("ver", info.latest_version.clone())]),
-                                )
-                            } else {
-                                (
-                                    "up_to_date",
-                                    tf(&lang, "toast.up_to_date", &[("ver", info.current_version.clone())]),
-                                )
-                            };
-                            let _ = app_clone.emit(
-                                "kuro-update-status",
-                                crate::updater::UpdateProgressEvent {
-                                    stage: stage.to_string(),
-                                    message: msg,
-                                    info: Some(info),
-                                },
-                            );
-                        }
-                        Err(err) => {
-                            let _ = app_clone.emit(
-                                "kuro-update-status",
-                                crate::updater::UpdateProgressEvent {
-                                    stage: "error".to_string(),
-                                    message: err,
-                                    info: None,
-                                },
-                            );
-                        }
+                    std::thread::spawn(move || {
+                        let hot_status =
+                            crate::hot_update::runtime().check_and_stage_sync(Some(&app_clone));
+                        let native_res = crate::updater::check_latest_update();
+                        sync_version_status(&app_clone, &hot_status);
+                        let (stage, msg, info) = summarize_tray_update_check(
+                            &lang,
+                            crate::updater::CURRENT_VERSION,
+                            Some(&hot_status),
+                            native_res,
+                        );
+                        let _ = app_clone.emit(
+                            "kuro-update-status",
+                            crate::updater::UpdateProgressEvent {
+                                stage,
+                                message: msg,
+                                info,
+                            },
+                        );
                     });
                 }
                 "reset_pos" => reset_window_position(app),
@@ -1855,3 +2115,165 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hot_update::HotUpdateStatus;
+    use crate::updater::UpdateInfo;
+
+    fn sample_hot_status() -> HotUpdateStatus {
+        HotUpdateStatus {
+            is_store_packaged: false,
+            web_ota_allowed: true,
+            native_version: "0.6.1".to_string(),
+            active_web_version: None,
+            staged_web_version: None,
+            pending_verification: false,
+            content_pack_version: None,
+            last_checked_at: None,
+            last_error: None,
+            last_rolled_back_from: None,
+        }
+    }
+
+    fn sample_update_info(has_update: bool, latest: &str) -> UpdateInfo {
+        UpdateInfo {
+            current_version: "0.6.1".to_string(),
+            latest_version: latest.to_string(),
+            has_update,
+            release_url: "https://lingjidan.cn/".to_string(),
+            changelog_url: "https://lingjidan.cn/".to_string(),
+            asset_name: None,
+            download_url: None,
+            download_urls: Vec::new(),
+            asset_sha256: None,
+            asset_size: None,
+            install_kind: "macos-dmg".to_string(),
+            notes_summary: String::new(),
+            release_notes: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn tray_version_label_reflects_base_synced_and_staged_states() {
+        let base = sample_hot_status();
+        assert_eq!(
+            format_tray_version_label("zh-CN", "0.6.1", Some(&base)),
+            "摸摸鱼 v0.6.1"
+        );
+        assert_eq!(
+            format_tray_version_label("en-US", "v0.6.1", Some(&base)),
+            "Momoyu v0.6.1"
+        );
+
+        let mut synced = sample_hot_status();
+        synced.active_web_version = Some("0.6.1-hot.2".to_string());
+        let synced_label = format_tray_version_label("zh-CN", "0.6.1", Some(&synced));
+        assert_eq!(synced_label, "摸摸鱼 v0.6.1 · 已同步最新内容");
+        assert!(!synced_label.contains("热更"));
+        assert!(!synced_label.contains("OTA"));
+
+        let mut staged = sample_hot_status();
+        staged.staged_web_version = Some("0.6.1-hot.3".to_string());
+        assert_eq!(
+            format_tray_version_label("zh-CN", "0.6.1", Some(&staged)),
+            "摸摸鱼 v0.6.1 · 小更新待生效"
+        );
+        assert_eq!(
+            format_tray_check_update_label("zh-CN", Some(&base)),
+            "检查更新"
+        );
+        assert_eq!(
+            format_tray_check_update_label("zh-CN", Some(&staged)),
+            "应用小更新（立即刷新）"
+        );
+    }
+
+    #[test]
+    fn tray_tooltip_shows_version_paused_and_staged_states() {
+        let base = sample_hot_status();
+        assert_eq!(
+            format_tray_tooltip("zh-CN", "0.6.1", Some(&base), false, false),
+            "摸摸鱼 v0.6.1"
+        );
+        assert_eq!(
+            format_tray_tooltip("zh-CN", "0.6.1", Some(&base), false, true),
+            "摸摸鱼 v0.6.1（管理员）"
+        );
+        assert!(format_tray_tooltip("zh-CN", "0.6.1", Some(&base), true, false)
+            .contains("摸摸鱼 v0.6.1 · 小猫正在桌底躲猫猫"));
+
+        let mut staged = sample_hot_status();
+        staged.staged_web_version = Some("0.6.1-hot.3".to_string());
+        assert_eq!(
+            format_tray_tooltip("zh-CN", "0.6.1", Some(&staged), false, false),
+            "摸摸鱼 v0.6.1 · 已同步小更新待生效"
+        );
+    }
+
+    #[test]
+    fn tray_update_summary_handles_all_outcomes_honestly() {
+        let mut synced = sample_hot_status();
+        synced.content_pack_version = Some("2026.12.13.8".to_string());
+
+        let (stage, msg, info) = summarize_tray_update_check(
+            "zh-CN",
+            "0.6.1",
+            Some(&synced),
+            Ok(sample_update_info(false, "0.6.1")),
+        );
+        assert_eq!(stage, "up_to_date");
+        assert!(msg.contains("已是最新版本"));
+        assert!(msg.contains("已同步最新内容"));
+        assert!(info.is_some());
+
+        let (stage, msg, info) = summarize_tray_update_check(
+            "zh-CN",
+            "0.6.1",
+            Some(&synced),
+            Ok(sample_update_info(true, "0.6.2")),
+        );
+        assert_eq!(stage, "available");
+        assert_eq!(msg, "发现新版本 v0.6.2，前往更新");
+        assert_eq!(info.unwrap().latest_version, "0.6.2");
+
+        let mut staged = sample_hot_status();
+        staged.staged_web_version = Some("0.6.1-hot.3".to_string());
+        let (stage, msg, _) = summarize_tray_update_check(
+            "zh-CN",
+            "0.6.1",
+            Some(&staged),
+            Ok(sample_update_info(false, "0.6.1")),
+        );
+        assert_eq!(stage, "hot_staged");
+        assert!(msg.contains("已同步最新小更新"));
+        assert!(!msg.contains("热更"));
+
+        let mut failed_hot = sample_hot_status();
+        failed_hot.last_error = Some("timeout".to_string());
+        let (stage, msg, info) = summarize_tray_update_check(
+            "zh-CN",
+            "0.6.1",
+            Some(&failed_hot),
+            Err("network down".to_string()),
+        );
+        assert_eq!(stage, "error");
+        assert!(msg.contains("网络不太顺畅"));
+        assert!(!msg.contains("已是最新"));
+        assert!(info.is_none());
+
+        let mut store = sample_hot_status();
+        store.is_store_packaged = true;
+        store.content_pack_version = Some("2026.12.13.8".to_string());
+        let (stage, msg, _) = summarize_tray_update_check(
+            "zh-CN",
+            "0.6.1",
+            Some(&store),
+            Ok(sample_update_info(false, "0.6.1")),
+        );
+        assert_eq!(stage, "up_to_date");
+        assert!(msg.contains("已同步最新内容"));
+    }
+}
+

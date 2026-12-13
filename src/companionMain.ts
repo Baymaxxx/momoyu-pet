@@ -89,7 +89,6 @@ import {
 } from './plugins/dropzoneHost';
 import {
   applyHotUpdateNow,
-  checkHotUpdateNow,
   confirmHotUpdateHealthy,
   getHotContentPack,
   getHotUpdateStatus,
@@ -99,6 +98,17 @@ import {
   type HotUpdateStatus,
   type PluginSystemSnapshot,
 } from './hotUpdateClient';
+import {
+  buildVersionOverview,
+  cleanVersionString,
+  deriveUpdateControlState,
+  evaluateManualUpdateCheck,
+  FALLBACK_APP_VERSION,
+  normalizeUpdateInfo,
+  type NormalizedUpdateInfo,
+  type RawUpdateInfo,
+  type UpdateCheckFeedback,
+} from './updateStatusModel';
 import {
   PLUGIN_DESKTOP_NOTICE_EVENT,
   PLUGIN_OPEN_PANEL_EVENT,
@@ -183,12 +193,7 @@ interface ChatMessage {
   createdAt: string;
 }
 
-interface UpdateInfo {
-  has_update?: boolean;
-  latest_version?: string;
-  release_url?: string;
-  install_kind?: string;
-}
+type UpdateInfo = RawUpdateInfo;
 
 interface PendingInvitePreview {
   token: string;
@@ -289,9 +294,12 @@ let toolboxStripCollapsed = false;
 let emptySearchTimer: number | null = null;
 let scaleInputTimer: number | null = null;
 const dismissedMissedPeerIds = new Set<string>();
-let pendingUpdate: UpdateInfo | null = null;
+let appVersion = FALLBACK_APP_VERSION;
+let pendingUpdate: NormalizedUpdateInfo | null = null;
 let hotStatus: HotUpdateStatus | null = null;
 let hotContentPack: HotContentPack | null = null;
+let updateBusyMode: 'none' | 'checking' | 'applying' = 'none';
+let updateFeedback: UpdateCheckFeedback | null = null;
 let pendingInvitePreview: PendingInvitePreview | null = null;
 let previewingInviteToken = '';
 let hotBannerDismissedId = '';
@@ -520,22 +528,19 @@ function renderChrome(): void {
   bodyEl.classList.toggle('toolbox-mode', activeView === 'toolbox');
   bodyEl.classList.toggle('cats-mode', activeView === 'cats');
 
-  if (hotStatus?.stagedWebVersion) {
-    btnUpdate.textContent = `有新体验 · 点此刷新`;
-    btnUpdate.classList.add('has-update');
-  } else if (hotStatus?.isStorePackaged || pendingUpdate?.install_kind === 'windows-msix-store') {
-    btnUpdate.textContent = '微软商店自动更新 ✓';
-    btnUpdate.classList.remove('has-update');
-  } else if (pendingUpdate?.has_update && pendingUpdate.latest_version) {
-    btnUpdate.textContent = `有新版 v${pendingUpdate.latest_version} →`;
-    btnUpdate.classList.add('has-update');
-  } else if (hotStatus?.activeWebVersion) {
-    btnUpdate.textContent = '已是最新体验';
-    btnUpdate.classList.remove('has-update');
-  } else {
-    btnUpdate.textContent = '检查更新';
-    btnUpdate.classList.remove('has-update');
-  }
+  const overview = buildVersionOverview(appVersion, hotStatus, hotContentPack, pendingUpdate);
+  const ctrl = deriveUpdateControlState({
+    busy: updateBusyMode,
+    hotStatus,
+    pendingUpdate,
+    contentPack: hotContentPack,
+    feedback: updateFeedback,
+    enabledPluginCount: pluginSnapshot.enabled.length,
+  });
+  versionLabel.textContent = overview.brandVersionLabel;
+  btnUpdate.textContent = ctrl.footerButtonLabel;
+  btnUpdate.disabled = ctrl.disabled;
+  btnUpdate.classList.toggle('has-update', ctrl.highlight);
 }
 
 function createPluginHost(pluginId: string): MomoyuPluginHost {
@@ -2337,19 +2342,34 @@ function renderSettingsView(): void {
       </form>
     </div>
 
-    <div style="padding:2px 4px;font-size:10.5px;color:var(--cp-ink-3);line-height:1.5;">
-      <div>当前版本 ${esc(versionLabel.textContent?.replace(/^摸摸鱼\s*/, '') || 'v0.6.0')} · 已领用 ${pluginSnapshot.enabled.length} 件小道具</div>
-      <details style="margin-top:4px;">
-        <summary style="cursor:pointer;color:var(--cp-ink-2);font-size:10px;outline:none;">关于与诊断信息</summary>
-        <div style="margin-top:3px;font-size:10px;color:var(--cp-ink-3);">
-          ${
-            pluginSnapshot.isStorePackaged
-              ? '分发渠道：微软商店版（自动更新）'
-              : '分发渠道：官网直装版（已开启安全签名校验）'
-          }${hotContentPack?.packVersion ? ` · 资料集 ${esc(hotContentPack.packVersion)}` : ''}
+    ${(() => {
+      const overview = buildVersionOverview(appVersion, hotStatus, hotContentPack, pendingUpdate);
+      const ctrl = deriveUpdateControlState({
+        busy: updateBusyMode,
+        hotStatus,
+        pendingUpdate,
+        contentPack: hotContentPack,
+        feedback: updateFeedback,
+        enabledPluginCount: pluginSnapshot.enabled.length,
+      });
+      return `
+    <div class="cp-card cp-version-card" id="cp-settings-version-card">
+      <div class="cp-version-top">
+        <div class="cp-version-title-row">
+          <strong class="cp-version-title" id="settings-version-title">${esc(overview.brandVersionLabel)}</strong>
+          <span class="cp-version-badge tone-${overview.statusTone}" id="settings-version-badge">${esc(overview.statusBadge)}</span>
+        </div>
+        <button type="button" class="cp-version-btn ${ctrl.highlight ? 'has-update' : ''}" id="btn-settings-check-update" ${ctrl.disabled ? 'disabled' : ''}>${esc(ctrl.settingsButtonLabel)}</button>
+      </div>
+      <div class="cp-version-feedback tone-${ctrl.feedbackTone}" id="settings-update-feedback" role="status" aria-live="polite">${esc(ctrl.feedbackText)}</div>
+      <details class="cp-version-details">
+        <summary class="cp-version-summary">关于与版本说明</summary>
+        <div class="cp-version-extra">
+          ${esc(overview.channelLabel)}${overview.contentVersionLabel ? ` · 内容版本 ${esc(overview.contentVersionLabel)}` : ''}${overview.experiencePatchLabel ? ` · 体验修订 ${esc(overview.experiencePatchLabel)}` : ''}
         </div>
       </details>
-    </div>
+    </div>`;
+    })()}
   `;
 
   document.getElementById('btn-set-back')?.addEventListener('click', () => {
@@ -2468,6 +2488,9 @@ function renderSettingsView(): void {
     if (inp) inp.value = '';
     showToast(`小猫护照恢复成功！互动值 ${prog.score} · 已解锁 ${getUnlockedCount(prog)}/9`);
     renderView();
+  });
+  document.getElementById('btn-settings-check-update')?.addEventListener('click', () => {
+    void triggerManualUpdateAction();
   });
 }
 
@@ -3160,44 +3183,127 @@ btnClose.addEventListener('click', () => {
     void getCurrentWindow().hide().catch(() => {});
   });
 });
-btnUpdate.addEventListener('click', async () => {
-  if (hotStatus?.stagedWebVersion) {
-    btnUpdate.textContent = '热更新生效中…';
-    const applied = await applyHotUpdateNow();
-    if (applied) {
-      hotStatus = applied;
-      showToast(`热更新 ${applied.activeWebVersion || ''} 已无缝生效！`);
-    }
-    renderChrome();
-    return;
-  }
-  if (pendingUpdate?.has_update && pendingUpdate.release_url && !hotStatus?.isStorePackaged) {
-    void invoke('open_release_page', { url: pendingUpdate.release_url }).catch(() => {});
-    return;
-  }
-  btnUpdate.textContent = '检查中…';
-  try {
-    const [hot, info] = await Promise.all([
-      checkHotUpdateNow(),
-      invoke<UpdateInfo>('check_for_update').catch(() => null),
-    ]);
-    if (hot) hotStatus = hot;
-    if (info) pendingUpdate = info;
-    const pack = await getHotContentPack();
-    if (pack) hotContentPack = pack;
-    if (hot?.stagedWebVersion) {
-      showToast(`新功能热更包 ${hot.stagedWebVersion} 已就绪，点底栏 1 秒生效！`);
-    } else if (hot?.isStorePackaged) {
-      showToast(pack ? `商店版已是最新（内容包 ${pack.packVersion}）✓` : '当前为微软商店版，自动静默更新 ✓');
-    } else if (info?.has_update && info.latest_version) {
-      showToast(`发现新版本 v${info.latest_version}，点击底栏即可下载！`);
-    } else {
-      showToast(pack ? `已是最新（内容包 ${pack.packVersion}）✓` : '当前已是最新版本 ✓');
-    }
-  } catch {
-    showToast('当前已是最新版本 ✓');
-  }
+function refreshUpdateViews(): void {
   renderChrome();
+  if (activeView === 'settings') {
+    renderSettingsView();
+  }
+}
+
+async function triggerManualUpdateAction(): Promise<void> {
+  if (updateBusyMode !== 'none') return;
+
+  const ctrl = deriveUpdateControlState({
+    busy: updateBusyMode,
+    hotStatus,
+    pendingUpdate,
+    contentPack: hotContentPack,
+    feedback: updateFeedback,
+    enabledPluginCount: pluginSnapshot.enabled.length,
+  });
+
+  if (ctrl.action === 'apply-staged') {
+    updateBusyMode = 'applying';
+    refreshUpdateViews();
+    try {
+      const applied = await applyHotUpdateNow();
+      if (applied) {
+        hotStatus = applied;
+        updateFeedback = {
+          kind: 'up-to-date',
+          message: '最新小更新已同步生效',
+          tone: 'green',
+          checkedAt: Date.now(),
+        };
+        showToast('最新小更新已同步生效');
+      } else {
+        updateFeedback = {
+          kind: 'error',
+          message: '暂时未能应用小更新，请重启后再试',
+          tone: 'error',
+          checkedAt: Date.now(),
+        };
+        showToast('暂时未能应用小更新，请重启后再试', true);
+      }
+    } finally {
+      updateBusyMode = 'none';
+      refreshUpdateViews();
+    }
+    return;
+  }
+
+  if (ctrl.action === 'open-release') {
+    const targetUrl = pendingUpdate?.releaseUrl || 'https://lingjidan.cn/';
+    void invoke('open_release_page', { url: targetUrl }).catch(() => {
+      try {
+        window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      } catch {}
+    });
+    return;
+  }
+
+  updateBusyMode = 'checking';
+  refreshUpdateViews();
+
+  try {
+    const [hotSettled, nativeSettled] = await Promise.allSettled([
+      invoke<HotUpdateStatus>('hot_update_check_now'),
+      invoke<RawUpdateInfo>('check_for_update'),
+    ]);
+
+    let hotError: string | null = null;
+    if (hotSettled.status === 'fulfilled' && hotSettled.value) {
+      hotStatus = hotSettled.value;
+      if (hotSettled.value.nativeVersion) {
+        appVersion = cleanVersionString(hotSettled.value.nativeVersion, appVersion);
+      }
+    } else if (hotSettled.status === 'rejected') {
+      hotError = String(hotSettled.reason || '检查内容更新失败');
+    }
+
+    let nativeError: string | null = null;
+    let normalizedNative: NormalizedUpdateInfo | null = null;
+    if (nativeSettled.status === 'fulfilled') {
+      normalizedNative = normalizeUpdateInfo(nativeSettled.value);
+      if (normalizedNative) {
+        pendingUpdate = normalizedNative;
+        if (normalizedNative.currentVersion) {
+          appVersion = cleanVersionString(normalizedNative.currentVersion, appVersion);
+        }
+      } else {
+        nativeError = '未获取到版本信息';
+      }
+    } else {
+      nativeError = String(nativeSettled.reason || '检查版本失败');
+    }
+
+    const pack = await getHotContentPack().catch(() => null);
+    if (pack) hotContentPack = pack;
+
+    updateFeedback = evaluateManualUpdateCheck({
+      hotStatus,
+      hotError,
+      nativeInfo: normalizedNative,
+      nativeError,
+      contentPack: hotContentPack,
+    });
+    showToast(updateFeedback.message, updateFeedback.tone === 'error');
+  } catch {
+    updateFeedback = {
+      kind: 'error',
+      message: '网络不太顺畅，暂时无法检查更新，请稍后再试',
+      tone: 'error',
+      checkedAt: Date.now(),
+    };
+    showToast(updateFeedback.message, true);
+  } finally {
+    updateBusyMode = 'none';
+    refreshUpdateViews();
+  }
+}
+
+btnUpdate.addEventListener('click', () => {
+  void triggerManualUpdateAction();
 });
 btnQuit.addEventListener('click', () => {
   void invoke('quit_app').catch(() => {});
@@ -3332,10 +3438,15 @@ async function boot(): Promise<void> {
     hydrateCustomToolboxOrderFromKv().catch(() => null),
   ]);
 
-  if (ver) versionLabel.textContent = `摸摸鱼 v${ver}`;
+  if (ver) appVersion = cleanVersionString(ver, appVersion);
   if (loaded) settings = { ...settings, ...loaded };
-  if (cachedUpdate) pendingUpdate = cachedUpdate;
-  if (hotHealthy) hotStatus = hotHealthy;
+  if (cachedUpdate) pendingUpdate = normalizeUpdateInfo(cachedUpdate);
+  if (hotHealthy) {
+    hotStatus = hotHealthy;
+    if (hotHealthy.nativeVersion) {
+      appVersion = cleanVersionString(hotHealthy.nativeVersion, appVersion);
+    }
+  }
   if (pack) hotContentPack = pack;
   if (snap) pluginSnapshot = snap;
   if (hydratedOrder && hydratedOrder.length > 0) toolboxCustomOrder = hydratedOrder;
@@ -3438,18 +3549,78 @@ async function boot(): Promise<void> {
     });
   } catch {}
 
-  void onHotUpdateReady((ev) => {
+  void onHotUpdateReady(() => {
     void getHotUpdateStatus().then((st) => {
       if (st) hotStatus = st;
-      renderChrome();
-      showToast(`新体验 ${ev.bundleVersion} 已就绪，点底栏刷新生效！`);
+      updateFeedback = {
+        kind: 'staged-update',
+        message: '已同步最新小更新，点击「刷新生效」或重启后生效',
+        tone: 'accent',
+        checkedAt: Date.now(),
+      };
+      refreshUpdateViews();
+      showToast('已同步最新小更新，点击刷新或重启后生效');
     });
   });
 
   void onHotContentPackUpdated((pack) => {
     hotContentPack = pack;
-    renderView();
+    refreshUpdateViews();
   });
+
+  try {
+    await listen<{ stage?: string; message?: string; info?: RawUpdateInfo | null }>('kuro-update-status', (ev) => {
+      const payload = ev.payload;
+      if (!payload) return;
+      if (payload.info) {
+        const norm = normalizeUpdateInfo(payload.info);
+        if (norm) pendingUpdate = norm;
+      }
+      if (payload.stage === 'checking') {
+        updateBusyMode = 'checking';
+      } else if (payload.stage === 'available') {
+        updateBusyMode = 'none';
+        const targetVer = pendingUpdate?.latestVersion || '';
+        updateFeedback = {
+          kind: 'native-update',
+          message: targetVer ? `发现新版本 v${targetVer}，前往更新` : (payload.message || '发现新版本，前往更新'),
+          tone: 'accent',
+          checkedAt: Date.now(),
+        };
+      } else if (payload.stage === 'hot_staged') {
+        updateBusyMode = 'none';
+        updateFeedback = {
+          kind: 'staged-update',
+          message: payload.message || '已同步最新小更新，点击「刷新生效」或重启后生效',
+          tone: 'accent',
+          checkedAt: Date.now(),
+        };
+        void getHotUpdateStatus().then((st) => {
+          if (st) {
+            hotStatus = st;
+            refreshUpdateViews();
+          }
+        });
+      } else if (payload.stage === 'up_to_date') {
+        updateBusyMode = 'none';
+        updateFeedback = {
+          kind: 'up-to-date',
+          message: payload.message || '已是最新版本',
+          tone: 'green',
+          checkedAt: Date.now(),
+        };
+      } else if (payload.stage === 'error') {
+        updateBusyMode = 'none';
+        updateFeedback = {
+          kind: 'error',
+          message: payload.message || '网络不太顺畅，暂时无法检查更新，请稍后再试',
+          tone: 'error',
+          checkedAt: Date.now(),
+        };
+      }
+      refreshUpdateViews();
+    });
+  } catch {}
 
   void onPluginsUpdated((snap) => {
     pluginSnapshot = snap;

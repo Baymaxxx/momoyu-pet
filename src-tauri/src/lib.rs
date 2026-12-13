@@ -3434,15 +3434,20 @@ fn hot_update_get_content_pack() -> Option<hot_update::HotContentPack> {
 async fn hot_update_check_now(app: AppHandle) -> Result<hot_update::HotUpdateStatus, String> {
     let rt = hot_update::runtime();
     let app_clone = app.clone();
-    tauri::async_runtime::spawn_blocking(move || rt.check_and_stage_sync(Some(&app_clone)))
-        .await
-        .map_err(|e| format!("热更新检查异常: {e}"))
+    let status = tauri::async_runtime::spawn_blocking(move || {
+        rt.check_and_stage_sync(Some(&app_clone))
+    })
+    .await
+    .map_err(|e| format!("检查内容更新异常: {e}"))?;
+    tray::sync_version_status(&app, &status);
+    Ok(status)
 }
 
 #[tauri::command]
 fn hot_update_apply_now(app: AppHandle) -> Result<hot_update::HotUpdateStatus, String> {
     let status = hot_update::runtime().activate_staged()?;
     hot_update::reload_webviews_after_hot_apply(&app);
+    tray::sync_version_status(&app, &status);
     Ok(status)
 }
 
@@ -3450,6 +3455,7 @@ fn hot_update_apply_now(app: AppHandle) -> Result<hot_update::HotUpdateStatus, S
 fn hot_update_reset_builtin(app: AppHandle) -> hot_update::HotUpdateStatus {
     let status = hot_update::runtime().reset_to_builtin();
     hot_update::reload_webviews_after_hot_apply(&app);
+    tray::sync_version_status(&app, &status);
     status
 }
 

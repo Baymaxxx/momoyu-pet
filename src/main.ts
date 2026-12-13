@@ -4752,10 +4752,15 @@ function handleUpdateProgressEvent(ev: UpdateProgressEvent, fromManual = false):
         }
       }
       break;
+    case 'hot_staged':
+      updateBusy = false;
+      setUpdateHint('✦ 新体验', 'ready');
+      showUpdateToast(ev.message || '已同步最新小更新，重启生效', { autoHideMs: 4200, kind: 'transient' });
+      break;
     case 'up_to_date':
       updateBusy = false;
       setUpdateHint(`✓ v${appVersion}`);
-      showUpdateToast(`✓ ${t('toast.up_to_date', { ver: appVersion })}`, { autoHideMs: 2600, kind: 'transient' });
+      showUpdateToast(`✓ ${ev.message || t('toast.up_to_date', { ver: appVersion })}`, { autoHideMs: 2600, kind: 'transient' });
       break;
     case 'downloading':
     case 'verifying':

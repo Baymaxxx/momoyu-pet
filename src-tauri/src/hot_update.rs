@@ -1044,7 +1044,11 @@ impl HotUpdateRuntime {
             };
         }
 
-        self.status()
+        let status = self.status();
+        if let Some(a) = app {
+            crate::tray::sync_version_status(a, &status);
+        }
+        status
     }
 
     fn process_web_manifest(
