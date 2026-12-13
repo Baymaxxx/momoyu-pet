@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>摸摸鱼 Momoyu — 装在电脑桌面的会串门活猫 & 免费工位神器</title>
+    <meta
+      name="description"
+      content="别人上班靠咖啡，我们工位养了只会串门的活猫。Windows 4.5 MB / macOS 8.3 MB，MIT 全开源 0 广告 0 注册。零下载先测 5 秒摸鱼手速领 3:4 工位猫证，白嫖 8 款断网可用的离线压图与发票合并神器。"
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%23f8f2e7'/><circle cx='16' cy='16' r='9' fill='%23d44e28'/></svg>"
+    />
+  </head>
+  <body>
+    <div class="paper-shell">
+      <header class="top-bar">
+        <a class="brand-lockup" href="./" aria-label="摸摸鱼 Momoyu">
+          <span class="brand-seal" aria-hidden="true">
+            <img id="brand-cat-img" alt="" width="34" height="34" draggable="false" />
+          </span>
+          <span class="brand-text">
+            <strong>摸摸鱼</strong>
+            <small>Momoyu · 工位活猫事务所</small>
+          </span>
+        </a>
+
+        <nav class="top-nav" aria-label="主导航">
+          <a href="#playground">撸活猫</a>
+          <a href="#viral-lab">测手速出猫证</a>
+          <a href="#free-tools">8款免费神器</a>
+          <a href="#download-hub" class="nav-cta">免费下载</a>
+        </nav>
+      </header>
+
+      <main>
+        <!-- HERO: Live Cat Desk Theater + Editorial Hook -->
+        <section class="hero-band" id="playground">
+          <div class="hero-copy">
+            <h1>
+              别人上班靠咖啡，<br />
+              我们工位养了只<em>会串门的活猫</em>
+            </h1>
+            <p class="hero-lead">
+              一只安静趴在工作屏角落的开源活猫：你敲键盘它双爪跟着拍，老板路过一键秒躲，还能跨电脑钻去同事桌面捣蛋、递冰美式。<strong>Windows 仅 4.5 MB · Mac 仅 8.3 MB</strong>，0 广告、0 会员、断网照样用。
+            </p>
+
+            <!-- Mobile-friendly play-first + handoff banner -->
+            <div class="mobile-strip hidden" id="mobile-strip">
+              <div class="mobile-strip-head">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="6" y="2.5" width="12" height="19" rx="3" stroke="currentColor" stroke-width="1.8" />
+                  <circle cx="12" cy="18" r="1" fill="currentColor" />
+                </svg>
+                <strong>手机刷到的？先在下方撸活猫、领一张 3:4 工位猫证！</strong>
+              </div>
+              <p>装桌宠需回到电脑端，也可以顺手点下方 8 款网页免费工具直接用。</p>
+              <div class="mobile-strip-actions">
+                <a class="btn btn-primary btn-sm" href="#viral-lab">去领工位猫证</a>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-copy-site-mobile">复制网址发电脑</button>
+              </div>
+            </div>
+
+            <div class="hero-cta-group" id="hero-cta-group">
+              <a
+                class="btn btn-primary"
+                id="btn-dl-mac"
+                href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.1_macos.dmg"
+                download
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>下载 macOS 版（8.3 MB）</span>
+              </a>
+              <a
+                class="btn btn-secondary"
+                id="btn-dl-win"
+                href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.1_windows_x64.zip"
+                download
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>下载 Windows 版（4.5 MB）</span>
+              </a>
+              <a class="btn btn-ghost-warm" href="#viral-lab">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="3.5" y="5" width="17" height="14" rx="2.5" stroke="currentColor" stroke-width="1.8" />
+                  <path d="M7.5 10h4.5M7.5 13.5h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+                <span>不下载，先玩 5 秒领猫证</span>
+              </a>
+            </div>
+
+            <p class="hero-os-note" id="hero-os-note">
+              支持 Mac 与 Windows 10/11 · 默认提供防误拦压缩包 ·
+              <a href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.1_x64-setup.exe" download>Windows .exe 直装</a>
+              ·
+              <a href="https://github.com/Baymaxxx/momoyu-pet" target="_blank" rel="noreferrer">MIT 开源源码</a>
+            </p>
+
+            <ul class="trust-ledger" aria-label="核心承诺">
+              <li>
+                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M4.2 10.4 8.1 14.2 15.8 6.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>0 广告 0 会员 0 注册</span>
+              </li>
+              <li>
+                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M4.2 10.4 8.1 14.2 15.8 6.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>敲键与文件 0 上传</span>
+              </li>
+              <li>
+                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M4.2 10.4 8.1 14.2 15.8 6.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>装一次，新玩法自动上新</span>
+              </li>
+            </ul>
+          </div>
+
+          <!-- Interactive Live Cat Desk Theater -->
+          <div class="theater-frame">
+            <div class="theater-chrome">
+              <div class="theater-status">
+                <span class="live-pulse" aria-hidden="true"></span>
+                <span>真活猫在线</span>
+                <span class="key-counter" id="live-key-counter">已拍 0 键</span>
+              </div>
+              <div class="theater-chrome-actions">
+                <button type="button" class="mini-tool-btn" id="btn-sound-toggle" aria-pressed="true" title="开关真实拍键音效">
+                  <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M4 8h3.2L11.4 4.5v11L7.2 12H4V8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                    <path d="M14.2 7.2c1.2 1.2 1.2 4.4 0 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                  </svg>
+                  <span id="sound-toggle-label">音效开</span>
+                </button>
+                <button type="button" class="boss-alert-btn" id="btn-boss-drill">
+                  <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M10 3.2 17 15.8H3L10 3.2Z" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" />
+                    <path d="M10 8v3.6M10 13.8h.01" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                  </svg>
+                  <span id="boss-btn-label">老板来了（按 Esc 躲猫）</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="canvas-stage" id="web-pet-stage" tabindex="0" aria-label="摸摸鱼活猫互动舞台：可敲键盘、点击小猫或拍飞来访猫">
+              <!-- Fake serious spreadsheet bar revealed only during Boss Drill -->
+              <div class="boss-camouflage hidden" id="boss-camouflage" aria-live="polite">
+                <div class="boss-camo-top">
+                  <strong>Q4_年度核心增长复盘终版_v18.xlsx</strong>
+                  <span>已启用防社死躲猫模式 · 小猫正躲在右屏边偷看</span>
+                </div>
+                <div class="boss-camo-grid" aria-hidden="true">
+                  <span>指标项</span><span>本季度目标</span><span>当前达成</span><span>备注</span>
+                  <span>工位专注度</span><span>99.8%</span><span>100.0%</span><span>非常努力</span>
+                  <span>冰美式转化</span><span>2 杯/日</span><span>3 杯/日</span><span>持续推进</span>
+                </div>
+              </div>
+
+              <canvas id="pet-canvas"></canvas>
+              <canvas id="guest-cat-canvas" class="hidden"></canvas>
+
+              <div class="stage-bubble hidden" id="friend-interaction-bubble" role="status" aria-live="polite">
+                <span id="friend-bubble-icon"></span>
+                <span id="friend-bubble-text"></span>
+              </div>
+
+              <div class="stage-guide-note" id="stage-guide-note" aria-hidden="true">
+                <span class="guide-dot"></span>
+                <span id="stage-guide-text">敲键盘陪拍键 · 点小猫摸头 · 按 Esc 演练躲猫</span>
+              </div>
+
+              <button type="button" class="tap-key-fab" id="btn-tap-key" title="点一下或连点，让小猫狂拍键盘">
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <circle cx="6.2" cy="7.4" r="1.7" fill="currentColor" />
+                  <circle cx="10" cy="5.6" r="1.7" fill="currentColor" />
+                  <circle cx="13.8" cy="7.4" r="1.7" fill="currentColor" />
+                  <path d="M6.3 13.2c0-2.3 1.7-3.8 3.7-3.8s3.7 1.5 3.7 3.8c0 1.6-1.5 2.6-3.7 2.6s-3.7-1-3.7-2.6Z" fill="currentColor" />
+                </svg>
+                <span>戳我拍键盘</span>
+              </button>
+            </div>
+
+            <!-- Strict Top-3 Breeds ONLY: Ragdoll, Calico, Black -->
+            <div class="breed-switcher" id="breed-bar" role="radiogroup" aria-label="选择你的工位主子">
+              <button type="button" class="breed-pill active" data-breed="ragdoll" aria-checked="true" role="radio">
+                <img class="breed-avatar" data-breed-img="ragdoll" alt="布偶猫" width="32" height="32" draggable="false" />
+                <span>
+                  <strong>布偶猫</strong>
+                  <small>冰蓝甜眸</small>
+                </span>
+              </button>
+              <button type="button" class="breed-pill" data-breed="calico" aria-checked="false" role="radio">
+                <img class="breed-avatar" data-breed-img="calico" alt="三花猫" width="32" height="32" draggable="false" />
+                <span>
+                  <strong>三花猫</strong>
+                  <small>戏精甜妹</small>
+                </span>
+              </button>
+              <button type="button" class="breed-pill" data-breed="black" aria-checked="false" role="radio">
+                <img class="breed-avatar" data-breed-img="black" alt="小黑猫" width="32" height="32" draggable="false" />
+                <span>
+                  <strong>小黑猫</strong>
+                  <small>星星绿眼</small>
+                </span>
+              </button>
+            </div>
+
+            <div class="theater-actions" aria-label="互动剧场操作">
+              <button type="button" class="action-chip accent" id="btn-demo-visit">叫搭子来捣蛋（点它拍飞）</button>
+              <button type="button" class="action-chip" id="btn-demo-sync">双猫同频狂打</button>
+              <button type="button" class="action-chip" id="btn-demo-coffee">递一杯冰美式</button>
+              <button type="button" class="action-chip" id="btn-demo-treat">喂金枪鱼猫条</button>
+              <button type="button" class="action-chip" id="btn-demo-glasses">试戴墨镜</button>
+              <button type="button" class="action-chip" id="btn-demo-headphones">戴降噪耳机</button>
+              <button type="button" class="action-chip" id="btn-demo-kb">键盘：奶油白</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Install Helper Drawer (shown on download click) -->
+        <section class="install-sheet hidden" id="install-drawer" aria-live="polite">
+          <div class="install-sheet-head">
+            <div>
+              <strong id="install-drawer-title">安装包已开始下载 · 30 秒极简上手</strong>
+              <p id="install-drawer-sub">无捆绑、无后台全家桶，装完就能开始敲字撸猫</p>
+            </div>
+            <button type="button" class="mini-tool-btn" id="btn-close-install">收起</button>
+          </div>
+          <div class="install-steps-grid" id="install-steps-mac">
+            <div class="install-step">
+              <strong>第一步 · 拖进应用程序</strong>
+              <p>双击打开 `.dmg` 拖入 Applications；首次打开若见系统拦截提示，右键点「打开」或到隐私与安全性点「仍要打开」。</p>
+            </div>
+            <div class="install-step">
+              <strong>第二步 · 开启本地拍键响应</strong>
+              <p>允许本地感知敲键节奏，小猫就会在你写文档、聊微信时同步双爪拍键盘，全程不记录也不上传任何按键内容。</p>
+            </div>
+            <div class="install-step">
+              <strong>第三步 · 拉工位搭子互串领耳机</strong>
+              <p>打开伴侣面板发一张带二维码的暖纸邀请函给同事，互加搭子双方立刻免费解锁「工位降噪头戴耳机」。</p>
+            </div>
+          </div>
+          <div class="install-steps-grid hidden" id="install-steps-win">
+            <div class="install-step">
+              <strong>第一步 · 解压安装（约 4.5 MB）</strong>
+              <p>默认压缩包可避开浏览器误拦，免管理员权限，公司电脑也能 10 秒装完；也可选择页面上的 `.exe` 直装包。</p>
+            </div>
+            <div class="install-step">
+              <strong>第二步 · 遇蓝色提醒点「仍要运行」</strong>
+              <p>个人 MIT 开源项目免费分享，首次运行如遇系统新应用提示，点击「更多信息 → 仍要运行」即可，源码全公开可核验。</p>
+            </div>
+            <div class="install-step">
+              <strong>第三步 · 拉工位搭子互串领耳机</strong>
+              <p>装完直接敲键盘看猫双爪狂拍！邀请同事一起养猫串门，互加后双方免费解锁「工位降噪头戴耳机」。</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIRAL ENGINE: 5-Second Typing Speed Challenge -> 900x1200 Scannable Share Card -->
+        <section class="viral-band" id="viral-lab">
+          <div class="section-intro">
+            <h2>零下载先测手速，3 秒领你的工位猫证</h2>
+            <p>
+              测测 5 秒内你能带猫狂拍多少键（或直接填花名定制），当场打印 <strong>900×1200 高清 3:4 晒图卡</strong>，自带可扫码二维码，甩进同事群比比谁最会带薪摸鱼。
+            </p>
+          </div>
+
+          <div class="viral-workbench">
+            <!-- Left: Interactive Controls & 5s Sprint Arena -->
+            <div class="viral-controls">
+              <div class="mode-switch" role="tablist" aria-label="生成方式">
+                <button type="button" class="mode-tab active" role="tab" aria-selected="true" data-viral-mode="sprint">
+                  5 秒狂拍手速赛
+                </button>
+                <button type="button" class="mode-tab" role="tab" aria-selected="false" data-viral-mode="custom">
+                  直接定制工位猫证
+                </button>
+              </div>
+
+              <!-- 5s Sprint Panel -->
+              <div class="sprint-arena" id="sprint-arena">
+                <div class="sprint-meter-row">
+                  <div class="sprint-stat">
+                    <span>剩余时间</span>
+                    <strong id="sprint-timer">5.0s</strong>
+                  </div>
+                  <div class="sprint-stat">
+                    <span>狂拍次数</span>
+                    <strong id="sprint-hits">0</strong>
+                  </div>
+                  <div class="sprint-stat">
+                    <span>手速段位</span>
+                    <strong id="sprint-rank">待测手速</strong>
+                  </div>
+                </div>
+
+                <div class="sprint-progress-track" aria-hidden="true">
+                  <div class="sprint-progress-fill" id="sprint-progress-fill"></div>
+                </div>
+
+                <button type="button" class="sprint-pad" id="btn-sprint-pad">
+                  <span class="sprint-pad-paw" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+                      <circle cx="7.2" cy="8.8" r="2.1" fill="currentColor" />
+                      <circle cx="12" cy="6.6" r="2.1" fill="currentColor" />
+                      <circle cx="16.8" cy="8.8" r="2.1" fill="currentColor" />
+                      <path d="M7.4 15.8c0-2.8 2.1-4.6 4.6-4.6s4.6 1.8 4.6 4.6c0 1.9-1.8 3.2-4.6 3.2s-4.6-1.3-4.6-3.2Z" fill="currentColor" />
+                    </svg>
+                  </span>
+                  <strong id="sprint-pad-title">点这里开始 5 秒狂拍测手速</strong>
+                  <small id="sprint-pad-sub">开始后电脑狂敲任意键 · 手机狂戳这块猫爪垫</small>
+                </button>
+              </div>
+
+              <!-- Personalization Fields -->
+              <div class="card-form">
+                <div class="form-row-2">
+                  <label class="field">
+                    <span>你的工位花名</span>
+                    <input
+                      type="text"
+                      id="input-owner-name"
+                      maxlength="12"
+                      value="工位摸鱼专员"
+                      placeholder="例如：摸鱼小王 / 冰美式续命人"
+                    />
+                  </label>
+                  <label class="field">
+                    <span>小猫名字</span>
+                    <input
+                      type="text"
+                      id="input-pet-name"
+                      maxlength="10"
+                      value="奶盖"
+                      placeholder="给主子起个名"
+                    />
+                  </label>
+                </div>
+
+                <div class="field">
+                  <span>出镜主子（高颜值三强）</span>
+                  <div class="card-breed-row" id="card-breed-picker">
+                    <button type="button" class="card-breed-btn active" data-card-breed="ragdoll">
+                      <img data-breed-img="ragdoll" alt="布偶猫" width="24" height="24" draggable="false" />
+                      <span>布偶猫</span>
+                    </button>
+                    <button type="button" class="card-breed-btn" data-card-breed="calico">
+                      <img data-breed-img="calico" alt="三花猫" width="24" height="24" draggable="false" />
+                      <span>三花猫</span>
+                    </button>
+                    <button type="button" class="card-breed-btn" data-card-breed="black">
+                      <img data-breed-img="black" alt="小黑猫" width="24" height="24" draggable="false" />
+                      <span>小黑猫</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <div class="field-label-bar">
+                    <span>今日工位宣言</span>
+                    <button type="button" class="text-action-btn" id="btn-random-quote">换一句爆梗</button>
+                  </div>
+                  <div class="quote-chips" id="quote-chips">
+                    <button type="button" class="quote-chip active" data-quote="表面改需求，实则跟猫贴贴">表面改需求，实则跟猫贴贴</button>
+                    <button type="button" class="quote-chip" data-quote="冰美式已到位，老板请绕行">冰美式已到位，老板请绕行</button>
+                    <button type="button" class="quote-chip" data-quote="工资照领，猫猫照撸，主打情绪稳定">工资照领，猫猫照撸</button>
+                    <button type="button" class="quote-chip" data-quote="欢迎来我工位串门，拍飞概不负责">欢迎串门，拍飞概不负责</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <span>卡片纸张款式</span>
+                  <div class="style-toggle" id="card-style-toggle">
+                    <button type="button" class="style-btn active" data-card-style="license">
+                      <strong>暖纸工位猫证</strong>
+                      <small>红腊印章 · 手账质感</small>
+                    </button>
+                    <button type="button" class="style-btn" data-card-style="receipt">
+                      <strong>摸鱼回执小票</strong>
+                      <small>热敏锯齿 · 省钱账单</small>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Real-Time 900x1200 Preview + One-Tap Viral Share -->
+            <div class="viral-preview-col">
+              <div class="card-easel">
+                <img
+                  id="share-card-preview"
+                  class="share-card-img"
+                  alt="摸摸鱼 900x1200 高清工位猫证预览（含真实可扫二维码）"
+                  width="450"
+                  height="600"
+                />
+              </div>
+
+              <div class="share-action-bar">
+                <button type="button" class="btn btn-primary" id="btn-download-card">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span>保存高清 3:4 晒图卡</span>
+                </button>
+                <button type="button" class="btn btn-secondary" id="btn-open-share-modal">放大看卡 / 手机长按存</button>
+                <button type="button" class="btn btn-outline" id="btn-copy-brag">复制爆梗文案甩进同事群</button>
+              </div>
+              <p class="share-caption" id="share-feedback">
+                纯前端离线生成 900×1200 PNG · 二维码实测可扫直达 lingjidan.cn
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- FREE OFFLINE TOOLS MATRIX: 8 Tools Worth ¥179+/yr for Free -->
+        <section class="tools-band" id="free-tools">
+          <div class="tools-ledger-banner">
+            <div class="tools-ledger-copy">
+              <h2>不装软件也能直接白嫖的 8 款离线神器</h2>
+              <p>
+                别处要开会员、看广告还要把证件照片上传到陌生服务器；在摸摸鱼，8 款高频工具打开网页立刻用，<strong>全程断网也能跑，原文件绝不离开你的设备</strong>。
+              </p>
+            </div>
+            <div class="savings-stub" aria-label="费用对比">
+              <span class="stub-strike">常见工具年费合计 ¥385/年</span>
+              <strong class="stub-zero">摸摸鱼全部 ¥0</strong>
+              <small>免安装 · 0 注册 · 0 水印 · 0 上传</small>
+            </div>
+          </div>
+
+          <!-- 2 Flagship Tools -->
+          <div class="tools-hero-row">
+            <a class="tool-flagship" href="../../tools/">
+              <div class="tool-flagship-top">
+                <span class="tool-price-tag">省下 ¥68/年 会员费</span>
+                <span class="tool-open-arrow">打开即用 &rarr;</span>
+              </div>
+              <h3>离线压图进 200KB &amp; 证件防盗水印</h3>
+              <p>
+                报销、考公、入职卡死 200KB 文件上限？拖进来秒压清晰不糊图，顺手加全屏斜纹「仅供本次办理使用」水印，身份证和营业执照绝不上传云端。
+              </p>
+              <div class="tool-tags">
+                <span>精准控 200KB</span>
+                <span>防盗斜纹水印</span>
+                <span>批量本地处理</span>
+              </div>
+            </a>
+
+            <a class="tool-flagship warm-tint" href="../../tools/pdf/">
+              <div class="tool-flagship-top">
+                <span class="tool-price-tag">省下 ¥179/年 PDF 会员</span>
+                <span class="tool-open-arrow">打开即用 &rarr;</span>
+              </div>
+              <h3>发票 4 合 1 &amp; PDF 合并拆分</h3>
+              <p>
+                月底报销打车票和餐饮电子发票最头疼？拖进去自动把 4 张发票严丝合缝拼进一页 A4 纸，顺带搞定 PDF 合并、拆分、删页，彻底告别收费软件。
+              </p>
+              <div class="tool-tags">
+                <span>报销 4 合 1 拼版</span>
+                <span>PDF 合并拆分</span>
+                <span>财务同事狂喜</span>
+              </div>
+            </a>
+          </div>
+
+          <!-- 6 Delightful Everyday Tools -->
+          <div class="tools-shelf">
+            <a class="tool-ticket" href="../../tools/receipt/">
+              <div class="tool-ticket-head">
+                <strong>暖纸创意小票 &amp; 领养证</strong>
+                <span>去晒图 &rarr;</span>
+              </div>
+              <p>10 秒做一张小红书同款复古热敏小票或猫猫领养证，聚餐纪念、打工吐槽一发就火。</p>
+            </a>
+
+            <a class="tool-ticket" href="../../tools/card/">
+              <div class="tool-ticket-head">
+                <strong>小红书干货知识卡片排版器</strong>
+                <span>去排版 &rarr;</span>
+              </div>
+              <p>粘贴一段读书笔记或职场干货，自动排成 3:4 高质感暖纸图文卡片，直接导出配图。</p>
+            </a>
+
+            <a class="tool-ticket" href="../../tools/salary/">
+              <div class="tool-ticket-head">
+                <strong>工位算账小抽屉</strong>
+                <span>算一笔 &rarr;</span>
+              </div>
+              <p>实时看着每秒赚进兜里的工钱与今日摸鱼回本进度，焦虑瞬间被治愈一半。</p>
+            </a>
+
+            <a class="tool-ticket" href="../../tools/room/">
+              <div class="tool-ticket-head">
+                <strong>租房 / 猫房摆家具模拟器</strong>
+                <span>摆摆看 &rarr;</span>
+              </div>
+              <p>填上房间长宽，拖拽床、1.4 米书桌和猫爬架，搬家下单前一眼确认放不放得下。</p>
+            </a>
+
+            <a class="tool-ticket" href="../../tools/copybook/">
+              <div class="tool-ticket-head">
+                <strong>自定义 A4 练字帖生成 PDF</strong>
+                <span>出字帖 &rarr;</span>
+              </div>
+              <p>输入喜欢的诗句、名字或英文句，自定义字格淡墨浓度，免费导出高清 A4 打印 PDF。</p>
+            </a>
+
+            <a class="tool-ticket" href="../../tools/resume/">
+              <div class="tool-ticket-head">
+                <strong>零水印暖纸简历生成器</strong>
+                <span>写简历 &rarr;</span>
+              </div>
+              <p>清爽高级的单页排版，不藏收费弹窗、不贴角落水印，改完一键导出干净 PDF。</p>
+            </a>
+          </div>
+        </section>
+
+        <!-- DESKTOP DEPTH STORY: Cross-Desk Buddies + Watercolor Postcards + Featherweight Safety -->
+        <section class="story-band" id="desktop-world">
+          <!-- Spread 1: Cross-Desk Buddies -->
+          <div class="editorial-spread">
+            <div class="spread-text">
+              <h2>叫上工位搭子，跨 Mac / Windows 互相串门</h2>
+              <p>
+                不用同局域网、不限电脑系统，只要发一张暖纸邀请函互加好友，同事的小猫就会偷偷钻上你的屏幕——抢你键盘时一巴掌拍飞反击、犯困时递来一杯冰美式，还能发起 <strong>60 秒双猫同频狂打</strong>一起赶截止日。
+              </p>
+              <div class="spread-actions">
+                <a class="btn btn-secondary btn-sm" href="../../invite/">已有邀请码？去接受好友邀请</a>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-jump-play-visit">回顶部看一次串门演示</button>
+              </div>
+            </div>
+
+            <div class="spread-collage" aria-label="水彩串门道具一览">
+              <div class="collage-item">
+                <img data-prop-img="coffee" alt="递冰美式续命" width="76" height="76" draggable="false" />
+                <strong>递冰美式</strong>
+                <small>下午三点远程续命</small>
+              </div>
+              <div class="collage-item">
+                <img data-stamp-img="headphones" alt="工位降噪耳机" width="76" height="76" draggable="false" />
+                <strong>降噪耳机</strong>
+                <small>互加搭子立刻解锁</small>
+              </div>
+              <div class="collage-item">
+                <img data-stamp-img="kb_matcha" alt="抹茶拿铁键盘" width="76" height="76" draggable="false" />
+                <strong>抹茶 65 键盘</strong>
+                <small>清脆轴体随心换</small>
+              </div>
+              <div class="collage-item">
+                <img data-prop-img="envelope" alt="红腊印来信" width="76" height="76" draggable="false" />
+                <strong>红腊印来信</strong>
+                <small>桌面拆开猫猫明信片</small>
+              </div>
+            </div>
+          </div>
+
+          <!-- Spread 2: 5 Watercolor Postcards + 13 On-Demand Toolbox Props -->
+          <div class="postcard-gallery-block">
+            <div class="gallery-head">
+              <div>
+                <h2>13 款百宝箱按需领用，不领不占一点内存</h2>
+                <p>
+                  默认桌面永远干净清爽，只有一只安静陪敲键盘的活猫。想玩什么再去抽屉里领——比如给猫背上「旅行小背包」放它去采风，回来时桌面会飘落红腊印信封，拆开就是这 5 张实绘水彩明信片（点击卡片可看小猫手记）。
+                </p>
+              </div>
+              <div class="toolbox-teaser-art" aria-hidden="true">
+                <img data-tool-img="backpack" alt="" width="56" height="56" draggable="false" />
+                <img data-tool-img="timer" alt="" width="52" height="52" draggable="false" />
+                <img data-tool-img="lunch" alt="" width="52" height="52" draggable="false" />
+              </div>
+            </div>
+
+            <div class="postcard-deck" id="postcard-deck"></div>
+            <div class="postcard-story-bar" id="postcard-story-bar" aria-live="polite">
+              <img data-prop-img="envelope" alt="" width="34" height="34" draggable="false" />
+              <div>
+                <strong id="postcard-story-title">岚山竹径 · 青竹书签</strong>
+                <p id="postcard-story-body">小猫在竹林茶寮歇了半小时脚，替你喝了半碗抹茶，带回一片带着露水的竹叶书签。</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Spread 3: Featherweight Size & Workplace Safety -->
+          <div class="safety-spread">
+            <div class="size-compare-panel">
+              <h2>比一首无损歌还小，挂一整天不吵风扇</h2>
+              <p>很多桌宠动辄两三百兆、疯狂吃内存。摸摸鱼把体积压到了极致，打开秒亮，不拖慢你的表格、代码或设计稿。</p>
+
+              <div class="weight-bars">
+                <div class="weight-row">
+                  <div class="weight-meta">
+                    <span>常见臃肿 3D 桌宠</span>
+                    <strong>~300 MB</strong>
+                  </div>
+                  <div class="weight-track"><span class="weight-fill heavy" style="width:100%"></span></div>
+                </div>
+                <div class="weight-row">
+                  <div class="weight-meta">
+                    <span>摸摸鱼 macOS 版</span>
+                    <strong class="good">8.3 MB</strong>
+                  </div>
+                  <div class="weight-track"><span class="weight-fill light" style="width:9%"></span></div>
+                </div>
+                <div class="weight-row">
+                  <div class="weight-meta">
+                    <span>摸摸鱼 Windows 版</span>
+                    <strong class="good">4.5 MB</strong>
+                  </div>
+                  <div class="weight-track"><span class="weight-fill light" style="width:6%"></span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="safety-checklist">
+              <h3>专为真实打工人磨出来的防社死细节</h3>
+              <dl class="guard-list">
+                <div>
+                  <dt>老板键 &amp; 投屏自动躲猫</dt>
+                  <dd>一键隐身或检测到正在共享屏幕时自动收起小猫，开会演示绝不尴尬。</dd>
+                </div>
+                <div>
+                  <dt>拖文件直接喂猫离线压图</dt>
+                  <dd>图片、发票顺手往小猫身上一拖，或复制截图直接剪贴板一键压图，无需开网页。</dd>
+                </div>
+                <div>
+                  <dt>侧屏磁吸探头不挡正文</dt>
+                  <dd>忙写方案时把小猫轻轻拖到屏幕边缘，它只露半颗小脑袋安静陪着你。</dd>
+                </div>
+                <div>
+                  <dt>装一次，新玩法静默上新</dt>
+                  <dd>下班倒计时、自律打卡、新目的地明信片按需领用，无需反复卸载重装。</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </section>
+
+        <!-- FINAL DOWNLOAD HUB -->
+        <section class="closing-band" id="download-hub">
+          <div class="closing-inner">
+            <div class="closing-cats" aria-hidden="true">
+              <img data-breed-img="ragdoll" alt="" width="64" height="64" draggable="false" />
+              <img data-breed-img="calico" alt="" width="72" height="72" draggable="false" />
+              <img data-breed-img="black" alt="" width="64" height="64" draggable="false" />
+            </div>
+            <h2>把这只安静拍键盘的小猫，领回你的工位吧</h2>
+            <p>
+              v0.6.1 免费下载 · MIT 全开源代码可核验 · 无账号绑定、无弹窗打扰。现在装好，顺手把网页转发给你的工位搭子一起串门。
+            </p>
+            <div class="closing-cta-row">
+              <a
+                class="btn btn-primary"
+                id="btn-dl-mac-bottom"
+                href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.1_macos.dmg"
+                download
+              >
+                下载 macOS 版（8.3 MB）
+              </a>
+              <a
+                class="btn btn-secondary"
+                id="btn-dl-win-bottom"
+                href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.1_windows_x64.zip"
+                download
+              >
+                下载 Windows 压缩包（4.5 MB）
+              </a>
+              <button type="button" class="btn btn-outline" id="btn-copy-share-link">复制官网网址发给同事</button>
+            </div>
+            <div class="closing-sublinks">
+              <a href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.1_x64-setup.exe" download>Windows .exe 直装版</a>
+              <span>·</span>
+              <a href="https://github.com/Baymaxxx/momoyu-pet/releases" target="_blank" rel="noreferrer">GitHub Releases 校验</a>
+              <span>·</span>
+              <a href="../../invite/">接受好友邀请</a>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <div class="footer-left">
+          <strong>摸摸鱼 Momoyu</strong>
+          <span>MIT 开源桌面伴侣 · 0 广告 · 0 会员 · 断网可用</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/Baymaxxx/momoyu-pet" target="_blank" rel="noreferrer">GitHub 开源</a>
+          <a href="../../tools/">离线工具箱</a>
+          <a href="../../invite/">接受好友邀请</a>
+          <a href="../../privacy/">隐私政策</a>
+          <a href="../../" class="footer-classic-link">旧版首页</a>
+        </div>
+      </footer>
+    </div>
+
+    <!-- High-res Share Card Lightbox Modal (for mobile long-press save & sprint celebration) -->
+    <div class="share-modal hidden" id="share-modal" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+      <div class="share-modal-backdrop" id="share-modal-backdrop"></div>
+      <div class="share-modal-panel">
+        <div class="share-modal-head">
+          <div>
+            <strong id="share-modal-title">你的专属 3:4 工位猫证已印好</strong>
+            <small>桌面点下方按钮下载 PNG · 手机直接长按图片存入相册发小红书/微信群</small>
+          </div>
+          <button type="button" class="mini-tool-btn" id="btn-close-share-modal" aria-label="关闭弹窗">关闭</button>
+        </div>
+        <div class="share-modal-body">
+          <img id="share-modal-img" alt="900x1200 高清工位猫证" />
+        </div>
+        <div class="share-modal-foot">
+          <button type="button" class="btn btn-primary" id="btn-modal-download">下载 900×1200 高清 PNG</button>
+          <button type="button" class="btn btn-secondary" id="btn-modal-copy-brag">复制爆梗文案甩同事群</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast hidden" id="neon-toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="../../../src/landing-neon/main.ts"></script>
+  </body>
+</html>

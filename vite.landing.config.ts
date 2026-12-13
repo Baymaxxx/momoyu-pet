@@ -58,6 +58,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: path.resolve(__dirname, 'momoyu-web/index.html'),
+        previewAstra: path.resolve(__dirname, 'momoyu-web/preview/astra/index.html'),
         tools: path.resolve(__dirname, 'momoyu-web/tools/index.html'),
         toolsPdf: path.resolve(__dirname, 'momoyu-web/tools/pdf/index.html'),
         toolsReceipt: path.resolve(__dirname, 'momoyu-web/tools/receipt/index.html'),
@@ -68,6 +69,7 @@ export default defineConfig({
         toolsResume: path.resolve(__dirname, 'momoyu-web/tools/resume/index.html'),
         invite: path.resolve(__dirname, 'momoyu-web/invite/index.html'),
         privacy: path.resolve(__dirname, 'momoyu-web/privacy/index.html'),
+        previewNeon: path.resolve(__dirname, 'momoyu-web/preview/neon/index.html'),
       },
     },
   },

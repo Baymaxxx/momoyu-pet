@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#a9e3ff" />
+    <meta
+      name="description"
+      content="摸摸鱼 Momoyu，陪你敲键盘、去搭子工位串门的小猫。在线玩 10 秒摸鱼挑战，免费用 8 款离线办公工具。"
+    />
+    <title>摸摸鱼 Momoyu · 上班带只猫，摸鱼有搭子</title>
+    <link rel="icon" href="../../../src/assets/atelier/cats/ragdoll.webp" />
+    <script type="module" src="../../../src/landing-astra/main.ts"></script>
+  </head>
+  <body>
+    <main>
+      <section id="play">
+        <canvas id="coast" aria-hidden="true"></canvas>
+        <header class="wrap">
+          <a class="brand" href="#play">
+            <i data-art="cat"></i>
+            摸摸鱼
+            <span>Momoyu</span>
+          </a>
+          <nav>
+            <a href="#play">在线撸猫</a>
+            <a href="#tools">
+              免费工具
+              <b>8</b>
+            </a>
+            <a href="#life">桌宠日常</a>
+          </nav>
+          <a class="git" href="https://github.com/Baymaxxx/momoyu-pet" aria-label="GitHub 开源仓库">
+            <svg viewBox="0 0 24 24" width="23" fill="currentColor">
+              <path
+                d="M12 .6a11.8 11.8 0 0 0-3.73 23c.59.11.8-.26.8-.57v-2.2c-3.29.71-3.98-1.39-3.98-1.39-.54-1.37-1.31-1.73-1.31-1.73-1.08-.74.08-.72.08-.72 1.18.09 1.81 1.22 1.81 1.22 1.06 1.81 2.77 1.29 3.44.99.11-.77.42-1.29.75-1.59-2.62-.3-5.38-1.31-5.38-5.84 0-1.29.46-2.35 1.22-3.18-.12-.3-.53-1.51.12-3.14 0 0 .99-.32 3.25 1.21a11.33 11.33 0 0 1 5.92 0c2.26-1.53 3.25-1.21 3.25-1.21.65 1.63.24 2.84.12 3.14a4.6 4.6 0 0 1 1.22 3.18c0 4.54-2.76 5.54-5.4 5.84.43.37.8 1.09.8 2.2v3.23c0 .31.21.68.81.57A11.8 11.8 0 0 0 12 .6Z"
+              />
+            </svg>
+            GitHub
+          </a>
+          <a class="topGet" href="#get">
+            <i data-art="down"></i>
+            下载桌宠
+          </a>
+        </header>
+        <div class="stage wrap">
+          <div class="pitch">
+            <div class="eyebrow">
+              <i data-art="heart"></i>
+              免费开源的桌面小猫
+              <span>·</span>
+              Mac / Windows
+            </div>
+            <h1>
+              上班带只猫，<br />
+              <em>摸鱼<svg viewBox="0 0 200 16" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M2 13Q74 -6 198 8Q104 5 16 16Z" />
+              </svg></em>有搭子<span>。</span>
+            </h1>
+            <p>你敲键盘，它跟着拍。还能跑去同事桌面捣蛋！</p>
+            <div class="ctas">
+              <button id="start" class="key gold">
+                <i data-art="game"></i>
+                <span>10 秒手速挑战</span>
+              </button>
+              <button id="badge" class="key">
+                <i data-art="card"></i>
+                晒工牌
+              </button>
+            </div>
+            <small id="tip">不用下载，按任意字母键或点小猫就能玩</small>
+          </div>
+          <div id="studio">
+            <div class="shadow"></div>
+            <div id="actor">
+              <canvas id="pet" aria-label="点击小猫，和它一起敲键盘"></canvas>
+              <canvas id="guest"></canvas>
+            </div>
+            <div id="bubble" role="status">敲敲键盘试试喵！</div>
+            <div id="breeds" aria-label="换只小猫"></div>
+            <div id="timer" hidden>
+              <strong>10.0</strong>
+              秒
+              <span>0</span>
+              爪
+              <div></div>
+            </div>
+            <button id="back" class="key" hidden>安全了，叫猫回来</button>
+          </div>
+          <div class="deskbar">
+            <div class="meter">
+              <i data-art="paw"></i>
+              <b id="score">000</b>
+              爪
+              <button id="audio" aria-label="键盘音效" aria-pressed="false"><i data-art="mute"></i></button>
+            </div>
+            <div class="controls">
+              <button id="visit" class="key">
+                <i data-art="friend"></i>
+                搭子串门
+              </button>
+              <button id="food" class="key">
+                <i data-art="fish"></i>
+                喂猫条
+              </button>
+              <button id="shades" class="key">
+                <i data-art="cool"></i>
+                戴墨镜
+              </button>
+              <button id="board" class="key">
+                <i data-art="keys"></i>
+                换键盘
+              </button>
+              <button id="boss" class="key">
+                <i data-art="warn"></i>
+                老板来了
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="tools" class="wrap block">
+        <div class="sectionHead">
+          <h2>
+            <i data-art="box"></i>
+            摸鱼工具箱
+            <sup>8 款</sup>
+          </h2>
+          <div class="price">
+            同类工具
+            <s>¥179 / 年</s>
+            <b>这里全免费</b>
+          </div>
+        </div>
+        <p>点开就用 · 免安装 · 加载后断网也能用 · 文件不上传</p>
+        <div id="grid"></div>
+      </section>
+      <section id="life">
+        <div class="wrap block">
+          <h2>
+            <i data-art="heart"></i>
+            装进电脑，猫就住下了
+          </h2>
+          <div class="diary">
+            <article>
+              <div class="pals"></div>
+              <h3>隔着两块屏幕，也能碰爪</h3>
+              <p>
+                Mac 和 Windows 互相串门。给搭子递冰美式，或来一局 60 秒双猫同频狂打。捣蛋猫抢键盘？一爪拍飞。
+              </p>
+              <a href="../../invite/">接受好友邀请 ↗</a>
+            </article>
+            <article>
+              <div class="photos"></div>
+              <h3>13 款小道具，想用再领</h3>
+              <p>
+                领个背包，等猫寄回旅行明信片。也能自律打卡、倒数下班，或做小票。百宝箱里的道具不领不占内存，新玩法会悄悄上架。
+              </p>
+              <button id="next">换一张明信片 ↻</button>
+            </article>
+            <article>
+              <div class="helper"></div>
+              <h3>会帮忙，也会看眼色</h3>
+              <p>
+                拖张图喂给猫，或一键压缩剪贴板图片，合并 PDF
+                也能在本机搞定。平时贴着屏幕边缘探头，投屏自动躲，还能用老板键秒藏。
+              </p>
+              <a id="try" href="#play">回工位演练躲猫 ↑</a>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section id="get" class="wrap block">
+        <i data-art="cat"></i>
+        <h2>给工位添只小猫</h2>
+        <p>
+          MIT 开源 · 无广告 · 无会员 · 不用注册
+          <br />
+          断网照样陪你打字，文件和敲键都不上传
+        </p>
+        <button class="key gold" id="copyUrl">复制网址，发给电脑安装</button>
+        <div class="downloads">
+          <a class="key gold" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.1_windows_x64.zip">
+            <i data-art="down"></i>
+            Windows
+            <small>ZIP · 约 4.5 MB</small>
+          </a>
+          <a class="key" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.1_macos.dmg">
+            <i data-art="down"></i>
+            macOS
+            <small>DMG · 约 8.3 MB</small>
+          </a>
+        </div>
+        <div class="links">
+          v0.6.1
+          <a href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.1_x64-setup.exe">Windows 直装 .exe</a>
+          <a href="https://github.com/Baymaxxx/momoyu-pet/releases">历史版本</a>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <b>摸摸鱼 Momoyu</b>
+      <a href="https://github.com/Baymaxxx/momoyu-pet">GitHub 开源</a>
+      <a href="../../privacy/">隐私政策</a>
+      <a href="../../">正式首页 ↗</a>
+    </footer>
+    <dialog aria-label="我的摸鱼工牌">
+      <div class="result">
+        <img id="print" alt="摸鱼工牌，长按保存" />
+        <div class="edit">
+          <button class="close" aria-label="关闭">×</button>
+          <h2>你的摸鱼工牌</h2>
+          <p id="summary"></p>
+          <label>
+            工牌昵称
+            <input id="name" placeholder="匿名打工人" maxlength="10" autocomplete="off" />
+          </label>
+          <a id="save" download="摸摸鱼工牌.png" class="key gold">
+            <i data-art="down"></i>
+            保存工牌 PNG
+          </a>
+          <button class="key" id="copy">复制战绩，发群挑战</button>
+          <button id="again">再来一局 ↻</button>
+          <small>手机可长按图片保存 · 仅在本机生成</small>
+        </div>
+      </div>
+    </dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>
