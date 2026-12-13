@@ -967,7 +967,7 @@ impl HotUpdateRuntime {
                 last_err = format!("拒绝非 HTTPS 热更新地址: {}", url);
                 continue;
             }
-            match crate::updater::fetch_bytes_from_url(url, max_bytes, 4_000, 25_000) {
+            match crate::updater::fetch_bytes_from_url(url, max_bytes, 6_000, 90_000) {
                 Ok(bytes) if !bytes.is_empty() => return Ok(bytes),
                 Ok(_) => last_err = format!("{} 返回空内容", url),
                 Err(e) => last_err = e,

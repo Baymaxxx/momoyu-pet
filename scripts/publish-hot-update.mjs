@@ -32,6 +32,7 @@ function parseArgs(argv) {
     maxNative: '0.5.99',
     notes: '界面细节与互动体验优化',
     packVersion: '',
+    deltaBaseline: '',
     storeProductId: null,
     pluginId: '',
     pluginDir: '',
@@ -49,6 +50,7 @@ function parseArgs(argv) {
     else if (a === '--max-native') opts.maxNative = argv[++i] || opts.maxNative;
     else if (a === '--notes') opts.notes = argv[++i] || opts.notes;
     else if (a === '--pack-version') opts.packVersion = argv[++i] || '';
+    else if (a === '--delta-baseline') opts.deltaBaseline = argv[++i] || '';
     else if (a === '--store-product-id') opts.storeProductId = argv[++i] || null;
     else if (a === '--plugin-id') opts.pluginId = argv[++i] || '';
     else if (a === '--plugin-dir') opts.pluginDir = argv[++i] || '';
@@ -174,10 +176,43 @@ if (opts.contentOnly || !opts.bundleVersion) {
   }
   const tarName = `momoyu-web-${opts.bundleVersion}.tar.gz`;
   const tarPath = path.join(outDir, tarName);
-  execFileSync('tar', ['--format=ustar', '-czf', tarPath, '-C', distDir, '.'], {
-    env: { ...process.env, COPYFILE_DISABLE: '1' },
-    stdio: 'inherit',
-  });
+  let packRoot = distDir;
+  let tmpDeltaDir = '';
+  if (opts.deltaBaseline) {
+    const baseJson = JSON.parse(fs.readFileSync(path.resolve(repoRoot, opts.deltaBaseline), 'utf8'));
+    const embeddedSet = new Set(Array.isArray(baseJson.assets) ? baseJson.assets : []);
+    if (baseJson.nativeVersion) {
+      opts.minNative = baseJson.nativeVersion;
+      opts.maxNative = baseJson.nativeVersion;
+    }
+    tmpDeltaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'momoyu-delta-'));
+    const copyFiltered = (srcBase, rel = '') => {
+      const curDir = rel ? path.join(srcBase, rel) : srcBase;
+      for (const ent of fs.readdirSync(curDir, { withFileTypes: true })) {
+        const nextRel = rel ? `${rel}/${ent.name}` : ent.name;
+        const srcFull = path.join(srcBase, nextRel);
+        if (ent.isDirectory()) {
+          copyFiltered(srcBase, nextRel);
+        } else if (ent.isFile()) {
+          // Skip content-hashed assets already embedded verbatim in the target native binary
+          if (embeddedSet.has(nextRel)) continue;
+          const dstFull = path.join(tmpDeltaDir, nextRel);
+          fs.mkdirSync(path.dirname(dstFull), { recursive: true });
+          fs.copyFileSync(srcFull, dstFull);
+        }
+      }
+    };
+    copyFiltered(distDir);
+    packRoot = tmpDeltaDir;
+  }
+  try {
+    execFileSync('tar', ['--format=ustar', '-czf', tarPath, '-C', packRoot, '.'], {
+      env: { ...process.env, COPYFILE_DISABLE: '1' },
+      stdio: 'inherit',
+    });
+  } finally {
+    if (tmpDeltaDir) fs.rmSync(tmpDeltaDir, { recursive: true, force: true });
+  }
   const tarBytes = fs.readFileSync(tarPath);
   const sha256 = crypto.createHash('sha256').update(tarBytes).digest('hex');
   const tarSigHex = crypto.sign(null, tarBytes, privateKey).toString('hex');
