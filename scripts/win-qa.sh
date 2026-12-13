@@ -5,7 +5,7 @@ set -euo pipefail
 
 HOST="${WIN_SSH_HOST:-win10}"
 CMD="${1:-verify}"
-DEFAULT_EXE_URL="https://www.dianmm.site/momoyu/downloads/Momoyu_0.4.0_x64-setup.exe"
+DEFAULT_EXE_URL="https://www.dianmm.site/momoyu/downloads/Momoyu_0.4.1_x64-setup.exe"
 
 run_ps() {
   local script="$1"
