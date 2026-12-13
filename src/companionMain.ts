@@ -110,6 +110,13 @@ import {
   type UpdateCheckFeedback,
 } from './updateStatusModel';
 import {
+  buildSettingsCollapsibleMeta,
+  createDefaultSettingsCollapsibleState,
+  toggleSettingsCollapsibleSection,
+  type SettingsCollapsibleSectionId,
+  type SettingsCollapsibleState,
+} from './settingsSections';
+import {
   PLUGIN_DESKTOP_NOTICE_EVENT,
   PLUGIN_OPEN_PANEL_EVENT,
   PLUGIN_PENDING_OPEN_KEY,
@@ -350,6 +357,7 @@ const trustStripEl = document.getElementById('cp-trust-strip') as HTMLElement | 
 
 let obsAspectPref: '16x9' | '9x16' = '16x9';
 let obsWatermarkPref = true;
+let settingsSectionsExpanded: SettingsCollapsibleState = createDefaultSettingsCollapsibleState();
 
 function formatShortcutDisplay(spec: string | undefined, fallback: string): string {
   const raw = (spec || fallback || '').trim();
@@ -2242,9 +2250,19 @@ function renderAddFriendView(): void {
   });
 }
 
+const SETTINGS_CHEVRON_ICON = `<svg class="cp-collapse-chevron-svg" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4.2 6.2 8 10l3.8-3.8" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
 function renderSettingsView(): void {
+  const prevScrollTop = bodyEl.scrollTop;
   const themeMode = loadAppleThemePreference();
   const scalePct = scaleToSliderPct(settings.scale ?? 0.5);
+  const passportMeta = buildSettingsCollapsibleMeta('passport');
+  const obsMeta = buildSettingsCollapsibleMeta('obs', {
+    obsEnabled: Boolean(settings.obsEnabled),
+    obsAspect: obsAspectPref,
+  });
+  const passportOpen = Boolean(settingsSectionsExpanded.passport);
+  const obsOpen = Boolean(settingsSectionsExpanded.obs);
 
   bodyEl.innerHTML = `
     <div class="cp-room-bar">
@@ -2252,7 +2270,7 @@ function renderSettingsView(): void {
       <span class="cp-stamp">常用设置</span>
     </div>
 
-    <div class="cp-card" style="gap:9px;">
+    <div class="cp-card" id="cp-settings-general-card" style="gap:9px;">
       <div>
         <div style="font-size:12px;font-weight:700;color:var(--cp-ink);">主题配色</div>
         <div class="cp-theme-grid">
@@ -2308,40 +2326,6 @@ function renderSettingsView(): void {
       </div>
     </div>
 
-    <div class="cp-card" style="gap:8px;">
-      <div class="cp-sec-head" style="padding:0;">
-        <span>直播挂件（OBS 透明源）</span>
-        <span style="font-size:10.5px;color:${settings.obsEnabled ? 'var(--cp-green, #2c8f5d)' : 'var(--cp-ink-3)'};">${settings.obsEnabled ? '已开启' : '按需启用'}</span>
-      </div>
-      <div class="cp-ctrl-row">
-        <span>直播画幅布局</span>
-        <div class="cp-mini-seg">
-          <button type="button" class="${obsAspectPref === '16x9' ? 'active' : ''}" data-obs-aspect="16x9">横屏 16:9</button>
-          <button type="button" class="${obsAspectPref === '9x16' ? 'active' : ''}" data-obs-aspect="9x16">竖屏 9:16</button>
-        </div>
-      </div>
-      <div class="cp-ctrl-row">
-        <span>极淡角标「摸摸鱼 Momoyu」</span>
-        <button type="button" class="cp-switch ${obsWatermarkPref ? 'on' : ''}" id="sw-obs-watermark"></button>
-      </div>
-      <button type="button" class="cp-btn primary" id="btn-copy-obs-url" style="width:100%;">一键复制 OBS 透明源链接</button>
-      <ol class="cp-obs-steps">
-        <li>打开 OBS → 来源点「+」选择「浏览器」</li>
-        <li>粘贴链接并设尺寸（横屏 640×360 / 竖屏 420×740）</li>
-        <li>透明底自动生效，打字与换装实时同步</li>
-      </ol>
-    </div>
-
-    <div class="cp-card" style="gap:8px;">
-      <div class="cp-sec-head" style="padding:0;"><span>小猫护照备份码（换电脑 10 秒无缝漫游）</span></div>
-      <div style="font-size:10.5px;color:var(--cp-ink-2);">无需注册账号，导出/粘贴口令即可同步全部搭子备注、互动值与 9 项成长奖励。</div>
-      <button type="button" class="cp-btn primary" id="btn-export-pass" style="width:100%;">一键复制我的小猫护照口令</button>
-      <form class="cp-composer" id="cp-import-pass-form">
-        <input class="cp-input" id="cp-import-pass-input" placeholder="粘贴 MOMOYU-PASS-... 口令恢复" />
-        <button type="submit" class="cp-send-btn">恢复</button>
-      </form>
-    </div>
-
     ${(() => {
       const overview = buildVersionOverview(appVersion, hotStatus, hotContentPack, pendingUpdate);
       const ctrl = deriveUpdateControlState({
@@ -2370,7 +2354,120 @@ function renderSettingsView(): void {
       </details>
     </div>`;
     })()}
+
+    <section class="cp-card cp-collapse-card ${passportOpen ? 'is-open' : ''}" id="${passportMeta.cardId}" data-settings-section="passport">
+      <button
+        type="button"
+        class="cp-collapse-head"
+        id="${passportMeta.toggleId}"
+        data-collapse-toggle="passport"
+        aria-expanded="${passportOpen ? 'true' : 'false'}"
+        aria-controls="${passportMeta.panelId}"
+      >
+        <span class="cp-collapse-head-text">
+          <span class="cp-collapse-title">${esc(passportMeta.title)}</span>
+          <span class="cp-collapse-hint">${esc(passportMeta.hint)}</span>
+        </span>
+        <span class="cp-collapse-head-right">
+          <span class="cp-collapse-pill tone-${passportMeta.badgeTone}">${esc(passportMeta.badgeText)}</span>
+          <span class="cp-collapse-chevron" aria-hidden="true">${SETTINGS_CHEVRON_ICON}</span>
+        </span>
+      </button>
+      <div
+        class="cp-collapse-panel"
+        id="${passportMeta.panelId}"
+        aria-hidden="${passportOpen ? 'false' : 'true'}"
+        ${passportOpen ? '' : 'inert'}
+      >
+        <div class="cp-collapse-panel-inner">
+          <div class="cp-collapse-content">
+            <div class="cp-collapse-desc">无需注册账号，导出/粘贴口令即可同步全部搭子备注、互动值与 9 项成长奖励。</div>
+            <button type="button" class="cp-btn primary" id="btn-export-pass" style="width:100%;">一键复制我的小猫护照口令</button>
+            <form class="cp-composer" id="cp-import-pass-form">
+              <input class="cp-input" id="cp-import-pass-input" placeholder="粘贴 MOMOYU-PASS-... 口令恢复" />
+              <button type="submit" class="cp-send-btn">恢复</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="cp-card cp-collapse-card ${obsOpen ? 'is-open' : ''}" id="${obsMeta.cardId}" data-settings-section="obs">
+      <button
+        type="button"
+        class="cp-collapse-head"
+        id="${obsMeta.toggleId}"
+        data-collapse-toggle="obs"
+        aria-expanded="${obsOpen ? 'true' : 'false'}"
+        aria-controls="${obsMeta.panelId}"
+      >
+        <span class="cp-collapse-head-text">
+          <span class="cp-collapse-title">${esc(obsMeta.title)}</span>
+          <span class="cp-collapse-hint">${esc(obsMeta.hint)}</span>
+        </span>
+        <span class="cp-collapse-head-right">
+          <span class="cp-collapse-pill tone-${obsMeta.badgeTone}">${esc(obsMeta.badgeText)}</span>
+          <span class="cp-collapse-chevron" aria-hidden="true">${SETTINGS_CHEVRON_ICON}</span>
+        </span>
+      </button>
+      <div
+        class="cp-collapse-panel"
+        id="${obsMeta.panelId}"
+        aria-hidden="${obsOpen ? 'false' : 'true'}"
+        ${obsOpen ? '' : 'inert'}
+      >
+        <div class="cp-collapse-panel-inner">
+          <div class="cp-collapse-content">
+            <div class="cp-ctrl-row">
+              <span>直播画幅布局</span>
+              <div class="cp-mini-seg">
+                <button type="button" class="${obsAspectPref === '16x9' ? 'active' : ''}" data-obs-aspect="16x9">横屏 16:9</button>
+                <button type="button" class="${obsAspectPref === '9x16' ? 'active' : ''}" data-obs-aspect="9x16">竖屏 9:16</button>
+              </div>
+            </div>
+            <div class="cp-ctrl-row">
+              <span>极淡角标「摸摸鱼 Momoyu」</span>
+              <button type="button" class="cp-switch ${obsWatermarkPref ? 'on' : ''}" id="sw-obs-watermark"></button>
+            </div>
+            <button type="button" class="cp-btn primary" id="btn-copy-obs-url" style="width:100%;">一键复制 OBS 透明源链接</button>
+            <ol class="cp-obs-steps">
+              <li>打开 OBS → 来源点「+」选择「浏览器」</li>
+              <li>粘贴链接并设尺寸（横屏 640×360 / 竖屏 420×740）</li>
+              <li>透明底自动生效，打字与换装实时同步</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
   `;
+
+  if (prevScrollTop > 0) {
+    bodyEl.scrollTop = prevScrollTop;
+  }
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-collapse-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.collapseToggle as SettingsCollapsibleSectionId | undefined;
+      if (!id) return;
+      settingsSectionsExpanded = toggleSettingsCollapsibleSection(settingsSectionsExpanded, id);
+      const isOpen = settingsSectionsExpanded[id];
+      const card = btn.closest<HTMLElement>('.cp-collapse-card');
+      const panelId = btn.getAttribute('aria-controls');
+      const panel = panelId ? (document.getElementById(panelId) as HTMLElement | null) : null;
+      btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      card?.classList.toggle('is-open', isOpen);
+      if (panel) {
+        panel.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+        if (isOpen) panel.removeAttribute('inert');
+        else panel.setAttribute('inert', '');
+      }
+      if (isOpen && card) {
+        window.setTimeout(() => {
+          card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 140);
+      }
+    });
+  });
 
   document.getElementById('btn-set-back')?.addEventListener('click', () => {
     activeView = 'friends';
@@ -3123,6 +3220,9 @@ function renderView(): void {
   lastRenderedView = activeView;
   if (switchedView && activeView !== 'toolbox' && toolboxReorderMode) {
     toolboxReorderMode = false;
+  }
+  if (switchedView && activeView !== 'settings') {
+    settingsSectionsExpanded = createDefaultSettingsCollapsibleState();
   }
   renderChrome();
   renderAutostartNudge();
