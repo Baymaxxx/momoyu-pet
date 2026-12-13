@@ -24,7 +24,7 @@ export const BUILTIN_TOOLBOX_CATALOG: ToolboxPluginMeta[] = [
     badge: '新玩法',
     iconKey: 'backpack',
     delivery: 'builtin-lazy',
-    sizeHint: '按需加载 · 约 18 KB',
+    sizeHint: '随取随用 · 极轻道具',
     hasBuiltinChunk: true,
   },
   {
@@ -35,7 +35,7 @@ export const BUILTIN_TOOLBOX_CATALOG: ToolboxPluginMeta[] = [
     badge: '轻工具',
     iconKey: 'timer',
     delivery: 'builtin-lazy',
-    sizeHint: '按需加载 · 约 6 KB',
+    sizeHint: '随取随用 · 极轻道具',
     hasBuiltinChunk: true,
   },
 ];
@@ -211,8 +211,8 @@ export function buildMergedToolboxCatalog(snap: PluginSystemSnapshot): ToolboxPl
       delivery: useOta ? 'signed-ota' : 'builtin-lazy',
       sizeHint:
         remote.sizeBytes > 0
-          ? `签名热装 · ${Math.max(1, Math.round(remote.sizeBytes / 1024))} KB`
-          : existing?.sizeHint || '按需加载',
+          ? '新上架 · 随取随用'
+          : existing?.sizeHint || '随取随用 · 极轻道具',
       hasBuiltinChunk: hasBuiltin,
       remoteEntryPath: remote.entryPath || existing?.remoteEntryPath,
     });

@@ -54,6 +54,7 @@ function formatShortRemaining(returnAt?: number): string {
 export interface DesktopPresenceController {
   isAway: () => boolean;
   getPresence: () => CatHostPresence | null;
+  tryHandleClick: (clientX: number, clientY: number) => boolean;
 }
 
 /**
@@ -64,6 +65,7 @@ export interface DesktopPresenceController {
  */
 export async function initDesktopPresenceHost(opts: {
   onOpenPlugin: (pluginId: string) => void;
+  onPresenceChange?: (away: boolean, presence: CatHostPresence | null) => void;
   onPluginNotice?: (text: string, durationMs?: number) => void;
 }): Promise<DesktopPresenceController> {
   const stageEl = document.getElementById('pet-stage');
@@ -75,12 +77,22 @@ export async function initDesktopPresenceHost(opts: {
 
   let current: CatHostPresence | null = loadSavedPresence();
   let tickId: number | null = null;
+  let lastOpenClickAt = 0;
+
+  const triggerOpenNote = () => {
+    const now = performance.now();
+    if (now - lastOpenClickAt < 450) return;
+    lastOpenClickAt = now;
+    const pid = current?.pluginId || 'travel-frog';
+    opts.onOpenPlugin(pid);
+  };
 
   const renderNote = () => {
     const away = Boolean(current && current.mode === 'away');
     if (stageEl) {
       stageEl.classList.toggle('pet-is-away', away);
     }
+    opts.onPresenceChange?.(away, away ? current : null);
     if (!cardEl) return;
     if (!away || !current) {
       cardEl.classList.add('hidden');
@@ -114,10 +126,11 @@ export async function initDesktopPresenceHost(opts: {
   };
 
   if (cardEl) {
+    cardEl.addEventListener('mousedown', (ev) => ev.stopPropagation());
+    cardEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     cardEl.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      const pid = current?.pluginId || 'travel-frog';
-      opts.onOpenPlugin(pid);
+      triggerOpenNote();
     });
   }
 
@@ -149,5 +162,21 @@ export async function initDesktopPresenceHost(opts: {
   return {
     isAway: () => Boolean(current && current.mode === 'away'),
     getPresence: () => current,
+    tryHandleClick: (clientX: number, clientY: number) => {
+      if (!current || current.mode !== 'away' || !cardEl || cardEl.classList.contains('hidden')) {
+        return false;
+      }
+      const rect = cardEl.getBoundingClientRect();
+      if (
+        clientX >= rect.left &&
+        clientX <= rect.right &&
+        clientY >= rect.top &&
+        clientY <= rect.bottom
+      ) {
+        triggerOpenNote();
+        return true;
+      }
+      return false;
+    },
   };
 }

@@ -583,6 +583,41 @@ export class KuroCatEngine {
   private treatLastLickCycle = 0;
   private treatNextHeartAt = 0;
   private treatLastEmitMs = 0;
+  private presenceAway = false;
+
+  public setPresenceAway(away: boolean): void {
+    if (this.presenceAway === away) return;
+    this.presenceAway = away;
+    this.wakeAction();
+  }
+
+  private drawEmptySeatPawprints(ctx: CanvasRenderingContext2D): void {
+    const drawPrint = (cx: number, cy: number, rot: number, alpha: number) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+      ctx.fillStyle = `rgba(146, 114, 86, ${alpha})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 3.5, 5.2, 4.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const toes: Array<[number, number]> = [
+        [-5.2, -2.4],
+        [-1.8, -4.6],
+        [2.0, -4.5],
+        [5.2, -2.2],
+      ];
+      for (const [tx, ty] of toes) {
+        ctx.beginPath();
+        ctx.ellipse(tx, ty, 1.9, 2.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+    const seatX = this.kbCenterX;
+    const seatY = this.kbCenterY - this.kbHeight * 0.62;
+    drawPrint(seatX - 24, seatY + 12, -0.28, 0.22);
+    drawPrint(seatX + 18, seatY - 6, 0.24, 0.16);
+  }
 
   public syncPrivacyLabel(): void {
     if (this.privacyMode || this.privacyClose > 0.01) {
@@ -6627,6 +6662,14 @@ export class KuroCatEngine {
         if (!this.tabletActive && this.mouseVisible) this.drawPadClick(ctx);
         ctx.restore();
       }
+    }
+
+    // When a plugin sets the cat to `away` (e.g. Travel Frog), keep the 65 keyboard & mouse crisp
+    // and leave two delicate pawprints on the empty seat instead of a blurred cat silhouette.
+    if (this.presenceAway) {
+      this.drawEmptySeatPawprints(ctx);
+      ctx.restore();
+      return;
     }
 
     // Apply Edge-Peek transform to cat + paws + FX so ONLY the cat head & gripping paws peek cleanly from the screen border!

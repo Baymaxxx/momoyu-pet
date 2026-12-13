@@ -226,9 +226,7 @@ const headerSwatch = document.getElementById('header-cat-swatch') as HTMLElement
 const headerTitle = document.getElementById('header-cat-title') as HTMLElement;
 const headerStatus = document.getElementById('header-status-line') as HTMLElement;
 const btnToolbox = document.getElementById('btn-header-toolbox') as HTMLButtonElement;
-const btnMute = document.getElementById('btn-header-mute') as HTMLButtonElement;
 const btnDnd = document.getElementById('btn-header-dnd') as HTMLButtonElement;
-const btnPin = document.getElementById('btn-header-pin') as HTMLButtonElement;
 const btnSettings = document.getElementById('btn-header-settings') as HTMLButtonElement;
 const btnClose = document.getElementById('btn-header-close') as HTMLButtonElement;
 const btnUpdate = document.getElementById('btn-check-update') as HTMLButtonElement;
@@ -300,16 +298,12 @@ function renderChrome(): void {
   }
 
   btnToolbox.innerHTML = ATELIER_ICONS.toolbox;
-  btnToolbox.classList.toggle('active', activeView === 'toolbox' || activeView === 'plugin');
+  btnToolbox.classList.toggle('soft-active', activeView === 'toolbox' || activeView === 'plugin');
   btnToolbox.classList.toggle('has-badge', pluginSnapshot.enabled.length > 0);
-  btnMute.innerHTML = settings.soundMuted ? ATELIER_ICONS.mute : ATELIER_ICONS.sound;
-  btnMute.classList.toggle('active', !settings.soundMuted);
   btnDnd.innerHTML = ATELIER_ICONS.moon;
   btnDnd.classList.toggle('dnd-on', dndOn);
-  btnPin.innerHTML = ATELIER_ICONS.pin;
-  btnPin.classList.toggle('active', pinned);
   btnSettings.innerHTML = ATELIER_ICONS.gear;
-  btnSettings.classList.toggle('active', activeView === 'settings');
+  btnSettings.classList.toggle('soft-active', activeView === 'settings');
   btnClose.innerHTML = ATELIER_ICONS.close;
 
   const unreadBadgeCount = (home?.requests.length ?? 0) + (summary?.unreadCount ?? 0);
@@ -1668,8 +1662,13 @@ function renderSettingsView(): void {
       </div>
 
       <div class="cp-ctrl-row">
-        <span>敲键机械音效</span>
-        <button type="button" class="cp-switch ${settings.typingSoundEnabled ? 'on' : ''}" id="sw-typing-sound"></button>
+        <span>敲键与提示音效</span>
+        <button type="button" class="cp-switch ${!settings.soundMuted && settings.typingSoundEnabled ? 'on' : ''}" id="sw-typing-sound"></button>
+      </div>
+
+      <div class="cp-ctrl-row">
+        <span>面板钉在桌面常驻</span>
+        <button type="button" class="cp-switch ${pinned ? 'on' : ''}" id="sw-pin"></button>
       </div>
 
       <div class="cp-ctrl-row">
@@ -1697,6 +1696,14 @@ function renderSettingsView(): void {
         <button type="submit" class="cp-send-btn">恢复</button>
       </form>
     </div>
+
+    <div style="padding:2px 4px;font-size:10px;color:var(--cp-ink-3);line-height:1.45;">
+      ${
+        pluginSnapshot.isStorePackaged
+          ? '运行模式：微软商店版（合规懒加载分包 · 签名内容包自动同步）'
+          : `运行模式：官网直装版（Ed25519 签名热更 · 已启用 ${pluginSnapshot.enabled.length} 个扩展）`
+      }${hotContentPack?.packVersion ? ` · 内容包 ${esc(hotContentPack.packVersion)}` : ''}
+    </div>
   `;
 
   document.getElementById('btn-set-back')?.addEventListener('click', () => {
@@ -1710,7 +1717,17 @@ function renderSettingsView(): void {
     });
   });
   document.getElementById('sw-typing-sound')?.addEventListener('click', () => {
-    void applySettingsPatch({ typingSoundEnabled: !settings.typingSoundEnabled });
+    const nextOn = Boolean(settings.soundMuted) || !settings.typingSoundEnabled;
+    void applySettingsPatch({ soundMuted: !nextOn, typingSoundEnabled: nextOn });
+    showToast(nextOn ? '音效已开启' : '已切换为静音');
+    renderView();
+  });
+  document.getElementById('sw-pin')?.addEventListener('click', async () => {
+    pinned = !pinned;
+    try {
+      await invoke('set_companion_pinned', { pinned });
+    } catch {}
+    showToast(pinned ? '已钉在桌面常驻（按住顶栏可自由拖拽）' : '已取消常驻');
     renderView();
   });
   document.getElementById('sw-top')?.addEventListener('click', () => {
@@ -1768,10 +1785,8 @@ function renderToolboxView(): void {
     const isBusy = busyPluginId === item.id;
     const isOtaInstalled = Boolean(pluginSnapshot.installedOta[item.id]);
     const deliveryLabel = isOtaInstalled
-      ? `签名热装 v${pluginSnapshot.installedOta[item.id].version}`
-      : item.delivery === 'signed-ota' && pluginSnapshot.otaPluginsAllowed
-        ? `${item.sizeHint} · Ed25519`
-        : item.sizeHint;
+      ? `已备好 · v${pluginSnapshot.installedOta[item.id].version}`
+      : item.sizeHint;
 
     return `
       <div class="cp-tool-card ${isEquipped ? 'is-equipped' : ''} ${faultReason ? 'is-faulted' : ''}">
@@ -1810,20 +1825,16 @@ function renderToolboxView(): void {
   bodyEl.innerHTML = `
     <div class="cp-room-bar">
       <button type="button" class="cp-back-btn" id="btn-toolbox-back">‹ 返回搭子</button>
-      <span class="cp-stamp">${ATELIER_ICONS.toolbox} 已领 ${equipped.length} 件 · 按需加载</span>
+      <span class="cp-stamp">${ATELIER_ICONS.toolbox} 已领 ${equipped.length} 件</span>
     </div>
 
     <div class="cp-card" style="gap:4px;padding:9px 12px;background:var(--cp-soft);box-shadow:none;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-        <strong style="font-size:11.5px;">默认极简 · 零负担按需装</strong>
-        <button type="button" class="cp-link-btn" id="btn-sync-catalog" style="font-size:10.5px;">刷新云端道具架</button>
+        <strong style="font-size:11.5px;">小道具抽屉 · 随取随用</strong>
+        <button type="button" class="cp-link-btn" id="btn-sync-catalog" style="font-size:10.5px;">看看新道具</button>
       </div>
-      <small style="font-size:10.5px;color:var(--cp-ink-2);line-height:1.42;">
-        不领的道具不占首页、不进内存；${
-          pluginSnapshot.isStorePackaged
-            ? '当前为微软商店版（合规懒加载分包 + 签名内容热更）'
-            : '当前支持 Ed25519 签名免重装热上新，收起即清零'
-        }。
+      <small style="font-size:10.5px;color:var(--cp-ink-2);line-height:1.45;">
+        不领的道具会安静收在抽屉里，随时领用、随时收起，桌面永远保持清爽。
       </small>
     </div>
 
@@ -1985,10 +1996,6 @@ btnToolbox.addEventListener('click', () => {
   activeView = activeView === 'toolbox' ? 'friends' : 'toolbox';
   renderView();
 });
-btnMute.addEventListener('click', () => {
-  void applySettingsPatch({ soundMuted: !settings.soundMuted });
-  showToast(settings.soundMuted ? '已全局静音' : '声音已恢复');
-});
 btnDnd.addEventListener('click', async () => {
   const nextDnd = !Boolean(home?.profile.dnd ?? summary?.dnd);
   try {
@@ -2000,14 +2007,6 @@ btnDnd.addEventListener('click', async () => {
   void invoke('social_rpc', { operation: 'profile', payload: { dnd: nextDnd } }).catch(() => {});
   renderChrome();
   showToast(nextDnd ? '免打扰已开启（猫耳亮起淡金小弯月，来访自动留痕补播）' : '免打扰已关闭，恢复实时串门');
-});
-btnPin.addEventListener('click', async () => {
-  pinned = !pinned;
-  try {
-    await invoke('set_companion_pinned', { pinned });
-  } catch {}
-  renderChrome();
-  showToast(pinned ? '已钉在桌面最顶层（按住顶栏可自由拖拽）' : '已取消常驻');
 });
 btnSettings.addEventListener('click', () => {
   activeView = activeView === 'settings' ? 'friends' : 'settings';

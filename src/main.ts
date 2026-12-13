@@ -27,7 +27,11 @@ import { applyPetInteraction, type PetInteractionEvent } from './petInteraction'
 import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
 import { initDesktopDock, type DesktopDockController } from './social/desktopDock';
 import { confirmHotUpdateHealthy } from './hotUpdateClient';
-import { initDesktopPresenceHost, PLUGIN_OPEN_PANEL_EVENT } from './plugins/desktopPresenceBridge';
+import {
+  initDesktopPresenceHost,
+  PLUGIN_OPEN_PANEL_EVENT,
+  type DesktopPresenceController,
+} from './plugins/desktopPresenceBridge';
 
 window.addEventListener('DOMContentLoaded', () => {
   window.requestAnimationFrame(() => {
@@ -4919,7 +4923,7 @@ async function bootstrap(): Promise<void> {
         else engine?.onKeyUp(vk);
       });
         const isInsideOverlayUi = (target: EventTarget | null): boolean =>
-        Boolean(target instanceof HTMLElement && target.closest('#update-toast, #cafe-top-bar, #momoyu-dev-studio, #momoyu-onboard-pill'));
+        Boolean(target instanceof HTMLElement && target.closest('#update-toast, #cafe-top-bar, #momoyu-dev-studio, #momoyu-onboard-pill, #momoyu-away-note'));
       window.addEventListener('pointermove', (e) => {
         if (cafeModeActive || isInsideOverlayUi(e.target)) return;
         friendStageCtrl?.onPointerMove(e.clientX, e.clientY);
@@ -5167,6 +5171,9 @@ async function bootstrap(): Promise<void> {
       });
       void initDesktopPresenceHost({
         onOpenPlugin: () => {},
+        onPresenceChange: (away) => {
+          engine?.setPresenceAway(away);
+        },
         onPluginNotice: (text, durationMs) => {
           friendStageCtrl?.showNotice(settings.catBreed || 'ragdoll', text, undefined, durationMs ?? 4800);
         },
@@ -6191,12 +6198,16 @@ async function bootstrap(): Promise<void> {
   let desktopDockCtrl: DesktopDockController | null = null;
   desktopDockCtrl = await initDesktopDock();
 
-  void initDesktopPresenceHost({
+  let desktopPresenceCtrl: DesktopPresenceController | null = null;
+  desktopPresenceCtrl = await initDesktopPresenceHost({
     onOpenPlugin: (pluginId) => {
       void invoke('open_companion_panel', { tab: 'friends', peerId: null }).catch(() => {});
       window.setTimeout(() => {
         void emit(PLUGIN_OPEN_PANEL_EVENT, { pluginId }).catch(() => {});
       }, 160);
+    },
+    onPresenceChange: (away) => {
+      engine?.setPresenceAway(away);
     },
     onPluginNotice: (text, durationMs) => {
       friendStageCtrl?.showNotice(settings.catBreed || 'ragdoll', text, undefined, durationMs ?? 4800);
@@ -6325,6 +6336,7 @@ async function bootstrap(): Promise<void> {
       if (treatModeActive || fishingSnapshot.active || tailPickerOpen || nativeDragActive || dragInFlight) return;
       if (settings.clickThroughLocked && !altOverride) return;
       if (performance.now() - lastVirtualKeyDownAt < 380) return;
+      if (desktopPresenceCtrl?.tryHandleClick(cx, cy)) return;
       const keyHit = hitTestClickableKey(cx, cy, altOverride);
       if (keyHit) {
         pressVirtualKey(keyHit, 110);

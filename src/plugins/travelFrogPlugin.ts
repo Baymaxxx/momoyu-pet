@@ -47,16 +47,16 @@ const DEFAULT_DESTINATIONS: TravelDestination[] = [
   {
     id: 'kyoto-bamboo',
     city: '岚山竹径',
-    title: '小猫在竹林茶寮歇脚',
-    caption: '帮你带回一片带露水的青竹书签，贴在工位屏边提神。',
+    title: '竹林茶寮歇脚',
+    caption: '竹叶沙沙响得像敲青轴，我蜷在茶寮木檐下打了个盹，顺手夹了一片带露水的青竹书签回来。',
     souvenir: '青竹书签',
     palette: ['#e9f0e4', '#5c7c58'],
   },
   {
     id: 'shanghai-wukang',
     city: '梧桐街角',
-    title: '秋日暖阳咖啡馆晒太阳',
-    caption: '在窗台偷闻了一口肉桂拿铁，顺便给工位寄回一张暖纸明信片。',
+    title: '暖阳咖啡馆晒太阳',
+    caption: '梧桐树影落满窗台，我偷闻了一口肉桂拿铁，顺便替你在转角邮筒寄回一张暖纸明信片。',
     souvenir: '肉桂邮票',
     palette: ['#f8eadc', '#d5743c'],
   },
@@ -64,23 +64,23 @@ const DEFAULT_DESTINATIONS: TravelDestination[] = [
     id: 'dali-erhai',
     city: '洱海风岸',
     title: '吹着海风发呆看云',
-    caption: '提醒你：忙完这阵记得站起来喝口水、远眺 20 秒！',
+    caption: '海风把胡须吹得直晃，我蹲在岸边看了一下午云，顺便帮你捡了枚贝壳带回工位。',
     souvenir: '海风贝壳',
     palette: ['#e4eff5', '#3d7999'],
   },
   {
     id: 'kamakura-tram',
     city: '海街电车站',
-    title: '等一班叮叮当当的绿皮电车',
-    caption: '阳光把海面晒成碎金子，我蹲在栏杆上帮你拍了一卷胶片。',
+    title: '等一班绿皮电车',
+    caption: '阳光把海面晒成碎金子，我蹲在海边栏杆上听电车叮叮当当，顺手拍了一卷胶片。',
     souvenir: '叮当车票',
     palette: ['#f6ede0', '#cc6b3d'],
   },
   {
     id: 'altay-cabin',
     city: '阿勒泰木屋',
-    title: '在松林壁炉旁烤小鱼干',
-    caption: '山谷里没有钉钉和会议，只有柴火噼啪响和绵软云朵。',
+    title: '松林壁炉烤小鱼干',
+    caption: '山谷里只有柴火噼啪响和软绵绵的云朵，我烤香了小鱼干，还捡了一枚松果塞进背包。',
     souvenir: '松果徽章',
     palette: ['#efe8dc', '#8a5a36'],
   },
@@ -202,7 +202,7 @@ async function syncAwayPresence(host: MomoyuPluginHost, trip: TravelTrip): Promi
     pluginId: 'travel-frog',
     badge: '旅行中',
     title: `去「${trip.destination.city}」采风啦`,
-    note: `带着${trip.snack}和${trip.gear}出门摸鱼，带回明信片立刻拍桌喊你～`,
+    note: `背着${trip.snack}和${trip.gear}采风中，带回明信片立刻拍桌喊你～`,
     returnAt: trip.returnAt,
   });
 }
@@ -272,8 +272,8 @@ async function completeTrip(host: MomoyuPluginHost, earlyRecall: boolean): Promi
   host.pet.awardPoints(8, `旅行明信片 · ${postcard.city}`);
   activeSubTab = 'album';
   const arriveMsg = earlyRecall
-    ? `小猫火速赶回桌面，带回了「${postcard.city}」明信片与『${postcard.souvenir}』！`
-    : `📮 你的小猫从「${postcard.city}」旅行归来，带回『${postcard.souvenir}』与暖纸明信片！`;
+    ? `小猫火速赶回桌面，带回「${postcard.city}」明信片与「${postcard.souvenir}」！`
+    : `小猫从「${postcard.city}」采风归来，带回「${postcard.souvenir}」与暖纸明信片！`;
   host.pet.showToast(arriveMsg);
   void host.pet.showDesktopNotice(arriveMsg, 5200);
   host.ui.requestRerender();
@@ -385,6 +385,33 @@ async function renderTravelPostcardBlob(
   });
 }
 
+function renderPostcardScenerySvg(pc: TravelPostcard): string {
+  const [bgLight, accent] = pc.palette || ['#f6ede0', '#d5743c'];
+  const uid = esc(pc.id.replace(/[^a-zA-Z0-9_-]/g, ''));
+  return `
+    <svg class="cp-postcard-art" viewBox="0 0 320 76" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="bg_${uid}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${bgLight}"/>
+          <stop offset="100%" stop-color="#f7ebd9"/>
+        </linearGradient>
+      </defs>
+      <rect width="320" height="76" fill="url(#bg_${uid})"/>
+      <circle cx="56" cy="24" r="15" fill="${accent}" fill-opacity="0.24"/>
+      <path d="M0 76 Q74 36 168 62 T320 50 L320 76 Z" fill="${accent}" fill-opacity="0.18"/>
+      <path d="M0 76 Q110 52 216 68 T320 62 L320 76 Z" fill="${accent}" fill-opacity="0.28"/>
+      <g transform="translate(34, 52)" opacity="0.72">
+        <path d="M-8 10 L-7 -1 L-3 3 L3 3 L7 -1 L8 10 Z" fill="#4a403a"/>
+      </g>
+      <g transform="translate(248, 28) rotate(-7)">
+        <rect x="-46" y="-15" width="92" height="30" rx="4" fill="#faf6ef" fill-opacity="0.76" stroke="#e46835" stroke-width="1.3" stroke-dasharray="3 2"/>
+        <text x="0" y="-2" text-anchor="middle" fill="#e46835" font-size="8.5" font-weight="700">摸摸鱼邮戳</text>
+        <text x="0" y="9.5" text-anchor="middle" fill="#76695e" font-size="8" font-weight="600">${esc(pc.city)}</text>
+      </g>
+      <text x="14" y="24" fill="#27201b" font-size="11.5" font-weight="750">${esc(pc.city)} · ${esc(pc.title)}</text>
+    </svg>`;
+}
+
 const travelFrogPlugin: MomoyuPluginModule = {
   id: 'travel-frog',
   version: '1.0.0',
@@ -472,7 +499,7 @@ const travelFrogPlugin: MomoyuPluginModule = {
               <div class="cp-card" style="gap:9px;">
                 <div class="cp-sec-head" style="padding:0;">
                   <span>1. 塞一份便携点心</span>
-                  <span style="font-size:10px;color:var(--cp-ink-3);">云端已热更 ${destCount} 处目的地</span>
+                  <span style="font-size:10px;color:var(--cp-ink-3);">已收录 ${destCount} 处采风地</span>
                 </div>
                 <div class="cp-chips">
                   ${SNACKS.map(
@@ -508,28 +535,20 @@ const travelFrogPlugin: MomoyuPluginModule = {
                  <button type="button" class="cp-btn primary" id="btn-go-pack" style="width:100%;">去收拾行囊</button>
                </div>`
             : `
-              ${
-                state.souvenirs.length > 0
-                  ? `<div class="cp-card" style="gap:6px;">
-                       <div class="cp-sec-head" style="padding:0;"><span>已带回手信架 (${state.souvenirs.length})</span></div>
-                       <div class="cp-chips">
-                         ${state.souvenirs.map((sv) => `<span class="cp-breed-pill">✦ ${esc(sv)}</span>`).join('')}
-                       </div>
-                     </div>`
-                  : ''
-              }
               ${state.postcards
                 .map(
                   (pc) => `
-                    <div class="cp-card" style="gap:6px;">
-                      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                        <strong style="font-size:12.5px;">${esc(pc.city)} · ${esc(pc.title)}</strong>
-                        <span class="cp-breed-pill" style="background:var(--cp-accent-soft);color:var(--cp-accent);">${esc(pc.souvenir)}</span>
-                      </div>
-                      <small style="font-size:11px;color:var(--cp-ink-2);line-height:1.5;">${esc(pc.caption)}</small>
-                      <div style="display:flex;align-items:center;justify-content:space-between;font-size:10px;color:var(--cp-ink-3);">
-                        <span>${esc(pc.snack)} · ${esc(pc.gear)}</span>
-                        <button type="button" class="cp-link-btn" data-export-pc="${esc(pc.id)}" style="font-size:10.5px;">存明信片 PNG</button>
+                    <div class="cp-card cp-postcard-item">
+                      ${renderPostcardScenerySvg(pc)}
+                      <div class="cp-postcard-body">
+                        <small style="font-size:11px;color:var(--cp-ink);line-height:1.52;">${esc(pc.caption)}</small>
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10px;color:var(--cp-ink-3);">
+                          <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;">
+                            <span class="cp-breed-pill" style="background:var(--cp-accent-soft);color:var(--cp-accent);">手信 · ${esc(pc.souvenir)}</span>
+                            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(pc.snack)}</span>
+                          </span>
+                          <button type="button" class="cp-link-btn" data-export-pc="${esc(pc.id)}" style="font-size:10.5px;flex-shrink:0;">存明信片 PNG</button>
+                        </div>
                       </div>
                     </div>`,
                 )

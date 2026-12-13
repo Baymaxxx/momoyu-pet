@@ -2171,25 +2171,24 @@ html.win7-ulw-mode .santa-hat-bubble::after {
 }
 
 /* Generic Desktop Cat Away Presence Sticky Note (used by plugins like Travel Frog) */
-.pet-stage.pet-is-away #pet-canvas,
+/* In 3D/Chanke fallback modes, gently hide the alternate canvas; 2D engine hides ONLY the cat while keeping the keyboard crisp! */
 .pet-stage.pet-is-away #pet-canvas-3d,
 .pet-stage.pet-is-away #pet-canvas-chanke {
-  opacity: 0.16;
-  filter: grayscale(0.45) blur(1px);
-  transition: opacity 0.35s ease, filter 0.35s ease;
+  opacity: 0;
+  transition: opacity 0.3s ease;
 }
 
 .momoyu-away-note {
   position: fixed;
   left: 50%;
-  top: 52%;
-  transform: translate(-50%, -50%) rotate(-1.6deg);
-  width: 212px;
-  padding: 12px 13px 10px;
+  top: 43%;
+  transform: translate(-50%, -50%) rotate(-1.5deg);
+  width: 226px;
+  padding: 13px 14px 10px;
   border-radius: 14px;
-  background: rgba(250, 246, 239, 0.97);
-  border: 1.5px solid rgba(228, 104, 53, 0.38);
-  box-shadow: 0 12px 26px rgba(42, 26, 14, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  background: rgba(250, 246, 239, 0.98);
+  border: 1.5px solid rgba(228, 104, 53, 0.36);
+  box-shadow: 0 12px 26px rgba(42, 26, 14, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.92);
   color: #27201b;
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif;
   z-index: 42;
@@ -2200,7 +2199,7 @@ html.win7-ulw-mode .santa-hat-bubble::after {
 
 .momoyu-away-note:hover {
   transform: translate(-50%, -52%) rotate(0deg);
-  box-shadow: 0 14px 30px rgba(42, 26, 14, 0.28);
+  box-shadow: 0 14px 30px rgba(42, 26, 14, 0.24);
 }
 
 .momoyu-away-note.hidden {

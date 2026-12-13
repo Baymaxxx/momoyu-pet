@@ -168,14 +168,14 @@ body {
 .cp-header-acts {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
 .cp-round-btn {
   appearance: none;
-  width: 25px;
-  height: 25px;
+  width: 27px;
+  height: 27px;
   border-radius: 50%;
   border: 1px solid var(--cp-border);
   background: var(--cp-soft);
@@ -1340,6 +1340,12 @@ body {
   gap: 6px;
 }
 
+.cp-round-btn.soft-active {
+  background: var(--cp-accent-soft);
+  border-color: var(--cp-accent);
+  color: var(--cp-accent);
+}
+
 .cp-round-btn.has-badge {
   position: relative;
 }
@@ -1347,16 +1353,37 @@ body {
 .cp-round-btn.has-badge::after {
   content: '';
   position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 6px;
-  height: 6px;
+  top: 2px;
+  right: 2px;
+  width: 5.5px;
+  height: 5.5px;
   border-radius: 50%;
   background: var(--cp-accent);
   box-shadow: 0 0 0 1.5px var(--cp-paper);
 }
 
-.cp-round-btn.active.has-badge::after {
-  background: #ffffff;
-  box-shadow: 0 0 0 1.5px var(--cp-accent);
+.cp-round-btn.soft-active.has-badge::after {
+  background: var(--cp-accent);
+  box-shadow: 0 0 0 1.5px var(--cp-paper);
+}
+
+/* Illustrated Travel Postcard Preview Card */
+.cp-postcard-item {
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+}
+
+.cp-postcard-art {
+  width: 100%;
+  height: 76px;
+  display: block;
+  border-bottom: 1px dashed var(--cp-border-strong);
+}
+
+.cp-postcard-body {
+  padding: 10px 12px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
