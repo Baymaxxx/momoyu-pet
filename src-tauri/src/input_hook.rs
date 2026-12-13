@@ -1811,7 +1811,9 @@ pub fn start_global_hooks(app: AppHandle) {
                         }
                     }
                     #[cfg(windows)]
-                    RawHookMsg::PauseHotkeyStatus(_) | RawHookMsg::TogglePauseHotkey => {}
+                    RawHookMsg::PauseHotkeyStatus(_)
+                    | RawHookMsg::TogglePauseHotkey
+                    | RawHookMsg::TriggerClipboardCompressHotkey => {}
                 }
             }
 
