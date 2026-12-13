@@ -1,5 +1,27 @@
 [
   {
+    "id": "cat-image-studio",
+    "dir": "plugins-src/cat-image-studio",
+    "version": "1.0.0",
+    "name": "猫爪压图工坊",
+    "subtitle": "离线批量压图、200KB 过审、格式互转、拼长图与不遮字证件水印，原图绝不上传",
+    "badge": "办公必备",
+    "iconKey": "paw-image",
+    "minNativeVersion": "0.5.0",
+    "notes": "纯离线压图、200KB 精准二分过审、WebP/JPG/PNG 互转、长图/九宫格/证件正反 A4 与不遮字防盗水印"
+  },
+  {
+    "id": "paper-pdf-workshop",
+    "dir": "plugins-src/paper-pdf-workshop",
+    "version": "1.0.0",
+    "name": "暖纸 PDF 小作坊",
+    "subtitle": "离线合并调序、发票 2合1/4合1 虚线拼版、拆页提取、图转 PDF 与防盗水印",
+    "badge": "离线免费",
+    "iconKey": "paper-pdf",
+    "minNativeVersion": "0.5.0",
+    "notes": "纯离线多 PDF 拖拽重排合并、发票 2合1/4合1 虚线裁切拼版、拆页、图转 PDF、转长图与中文防盗水印"
+  },
+  {
     "id": "offwork-clock",
     "dir": "plugins-src/offwork-clock",
     "version": "1.1.0",

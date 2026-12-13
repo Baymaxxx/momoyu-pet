@@ -19,3 +19,11 @@
 - **Tauri v2** (MIT / Apache-2.0): https://github.com/tauri-apps/tauri
 - **Three.js** (MIT): https://github.com/mrdoob/three.js
 - **Vite** (MIT): https://github.com/vitejs/vite
+
+## Toolbox On-Demand Offline Plugins (`cat-image-studio` & `paper-pdf-workshop`)
+All direct and transitive dependencies verified permissive (0 GPL/AGPL):
+- **upng-js** (MIT): https://github.com/photopea/UPNG.js — offline PNG palette quantization
+- **pako** (MIT AND Zlib): https://github.com/nodeca/pako — zlib compression support
+- **@jsquash/webp / libwebp** (Apache-2.0 / BSD-3-Clause): https://github.com/jamsinclair/jSquash — offline WebP encoder fallback for WKWebView
+- **pdf-lib** (`@pdf-lib/standard-fonts`, `@pdf-lib/upng`, `tslib`) (MIT / 0BSD): https://github.com/Hopding/pdf-lib — offline PDF merge, split, N-up invoice layout, image-to-PDF & watermark overlay
+- **pdfjs-dist** (Apache-2.0): https://github.com/mozilla/pdf.js — offline PDF page thumbnails & PDF-to-image rendering

@@ -604,6 +604,12 @@ async function hydrateEnabledPlugins(): Promise<void> {
 }
 
 function getToolIconSvg(iconKey: string): string {
+  if (iconKey === 'paw-image') {
+    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="7" y="10" width="28" height="24" rx="5.5" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.4"/><path d="M11 28.5l6.5-6.8 5.2 5.2 4-3.8 5.3 5.4" stroke="var(--cp-ink-2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="15.5" cy="17.5" r="2.2" fill="var(--cp-gold)"/><ellipse cx="33" cy="33" rx="6.2" ry="5" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="2"/><circle cx="27.2" cy="25.8" r="2.2" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.8"/><circle cx="32.8" cy="23.8" r="2.3" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.8"/><circle cx="38.2" cy="26.2" r="2.1" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.8"/></svg>`;
+  }
+  if (iconKey === 'paper-pdf') {
+    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="13" y="8" width="24" height="31" rx="4.5" fill="var(--cp-soft-hover)" stroke="var(--cp-ink-2)" stroke-width="2.2"/><rect x="9" y="12" width="24" height="30" rx="4.5" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.4"/><path d="M14.5 21h13M14.5 26.5h10M14.5 32h7" stroke="var(--cp-ink-2)" stroke-width="2" stroke-linecap="round"/><path d="M27 7.5c0-1.8 1.5-3 3.2-3s3.2 1.2 3.2 3v7.5c0 1.4-1.1 2.4-2.4 2.4s-2.4-1-2.4-2.4V9.5" stroke="var(--cp-accent)" stroke-width="2.4" stroke-linecap="round"/><rect x="14" y="34" width="14" height="5.5" rx="2" fill="var(--cp-accent-soft)"/></svg>`;
+  }
   if (iconKey === 'backpack') {
     return `<img src="${ATELIER_TOOL_ART.backpack}" alt="" draggable="false" />`;
   }
@@ -2258,6 +2264,8 @@ function renderSettingsView(): void {
 }
 
 const TOOLBOX_CURATED_HOT_ORDER: Record<string, number> = {
+  'cat-image-studio': 120,
+  'paper-pdf-workshop': 115,
   'travel-frog': 100,
   'offwork-clock': 95,
   'desk-weather': 90,
@@ -2266,6 +2274,8 @@ const TOOLBOX_CURATED_HOT_ORDER: Record<string, number> = {
 };
 
 const TOOLBOX_CURATED_NEW_ORDER: Record<string, number> = {
+  'cat-image-studio': 120,
+  'paper-pdf-workshop': 115,
   'desk-weather': 100,
   'desk-calendar': 95,
   'offwork-clock': 90,
@@ -2274,6 +2284,8 @@ const TOOLBOX_CURATED_NEW_ORDER: Record<string, number> = {
 };
 
 const TOOLBOX_FUZZY_ALIASES: Record<string, string> = {
+  'cat-image-studio': '猫爪压图工坊 压图 压缩 图片 200KB 过审 格式转换 webp jpg png 拼长图 九宫格 证件 正反 A4 水印 防盗 身份证 yatu tupian shuiyin',
+  'paper-pdf-workshop': '暖纸 PDF 小作坊 pdf 合并 拆页 提取 发票 2合1 4合1 虚线 报销 图转pdf 转长图 水印 证件 A4 hebing fapiao chaiye',
   'travel-frog': '旅行青蛙 采风 明信片 手信 背包 出门 寄信 lvxing qingwa',
   'offwork-clock': '下班倒计时 加班 暖灯 发薪日 工资 倒计时 xiaban djs faxin',
   'desk-calendar': '暖纸桌历 月历 日历 节假日 小长假 放假 小记 rili zhuoli',

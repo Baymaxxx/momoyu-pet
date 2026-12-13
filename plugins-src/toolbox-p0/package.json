@@ -1,0 +1,19 @@
+{
+  "name": "momoyu-toolbox-p0",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "摸摸鱼百宝箱 P0 办公双尖刀（猫爪压图工坊 + 暖纸 PDF 小作坊）纯离线 Layer C 插件构建与单测工作区",
+  "scripts": {
+    "audit:licenses": "node scripts/audit-licenses.mjs",
+    "build:plugins": "node scripts/build-plugins.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@jsquash/webp": "1.5.0",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "4.10.38",
+    "upng-js": "2.1.0"
+  }
+}

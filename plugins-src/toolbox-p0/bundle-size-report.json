@@ -1,0 +1,37 @@
+{
+  "builtAt": "2026-12-13T10:38:00.316Z",
+  "plugins": [
+    {
+      "id": "cat-image-studio",
+      "outDir": "/Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/cat-image-studio",
+      "files": 2,
+      "extractedBytes": 442144,
+      "extractedKiB": 431.8,
+      "tarGzBytes": 164296,
+      "tarGzKiB": 160.4,
+      "tarGzMiB": 0.157,
+      "workerRawKiB": 100.5,
+      "sha256": "b4d6089b58993b8348227da396235e359a5e18c2c1ea98e30163287c0c3e7e74",
+      "sigStatus": "VERIFIED-EPHEMERAL (11a3d5f20036675e…)",
+      "withinTarget1_5MiB": true,
+      "withinHard4MiB": true,
+      "withinExtracted8MiB": true
+    },
+    {
+      "id": "paper-pdf-workshop",
+      "outDir": "/Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/paper-pdf-workshop",
+      "files": 8,
+      "extractedBytes": 2486243,
+      "extractedKiB": 2428,
+      "tarGzBytes": 860714,
+      "tarGzKiB": 840.5,
+      "tarGzMiB": 0.821,
+      "workerRawKiB": 434.5,
+      "sha256": "714a9afe2796db827a012e7ce20b981257547348da7b0a57595e3a38ae564304",
+      "sigStatus": "VERIFIED-EPHEMERAL (f3a178462a74adb1…)",
+      "withinTarget1_5MiB": true,
+      "withinHard4MiB": true,
+      "withinExtracted8MiB": true
+    }
+  ]
+}

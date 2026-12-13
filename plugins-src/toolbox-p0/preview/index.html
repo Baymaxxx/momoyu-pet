@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-CN" data-momoyu-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>摸摸鱼百宝箱 · 办公道具预览</title>
+    <link rel="stylesheet" href="/src/companion.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: var(--cp-paper);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      .preview-stage {
+        width: 344px;
+        height: 576px;
+        max-width: 100vw;
+        max-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .cp-tool-grid-preview {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+      }
+      .cp-tool-card-p0 {
+        background: var(--cp-card);
+        border: 1px solid var(--cp-border);
+        border-radius: 16px;
+        padding: 11px 12px;
+        box-shadow: var(--cp-card-shadow);
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+      }
+      .cp-tool-head-p0 {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .cp-tool-ico-p0 {
+        width: 46px;
+        height: 46px;
+        border-radius: 13px;
+        background: var(--cp-soft);
+        border: 1px solid var(--cp-border);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .cp-tool-info-p0 {
+        min-width: 0;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .cp-tool-title-row-p0 {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .cp-tool-name-p0 {
+        font-size: 13px;
+        font-weight: 800;
+        color: var(--cp-ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .cp-tool-sub-p0 {
+        font-size: 11px;
+        color: var(--cp-ink-2);
+        line-height: 1.42;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .cp-tool-foot-p0 {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .cp-tool-hint-p0 {
+        font-size: 11px;
+        font-weight: 650;
+        color: var(--cp-ink-2);
+        white-space: nowrap;
+      }
+      .cp-tool-acts-p0 {
+        display: flex;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .cp-tool-acts-p0 .cp-btn {
+        white-space: nowrap;
+        padding: 5px 11px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="preview-stage">
+      <div class="companion-shell">
+        <header class="cp-header">
+          <div class="cp-identity-btn" style="cursor:default;">
+            <div style="display:flex;flex-direction:column;min-width:0;">
+              <strong style="font-size:13.5px;font-weight:800;color:var(--cp-ink);line-height:1.2;">摸摸鱼</strong>
+              <span style="font-size:11px;color:var(--cp-ink-2);line-height:1.25;">奶油暖纸百宝箱</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" class="cp-btn" id="btn-toggle-theme" style="padding:4px 9px;font-size:11px;white-space:nowrap;">切换暗色</button>
+          </div>
+        </header>
+
+        <div id="cp-toast-box" class="cp-toast hidden" role="status"></div>
+
+        <section class="cp-body" id="cp-body" style="flex:1;overflow-y:auto;padding:4px 12px 12px;"></section>
+      </div>
+    </main>
+
+    <script type="module">
+      const params = new URLSearchParams(window.location.search);
+      let currentTheme = params.get('theme') === 'dark' ? 'dark' : 'light';
+      let currentView = params.get('plugin') || 'toolbox'; // 'toolbox' | 'cat-image-studio' | 'paper-pdf-workshop'
+      const equipped = new Set(['cat-image-studio', 'paper-pdf-workshop']);
+      const loadedModules = new Map();
+
+      function applyTheme() {
+        document.documentElement.setAttribute('data-momoyu-theme', currentTheme);
+        const btn = document.getElementById('btn-toggle-theme');
+        if (btn) btn.textContent = currentTheme === 'dark' ? '切换浅色' : '切换暗色';
+      }
+
+      const toastEl = document.getElementById('cp-toast-box');
+      let toastTimer = null;
+      function showToast(msg, isError = false) {
+        if (!toastEl) return;
+        toastEl.textContent = msg;
+        toastEl.classList.remove('hidden', 'error');
+        if (isError) toastEl.classList.add('error');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
+      }
+
+      const PAW_ICON_46 = `<svg width="32" height="32" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="7" y="10" width="28" height="24" rx="5.5" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.4"/><path d="M11 28.5l6.5-6.8 5.2 5.2 4-3.8 5.3 5.4" stroke="var(--cp-ink-2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="15.5" cy="17.5" r="2.2" fill="var(--cp-gold)"/><ellipse cx="33" cy="33" rx="6.2" ry="5" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="2"/><circle cx="27.2" cy="25.8" r="2.2" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.8"/><circle cx="32.8" cy="23.8" r="2.3" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.8"/><circle cx="38.2" cy="26.2" r="2.1" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.8"/></svg>`;
+      const PDF_ICON_46 = `<svg width="32" height="32" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="13" y="8" width="24" height="31" rx="4.5" fill="var(--cp-soft-hover)" stroke="var(--cp-ink-2)" stroke-width="2.2"/><rect x="9" y="12" width="24" height="30" rx="4.5" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.4"/><path d="M14.5 21h13M14.5 26.5h10M14.5 32h7" stroke="var(--cp-ink-2)" stroke-width="2" stroke-linecap="round"/><path d="M27 7.5c0-1.8 1.5-3 3.2-3s3.2 1.2 3.2 3v7.5c0 1.4-1.1 2.4-2.4 2.4s-2.4-1-2.4-2.4V9.5" stroke="var(--cp-accent)" stroke-width="2.4" stroke-linecap="round"/><rect x="14" y="34" width="14" height="5.5" rx="2" fill="var(--cp-accent-soft)"/></svg>`;
+
+      const CATALOG = [
+        {
+          id: 'cat-image-studio',
+          name: '猫爪压图工坊',
+          subtitle: '离线批量无损压图、转格式、拼长图与证件防盗水印，原图绝不上传',
+          badge: '办公必备',
+          badgeCls: 'cp-stamp',
+          sizeHint: '纯本地 · 零上传',
+          iconSvg: PAW_ICON_46,
+          entryUrl: '/plugins-src/cat-image-studio/index.js',
+        },
+        {
+          id: 'paper-pdf-workshop',
+          name: '暖纸 PDF 小作坊',
+          subtitle: '离线合并调序、拆页提取、多图合 PDF 与防盗水印，告别办公会员税',
+          badge: '离线免费',
+          badgeCls: 'cp-stamp green',
+          sizeHint: '纯本地 · 零上传',
+          iconSvg: PDF_ICON_46,
+          entryUrl: '/plugins-src/paper-pdf-workshop/index.js',
+        },
+      ];
+
+      function createHost(pluginId) {
+        return {
+          pluginId,
+          pet: {
+            getContext: () => ({
+              breed: 'ragdoll',
+              breedName: '布偶猫',
+              petName: '摸摸鱼',
+              petId: 'preview-cat',
+              collarColor: 'orange',
+              friendNames: [],
+              soundMuted: true,
+              isStorePackaged: false,
+            }),
+            setPresence: async () => {},
+            setDesktopMail: async () => {},
+            showToast,
+            showDesktopNotice: async (text) => showToast(text),
+            playSound: () => {},
+            awardPoints: () => {},
+            copyOrDownloadBlob: async (blob, filename) => {
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = filename;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 4000);
+              return 'downloaded';
+            },
+            renderCatPortrait: () => '',
+          },
+          storage: {
+            load: async (fb) => fb,
+            save: async () => {},
+          },
+          content: {
+            getPluginData: (fb) => fb,
+          },
+          ui: {
+            requestRerender: () => void render(),
+            openPluginView: (id) => {
+              currentView = id;
+              void render();
+            },
+            goBackToToolbox: () => {
+              currentView = 'toolbox';
+              void render();
+            },
+          },
+        };
+      }
+
+      async function ensurePlugin(id) {
+        if (loadedModules.has(id)) return loadedModules.get(id);
+        const spec = CATALOG.find((c) => c.id === id);
+        if (!spec) throw new Error('未找到道具');
+        const mod = await import(spec.entryUrl);
+        loadedModules.set(id, mod.default);
+        return mod.default;
+      }
+
+      const bodyEl = document.getElementById('cp-body');
+
+      async function render() {
+        applyTheme();
+        if (!bodyEl) return;
+        if (currentView === 'toolbox') {
+          bodyEl.innerHTML = `
+            <div class="cp-tool-grid-preview">
+              ${CATALOG.map((item, idx) => {
+                const isOn = equipped.has(item.id);
+                // Strictly only 1 primary high-saturation CTA per screen (top card highlighted, others soft)
+                const openCls = idx === 0 ? 'cp-btn primary' : 'cp-btn';
+                return `
+                  <article class="cp-tool-card-p0" data-tool-card="${item.id}">
+                    <div class="cp-tool-head-p0">
+                      <div class="cp-tool-ico-p0">${item.iconSvg}</div>
+                      <div class="cp-tool-info-p0">
+                        <div class="cp-tool-title-row-p0">
+                          <span class="cp-tool-name-p0">${item.name}</span>
+                          <span class="${item.badgeCls}">${item.badge}</span>
+                        </div>
+                        <div class="cp-tool-sub-p0">${item.subtitle}</div>
+                      </div>
+                    </div>
+                    <div class="cp-tool-foot-p0">
+                      <span class="cp-tool-hint-p0">${item.sizeHint}</span>
+                      <div class="cp-tool-acts-p0">
+                        ${
+                          isOn
+                            ? `<button type="button" class="cp-btn" data-tool-off="${item.id}">收起</button>
+                               <button type="button" class="${openCls}" data-tool-open="${item.id}">打开</button>`
+                            : `<button type="button" class="${openCls}" data-tool-on="${item.id}">领给小猫</button>`
+                        }
+                      </div>
+                    </div>
+                  </article>`;
+              }).join('')}
+            </div>`;
+          bodyEl.querySelectorAll('[data-tool-open]').forEach((b) => {
+            b.addEventListener('click', () => {
+              currentView = b.getAttribute('data-tool-open');
+              void render();
+            });
+          });
+          bodyEl.querySelectorAll('[data-tool-on]').forEach((b) => {
+            b.addEventListener('click', () => {
+              equipped.add(b.getAttribute('data-tool-on'));
+              void render();
+            });
+          });
+          bodyEl.querySelectorAll('[data-tool-off]').forEach((b) => {
+            b.addEventListener('click', async () => {
+              const id = b.getAttribute('data-tool-off');
+              equipped.delete(id);
+              const mod = loadedModules.get(id);
+              if (mod?.onDisable) await mod.onDisable(createHost(id));
+              void render();
+            });
+          });
+          return;
+        }
+
+        const plugin = await ensurePlugin(currentView);
+        plugin.renderView(bodyEl, createHost(currentView));
+      }
+
+      document.getElementById('btn-toggle-theme')?.addEventListener('click', () => {
+        currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
+        applyTheme();
+      });
+
+      window.__MOMOYU_PREVIEW__ = {
+        openPlugin(id) {
+          currentView = id;
+          return render();
+        },
+        setTheme(t) {
+          currentTheme = t === 'dark' ? 'dark' : 'light';
+          applyTheme();
+        },
+      };
+
+      applyTheme();
+      void render();
+    </script>
+  </body>
+</html>

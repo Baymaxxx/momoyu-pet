@@ -1,0 +1,72 @@
+{
+  "shots": [
+    {
+      "label": "百宝箱道具架-Light",
+      "path": "/Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/qa-shots/01-toolbox-light.png"
+    },
+    {
+      "label": "百宝箱道具架-Dark",
+      "path": "/Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/qa-shots/02-toolbox-dark.png"
+    },
+    {
+      "label": "猫爪压图-空态-Light",
+      "path": "/Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/qa-shots/03-img-empty-light.png"
+    },
+    {
+      "label": "猫爪压图-200KB过审成果-Light",
+      "path": "/Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/qa-shots/04-img-compress-200k-light.png"
+    },
+    {
+      "label": "猫爪压图-不遮字证件水印预览-Light",
+      "path": "/Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/qa-shots/05-img-watermark-light.png"
+    },
+    {
+      "label": "猫爪压图-证件正反A4-Dark",
+      "path": "/Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/qa-shots/06-img-idcard-a4-dark.png"
+    },
+    {
+      "label": "暖纸PDF-3列缩略页网格-Light",
+      "path": "/Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/qa-shots/07-pdf-merge-grid-light.png"
+    },
+    {
+      "label": "暖纸PDF-断网发票4合1-Dark",
+      "path": "/Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/qa-shots/08-pdf-invoice-4up-dark.png"
+    },
+    {
+      "label": "暖纸PDF-防盗水印实时预览-Light",
+      "path": "/Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/qa-shots/09-pdf-watermark-preview-light.png"
+    },
+    {
+      "label": "暖纸PDF-发票4合1成品A4虚线实看-Light",
+      "path": "/Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/qa-shots/10-pdf-invoice-4up-result-light.png"
+    }
+  ],
+  "checks": [
+    "cat-image-studio Web Worker 200KB 过审实测 PASS: 均 ≤ 200KB ✓ · 共省 63% (557 KB → 204 KB) 立省 353 KB",
+    "顶栏信任徽章断网瞬间自动切换「已断网 · 照常可用」PASS",
+    "真断网态导出「发票 4合1」成功: momoyu-发票4合1-1张A4.pdf (5949 bytes, valid %PDF-)"
+  ],
+  "qaWeb": [
+    {
+      "view": "toolbox",
+      "targetUrl": "http://127.0.0.1:62009/plugins-src/toolbox-p0/preview/index.html?plugin=toolbox&theme=light",
+      "status": "PASS",
+      "outDir": "/Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/.build-verify/qa-web/toolbox",
+      "excerpt": " [Viewport] laptop-1280 (1280x800): overflow=0px, brokenImg=0, truncated=0, headerBtns=0, lowContrast=0, consoleErr=0 -> /Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/.build-verify/qa-web/toolbox/viewport-laptop-1280.png\n  [Viewport] pet-panel-344 (344x576): overflow=0px, brokenImg=0, truncated=0, headerBtns=0, lowContrast=0, consoleErr=0 -> /Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/.build-verify/qa-web/toolbox/viewport-pet-panel-344.png\n  [Viewport] mobile-390 (390x844): overflow=0px, brokenImg=0, truncated=0, headerBtns=0, lowContrast=0, consoleErr=0 -> /Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/.build-verify/qa-web/toolbox/viewport-mobile-390.png\n  [口径声明] 技术 PASS 仅为 0 加分入场券，不代表视觉与体验达标；新界面/大改版须通过「设计 10 分钟轻门禁」。"
+    },
+    {
+      "view": "cat-image-studio",
+      "targetUrl": "http://127.0.0.1:62009/plugins-src/toolbox-p0/preview/index.html?plugin=cat-image-studio&theme=light",
+      "status": "PASS",
+      "outDir": "/Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/.build-verify/qa-web/cat-image-studio",
+      "excerpt": "80x800): overflow=0px, brokenImg=0, truncated=0, headerBtns=0, lowContrast=0, consoleErr=0 -> /Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/.build-verify/qa-web/cat-image-studio/viewport-laptop-1280.png\n  [Viewport] pet-panel-344 (344x576): overflow=0px, brokenImg=0, truncated=0, headerBtns=0, lowContrast=0, consoleErr=0 -> /Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/.build-verify/qa-web/cat-image-studio/viewport-pet-panel-344.png\n  [Viewport] mobile-390 (390x844): overflow=0px, brokenImg=0, truncated=0, headerBtns=0, lowContrast=0, consoleErr=0 -> /Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/.build-verify/qa-web/cat-image-studio/viewport-mobile-390.png\n  [口径声明] 技术 PASS 仅为 0 加分入场券，不代表视觉与体验达标；新界面/大改版须通过「设计 10 分钟轻门禁」。"
+    },
+    {
+      "view": "paper-pdf-workshop",
+      "targetUrl": "http://127.0.0.1:62009/plugins-src/toolbox-p0/preview/index.html?plugin=paper-pdf-workshop&theme=light",
+      "status": "PASS",
+      "outDir": "/Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/.build-verify/qa-web/paper-pdf-workshop",
+      "excerpt": "): overflow=0px, brokenImg=0, truncated=0, headerBtns=0, lowContrast=0, consoleErr=0 -> /Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/.build-verify/qa-web/paper-pdf-workshop/viewport-laptop-1280.png\n  [Viewport] pet-panel-344 (344x576): overflow=0px, brokenImg=0, truncated=0, headerBtns=0, lowContrast=0, consoleErr=0 -> /Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/.build-verify/qa-web/paper-pdf-workshop/viewport-pet-panel-344.png\n  [Viewport] mobile-390 (390x844): overflow=0px, brokenImg=0, truncated=0, headerBtns=0, lowContrast=0, consoleErr=0 -> /Users/zhongshuai/Documents/ChatGPT/momoyu-pet/plugins-src/toolbox-p0/.build-verify/qa-web/paper-pdf-workshop/viewport-mobile-390.png\n  [口径声明] 技术 PASS 仅为 0 加分入场券，不代表视觉与体验达标；新界面/大改版须通过「设计 10 分钟轻门禁」。"
+    }
+  ]
+}

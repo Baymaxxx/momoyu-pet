@@ -13,9 +13,33 @@ const BROWSER_FALLBACK_KV_PREFIX = 'momoyu_plugin_kv_v1_';
 const BUILTIN_LAZY_LOADERS: Record<string, () => Promise<{ default: MomoyuPluginModule }>> = {
   'travel-frog': () => import('./travelFrogPlugin'),
   'focus-timer': () => import('./focusTimerPlugin'),
+  'cat-image-studio': () => import('./catImageStudioPlugin'),
+  'paper-pdf-workshop': () => import('./paperPdfWorkshopPlugin'),
 };
 
 export const BUILTIN_TOOLBOX_CATALOG: ToolboxPluginMeta[] = [
+  {
+    id: 'cat-image-studio',
+    version: '1.0.0',
+    name: '猫爪压图工坊',
+    subtitle: '离线批量压图、200KB 过审、格式互转、拼长图与不遮字证件水印，原图绝不上传',
+    badge: '办公必备',
+    iconKey: 'paw-image',
+    delivery: 'builtin-lazy',
+    sizeHint: '纯本地 · 零上传',
+    hasBuiltinChunk: true,
+  },
+  {
+    id: 'paper-pdf-workshop',
+    version: '1.0.0',
+    name: '暖纸 PDF 小作坊',
+    subtitle: '离线合并调序、发票 2合1/4合1 虚线拼版、拆页提取、图转 PDF 与防盗水印',
+    badge: '离线免费',
+    iconKey: 'paper-pdf',
+    delivery: 'builtin-lazy',
+    sizeHint: '纯本地 · 零上传',
+    hasBuiltinChunk: true,
+  },
   {
     id: 'travel-frog',
     version: '1.0.0',

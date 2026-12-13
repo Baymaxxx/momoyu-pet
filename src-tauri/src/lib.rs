@@ -2733,6 +2733,10 @@ async fn open_context_menu_with_anchor(
             .always_on_top(true)
             .skip_taskbar(true)
             .visible(false)
+            // Enable native HTML5 drag-and-drop (e.g. Windows WebView2 toolbox file drops) and
+            // allow direct `<a download>` saves to Downloads on macOS WKWebView.
+            .disable_drag_drop_handler()
+            .on_download(|_, _| true)
             // MUST match `tauri.conf.json` main window's `additionalBrowserArgs` identically;
             // otherwise Windows WebView2 rejects creating a 2nd window in the same userDataFolder
             // with HRESULT 0x8007139F (ERROR_INVALID_STATE)!

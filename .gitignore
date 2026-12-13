@@ -1,5 +1,7 @@
 node_modules/
 .cache/
+plugins-src/toolbox-p0/.build-verify/
+plugins-src/toolbox-p0/qa-shots/
 dist/
 dist-web/
 dist-landing/
