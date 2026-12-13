@@ -75,6 +75,8 @@ enum RawHookMsg {
     PauseHotkeyStatus(&'static str),
     #[cfg(windows)]
     TogglePauseHotkey,
+    #[cfg(windows)]
+    TriggerClipboardCompressHotkey,
 }
 
 static HOOK_TX: OnceLock<mpsc::SyncSender<RawHookMsg>> = OnceLock::new();
@@ -88,6 +90,8 @@ static HOOKS_PAUSED: AtomicBool = AtomicBool::new(false);
 static PASSWORD_PRIVACY_ACTIVE: AtomicBool = AtomicBool::new(false);
 static EXPRESSION_HOTKEYS_ENABLED: AtomicBool = AtomicBool::new(true);
 static PAUSE_HOTKEY_SPEC: OnceLock<std::sync::Mutex<String>> = OnceLock::new();
+static BOSS_HOTKEY_SPEC: OnceLock<std::sync::Mutex<String>> = OnceLock::new();
+static CLIPBOARD_COMPRESS_HOTKEY_SPEC: OnceLock<std::sync::Mutex<String>> = OnceLock::new();
 /// 0 = disabled, 1 = active/registered, 2 = conflict/unavailable
 static PAUSE_HOTKEY_STATE: AtomicU32 = AtomicU32::new(0);
 #[cfg(windows)]
@@ -97,6 +101,10 @@ const PAUSE_HOTKEY_UNSET: u32 = u32::MAX;
 /// so the `WH_KEYBOARD_LL` thread NEVER blocks on a mutex when applying hotkeys.
 #[cfg(windows)]
 static WIN_PAUSE_HOTKEY_PACKED: AtomicU32 = AtomicU32::new(PAUSE_HOTKEY_UNSET);
+#[cfg(windows)]
+static WIN_BOSS_HOTKEY_PACKED: AtomicU32 = AtomicU32::new(PAUSE_HOTKEY_UNSET);
+#[cfg(windows)]
+static WIN_CLIPBOARD_COMPRESS_HOTKEY_PACKED: AtomicU32 = AtomicU32::new(PAUSE_HOTKEY_UNSET);
 #[cfg(windows)]
 static PASSIVE_RAW_INPUT_REQUESTED: AtomicBool = AtomicBool::new(false);
 #[cfg(windows)]
@@ -570,12 +578,57 @@ pub fn set_password_privacy_active(active: bool) {
     PASSWORD_PRIVACY_ACTIVE.store(active, Ordering::SeqCst);
 }
 
+#[inline]
+pub fn is_password_privacy_active() -> bool {
+    PASSWORD_PRIVACY_ACTIVE.load(Ordering::Acquire)
+}
+
 pub fn set_expression_hotkeys_enabled(enabled: bool) {
     EXPRESSION_HOTKEYS_ENABLED.store(enabled, Ordering::Relaxed);
 }
 
 fn pause_hotkey_store() -> &'static std::sync::Mutex<String> {
     PAUSE_HOTKEY_SPEC.get_or_init(|| std::sync::Mutex::new(crate::config::default_pause_hotkey()))
+}
+
+fn boss_hotkey_store() -> &'static std::sync::Mutex<String> {
+    BOSS_HOTKEY_SPEC.get_or_init(|| std::sync::Mutex::new(crate::config::default_boss_hotkey()))
+}
+
+fn clipboard_compress_hotkey_store() -> &'static std::sync::Mutex<String> {
+    CLIPBOARD_COMPRESS_HOTKEY_SPEC
+        .get_or_init(|| std::sync::Mutex::new(crate::config::default_clipboard_compress_hotkey()))
+}
+
+pub fn set_boss_hotkey(spec: &str) {
+    let normalized = crate::config::normalize_pause_hotkey(spec);
+    if let Ok(mut guard) = boss_hotkey_store().lock() {
+        *guard = normalized.clone();
+    }
+    #[cfg(windows)]
+    {
+        WIN_BOSS_HOTKEY_PACKED.store(pack_win_pause_hotkey(&normalized), Ordering::SeqCst);
+        let tid = WIN_HOOK_TID.load(Ordering::SeqCst);
+        if tid != 0 {
+            post_windows_thread_msg(&WIN_HOOK_TID, WM_KURO_SET_PAUSE_HOTKEY, 0, 0);
+        }
+    }
+}
+
+pub fn set_clipboard_compress_hotkey(spec: &str) {
+    let normalized = crate::config::normalize_pause_hotkey(spec);
+    if let Ok(mut guard) = clipboard_compress_hotkey_store().lock() {
+        *guard = normalized.clone();
+    }
+    #[cfg(windows)]
+    {
+        WIN_CLIPBOARD_COMPRESS_HOTKEY_PACKED
+            .store(pack_win_pause_hotkey(&normalized), Ordering::SeqCst);
+        let tid = WIN_HOOK_TID.load(Ordering::SeqCst);
+        if tid != 0 {
+            post_windows_thread_msg(&WIN_HOOK_TID, WM_KURO_SET_PAUSE_HOTKEY, 0, 0);
+        }
+    }
 }
 
 pub fn pause_hotkey_status() -> &'static str {
@@ -784,6 +837,10 @@ const WM_KURO_SET_PASSIVE_RAW_INPUT: u32 = 0x8009; // WM_APP + 9
 const WM_KURO_REHOOK_KB: u32 = 0x800A; // WM_APP + 10 (wParam=1 also refreshes WH_MOUSE_LL on power/session resume)
 #[cfg(windows)]
 const HOTKEY_ID_PAUSE_GUARD: i32 = 0x4B50; // 'KP'
+#[cfg(windows)]
+const HOTKEY_ID_BOSS_KEY: i32 = 0x4D48; // 'MH'
+#[cfg(windows)]
+const HOTKEY_ID_CLIPBOARD_COMPRESS: i32 = 0x4D4D; // 'MM'
 
 /// Queries Windows logical primary mouse button state via `GetAsyncKeyState`, properly
 /// honoring left-handed swapped mouse buttons (`SM_SWAPBUTTON`).
@@ -1262,7 +1319,12 @@ pub fn start_global_hooks(app: AppHandle) {
         let mut last_emotion_hotkey_at = Instant::now() - Duration::from_secs(1);
         #[cfg(not(windows))]
         let mut pause_matcher = PauseHotkeyMatcher::new();
+        #[cfg(not(windows))]
+        let mut boss_matcher = PauseHotkeyMatcher::new();
+        #[cfg(not(windows))]
+        let mut clip_compress_matcher = PauseHotkeyMatcher::new();
         let mut last_pause_hotkey_at = Instant::now() - Duration::from_secs(1);
+        let mut last_clip_hotkey_at = Instant::now() - Duration::from_secs(1);
         let mut was_paused = false;
         let mut last_mouse_emit = Instant::now() - Duration::from_secs(1);
         let mut last_mouse_xy: Option<(i32, i32)> = None;
@@ -1468,11 +1530,23 @@ pub fn start_global_hooks(app: AppHandle) {
             if let Some(ref m) = msg {
                 match *m {
                     RawHookMsg::KeyDown { vk, .. } => {
-                        let spec = pause_hotkey_store()
+                        let pause_spec = pause_hotkey_store()
                             .lock()
                             .map(|g| g.clone())
                             .unwrap_or_default();
-                        if pause_matcher.on_key_down(vk, &spec, cfg!(target_os = "macos")) {
+                        let boss_spec = boss_hotkey_store()
+                            .lock()
+                            .map(|g| g.clone())
+                            .unwrap_or_default();
+                        let clip_spec = clipboard_compress_hotkey_store()
+                            .lock()
+                            .map(|g| g.clone())
+                            .unwrap_or_default();
+                        let hit_pause = pause_matcher.on_key_down(vk, &pause_spec, cfg!(target_os = "macos"));
+                        let hit_boss = boss_matcher.on_key_down(vk, &boss_spec, cfg!(target_os = "macos"));
+                        let hit_clip =
+                            clip_compress_matcher.on_key_down(vk, &clip_spec, cfg!(target_os = "macos"));
+                        if hit_pause || hit_boss {
                             if (vk as usize) < suppressed_hotkey_vks.len() {
                                 suppressed_hotkey_vks[vk as usize] = true;
                             }
@@ -1487,9 +1561,26 @@ pub fn start_global_hooks(app: AppHandle) {
                             }
                             continue;
                         }
+                        if hit_clip
+                            && !HOOKS_PAUSED.load(Ordering::Relaxed)
+                            && !PASSWORD_PRIVACY_ACTIVE.load(Ordering::Acquire)
+                        {
+                            if (vk as usize) < suppressed_hotkey_vks.len() {
+                                suppressed_hotkey_vks[vk as usize] = true;
+                            }
+                            let now = Instant::now();
+                            if now.duration_since(last_clip_hotkey_at) >= Duration::from_millis(450)
+                            {
+                                last_clip_hotkey_at = now;
+                                let _ = app.emit("momoyu-clipboard-compress-trigger", serde_json::json!({ "source": "hotkey" }));
+                            }
+                            continue;
+                        }
                     }
                     RawHookMsg::KeyUp { vk, .. } => {
                         pause_matcher.on_key_up(vk);
+                        boss_matcher.on_key_up(vk);
+                        clip_compress_matcher.on_key_up(vk);
                     }
                     _ => {}
                 }
@@ -1509,6 +1600,20 @@ pub fn start_global_hooks(app: AppHandle) {
                         std::thread::spawn(move || {
                             let _ = crate::tray::toggle_pause_guard(&app_toggle);
                         });
+                    }
+                    None
+                }
+                Some(RawHookMsg::TriggerClipboardCompressHotkey) => {
+                    let now = Instant::now();
+                    if !HOOKS_PAUSED.load(Ordering::Relaxed)
+                        && !PASSWORD_PRIVACY_ACTIVE.load(Ordering::Acquire)
+                        && now.duration_since(last_clip_hotkey_at) >= Duration::from_millis(450)
+                    {
+                        last_clip_hotkey_at = now;
+                        let _ = app.emit(
+                            "momoyu-clipboard-compress-trigger",
+                            serde_json::json!({ "source": "hotkey" }),
+                        );
                     }
                     None
                 }
@@ -4243,7 +4348,35 @@ fn run_windows_hook_loop() {
         };
 
         let mut hotkey_registered = false;
-        let apply_pause_hotkey = |registered: &mut bool| {
+        let mut boss_hotkey_registered = false;
+        let mut clip_hotkey_registered = false;
+        let register_packed_hotkey = |id: i32, packed: u32, fallback_spec: &str, reg: &mut bool| {
+            if *reg {
+                let _ = UnregisterHotKey(std::ptr::null_mut(), id);
+                *reg = false;
+            }
+            let effective = if packed == PAUSE_HOTKEY_UNSET {
+                pack_win_pause_hotkey(fallback_spec)
+            } else {
+                packed
+            };
+            if let Some((ctrl, alt, shift, vk)) = unpack_win_pause_hotkey(effective) {
+                let mut mods = MOD_NOREPEAT;
+                if ctrl {
+                    mods |= MOD_CONTROL;
+                }
+                if alt {
+                    mods |= MOD_ALT;
+                }
+                if shift {
+                    mods |= MOD_SHIFT;
+                }
+                if RegisterHotKey(std::ptr::null_mut(), id, mods, vk) != 0 {
+                    *reg = true;
+                }
+            }
+        };
+        let apply_pause_hotkey = |registered: &mut bool, boss_reg: &mut bool, clip_reg: &mut bool| {
             if *registered {
                 let _ = UnregisterHotKey(std::ptr::null_mut(), HOTKEY_ID_PAUSE_GUARD);
                 *registered = false;
@@ -4272,8 +4405,20 @@ fn run_windows_hook_loop() {
                 PAUSE_HOTKEY_STATE.store(0, Ordering::SeqCst);
                 notify_hotkey_status("disabled");
             }
+            register_packed_hotkey(
+                HOTKEY_ID_BOSS_KEY,
+                WIN_BOSS_HOTKEY_PACKED.load(Ordering::SeqCst),
+                &crate::config::default_boss_hotkey(),
+                boss_reg,
+            );
+            register_packed_hotkey(
+                HOTKEY_ID_CLIPBOARD_COMPRESS,
+                WIN_CLIPBOARD_COMPRESS_HOTKEY_PACKED.load(Ordering::SeqCst),
+                &crate::config::default_clipboard_compress_hotkey(),
+                clip_reg,
+            );
         };
-        apply_pause_hotkey(&mut hotkey_registered);
+        apply_pause_hotkey(&mut hotkey_registered, &mut boss_hotkey_registered, &mut clip_hotkey_registered);
 
         let hmod = GetModuleHandleW(std::ptr::null());
         let mut kb_hook: HHOOK = std::ptr::null_mut();
@@ -4354,10 +4499,16 @@ fn run_windows_hook_loop() {
                     }
                 }
             } else if msg.message == WM_KURO_SET_PAUSE_HOTKEY {
-                apply_pause_hotkey(&mut hotkey_registered);
-            } else if msg.message == WM_HOTKEY && msg.wParam == HOTKEY_ID_PAUSE_GUARD as usize {
+                apply_pause_hotkey(&mut hotkey_registered, &mut boss_hotkey_registered, &mut clip_hotkey_registered);
+            } else if msg.message == WM_HOTKEY
+                && (msg.wParam == HOTKEY_ID_PAUSE_GUARD as usize || msg.wParam == HOTKEY_ID_BOSS_KEY as usize)
+            {
                 if let Some(tx) = HOOK_TX.get() {
                     let _ = tx.try_send(RawHookMsg::TogglePauseHotkey);
+                }
+            } else if msg.message == WM_HOTKEY && msg.wParam == HOTKEY_ID_CLIPBOARD_COMPRESS as usize {
+                if let Some(tx) = HOOK_TX.get() {
+                    let _ = tx.try_send(RawHookMsg::TriggerClipboardCompressHotkey);
                 }
             }
         }
@@ -4365,6 +4516,12 @@ fn run_windows_hook_loop() {
         WIN_HOOK_TID.store(0, Ordering::SeqCst);
         if hotkey_registered {
             let _ = UnregisterHotKey(std::ptr::null_mut(), HOTKEY_ID_PAUSE_GUARD);
+        }
+        if boss_hotkey_registered {
+            let _ = UnregisterHotKey(std::ptr::null_mut(), HOTKEY_ID_BOSS_KEY);
+        }
+        if clip_hotkey_registered {
+            let _ = UnregisterHotKey(std::ptr::null_mut(), HOTKEY_ID_CLIPBOARD_COMPRESS);
         }
         if !kb_hook.is_null() {
             UnhookWindowsHookEx(kb_hook);

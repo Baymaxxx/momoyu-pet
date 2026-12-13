@@ -28,6 +28,18 @@ pub fn default_pause_hotkey() -> String {
     "Alt+Shift+P".to_string()
 }
 
+pub fn default_boss_hotkey() -> String {
+    "Ctrl+Shift+H".to_string()
+}
+
+pub fn default_clipboard_compress_hotkey() -> String {
+    "Ctrl+Shift+M".to_string()
+}
+
+fn default_auto_hide_on_meeting() -> bool {
+    true
+}
+
 /// Canonicalizes a user-configured global Pause/Resume hotkey string (e.g. `"Ctrl+Alt+P"`,
 /// `"Alt+Shift+P"`, `"F9"`, or `""` when disabled). Returns `""` if disabled or invalid.
 pub fn normalize_pause_hotkey(raw: &str) -> String {
@@ -651,6 +663,12 @@ pub struct AppSettings {
     pub expression_hotkeys: bool,
     #[serde(default = "default_pause_hotkey")]
     pub pause_hotkey: String,
+    #[serde(default = "default_boss_hotkey")]
+    pub boss_hotkey: String,
+    #[serde(default = "default_auto_hide_on_meeting")]
+    pub auto_hide_on_meeting: bool,
+    #[serde(default = "default_clipboard_compress_hotkey")]
+    pub clipboard_compress_hotkey: String,
     #[serde(default = "default_autostart")]
     pub autostart: bool,
     #[serde(default)]
@@ -743,6 +761,9 @@ impl Default for AppSettings {
             sound_muted: false,
             expression_hotkeys: default_expression_hotkeys(),
             pause_hotkey: default_pause_hotkey(),
+            boss_hotkey: default_boss_hotkey(),
+            auto_hide_on_meeting: default_auto_hide_on_meeting(),
+            clipboard_compress_hotkey: default_clipboard_compress_hotkey(),
             autostart: default_autostart(),
             autostart_admin: false,
             cat_breed: default_cat_breed(),
@@ -850,6 +871,9 @@ pub fn load_settings() -> AppSettings {
             parsed.fps_cap = normalize_fps_cap(parsed.fps_cap);
             parsed.language = normalize_language(&parsed.language);
             parsed.pause_hotkey = normalize_pause_hotkey(&parsed.pause_hotkey);
+            parsed.boss_hotkey = normalize_pause_hotkey(&parsed.boss_hotkey);
+            parsed.clipboard_compress_hotkey =
+                normalize_pause_hotkey(&parsed.clipboard_compress_hotkey);
             parsed.treat_flavor = normalize_treat_flavor(&parsed.treat_flavor);
             return parsed;
         }
@@ -1436,7 +1460,12 @@ mod tests {
 
         let mut s = AppSettings::default();
         assert_eq!(s.pause_hotkey, "Alt+Shift+P");
+        assert_eq!(s.boss_hotkey, "Ctrl+Shift+H");
+        assert!(s.auto_hide_on_meeting);
+        assert_eq!(s.clipboard_compress_hotkey, "Ctrl+Shift+M");
         s.pause_hotkey = normalize_pause_hotkey("ctrl+shift+k");
+        s.boss_hotkey = normalize_pause_hotkey("cmd+shift+b");
+        s.clipboard_compress_hotkey = normalize_pause_hotkey("alt+shift+m");
         let saved = serde_json::to_value(&s).unwrap();
         assert_eq!(saved["pauseHotkey"].as_str(), Some("Ctrl+Shift+K"));
         let back: AppSettings = serde_json::from_value(saved).unwrap();

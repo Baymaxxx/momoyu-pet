@@ -33,6 +33,16 @@ export interface WeeklyReportOptions {
   siteUrl: string;
 }
 
+export interface SavingsReportOptions {
+  cat: PostcardCatSpec;
+  monthLabel: string; // e.g. '2026年12月'
+  estimatedYuan: number;
+  filesProcessed: number;
+  imageOps: number;
+  pdfOps: number;
+  toolsUrl?: string;
+}
+
 function rrect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   const rad = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -311,7 +321,7 @@ export async function generateInvitePostcardBlob(opts: InvitePostcardOptions): P
   ctx.fillText('摸摸鱼 · 工位搭子邀请函', 242, 137);
 
   // Top-right vermilion postmark
-  drawVermilionPostmark(ctx, w - 178, 168, 'MOMOYU POST', '工位串门', 'v0.5');
+  drawVermilionPostmark(ctx, w - 178, 168, 'MOMOYU POST', '工位串门', 'v0.6');
 
   // Center watercolor cat medallion
   await drawWatercolorCatMedallion(ctx, w / 2, 392, 152, opts.cat);
@@ -398,7 +408,7 @@ export async function generateWeeklyReportBlob(opts: WeeklyReportOptions): Promi
   ctx.textAlign = 'center';
   ctx.fillText('摸摸鱼 · 本周工位周报', 234, 137);
 
-  drawVermilionPostmark(ctx, w - 178, 166, 'WEEKLY LOG', '摸鱼战报', 'v0.5');
+  drawVermilionPostmark(ctx, w - 178, 166, 'WEEKLY LOG', '摸鱼战报', 'v0.6');
 
   await drawWatercolorCatMedallion(ctx, w / 2, 362, 140, opts.cat);
 
@@ -465,6 +475,215 @@ export async function generateWeeklyReportBlob(opts: WeeklyReportOptions): Promi
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('周报生成失败'))), 'image/png');
+  });
+}
+
+/**
+ * 卡片 A：「本月反会员税省钱战报卡」（严格 900 × 1200 px，3:4 竖版）
+ * 严格遵循 growth-retention-design-spec.md 第 2 节 卡片 A 坐标与对比度红线：
+ * - 118px 超级大数字 ¥XXX + 松林绿「0 字节上传」双线邮戳 + 暖纸实绩舞台卡 + 92x92 真二维码
+ * - 0 联网上传，270x360 小红书双列缩略图 1 秒可读
+ */
+export async function generateSavingsReportBlob(opts: SavingsReportOptions): Promise<Blob> {
+  const w = 900;
+  const h = 1200;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // 1) Warm cream parchment base + subtle dot grid (M2 editorial paper)
+  ctx.fillStyle = '#FAF6EF';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.fillStyle = 'rgba(138, 108, 76, 0.08)';
+  for (let y = 36; y < h - 36; y += 28) {
+    for (let x = 36; x < w - 36; x += 28) {
+      ctx.beginPath();
+      ctx.arc(x, y, 1.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Outer editorial card frame (36px safe margin)
+  ctx.strokeStyle = 'rgba(114, 86, 56, 0.22)';
+  ctx.lineWidth = 2.5;
+  rrect(ctx, 36, 36, w - 72, h - 72, 36);
+  ctx.stroke();
+
+  // 2) Top Header (y: 78-132)
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#B84417';
+  ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText(`MOMOYU REPORT · ${opts.monthLabel || '本月战报'}`, 72, 114);
+
+  // Pine-green double-line tilted stamp (center 752, 112, -8deg, safely away from extreme top-right)
+  ctx.save();
+  ctx.translate(752, 112);
+  ctx.rotate((-8 * Math.PI) / 180);
+  ctx.strokeStyle = '#2C8F5D';
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([7, 4]);
+  rrect(ctx, -74, -24, 148, 48, 12);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(44, 143, 93, 0.48)';
+  ctx.lineWidth = 1.2;
+  rrect(ctx, -68, -18, 136, 36, 8);
+  ctx.stroke();
+  ctx.fillStyle = '#1F6F46';
+  ctx.textAlign = 'center';
+  ctx.font = '800 19px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('0 字节上传', 0, 7);
+  ctx.restore();
+
+  // 3) Emotional Headline + 118px Mega Number (y: 176-286)
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#76695E';
+  ctx.font = '600 26px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('本月工位小猫帮你硬刚掉会员费', 72, 198);
+
+  const yuanDisplay = Math.max(0, Math.round(opts.estimatedYuan));
+  const heroNum = `¥${yuanDisplay}`;
+  ctx.fillStyle = '#E46835';
+  ctx.font = '900 118px -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif';
+  ctx.fillText(heroNum, 68, 304);
+  const heroWidth = ctx.measureText(heroNum).width;
+
+  ctx.fillStyle = '#27201B';
+  ctx.font = '700 28px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('预计省下', 68 + heroWidth + 18, 298);
+
+  // 4) Warm Paper Stage Card (x:72, y:332, w:756, h:462, rx:32)
+  const cardX = 72;
+  const cardY = 332;
+  const cardW = 756;
+  const cardH = 462;
+  ctx.fillStyle = '#F2EBE0';
+  rrect(ctx, cardX, cardY, cardW, cardH, 32);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(114, 86, 56, 0.16)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Upper half: left watercolor cat (h:240) + right 2 big stat blocks
+  const catUrl = ATELIER_CAT_ART[opts.cat.breedId] || ATELIER_CAT_ART.ragdoll;
+  const catImg = await loadImage(catUrl);
+  // Subtle warm circular halo behind cat
+  ctx.save();
+  ctx.fillStyle = '#FAF6EF';
+  ctx.beginPath();
+  ctx.arc(cardX + 156, cardY + 138, 108, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  if (catImg) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(62, 40, 18, 0.12)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 6;
+    ctx.drawImage(catImg, cardX + 36, cardY + 18, 240, 240);
+    ctx.restore();
+  }
+
+  const statX = cardX + 324;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#27201B';
+  ctx.font = '800 54px -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif';
+  ctx.fillText(`${Math.max(0, Math.round(opts.filesProcessed))} 个`, statX, cardY + 98);
+  ctx.fillStyle = '#76695E';
+  ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('本地离线处理文件', statX, cardY + 132);
+
+  ctx.fillStyle = '#2C8F5D';
+  ctx.font = '800 54px -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif';
+  ctx.fillText('0 KB', statX, cardY + 214);
+  ctx.fillStyle = '#76695E';
+  ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('文件上传云端记录', statX, cardY + 248);
+
+  // Dashed receipt divider between upper & lower halves
+  const splitY = cardY + 278;
+  ctx.strokeStyle = 'rgba(114, 86, 56, 0.24)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([7, 6]);
+  ctx.beginPath();
+  ctx.moveTo(cardX + 34, splitY);
+  ctx.lineTo(cardX + cardW - 34, splitY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Lower half: 3 clean receipt detail rows
+  const rows = [
+    { label: '证件 / 报销压图', val: `${Math.max(0, Math.round(opts.imageOps))} 次` },
+    { label: '发票 4合1 / PDF 合并', val: `${Math.max(0, Math.round(opts.pdfOps))} 次` },
+    { label: '反会员税对象', val: '压图 VIP / PDF 会员' },
+  ];
+  rows.forEach((row, idx) => {
+    const ry = splitY + 50 + idx * 52;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#76695E';
+    ctx.font = '600 23px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(row.label, cardX + 36, ry);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#27201B';
+    ctx.font = '700 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(row.val, cardX + cardW - 36, ry);
+  });
+
+  // 5) Cat One-line Quote Pill (x:72, y:836, w:756, h:92, rx:22)
+  ctx.fillStyle = '#FFFFFF';
+  rrect(ctx, 72, 836, 756, 92, 22);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(114, 86, 56, 0.14)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Warm paw print icon on left of quote
+  ctx.save();
+  ctx.translate(116, 882);
+  ctx.fillStyle = '#E46835';
+  ctx.beginPath();
+  ctx.ellipse(0, 6, 11, 8.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (const [px, py] of [
+    [-11, -5],
+    [-4, -10],
+    [4, -10],
+    [11, -5],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(px, py, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#27201B';
+  ctx.font = '600 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('「不收一分会员费，多给本喵摸两下头就行。」', 148, 891);
+
+  // 6) Bottom Divider & Acquisition Row (y:988-1128)
+  ctx.strokeStyle = 'rgba(114, 86, 56, 0.18)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(72, 988);
+  ctx.lineTo(w - 72, 988);
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#27201B';
+  ctx.font = '800 26px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('摸摸鱼 Momoyu · 免费离线桌面小猫', 72, 1054);
+
+  ctx.fillStyle = '#76695E';
+  ctx.font = '600 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('官网免装试用或领桌面版：lingjidan.cn/tools', 72, 1094);
+
+  // Real scannable 92x92 QR Code (x:736, y:1018)
+  drawRealQrCode(ctx, 736, 1018, 92, opts.toolsUrl || 'https://lingjidan.cn/tools');
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('省钱战报卡生成失败'))), 'image/png');
   });
 }
 

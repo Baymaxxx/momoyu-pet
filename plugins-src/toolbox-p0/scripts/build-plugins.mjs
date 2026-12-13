@@ -107,6 +107,23 @@ async function buildCatImageStudio() {
   cleanDir(pubImgDir);
   fs.copyFileSync(wasmSrc, path.join(pubImgDir, 'webp_enc.wasm'));
 
+  // Emit shared lazy browser image engine bundle for momoyu-web/tools/ and desktop clipboard_compress
+  const toolsOutDir = path.join(repoRoot, 'src', 'tools');
+  fs.mkdirSync(toolsOutDir, { recursive: true });
+  await esbuild.build({
+    entryPoints: [path.join(workspaceRoot, 'src', 'web-image-engine.js')],
+    outfile: path.join(toolsOutDir, 'imageEngine.bundle.js'),
+    bundle: true,
+    format: 'esm',
+    platform: 'browser',
+    target: ['es2020', 'safari14', 'chrome90'],
+    minify: true,
+    legalComments: 'none',
+    define: {
+      __MOMOYU_IMAGE_WORKER_SRC__: JSON.stringify(workerCode),
+    },
+  });
+
   return { id: 'cat-image-studio', outDir, workerRawBytes: Buffer.byteLength(workerCode, 'utf8') };
 }
 
@@ -160,6 +177,23 @@ async function buildPaperPdfWorkshop() {
       fs.copyFileSync(p, path.join(pubCmapDst, name));
     }
   }
+
+  // Emit shared lazy browser PDF engine bundle for momoyu-web/tools/
+  const toolsOutDir = path.join(repoRoot, 'src', 'tools');
+  fs.mkdirSync(toolsOutDir, { recursive: true });
+  await esbuild.build({
+    entryPoints: [path.join(workspaceRoot, 'src', 'web-pdf-engine.js')],
+    outfile: path.join(toolsOutDir, 'pdfEngine.bundle.js'),
+    bundle: true,
+    format: 'esm',
+    platform: 'browser',
+    target: ['es2020', 'safari14', 'chrome90'],
+    minify: true,
+    legalComments: 'none',
+    define: {
+      __MOMOYU_PDF_WORKER_SRC__: JSON.stringify(workerCode),
+    },
+  });
 
   return { id: 'paper-pdf-workshop', outDir, workerRawBytes: Buffer.byteLength(workerCode, 'utf8') };
 }

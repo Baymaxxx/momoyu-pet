@@ -134,6 +134,9 @@ const canvas = document.getElementById('obs-canvas') as HTMLCanvasElement;
 const canvas3d = document.getElementById('obs-canvas-3d') as HTMLCanvasElement;
 const liveToolbarEl = document.getElementById('live-toolbar') as HTMLDivElement | null;
 const liveCloseBtnEl = document.getElementById('live-close-btn') as HTMLButtonElement | null;
+const liveAspectBtnEl = document.getElementById('live-aspect-btn') as HTMLButtonElement | null;
+const liveWmBtnEl = document.getElementById('live-wm-btn') as HTMLButtonElement | null;
+const obsWatermarkBadgeEl = document.getElementById('obs-watermark-badge') as HTMLDivElement | null;
 const liveSwatchButtons = Array.from(
   document.querySelectorAll<HTMLButtonElement>('#live-toolbar [data-chroma]'),
 );
@@ -786,6 +789,35 @@ const overrideLayoutRaw = params.get('layout');
 const overrideLayout: KeyboardLayoutId | null = isKeyboardLayoutId(overrideLayoutRaw)
   ? overrideLayoutRaw
   : null;
+const rawAspectParam = (params.get('aspect') || (!overrideLayout ? overrideLayoutRaw : '') || '')
+  .trim()
+  .toLowerCase();
+type ObsStreamAspect = '16x9' | '9x16';
+let activeObsAspect: ObsStreamAspect =
+  rawAspectParam === '9x16' || rawAspectParam === '9:16' || rawAspectParam === 'portrait' || rawAspectParam === 'vertical'
+    ? '9x16'
+    : '16x9';
+const rawWmParam = (params.get('watermark') || params.get('wm') || '').trim().toLowerCase();
+let activeObsWatermark = rawWmParam === '1' || rawWmParam === 'true' || rawWmParam === 'on';
+
+function syncObsAspectAndWatermark(): void {
+  document.body.dataset.obsAspect = activeObsAspect;
+  if (obsWatermarkBadgeEl) {
+    obsWatermarkBadgeEl.classList.toggle('hidden', !activeObsWatermark);
+  }
+  if (liveAspectBtnEl) {
+    liveAspectBtnEl.textContent = activeObsAspect === '9x16' ? '9:16 竖屏' : '16:9 横屏';
+    liveAspectBtnEl.classList.toggle('active', activeObsAspect === '9x16');
+  }
+  if (liveWmBtnEl) {
+    liveWmBtnEl.classList.toggle('active', activeObsWatermark);
+  }
+  requestAnimationFrame(() => {
+    engine.resize();
+    engine3d?.resize();
+    syncObsAgentBubbleLayout();
+  });
+}
 const overrideOrient = params.get('orient') === 'viewer' ? 'viewer' : params.get('orient') === 'cat' ? 'cat' : null;
 const overrideBubbles = params.has('bubbles') ? params.get('bubbles') !== '0' && params.get('bubbles') !== 'false' : null;
 const overrideHat = params.get('hat')?.trim().toLowerCase() === 'santa' ? 'santa' : null;
@@ -812,7 +844,7 @@ let resolvedObsLocale: string | null = null;
 let currentSettings: ObsAppSettings = {
   scale: 1,
   showKeyBubbles: true,
-  catBreed: 'black',
+  catBreed: 'ragdoll',
   keyboardLayout: '65',
   keyboardOrientation: 'cat',
   tailKeyMode: 'smart',
@@ -947,10 +979,25 @@ async function persistLiveChromaColor(nextColor: LiveChromaColor): Promise<void>
 }
 
 function setupLiveModeUI(): void {
+  syncObsAspectAndWatermark();
   if (!isLiveMode) return;
-  document.title = 'KuroCat Live';
+  document.title = '摸摸鱼 Momoyu · 直播采集源';
   document.body.classList.add('live-mode');
   liveToolbarEl?.classList.remove('hidden');
+
+  liveAspectBtnEl?.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    activeObsAspect = activeObsAspect === '9x16' ? '16x9' : '9x16';
+    syncObsAspectAndWatermark();
+    liveAspectBtnEl.blur();
+  });
+
+  liveWmBtnEl?.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    activeObsWatermark = !activeObsWatermark;
+    syncObsAspectAndWatermark();
+    liveWmBtnEl.blur();
+  });
 
   window.addEventListener('contextmenu', (ev) => {
     ev.preventDefault();
@@ -1493,9 +1540,9 @@ async function connectTauriLive(): Promise<void> {
 function connectStream(): void {
   if (typeof EventSource === 'undefined') return;
   const obsToken = getObsSessionToken();
-  const eventsUrl = obsToken
-    ? `/obs/events?token=${encodeURIComponent(obsToken)}`
-    : '/obs/events';
+  // Real OBS HTTP server always injects `kuro-obs-token`; skip EventSource in static preview mode
+  if (!obsToken) return;
+  const eventsUrl = `/obs/events?token=${encodeURIComponent(obsToken)}`;
   let es: EventSource;
   try {
     es = new EventSource(eventsUrl);

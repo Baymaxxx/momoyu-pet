@@ -1403,6 +1403,23 @@ const paperPdfWorkshopPlugin = {
     }
   },
 
+  async onDropFiles(fileList, actionId, host) {
+    if (!fileList || fileList.length === 0) return;
+    clearAllWorkspaces(false);
+    if (actionId === 'split') {
+      ws.mode = 'split';
+      await ingestPdfFiles(fileList, host);
+    } else if (actionId === 'merge') {
+      ws.mode = 'merge';
+      ws.mergeLayout = 'normal';
+      await ingestPdfFiles(fileList, host);
+    } else {
+      ws.mode = 'merge';
+      ws.mergeLayout = 'nup4';
+      await ingestPdfFiles(fileList, host);
+    }
+  },
+
   async onDisable() {
     unbindPdfNetListener();
     clearAllWorkspaces(true);

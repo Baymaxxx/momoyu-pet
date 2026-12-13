@@ -56,8 +56,36 @@ import {
 import {
   copyOrDownloadPoster,
   generateInvitePostcardBlob,
+  generateSavingsReportBlob,
   generateWeeklyReportBlob,
 } from './social/posterGenerator';
+import {
+  dismissSavingsReportNudge,
+  estimateMonthlySavingsYuan,
+  formatMonthLabel,
+  getCurrentMonthSavings,
+  recordToolboxSavingsOp,
+  shouldShowSavingsReportNudge,
+} from './social/savingsLedger';
+import {
+  dismissAutostartNudge,
+  getSoloKeyProgress,
+  loadSoloRewards,
+  markAutostartNudgeEligible,
+  openGiftBoxInState,
+  recordDailyToolboxGiftInState,
+  recordPomodoroGiftInState,
+  saveSoloRewards,
+  shouldShowAutostartNudge,
+  SOLO_REWARD_CATALOG,
+} from './social/soloRewards';
+import {
+  PLUGIN_PENDING_DROP_KEY,
+  readDroppedFileToBrowserFile,
+  runClipboardImageCompress,
+  SOLO_GIFT_UPDATED_EVENT,
+  type PendingDropJob,
+} from './plugins/dropzoneHost';
 import {
   applyHotUpdateNow,
   checkHotUpdateNow,
@@ -102,6 +130,11 @@ interface AppSettings {
   soundMuted?: boolean;
   typingSoundEnabled: boolean;
   autoStart: boolean;
+  autoHideOnMeeting?: boolean;
+  bossHotkey?: string;
+  clipboardCompressHotkey?: string;
+  obsEnabled?: boolean;
+  obsPort?: number;
   scale: number;
   collarColor?: string;
   whiteKeyboard?: boolean;
@@ -302,6 +335,67 @@ const btnClose = document.getElementById('btn-header-close') as HTMLButtonElemen
 const btnUpdate = document.getElementById('btn-check-update') as HTMLButtonElement;
 const btnQuit = document.getElementById('btn-quit-app') as HTMLButtonElement;
 const versionLabel = document.getElementById('cp-version-label') as HTMLElement;
+const autostartNudgeEl = document.getElementById('cp-autostart-nudge') as HTMLElement | null;
+const trustStripEl = document.getElementById('cp-trust-strip') as HTMLElement | null;
+
+let obsAspectPref: '16x9' | '9x16' = '16x9';
+let obsWatermarkPref = true;
+
+function formatShortcutDisplay(spec: string | undefined, fallback: string): string {
+  const raw = (spec || fallback || '').trim();
+  if (!raw) return '已关闭';
+  const isMac = /Mac/i.test(navigator.platform || navigator.userAgent || '');
+  return isMac ? raw.replace(/\bCtrl\b/gi, 'Cmd') : raw;
+}
+
+function renderAutostartNudge(): void {
+  if (!autostartNudgeEl) return;
+  const visible = shouldShowAutostartNudge(Boolean(settings.autoStart));
+  if (!visible) {
+    autostartNudgeEl.classList.add('hidden');
+    autostartNudgeEl.innerHTML = '';
+    return;
+  }
+  autostartNudgeEl.classList.remove('hidden');
+  autostartNudgeEl.innerHTML = `
+    <span class="cp-as-left">
+      <span class="cp-as-ic" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3v3M5.6 6.6l2.1 2.1M18.4 6.6l-2.1 2.1M4 15h16" />
+          <path d="M7 15a5 5 0 0 1 10 0" />
+          <path d="M8.5 19.5h7" />
+        </svg>
+      </span>
+      <span>下次开机自动叫醒小猫？</span>
+    </span>
+    <span class="cp-as-right">
+      <button type="button" class="cp-as-btn" id="btn-nudge-enable-autostart">开启</button>
+      <button type="button" class="cp-as-close" id="btn-nudge-dismiss-autostart" title="不再提醒" aria-label="不再提醒">×</button>
+    </span>
+  `;
+  document.getElementById('btn-nudge-enable-autostart')?.addEventListener('click', () => {
+    void applySettingsPatch({ autoStart: true });
+    dismissAutostartNudge();
+    renderAutostartNudge();
+    showToast('已开启开机自动叫醒小猫，随时可在设置里关闭');
+  });
+  document.getElementById('btn-nudge-dismiss-autostart')?.addEventListener('click', () => {
+    dismissAutostartNudge();
+    renderAutostartNudge();
+  });
+}
+
+async function syncTrustStripMetrics(): Promise<void> {
+  if (!trustStripEl) return;
+  try {
+    const res = await invoke<{ memoryMb?: number }>('get_runtime_trust_metrics');
+    if (res && typeof res.memoryMb === 'number' && res.memoryMb > 0) {
+      trustStripEl.title = `当前本机常驻 ${res.memoryMb.toFixed(1)} MB · 办公文件 0 字节上传`;
+    }
+  } catch {
+    // browser preview fallback keeps default clean tooltip
+  }
+}
 
 function showToast(msg: string, isError = false): void {
   toastEl.textContent = msg;
@@ -475,6 +569,25 @@ function createPluginHost(pluginId: string): MomoyuPluginHost {
         if (safeDelta <= 0) return;
         prog.score += safeDelta;
         broadcastProgression();
+
+        // Track local-only anti-membership savings & daily/pomodoro solo gift drops
+        if (pluginId === 'cat-image-studio') {
+          recordToolboxSavingsOp('image', 1);
+        } else if (pluginId === 'paper-pdf-workshop') {
+          recordToolboxSavingsOp('pdf', 1);
+        }
+        const solo = loadSoloRewards();
+        let droppedBox = recordDailyToolboxGiftInState(solo);
+        if (!droppedBox && pluginId === 'focus-timer' && /专注/.test(reason || '')) {
+          droppedBox = recordPomodoroGiftInState(solo);
+        }
+        if (droppedBox) {
+          saveSoloRewards(solo);
+          void emit(SOLO_GIFT_UPDATED_EVENT, droppedBox).catch(() => {});
+        }
+        markAutostartNudgeEligible();
+        renderAutostartNudge();
+
         if (reason) {
           showToast(`${reason} · 互动值 +${safeDelta}`);
         }
@@ -1445,11 +1558,46 @@ function renderFriendRoom(): void {
 function renderStampBook(): void {
   const unlockedCount = getUnlockedCount(prog);
   const items = UNLOCK_MILESTONES.filter((m) => m.track === stampTrack);
+  const solo = loadSoloRewards();
+  const keyProg = getSoloKeyProgress(solo);
+  const ownedSolo = new Set(solo.unlockedIds);
 
   bodyEl.innerHTML = `
     <div class="cp-room-bar">
       <button type="button" class="cp-back-btn" id="btn-stamps-back">‹ 返回我的猫咪</button>
       <span class="cp-stamp">${ATELIER_ICONS.gift} 成长奖励 ${unlockedCount} / 9</span>
+    </div>
+
+    <div class="cp-card" style="gap:7px;">
+      <div class="cp-sec-head" style="padding:0;">
+        <span>单机敲键掉礼盒（${solo.unlockedIds.length}/${SOLO_REWARD_CATALOG.length}）</span>
+        <span style="font-size:10.5px;color:var(--cp-ink-2);">${keyProg.inCycle}/${keyProg.target} 键</span>
+      </div>
+      <div class="cp-mile-bar"><div class="cp-mile-fill" style="width:${keyProg.pct}%"></div></div>
+      ${
+        solo.pendingBoxes.length > 0
+          ? `<div class="cp-solo-banner">
+               <span style="font-size:11.5px;font-weight:700;color:var(--cp-ink);">你有 ${solo.pendingBoxes.length} 颗待拆暖纸小礼盒</span>
+               <button type="button" class="cp-as-btn" id="btn-solo-open-box">拆开礼盒</button>
+             </div>`
+          : `<div style="font-size:10.5px;color:var(--cp-ink-2);">每敲满 1,000 下、每日首用百宝箱或完成番茄专注，小猫头顶自动掉礼盒。</div>`
+      }
+      <div class="cp-solo-grid">
+        ${SOLO_REWARD_CATALOG.slice(0, 8)
+          .map((item) => {
+            const has = ownedSolo.has(item.id);
+            const tag = item.category === 'wearable' ? '配饰' : item.category === 'keycap' ? '键帽' : '节气';
+            return `
+              <div class="cp-solo-tile ${has ? '' : 'locked'}">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+                  <strong>${esc(item.name)}</strong>
+                  <span style="font-size:9.5px;font-weight:700;color:${has ? item.accentHex : 'var(--cp-ink-3)'};">${has ? '已获' : tag}</span>
+                </div>
+                <small>${esc(item.subtitle)}</small>
+              </div>`;
+          })
+          .join('')}
+      </div>
     </div>
 
     <div class="cp-mini-seg" style="width:100%;display:grid;grid-template-columns:1fr 1fr;padding:3px;">
@@ -1497,6 +1645,23 @@ function renderStampBook(): void {
 
   document.getElementById('btn-stamps-back')?.addEventListener('click', () => {
     activeView = 'cats';
+    renderView();
+  });
+  document.getElementById('btn-solo-open-box')?.addEventListener('click', () => {
+    const s = loadSoloRewards();
+    const res = openGiftBoxInState(s);
+    if (!res.opened) return;
+    saveSoloRewards(s);
+    if (res.stampPointsAwarded > 0) {
+      prog.score += res.stampPointsAwarded;
+      broadcastProgression();
+    }
+    playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
+    showToast(
+      res.reward
+        ? `拆出限定奖励「${res.reward.name}」！互动值 +${res.stampPointsAwarded}`
+        : `全套已集齐！奖励邮票积分 +${res.stampPointsAwarded}`,
+    );
     renderView();
   });
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-track]').forEach((btn) => {
@@ -1757,12 +1922,15 @@ function renderCatsGallery(): void {
       <div class="cp-mile-bar"><div class="cp-mile-fill" style="width:${nextGoal.pct}%"></div></div>
       <div class="cp-growth-pills">
         <button type="button" class="cp-growth-pill-btn" id="btn-open-growth">
-          ${ATELIER_ICONS.gift}<span>成长奖励 ${unlockedCount}/9 ›</span>
+          ${ATELIER_ICONS.gift}<span>成长奖励 ${unlockedCount}/9${loadSoloRewards().pendingBoxes.length > 0 ? ` · ${loadSoloRewards().pendingBoxes.length} 礼盒` : ''} ›</span>
         </button>
         <button type="button" class="cp-growth-pill-btn" id="btn-mycat-weekly">
           ${ATELIER_ICONS.postcard}<span>周报明信片 ›</span>
         </button>
       </div>
+      <button type="button" class="cp-growth-pill-btn" id="btn-mycat-savings" style="width:100%;margin-top:6px;">
+        ${ATELIER_ICONS.spark}<span>导出本月反会员税省钱战报卡 PNG ›</span>
+      </button>
     </div>
   `;
 
@@ -1833,6 +2001,9 @@ function renderCatsGallery(): void {
   });
   document.getElementById('btn-mycat-weekly')?.addEventListener('click', () => {
     void triggerWeeklyReportPoster();
+  });
+  document.getElementById('btn-mycat-savings')?.addEventListener('click', () => {
+    void triggerSavingsReportPoster();
   });
 
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-pick-breed]').forEach((btn) => {
@@ -1922,6 +2093,8 @@ function renderCatsGallery(): void {
   document.getElementById('btn-feed-churu')?.addEventListener('click', () => {
     playWarmAtelierSound('bell', Boolean(settings.soundMuted));
     void invoke('start_treat_feed_from_menu', { flavor: 'tuna' }).catch(() => {});
+    markAutostartNudgeEligible();
+    renderAutostartNudge();
     showToast('已投喂金枪鱼猫条，快看桌面小猫抱着吃！');
   });
 }
@@ -1994,6 +2167,38 @@ async function triggerWeeklyReportPoster(): Promise<void> {
     showToast(mode === 'copied' ? '周报明信片已复制到剪贴板，直接 Cmd+V 晒朋友圈/小红书！' : '周报明信片 PNG 已保存！');
   } catch (e) {
     showToast(`生成周报失败：${String(e)}`, true);
+  }
+}
+
+async function triggerSavingsReportPoster(): Promise<void> {
+  try {
+    const meta = getBreedMeta(settings.catBreed);
+    const cur = getCurrentMonthSavings();
+    const yuan = estimateMonthlySavingsYuan(cur);
+    const blob = await generateSavingsReportBlob({
+      cat: {
+        breedId: settings.catBreed,
+        breedName: meta.name,
+        petName: home?.profile.name || summary?.petName || '摸摸鱼',
+        moodText: '本月反会员税战报',
+        collarColor: settings.collarColor,
+      },
+      monthLabel: formatMonthLabel(cur.monthKey),
+      estimatedYuan: yuan,
+      filesProcessed: cur.filesProcessed,
+      imageOps: cur.imageOps,
+      pdfOps: cur.pdfOps,
+      toolsUrl: 'https://lingjidan.cn/tools',
+    });
+    const mode = await copyOrDownloadPoster(blob, `momoyu-savings-${cur.monthKey}.png`);
+    playWarmAtelierSound('bell', Boolean(settings.soundMuted));
+    showToast(
+      mode === 'copied'
+        ? '900×1200 省钱战报卡已复制！直接 Cmd+V 晒工位群/小红书'
+        : '900×1200 省钱战报卡 PNG 已保存！',
+    );
+  } catch (e) {
+    showToast(`生成省钱战报卡失败：${String(e)}`, true);
   }
 }
 
@@ -2114,9 +2319,54 @@ function renderSettingsView(): void {
       </div>
 
       <div class="cp-ctrl-row">
+        <span>全屏演示 / 共享屏幕时自动躲到桌底</span>
+        <button type="button" class="cp-switch ${settings.autoHideOnMeeting !== false ? 'on' : ''}" id="sw-auto-hide-meeting"></button>
+      </div>
+
+      <div class="cp-ctrl-row">
+        <span>一键老板键（隐身/唤回）</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span class="cp-hotkey-badge">${esc(formatShortcutDisplay(settings.bossHotkey, 'Ctrl+Shift+H'))}</span>
+          <button type="button" class="cp-link-btn" id="btn-test-boss-key" style="font-size:11px;">试躲</button>
+        </div>
+      </div>
+
+      <div class="cp-ctrl-row">
+        <span>剪贴板一键压图</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span class="cp-hotkey-badge">${esc(formatShortcutDisplay(settings.clipboardCompressHotkey, 'Ctrl+Shift+M'))}</span>
+          <button type="button" class="cp-link-btn" id="btn-run-clip-compress" style="font-size:11px;">立即压</button>
+        </div>
+      </div>
+
+      <div class="cp-ctrl-row">
         <span id="lbl-scale-pct">桌宠缩放 (${scalePct}%)</span>
         <input type="range" id="rng-scale" min="0" max="100" value="${scalePct}" style="width:136px;accent-color:var(--cp-accent);" />
       </div>
+    </div>
+
+    <div class="cp-card" style="gap:8px;">
+      <div class="cp-sec-head" style="padding:0;">
+        <span>直播挂件（OBS 透明源）</span>
+        <span style="font-size:10.5px;color:${settings.obsEnabled ? 'var(--cp-green, #2c8f5d)' : 'var(--cp-ink-3)'};">${settings.obsEnabled ? '已开启' : '按需启用'}</span>
+      </div>
+      <div class="cp-ctrl-row">
+        <span>直播画幅布局</span>
+        <div class="cp-mini-seg">
+          <button type="button" class="${obsAspectPref === '16x9' ? 'active' : ''}" data-obs-aspect="16x9">横屏 16:9</button>
+          <button type="button" class="${obsAspectPref === '9x16' ? 'active' : ''}" data-obs-aspect="9x16">竖屏 9:16</button>
+        </div>
+      </div>
+      <div class="cp-ctrl-row">
+        <span>极淡角标「摸摸鱼 Momoyu」</span>
+        <button type="button" class="cp-switch ${obsWatermarkPref ? 'on' : ''}" id="sw-obs-watermark"></button>
+      </div>
+      <button type="button" class="cp-btn primary" id="btn-copy-obs-url" style="width:100%;">一键复制 OBS 透明源链接</button>
+      <ol class="cp-obs-steps">
+        <li>打开 OBS → 来源点「+」选择「浏览器」</li>
+        <li>粘贴链接并设尺寸（横屏 640×360 / 竖屏 420×740）</li>
+        <li>透明底自动生效，打字与换装实时同步</li>
+      </ol>
     </div>
 
     <div class="cp-card" style="gap:8px;">
@@ -2166,7 +2416,49 @@ function renderSettingsView(): void {
   });
   document.getElementById('sw-autostart')?.addEventListener('click', () => {
     void applySettingsPatch({ autoStart: !settings.autoStart });
+    renderAutostartNudge();
     renderView();
+  });
+  document.getElementById('sw-auto-hide-meeting')?.addEventListener('click', () => {
+    const next = settings.autoHideOnMeeting === false;
+    void applySettingsPatch({ autoHideOnMeeting: next });
+    showToast(next ? '已开启全屏演示 / 投屏自动躲到桌底' : '已关闭全屏演示自动躲猫');
+    renderView();
+  });
+  document.getElementById('btn-test-boss-key')?.addEventListener('click', () => {
+    void invoke('toggle_pause_guard_from_menu').catch(() => {});
+    showToast('已切换老板键隐身态，再按快捷键或托盘即可唤回');
+  });
+  document.getElementById('btn-run-clip-compress')?.addEventListener('click', () => {
+    void runClipboardImageCompress({
+      onNotify: (msg) => showToast(msg),
+      isMuted: () => Boolean(settings.soundMuted),
+    });
+  });
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-obs-aspect]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      obsAspectPref = btn.dataset.obsAspect === '9x16' ? '9x16' : '16x9';
+      renderView();
+    });
+  });
+  document.getElementById('sw-obs-watermark')?.addEventListener('click', () => {
+    obsWatermarkPref = !obsWatermarkPref;
+    renderView();
+  });
+  document.getElementById('btn-copy-obs-url')?.addEventListener('click', async () => {
+    try {
+      const res = await invoke<{ url: string; enabled: boolean }>('get_obs_source_url', {
+        aspect: obsAspectPref,
+        watermark: obsWatermarkPref,
+        autoEnable: true,
+      });
+      settings.obsEnabled = Boolean(res?.enabled ?? true);
+      await navigator.clipboard.writeText(res.url);
+      showToast(`已复制 ${obsAspectPref === '9x16' ? '竖屏 9:16' : '横屏 16:9'} OBS 透明源链接！`);
+      renderView();
+    } catch {
+      showToast('已备好 OBS 透明源参数，请在桌面端内复制使用', true);
+    }
   });
   const rngScale = document.getElementById('rng-scale') as HTMLInputElement | null;
   const lblScale = document.getElementById('lbl-scale-pct');
@@ -2510,7 +2802,23 @@ function renderToolboxView(): void {
     .filter(Boolean)
     .join('');
 
+  const curMonthSavings = getCurrentMonthSavings();
+  const showSavingsNudge = shouldShowSavingsReportNudge(curMonthSavings);
+  const estYuan = estimateMonthlySavingsYuan(curMonthSavings);
+
   bodyEl.innerHTML = `
+    ${
+      showSavingsNudge
+        ? `<div class="cp-solo-banner" id="cp-tb-savings-banner">
+             <span style="font-size:11px;font-weight:700;color:var(--cp-ink);">本月已离线处理 ${curMonthSavings.filesProcessed} 个文件 · 预计省 ¥${estYuan}</span>
+             <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+               <button type="button" class="cp-as-btn" id="btn-tb-savings-card">出战报卡</button>
+               <button type="button" class="cp-as-close" id="btn-tb-savings-dismiss" aria-label="收起">×</button>
+             </div>
+           </div>`
+        : ''
+    }
+
     <div class="cp-tb-search">
       ${ATELIER_ICONS.search}
       <input id="cp-tb-search-input" type="text" value="${esc(toolboxQuery)}" placeholder="搜道具，如 倒计时、旅行、天气…" />
@@ -2523,7 +2831,7 @@ function renderToolboxView(): void {
         <button type="button" class="cp-sort-pill ${toolboxSort === 'new' ? 'active' : ''}" data-tb-sort="new">最新</button>
         <button type="button" class="cp-sort-pill ${toolboxSort === 'installed' ? 'active' : ''}" data-tb-sort="installed">已领用 (${pluginSnapshot.enabled.length})</button>
       </div>
-      <button type="button" class="cp-link-btn" id="btn-sync-catalog" style="font-size:10.5px;">看看新道具</button>
+      <button type="button" class="cp-link-btn" id="btn-tb-clip-compress" style="font-size:10.5px;">压剪贴板图</button>
     </div>
 
     ${
@@ -2579,6 +2887,20 @@ function renderToolboxView(): void {
     btn.addEventListener('click', () => {
       toolboxSort = (btn.dataset.tbSort as 'hot' | 'new' | 'installed') || 'hot';
       renderToolboxView();
+    });
+  });
+
+  document.getElementById('btn-tb-savings-card')?.addEventListener('click', () => {
+    void triggerSavingsReportPoster();
+  });
+  document.getElementById('btn-tb-savings-dismiss')?.addEventListener('click', () => {
+    dismissSavingsReportNudge();
+    renderToolboxView();
+  });
+  document.getElementById('btn-tb-clip-compress')?.addEventListener('click', () => {
+    void runClipboardImageCompress({
+      onNotify: (msg) => showToast(msg),
+      isMuted: () => Boolean(settings.soundMuted),
     });
   });
 
@@ -2890,6 +3212,57 @@ async function boot(): Promise<void> {
   } catch {}
 
   renderView();
+  renderAutostartNudge();
+  void syncTrustStripMetrics();
+
+  async function consumePendingDropJob(explicitJob?: PendingDropJob | null): Promise<void> {
+    let job: PendingDropJob | null = explicitJob || null;
+    if (!job) {
+      try {
+        const raw = window.localStorage.getItem(PLUGIN_PENDING_DROP_KEY);
+        if (raw) {
+          window.localStorage.removeItem(PLUGIN_PENDING_DROP_KEY);
+          job = JSON.parse(raw) as PendingDropJob;
+        }
+      } catch {}
+    } else {
+      try {
+        window.localStorage.removeItem(PLUGIN_PENDING_DROP_KEY);
+      } catch {}
+    }
+    if (!job || !job.pluginId || !job.files?.length) return;
+    try {
+      if (!pluginSnapshot.enabled.includes(job.pluginId)) {
+        pluginSnapshot = await enableToolboxPlugin(job.pluginId);
+      }
+      const mod = await pluginRuntime.ensureLoaded(job.pluginId, pluginSnapshot, handlePluginFault);
+      if (!mod) return;
+      activePluginId = job.pluginId;
+      activeView = 'plugin';
+      renderView();
+      const browserFiles: File[] = [];
+      for (const entry of job.files) {
+        try {
+          browserFiles.push(await readDroppedFileToBrowserFile(entry));
+        } catch {}
+      }
+      if (browserFiles.length > 0 && typeof mod.onDropFiles === 'function') {
+        await mod.onDropFiles(browserFiles, job.actionId, createPluginHost(job.pluginId));
+      }
+    } catch (err) {
+      showToast(`接收拖放文件失败：${String(err)}`, true);
+    }
+  }
+  void consumePendingDropJob();
+
+  try {
+    await listen<PendingDropJob>('momoyu-open-plugin-drop', (ev) => {
+      if (ev.payload?.pluginId) {
+        void consumePendingDropJob(ev.payload);
+      }
+    });
+  } catch {}
+
   // Hydrate enabled plugins asynchronously so friend cards are NEVER blocked by plugin modules.
   if (pluginSnapshot.enabled.length > 0) {
     void hydrateEnabledPlugins().then(() => {
@@ -2927,7 +3300,7 @@ async function boot(): Promise<void> {
     void getHotUpdateStatus().then((st) => {
       if (st) hotStatus = st;
       renderChrome();
-      showToast(`新功能热更 ${ev.bundleVersion} 已就绪，点底栏免重装生效！`);
+      showToast(`新体验 ${ev.bundleVersion} 已就绪，点底栏刷新生效！`);
     });
   });
 

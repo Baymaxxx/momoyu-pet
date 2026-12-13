@@ -34,6 +34,15 @@ import {
   PLUGIN_PENDING_OPEN_KEY,
   type DesktopPresenceController,
 } from './plugins/desktopPresenceBridge';
+import {
+  initDesktopDropzoneAndGiftHost,
+  type DesktopDropzoneGiftController,
+} from './plugins/dropzoneHost';
+import {
+  loadSoloRewards,
+  recordSoloKeystrokesInState,
+  saveSoloRewards,
+} from './social/soloRewards';
 
 window.addEventListener('DOMContentLoaded', () => {
   window.requestAnimationFrame(() => {
@@ -427,12 +436,25 @@ let atelierLastAutoMood = '';
 let atelierLastMoodPushAt = 0;
 let atelierNudgeDate = '';
 
+let desktopDropzoneGiftCtrl: DesktopDropzoneGiftController | null = null;
+
+function flushSoloKeystrokes(delta: number): void {
+  if (delta <= 0) return;
+  const solo = loadSoloRewards();
+  const dropped = recordSoloKeystrokesInState(solo, delta);
+  saveSoloRewards(solo);
+  if (dropped) {
+    desktopDropzoneGiftCtrl?.showGiftBox(dropped);
+  }
+}
+
 function onGlobalAtelierKeystroke(): void {
   const now = Date.now();
   atelierRecentKeyTimes.push(now);
   atelierKeyBatchCount += 1;
   if (atelierKeyBatchCount >= 20) {
     recordWeeklyKeystrokes(atelierKeyBatchCount);
+    flushSoloKeystrokes(atelierKeyBatchCount);
     atelierKeyBatchCount = 0;
   }
 }
@@ -443,6 +465,7 @@ function startAtelierCadenceAndPomodoroLoop(): void {
     // 1) Flush any buffered weekly keystrokes
     if (atelierKeyBatchCount > 0) {
       recordWeeklyKeystrokes(atelierKeyBatchCount);
+      flushSoloKeystrokes(atelierKeyBatchCount);
       atelierKeyBatchCount = 0;
     }
 
@@ -5254,6 +5277,16 @@ async function bootstrap(): Promise<void> {
           friendStageCtrl?.showNotice(settings.catBreed || 'ragdoll', text, undefined, durationMs ?? 4800);
         },
       });
+      desktopDropzoneGiftCtrl = await initDesktopDropzoneAndGiftHost({
+        onOpenPluginWithDrop: () => {},
+        onDropHoverChange: (hovering) => {
+          if (hovering) engine?.triggerCuriousDemo(2400);
+        },
+        onCatHappy: () => {
+          engine?.triggerHappyDemo(2200);
+        },
+        isMuted: () => Boolean(settings.soundMuted),
+      });
       const qVisit = q.get('visit')?.trim();
       if (qVisit) {
         const qGuest = q.get('guest')?.trim() || 'black';
@@ -5298,6 +5331,23 @@ async function bootstrap(): Promise<void> {
         syncSantaHatBubbleUI();
       }
       bindUpdateToastDetailsAndCloseListeners();
+      return;
+    }
+    if (!('__TAURI_INTERNALS__' in window)) {
+      await setActiveLocaleAsync(settings.language, resolvedBackendLocale);
+      syncMenuUI();
+      await ensureEngine2D();
+      activateRenderEngine();
+      desktopDropzoneGiftCtrl = await initDesktopDropzoneAndGiftHost({
+        onOpenPluginWithDrop: () => {},
+        onDropHoverChange: (hovering) => {
+          if (hovering) engine?.triggerCuriousDemo(2400);
+        },
+        onCatHappy: () => {
+          engine?.triggerHappyDemo(2200);
+        },
+        isMuted: () => Boolean(settings.soundMuted),
+      });
       return;
     }
     console.error('Failed to load settings or cats:', err);
@@ -6293,6 +6343,28 @@ async function bootstrap(): Promise<void> {
     },
   });
 
+  desktopDropzoneGiftCtrl = await initDesktopDropzoneAndGiftHost({
+    onOpenPluginWithDrop: (job) => {
+      void invoke('open_companion_panel', {
+        tab: `plugin:${job.pluginId}`,
+        peerId: null,
+        pinned: true,
+      }).catch(() => {});
+      window.setTimeout(() => {
+        void emit('momoyu-open-plugin-drop', job).catch(() => {});
+      }, 180);
+    },
+    onDropHoverChange: (hovering) => {
+      if (hovering) {
+        engine?.triggerCuriousDemo(2400);
+      }
+    },
+    onCatHappy: () => {
+      engine?.triggerHappyDemo(2200);
+    },
+    isMuted: () => Boolean(settings.soundMuted),
+  });
+
   syncSocialBreedIfSignedIn(settings.catBreed);
   try {
     await listen<{ signedIn?: boolean }>('momoyu-social-summary', (ev) => {
@@ -6416,6 +6488,7 @@ async function bootstrap(): Promise<void> {
       if (settings.clickThroughLocked && !altOverride) return;
       if (performance.now() - lastVirtualKeyDownAt < 380) return;
       if (desktopPresenceCtrl?.tryHandleClick(cx, cy)) return;
+      if (desktopDropzoneGiftCtrl?.tryHandleClick(cx, cy)) return;
       const onboardEl = document.getElementById('momoyu-onboard-pill');
       if (onboardEl && !onboardEl.classList.contains('hidden')) {
         const hitBtn = Array.from(onboardEl.querySelectorAll<HTMLButtonElement>('button:not(.hidden)')).find((b) => {

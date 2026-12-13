@@ -30,7 +30,7 @@ import {
   saveProgression,
   type ProgressionState,
 } from './social/progression';
-import { copyOrDownloadPoster } from './social/posterGenerator';
+import { copyOrDownloadPoster, drawRealQrCode } from './social/posterGenerator';
 import { flushTelemetry, trackEvent } from './analytics/telemetry';
 
 type StudioPart = 'coat' | 'contour' | 'eyes' | 'face' | 'wear';
@@ -1197,79 +1197,118 @@ function captureCatSquareThumbnail(): string | null {
 
 async function exportIdentityCard(): Promise<void> {
   try {
-    const w = 840;
-    const h = 1040;
+    const w = 900;
+    const h = 1200;
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Warm cream parchment background
+    const fullRecipe = encodeCatRecipe(draft);
+    // Deterministic 8-char uppercase short feature signature (never expose raw Base64 prefix on print card)
+    let fnv = 0x811c9dc5;
+    for (let i = 0; i < fullRecipe.length; i += 1) {
+      fnv ^= fullRecipe.charCodeAt(i);
+      fnv = Math.imul(fnv, 0x01000193) >>> 0;
+    }
+    const shortTag = fnv.toString(16).toUpperCase().padStart(8, '0');
+    const shortRecipePreview = `MOMOYU-CAT-${shortTag.slice(0, 4)}-${shortTag.slice(4)}  ·  扫码复刻`;
+
+    // 1) Warm cream parchment background + M2 subtle dot grid
     ctx.fillStyle = '#FAF6EF';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle dot grid
-    ctx.fillStyle = 'rgba(138, 108, 76, 0.10)';
+    ctx.fillStyle = 'rgba(138, 108, 76, 0.08)';
     for (let y = 36; y < h - 36; y += 28) {
       for (let x = 36; x < w - 36; x += 28) {
         ctx.beginPath();
-        ctx.arc(x, y, 1.4, 0, Math.PI * 2);
+        ctx.arc(x, y, 1.35, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // Editorial frame
-    ctx.strokeStyle = 'rgba(114, 86, 56, 0.24)';
-    ctx.lineWidth = 3;
+    // Editorial frame (36px safe margin)
+    ctx.strokeStyle = 'rgba(114, 86, 56, 0.22)';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.roundRect(36, 36, w - 72, h - 72, 36);
     ctx.stroke();
 
-    // Header
+    // 2) Header (y: 76-126)
+    ctx.textAlign = 'left';
     ctx.fillStyle = '#E46835';
-    ctx.font = '700 22px "PingFang SC", -apple-system, sans-serif';
-    ctx.fillText('MOMOYU ATELIER · 专属桌面小猫档案', 76, 102);
+    ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('MOMOYU ATELIER · 桌面小猫档案', 72, 114);
 
-    // Stamp badge top right
+    // Top-right tilted stamp (x:744, y:108, -8deg, safely away from extreme top-right)
     ctx.save();
-    ctx.translate(w - 154, 104);
-    ctx.rotate(-0.11);
-    ctx.strokeStyle = 'rgba(228, 104, 53, 0.78)';
-    ctx.lineWidth = 2.5;
+    ctx.translate(744, 108);
+    ctx.rotate((-8 * Math.PI) / 180);
+    ctx.strokeStyle = 'rgba(201, 75, 30, 0.78)';
+    ctx.lineWidth = 2.4;
     ctx.setLineDash([7, 5]);
     ctx.beginPath();
-    ctx.roundRect(-74, -26, 148, 52, 12);
+    ctx.roundRect(-72, -24, 144, 48, 12);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = '#C94B1E';
-    ctx.font = '700 18px "PingFang SC", -apple-system, sans-serif';
+    ctx.font = '800 19px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('摸摸鱼捏脸', 0, 7);
+    ctx.fillText('同款可复刻', 0, 7);
     ctx.restore();
 
-    // Stage Card
-    ctx.fillStyle = '#F5EDE0';
+    // 3) Centered Live Cat Warm Atelier Stage (x:72, y:152, w:756, h:576, rx:34)
+    ctx.save();
     ctx.beginPath();
-    ctx.roundRect(76, 142, w - 152, 560, 32);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(114, 86, 56, 0.16)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    ctx.roundRect(72, 152, 756, 576, 34);
+    ctx.clip();
 
-    // Draw live cat snapshot centered inside stage card
+    const stageGrad = ctx.createLinearGradient(72, 152, 72, 728);
+    stageGrad.addColorStop(0, '#E9DBC6');
+    stageGrad.addColorStop(0.68, '#DFCCA9');
+    stageGrad.addColorStop(1, '#3D3028');
+    ctx.fillStyle = stageGrad;
+    ctx.fillRect(72, 152, 756, 576);
+
+    // Soft warm sunlight studio backdrop halo so light-fur cats pop with rich figure-ground contrast
+    const glow = ctx.createRadialGradient(w / 2, 408, 28, w / 2, 408, 300);
+    glow.addColorStop(0, 'rgba(255, 250, 240, 0.72)');
+    glow.addColorStop(0.55, 'rgba(247, 232, 206, 0.28)');
+    glow.addColorStop(1, 'rgba(61, 48, 40, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(72, 152, 756, 576);
+
+    // Warm walnut desk horizon ledge anchoring the keyboard visually
+    ctx.fillStyle = '#332821';
+    ctx.fillRect(72, 574, 756, 154);
+    ctx.fillStyle = '#534135';
+    ctx.fillRect(72, 574, 756, 5);
+
+    // Draw zoomed live cat snapshot centered inside stage card with safe headroom for accessories
     const sw = liveCanvas.width;
     const sh = liveCanvas.height;
-    const aspect = sw / Math.max(1, sh);
-    const drawH = 520;
-    const drawW = Math.min(w - 180, drawH * aspect);
-    ctx.drawImage(liveCanvas, (w - drawW) / 2, 162, drawW, drawH);
+    const cropScale = 0.68;
+    const cropW = Math.round(sw * cropScale);
+    const cropH = Math.round(sh * cropScale);
+    const cropX = Math.round((sw - cropW) / 2);
+    const cropY = Math.round((sh - cropH) / 2) + Math.round(sh * 0.02);
+    const drawH = 548;
+    const drawW = Math.min(732, drawH * (cropW / Math.max(1, cropH)));
+    ctx.drawImage(liveCanvas, cropX, cropY, cropW, cropH, (w - drawW) / 2, 168, drawW, drawH);
+    ctx.restore();
 
-    // Cat name & tags
+    ctx.strokeStyle = 'rgba(83, 65, 53, 0.28)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(72, 152, 756, 576, 34);
+    ctx.stroke();
+
+    // 4) Cat Name & Gene Tags (y: 774-868)
     ctx.textAlign = 'left';
     ctx.fillStyle = '#27201B';
-    ctx.font = '800 44px "PingFang SC", -apple-system, sans-serif';
-    ctx.fillText(draft.name || '我的专属小猫', 76, 774);
+    ctx.font = '800 52px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(draft.name || '我的专属小猫', 72, 806);
 
     const patName = PATTERNS.find((p) => p.id === (draft.skin.pattern || 'solid'))?.label || '纯色软毛';
     const faceName = FACE_SHAPES.find((f) => f.id === (draft.skin.faceShape || 'round'))?.label || '软糯圆脸';
@@ -1277,32 +1316,90 @@ async function exportIdentityCard(): Promise<void> {
       draft.skin.rightEyeColorTop &&
         draft.skin.rightEyeColorTop.toLowerCase() !== draft.skin.eyeColorTop.toLowerCase(),
     );
-    const tagLine = [patName, faceName, isHet ? '异瞳眼神' : '灵动双眸', draft.skin.mouthShape === 'blep' ? '俏皮吐舌' : '奶油暖纸风'].join('  ·  ');
+    const wearTag = draft.accessories.headTop
+      ? '定制头饰'
+      : draft.skin.mouthShape === 'blep'
+        ? '俏皮吐舌'
+        : '奶油暖纸风';
+    const tagLine = [patName, faceName, isHet ? '异瞳眼神' : '灵动双眸', wearTag].join('  ·  ');
     ctx.fillStyle = '#76695E';
-    ctx.font = '600 22px "PingFang SC", -apple-system, sans-serif';
-    ctx.fillText(tagLine, 76, 822);
+    ctx.font = '600 23px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(tagLine, 72, 854);
 
-    // Divider
-    ctx.strokeStyle = 'rgba(114, 86, 56, 0.18)';
-    ctx.lineWidth = 2;
+    // 5) Stationery Tear-Off Recipe Ticket Strip (x:72, y:896, w:756, h:146, rx:24)
+    const tx = 72;
+    const ty = 896;
+    const tw = 756;
+    const th = 146;
+    ctx.save();
+    ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.moveTo(76, 870);
-    ctx.lineTo(w - 76, 870);
+    ctx.roundRect(tx, ty, tw, th, 24);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(114, 86, 56, 0.28)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([7, 5]);
     ctx.stroke();
+    ctx.setLineDash([]);
 
-    ctx.fillStyle = '#9E9083';
-    ctx.font = '500 18px "PingFang SC", -apple-system, sans-serif';
-    ctx.fillText('下载摸摸鱼（lingjidan.cn）打开「猫咪捏脸工坊」，一起养只桌面小猫', 76, 922);
-    ctx.fillStyle = '#E46835';
-    ctx.font = '700 19px "PingFang SC", -apple-system, sans-serif';
-    ctx.fillText('已自动备好同款猫猫配方码，欢迎发给搭子晒娃', 76, 960);
+    // Left & right semicircular tear-off notches (10px radius)
+    ctx.fillStyle = '#FAF6EF';
+    ctx.beginPath();
+    ctx.arc(tx, ty + th / 2, 10, -Math.PI / 2, Math.PI / 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(tx + tw, ty + th / 2, 10, Math.PI / 2, (Math.PI * 3) / 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Ticket left zone: label + concise readable recipe code pill + 1-line guide
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#B84417';
+    ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('猫猫配方码 · 1 秒领养同款', tx + 28, ty + 36);
+
+    ctx.fillStyle = '#27201B';
+    ctx.beginPath();
+    ctx.roundRect(tx + 28, ty + 48, 558, 44, 10);
+    ctx.fill();
+    ctx.fillStyle = '#FAF6EF';
+    ctx.font = '700 20px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+    ctx.fillText(shortRecipePreview, tx + 42, ty + 77);
+
+    ctx.fillStyle = '#76695E';
+    ctx.font = '500 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('打开摸摸鱼 → 捏脸工坊 → 粘贴配方码，1 秒变同款', tx + 28, ty + 122);
+
+    // Ticket right zone: 108x108 real offline scannable QR code encoding full MOMOYU-CAT-... string
+    drawRealQrCode(ctx, tx + tw - 132, ty + 19, 108, fullRecipe);
+
+    // 6) Bottom minimal sign-off (y: 1088-1134)
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#76695E';
+    ctx.font = '600 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('摸摸鱼 Momoyu · 4.5MB 免费桌面小猫', 72, 1114);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#B84417';
+    ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('lingjidan.cn', w - 72, 1114);
 
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!blob) return;
     const mode = await copyOrDownloadPoster(blob, `momoyu-cat-card-${Date.now()}.png`);
     playWarmAtelierSound('bell', soundMuted);
     trackEvent('studio_export_card', { mode });
-    showToast(mode === 'copied' ? '高清形象卡已复制到剪贴板，直接 Cmd+V 晒图！' : '高清形象卡 PNG 已保存！');
+
+    // Pulse recipe button so user can grab text recipe for Xiaohongshu comments in 1 click
+    const recipeBtn = document.getElementById('st-btn-recipe');
+    if (recipeBtn) {
+      recipeBtn.classList.add('primary-soft');
+      window.setTimeout(() => recipeBtn.classList.remove('primary-soft'), 3200);
+    }
+    showToast(
+      mode === 'copied'
+        ? '900×1200 暖纸配方卡已复制！点旁「猫猫配方码」可一键发评论区'
+        : '900×1200 暖纸配方卡 PNG 已保存！点旁「猫猫配方码」可复制口令',
+    );
   } catch (err) {
     showToast(`生成形象卡失败：${String(err)}`);
   }

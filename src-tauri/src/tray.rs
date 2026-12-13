@@ -1151,7 +1151,7 @@ pub fn refresh_tray_menu(app: &AppHandle) {
     let settings = state.settings.lock().unwrap().clone();
     let paused = state.paused_guard.load(std::sync::atomic::Ordering::SeqCst);
     let tip = if paused {
-        format!("KuroCat ({})", t(&settings.language, "tray.pause_guard"))
+        "摸摸鱼 · 小猫正在桌底躲猫猫（点击或按老板键唤回）".to_string()
     } else {
         default_tray_tooltip(&settings.language)
     };
@@ -1184,6 +1184,12 @@ pub fn set_pause_guard(app: &AppHandle, paused: bool) -> bool {
         .and_then(|guard| guard.as_ref().map(|h| h.pause_guard.clone()));
     if let Some(item) = pause_item {
         let _ = item.set_checked(paused);
+        let label = if paused {
+            "小猫正在桌底躲猫猫（点击或按老板键唤回）".to_string()
+        } else {
+            t(&state.settings.lock().unwrap().language, "tray.pause_guard").to_string()
+        };
+        let _ = item.set_text(label);
     }
     let (lang, should_hide) = {
         let s = state.settings.lock().unwrap();
@@ -1191,13 +1197,16 @@ pub fn set_pause_guard(app: &AppHandle, paused: bool) -> bool {
     };
     if let Some(tray) = app.tray_by_id("kuro-tray") {
         let tip = if paused {
-            format!("KuroCat ({})", t(&lang, "tray.pause_guard"))
+            "摸摸鱼 · 小猫正在桌底躲猫猫（点击或按老板键唤回）".to_string()
         } else {
             default_tray_tooltip(&lang)
         };
         let _ = tray.set_tooltip(Some(tip));
     }
-    set_pet_visible(app, !paused && !should_hide);
+    set_pet_visible(
+        app,
+        !paused && !should_hide && !crate::presentation_guard::is_presentation_hidden(),
+    );
     let _ = app.emit("kuro-pause-guard", paused);
     paused
 }

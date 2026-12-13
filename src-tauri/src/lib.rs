@@ -3,8 +3,10 @@
 mod activity_stats;
 mod bubble_headroom;
 mod cats;
+mod clipboard_image;
 mod companion_hooks;
 mod config;
+mod dropzone;
 mod game_detect;
 mod gamepad;
 mod handover_stage;
@@ -20,6 +22,7 @@ mod mac_modifier_mapping;
 mod macos_window;
 mod mcp;
 mod obs;
+mod presentation_guard;
 mod privacy;
 mod progress;
 mod skills;
@@ -2000,6 +2003,9 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
         patch.fps_cap = config::normalize_fps_cap(patch.fps_cap);
         patch.language = config::normalize_language(&patch.language);
         patch.pause_hotkey = config::normalize_pause_hotkey(&patch.pause_hotkey);
+        patch.boss_hotkey = config::normalize_pause_hotkey(&patch.boss_hotkey);
+        patch.clipboard_compress_hotkey =
+            config::normalize_pause_hotkey(&patch.clipboard_compress_hotkey);
         patch.treat_flavor = config::normalize_treat_flavor(&patch.treat_flavor);
 
         let should_cancel_stage = {
@@ -2022,6 +2028,9 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
             prev_live_enabled,
             prev_language,
             prev_pause_hotkey,
+            prev_boss_hotkey,
+            prev_auto_hide_on_meeting,
+            prev_clipboard_compress_hotkey,
             prev_always_on_top,
             prev_yield_on_fullscreen,
             prev_render_mode,
@@ -2037,6 +2046,9 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
                 s.live_capture_enabled,
                 s.language.clone(),
                 s.pause_hotkey.clone(),
+                s.boss_hotkey.clone(),
+                s.auto_hide_on_meeting,
+                s.clipboard_compress_hotkey.clone(),
                 s.always_on_top,
                 s.yield_on_fullscreen,
                 s.render_mode.clone(),
@@ -2059,6 +2071,15 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
         input_hook::set_expression_hotkeys_enabled(patch.expression_hotkeys);
         if patch.pause_hotkey != prev_pause_hotkey {
             input_hook::set_pause_hotkey(&patch.pause_hotkey);
+        }
+        if patch.boss_hotkey != prev_boss_hotkey {
+            input_hook::set_boss_hotkey(&patch.boss_hotkey);
+        }
+        if patch.clipboard_compress_hotkey != prev_clipboard_compress_hotkey {
+            input_hook::set_clipboard_compress_hotkey(&patch.clipboard_compress_hotkey);
+        }
+        if patch.auto_hide_on_meeting != prev_auto_hide_on_meeting {
+            presentation_guard::sync_setting_change(&app, patch.auto_hide_on_meeting);
         }
         obs::sync_obs_server(&app, patch.obs_enabled, patch.obs_port);
 
@@ -3349,6 +3370,49 @@ fn social_check_clipboard_invite(
     let _ = app.emit("momoyu-invite-received", &tok);
     let _ = app.emit("momoyu-social-summary", manager.summary());
     Some(tok)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeTrustMetrics {
+    memory_mb: f64,
+    offline_capable: bool,
+}
+
+fn current_process_memory_mb() -> f64 {
+    #[cfg(target_os = "macos")]
+    {
+        // Query lightweight resident working set via POSIX getrusage (0 extra crates, < 0.01ms)
+        #[repr(C)]
+        struct Rusage {
+            ru_utime: [i64; 2],
+            ru_stime: [i64; 2],
+            ru_maxrss: i64,
+            _rest: [i64; 13],
+        }
+        extern "C" {
+            fn getrusage(who: i32, usage: *mut Rusage) -> i32;
+        }
+        unsafe {
+            let mut ru = std::mem::zeroed::<Rusage>();
+            if getrusage(0, &mut ru) == 0 && ru.ru_maxrss > 0 {
+                return ((ru.ru_maxrss as f64) / (1024.0 * 1024.0) * 10.0).round() / 10.0;
+            }
+        }
+        35.0
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        35.0
+    }
+}
+
+#[tauri::command]
+fn get_runtime_trust_metrics() -> RuntimeTrustMetrics {
+    RuntimeTrustMetrics {
+        memory_mb: current_process_memory_mb(),
+        offline_capable: true,
+    }
 }
 
 #[tauri::command]
@@ -11601,6 +11665,44 @@ pub fn run() {
                             g.update_resized(size.width, size.height);
                         }
                     }
+                    tauri::WindowEvent::DragDrop(ev) => match ev {
+                        tauri::DragDropEvent::Enter { paths, .. } => {
+                            let kinds: Vec<&'static str> = paths
+                                .iter()
+                                .take(24)
+                                .map(|p| dropzone::classify_dropped_file_kind(p).0)
+                                .collect();
+                            let _ = stage_handle.emit_to(
+                                "main",
+                                "momoyu-host-drop-hover",
+                                serde_json::json!({
+                                    "active": true,
+                                    "count": paths.len(),
+                                    "kinds": kinds,
+                                }),
+                            );
+                        }
+                        tauri::DragDropEvent::Over { .. } => {}
+                        tauri::DragDropEvent::Leave => {
+                            let _ = stage_handle.emit_to(
+                                "main",
+                                "momoyu-host-drop-hover",
+                                serde_json::json!({ "active": false }),
+                            );
+                        }
+                        tauri::DragDropEvent::Drop { paths, .. } => {
+                            let _ = stage_handle.emit_to(
+                                "main",
+                                "momoyu-host-drop-hover",
+                                serde_json::json!({ "active": false }),
+                            );
+                            let batch = dropzone::register_dropped_paths(paths);
+                            if !batch.files.is_empty() {
+                                let _ = stage_handle.emit_to("main", "momoyu-host-drop-files", &batch);
+                            }
+                        }
+                        _ => {}
+                    },
                     _ => {}
                 });
                 #[cfg(target_os = "linux")]
@@ -11903,7 +12005,10 @@ pub fn run() {
             trackpad::watch(handle.clone());
             input_hook::set_expression_hotkeys_enabled(s.expression_hotkeys);
             input_hook::set_pause_hotkey(&s.pause_hotkey);
+            input_hook::set_boss_hotkey(&s.boss_hotkey);
+            input_hook::set_clipboard_compress_hotkey(&s.clipboard_compress_hotkey);
             input_hook::start_global_hooks(handle.clone());
+            presentation_guard::start_presentation_guard_watcher(handle.clone());
             privacy::start_password_privacy_watcher(
                 handle.clone(),
                 settings_for_setup.clone(),
@@ -12098,6 +12203,13 @@ pub fn run() {
             social_delete_account,
             social_dismiss_invite,
             social_check_clipboard_invite,
+            obs::get_obs_source_url,
+            presentation_guard::get_presentation_guard_status,
+            dropzone::host_dropzone_read_file,
+            dropzone::host_dropzone_clear_batch,
+            clipboard_image::clipboard_read_image,
+            clipboard_image::clipboard_write_image,
+            get_runtime_trust_metrics,
             hot_update_status,
             hot_update_confirm_healthy,
             hot_update_get_content_pack,

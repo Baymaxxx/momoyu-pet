@@ -109,6 +109,8 @@ export interface MomoyuPluginModule {
   bindStatusStrip?(container: HTMLElement, host: MomoyuPluginHost): void;
   /** Full interactive workspace inside the companion panel when the user opens this tool. */
   renderView(container: HTMLElement, host: MomoyuPluginHost): void;
+  /** Optional generic `host.dropzone` file receiver when files are dropped onto the desktop cat. */
+  onDropFiles?(files: File[], actionId: string, host: MomoyuPluginHost): Promise<void> | void;
   /** Periodic 1-second heartbeat while the plugin is enabled. */
   onTick?(host: MomoyuPluginHost): void;
   /** Clean up desktop presence / timers when user puts the tool away. */

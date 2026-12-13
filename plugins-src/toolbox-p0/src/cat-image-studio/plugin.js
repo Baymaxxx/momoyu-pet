@@ -1345,6 +1345,24 @@ const catImageStudioPlugin = {
     }
   },
 
+  async onDropFiles(fileList, actionId, host) {
+    if (!fileList || fileList.length === 0) return;
+    if (actionId === 'watermark') {
+      ws.mode = 'watermark';
+    } else if (actionId === 'idcardA4') {
+      ws.mode = 'stitch';
+      ws.stitchLayout = 'idcardA4';
+    } else {
+      ws.mode = 'compress';
+      ws.compressPreset = 'target200k';
+    }
+    clearWorkspace(false);
+    await ingestFiles(fileList, host);
+    if (actionId === 'target200k' && ws.files.length > 0) {
+      await runCompressOrConvert(host, 'compress', false);
+    }
+  },
+
   async onDisable() {
     unbindPasteListener();
     unbindNetListener();

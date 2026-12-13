@@ -183,6 +183,63 @@ pub fn obs_url(port: u16) -> String {
     format!("http://127.0.0.1:{}/obs", p)
 }
 
+pub fn normalize_obs_aspect(raw: Option<&str>) -> &'static str {
+    match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        Some("9x16" | "9:16" | "portrait" | "vertical") => "9x16",
+        _ => "16x9",
+    }
+}
+
+pub fn obs_url_with_options(port: u16, aspect: Option<&str>, watermark: bool) -> String {
+    let base = obs_url(port);
+    let aspect_norm = normalize_obs_aspect(aspect);
+    let wm = if watermark { "1" } else { "0" };
+    format!("{base}?aspect={aspect_norm}&watermark={wm}")
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ObsSourceUrlResponse {
+    pub url: String,
+    pub enabled: bool,
+    pub port: u16,
+    pub aspect: String,
+    pub watermark: bool,
+}
+
+#[tauri::command]
+pub fn get_obs_source_url(
+    app: AppHandle,
+    aspect: Option<String>,
+    watermark: Option<bool>,
+    auto_enable: Option<bool>,
+) -> Result<ObsSourceUrlResponse, String> {
+    let aspect_norm = normalize_obs_aspect(aspect.as_deref());
+    let wm = watermark.unwrap_or(false);
+    let state = app.state::<AppState>();
+    let (enabled, port) = {
+        let mut s = state.settings.lock().unwrap();
+        if s.obs_port == 0 {
+            s.obs_port = 27421;
+        }
+        if auto_enable.unwrap_or(false) && !s.obs_enabled {
+            s.obs_enabled = true;
+            crate::config::save_settings(&s);
+        }
+        (s.obs_enabled, s.obs_port)
+    };
+    if enabled {
+        sync_obs_server(&app, true, port);
+    }
+    Ok(ObsSourceUrlResponse {
+        url: obs_url_with_options(port, Some(aspect_norm), wm),
+        enabled,
+        port,
+        aspect: aspect_norm.to_string(),
+        watermark: wm,
+    })
+}
+
 pub fn set_privacy_active(active: bool) {
     OBS_PRIVACY_ACTIVE.store(active, Ordering::Relaxed);
     broadcast_raw("privacy", if active { "true" } else { "false" });
@@ -949,6 +1006,14 @@ mod tests {
         assert_eq!(
             sanitize_asset_path("/assets/obs-abc.js?v=1"),
             Some("assets/obs-abc.js".to_string())
+        );
+        assert_eq!(
+            obs_url_with_options(27421, Some("9x16"), true),
+            "http://127.0.0.1:27421/obs?aspect=9x16&watermark=1"
+        );
+        assert_eq!(
+            obs_url_with_options(0, Some("landscape"), false),
+            "http://127.0.0.1:27421/obs?aspect=16x9&watermark=0"
         );
         assert_eq!(sanitize_asset_path("/../Cargo.toml"), None);
         assert_eq!(sanitize_asset_path("/assets/..\\secret"), None);
