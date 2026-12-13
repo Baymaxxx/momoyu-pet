@@ -1,639 +1,244 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>摸摸鱼 Momoyu — 奶油暖纸跨桌面宠物好友伴侣（Mac / Windows）</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#a9e3ff" />
     <meta
       name="description"
-      content="摸摸鱼 Momoyu — 仅 ~6.8MB 开源 MIT 跨桌面伴侣桌宠。奶油暖纸绘本美学、修长活眼真拍键盘、零隐私感知摸鱼节律、Mac/Windows 跨桌面双猫串门与集章解锁。"
+      content="摸摸鱼 Momoyu，陪你敲键盘、去搭子工位串门的小猫。在线玩 5 秒手速挑战，免费用 8 款离线办公工具。"
     />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23faf6ef'/><circle cx='16' cy='16' r='9' fill='%23e46835'/></svg>"
-    />
-    <style>
-      :root {
-        --bg: #faf6ef;
-        --bg-soft: #f2ebe0;
-        --card: #ffffff;
-        --ink: #27201b;
-        --ink-2: #76695e;
-        --ink-3: #9e9083;
-        --accent: #e46835;
-        --accent-hover: #d15827;
-        --accent-soft: rgba(228, 104, 53, 0.12);
-        --green: #2c8f5d;
-        --border: rgba(114, 86, 56, 0.14);
-        --border-strong: rgba(114, 86, 56, 0.24);
-        --shadow: 0 22px 54px rgba(62, 40, 18, 0.11);
-      }
-
-      * { box-sizing: border-box; margin: 0; padding: 0; }
-      html, body {
-        width: 100%;
-        min-height: 100vh;
-        background:
-          radial-gradient(circle at 14% 12%, rgba(255, 224, 192, 0.62), transparent 46%),
-          radial-gradient(circle at 86% 18%, rgba(219, 232, 248, 0.50), transparent 48%),
-          linear-gradient(155deg, #f8f2e8 0%, #faf6ef 52%, #efe7da 100%);
-        color: var(--ink);
-        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
-        -webkit-font-smoothing: antialiased;
-      }
-
-      a { color: inherit; text-decoration: none; }
-      .hidden { display: none !important; }
-
-      .page {
-        max-width: 1120px;
-        margin: 0 auto;
-        padding: 20px 22px 48px;
-      }
-
-      /* Top Nav */
-      .nav {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 14px;
-        margin-bottom: 34px;
-      }
-      .brand {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        font-size: 16px;
-        font-weight: 800;
-        letter-spacing: -0.02em;
-      }
-      .brand-mark {
-        width: 34px;
-        height: 34px;
-        border-radius: 10px;
-        background: var(--card);
-        border: 1px solid var(--border-strong);
-        display: grid;
-        place-items: center;
-        box-shadow: 0 4px 12px rgba(62, 40, 18, 0.08);
-      }
-      .nav-links {
-        display: flex;
-        align-items: center;
-        gap: 16px;
-        font-size: 13.5px;
-        font-weight: 650;
-        color: var(--ink-2);
-      }
-      .nav-links a:hover { color: var(--accent); }
-      .nav-pill {
-        padding: 6px 13px;
-        border-radius: 999px;
-        background: var(--accent-soft);
-        color: var(--accent) !important;
-      }
-
-      /* Hero Grid */
-      .hero {
-        display: grid;
-        grid-template-columns: 1.06fr 0.94fr;
-        gap: 32px;
-        align-items: center;
-        margin-bottom: 42px;
-      }
-      @media (max-width: 880px) {
-        .hero { grid-template-columns: 1fr; gap: 24px; }
-        .nav-links .hide-sm { display: none; }
-      }
-
-      .kicker {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        padding: 5px 12px;
-        border-radius: 999px;
-        background: var(--accent-soft);
-        color: var(--accent);
-        font-size: 12px;
-        font-weight: 750;
-        margin-bottom: 16px;
-      }
-      .hero h1 {
-        font-size: clamp(32px, 4.4vw, 48px);
-        font-weight: 850;
-        letter-spacing: -0.035em;
-        line-height: 1.15;
-        margin-bottom: 14px;
-      }
-      .hero h1 em {
-        font-style: normal;
-        color: var(--accent);
-      }
-      .hero-lead {
-        font-size: 15.5px;
-        line-height: 1.65;
-        color: var(--ink-2);
-        margin-bottom: 22px;
-        max-width: 520px;
-      }
-
-      /* Download CTA Area */
-      .cta-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 11px;
-        margin-bottom: 10px;
-      }
-      .btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        padding: 13px 20px;
-        border-radius: 15px;
-        font-size: 14.5px;
-        font-weight: 750;
-        border: 1px solid var(--border-strong);
-        background: var(--card);
-        color: var(--ink);
-        cursor: pointer;
-        transition: all 0.16s cubic-bezier(0.22, 1.15, 0.36, 1);
-      }
-      .btn:hover { transform: translateY(-1.5px); box-shadow: 0 10px 24px rgba(62, 40, 18, 0.10); }
-      .btn-primary {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: #ffffff;
-        box-shadow: 0 12px 28px rgba(228, 104, 53, 0.28);
-      }
-      .btn-primary:hover { background: var(--accent-hover); color: #ffffff; }
-      .os-hint {
-        font-size: 12px;
-        color: var(--ink-2);
-        margin-bottom: 14px;
-      }
-
-      /* Mobile Smart Handoff Card (Auto-shown on phones!) */
-      .mobile-handoff {
-        background: var(--card);
-        border: 1.5px dashed var(--accent);
-        border-radius: 18px;
-        padding: 16px;
-        margin-bottom: 18px;
-        box-shadow: var(--shadow);
-      }
-      .mobile-handoff strong { display: block; font-size: 14.5px; margin-bottom: 5px; }
-      .mobile-handoff p { font-size: 12.5px; color: var(--ink-2); line-height: 1.55; margin-bottom: 12px; }
-
-      /* Live Interactive 2D Cat Try-On Stage */
-      .stage-card {
-        background: var(--card);
-        border: 1px solid var(--border-strong);
-        border-radius: 26px;
-        padding: 16px;
-        box-shadow: var(--shadow);
-      }
-      .stage-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        margin-bottom: 10px;
-        font-size: 12px;
-        color: var(--ink-2);
-      }
-      .live-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 3px 10px;
-        border-radius: 999px;
-        background: rgba(44, 143, 93, 0.13);
-        color: var(--green);
-        font-weight: 750;
-        font-size: 11px;
-      }
-      .live-dot {
-        width: 7px; height: 7px; border-radius: 50%; background: var(--green);
-      }
-      .canvas-stage {
-        position: relative;
-        width: 100%;
-        height: 310px;
-        border-radius: 20px;
-        background:
-          radial-gradient(circle at 50% 42%, rgba(255, 232, 206, 0.45), transparent 64%),
-          var(--bg);
-        border: 1px solid var(--border);
-        overflow: hidden;
-        cursor: pointer;
-      }
-      #pet-canvas, #guest-cat-canvas {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        display: block;
-      }
-      #guest-cat-canvas { pointer-events: none; z-index: 5; }
-      #friend-interaction-bubble {
-        position: absolute;
-        top: 10px;
-        left: 50%;
-        transform: translateX(-50%);
-        max-width: calc(100% - 20px);
-        padding: 6px 12px;
-        border-radius: 999px;
-        background: rgba(250, 246, 239, 0.96);
-        border: 1px solid var(--border-strong);
-        box-shadow: 0 8px 20px rgba(62, 40, 18, 0.14);
-        font-size: 12px;
-        font-weight: 650;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        z-index: 10;
-      }
-      .stage-controls {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        margin-top: 10px;
-      }
-      .chip-btn {
-        appearance: none;
-        border: 1px solid var(--border);
-        background: var(--bg-soft);
-        color: var(--ink);
-        font: inherit;
-        font-size: 11.5px;
-        font-weight: 650;
-        padding: 5px 10px;
-        border-radius: 999px;
-        cursor: pointer;
-        transition: all 0.14s ease;
-      }
-      .chip-btn:hover { border-color: var(--accent); color: var(--accent); }
-      .chip-btn.active,
-      .chip-btn.warm {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: #ffffff;
-      }
-
-      /* 3-Step Friendly Install Guide Drawer */
-      .install-drawer {
-        background: var(--card);
-        border: 1px solid var(--accent);
-        border-radius: 20px;
-        padding: 18px 20px;
-        margin-bottom: 34px;
-        box-shadow: var(--shadow);
-      }
-      .install-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 12px;
-      }
-      .install-steps {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 12px;
-      }
-      @media (max-width: 720px) {
-        .install-steps { grid-template-columns: 1fr; }
-      }
-      .step-box {
-        background: var(--bg);
-        border: 1px solid var(--border);
-        border-radius: 14px;
-        padding: 12px;
-      }
-      .step-num {
-        display: inline-grid;
-        place-items: center;
-        width: 22px; height: 22px;
-        border-radius: 50%;
-        background: var(--accent);
-        color: #fff;
-        font-size: 11.5px;
-        font-weight: 800;
-        margin-bottom: 6px;
-      }
-      .step-title { display: block; font-size: 13px; font-weight: 800; margin-bottom: 4px; color: var(--ink); }
-      .step-box p { font-size: 12px; color: var(--ink-2); line-height: 1.55; }
-      .step-box p strong { display: inline; font-weight: 750; color: var(--ink); }
-      .os-sublinks {
-        margin-top: 6px;
-        font-size: 11.5px;
-        color: var(--ink-3);
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-      }
-      .os-sublinks a {
-        color: var(--ink-2);
-        text-decoration: underline;
-        text-underline-offset: 2px;
-      }
-      .os-sublinks a:hover { color: var(--accent); }
-
-      /* Watercolor Postcard & Toolbox Gallery */
-      .atelier-showcase {
-        margin-bottom: 36px;
-      }
-      .showcase-head {
-        display: flex;
-        align-items: flex-end;
-        justify-content: space-between;
-        gap: 12px;
-        margin-bottom: 14px;
-        flex-wrap: wrap;
-      }
-      .showcase-head h2 {
-        font-size: 20px;
-        font-weight: 850;
-        letter-spacing: -0.02em;
-      }
-      .showcase-head p {
-        font-size: 13px;
-        color: var(--ink-2);
-      }
-      .postcard-strip {
-        display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: 12px;
-      }
-      @media (max-width: 960px) {
-        .postcard-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      }
-      .pc-tile {
-        background: var(--card);
-        border: 1px solid var(--border);
-        border-radius: 16px;
-        overflow: hidden;
-        box-shadow: 0 8px 22px rgba(62, 40, 18, 0.07);
-        transition: transform 0.18s ease, box-shadow 0.18s ease;
-      }
-      .pc-tile:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 14px 30px rgba(62, 40, 18, 0.12);
-      }
-      .pc-tile img {
-        width: 100%;
-        aspect-ratio: 16 / 10;
-        object-fit: cover;
-        display: block;
-      }
-      .pc-tile-meta {
-        padding: 9px 11px 10px;
-      }
-      .pc-tile-meta strong {
-        display: block;
-        font-size: 13px;
-        font-weight: 800;
-        margin-bottom: 2px;
-      }
-      .pc-tile-meta span {
-        display: block;
-        font-size: 11.5px;
-        color: var(--ink-2);
-      }
-      .stamp-teaser-bar {
-        margin-top: 12px;
-        padding: 12px 16px;
-        border-radius: 16px;
-        background: var(--card);
-        border: 1px dashed var(--border-strong);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        flex-wrap: wrap;
-      }
-      .stamp-teaser-icons {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-      .stamp-teaser-icons img {
-        width: 38px;
-        height: 38px;
-        object-fit: contain;
-        filter: drop-shadow(0 2px 5px rgba(62, 40, 18, 0.14));
-      }
-
-      /* Feature Cards */
-      .features {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 16px;
-        margin-bottom: 36px;
-      }
-      @media (max-width: 820px) {
-        .features { grid-template-columns: 1fr; }
-      }
-      .feat-card {
-        background: var(--card);
-        border: 1px solid var(--border);
-        border-radius: 20px;
-        padding: 20px;
-        box-shadow: 0 6px 20px rgba(62, 40, 18, 0.05);
-      }
-      .feat-tag {
-        display: inline-block;
-        padding: 3px 9px;
-        border-radius: 999px;
-        background: var(--accent-soft);
-        color: var(--accent);
-        font-size: 11px;
-        font-weight: 750;
-        margin-bottom: 10px;
-      }
-      .feat-card h3 { font-size: 16px; font-weight: 800; margin-bottom: 6px; }
-      .feat-card p { font-size: 13px; color: var(--ink-2); line-height: 1.6; }
-
-      footer {
-        border-top: 1px solid var(--border);
-        padding-top: 18px;
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        font-size: 12px;
-        color: var(--ink-3);
-      }
-      footer a { color: var(--ink-2); font-weight: 600; }
-      footer a:hover { color: var(--accent); }
-    </style>
+    <title>摸摸鱼 Momoyu · 上班带只猫，摸鱼有搭子</title>
+    <link rel="icon" href="../src/assets/atelier/cats/ragdoll.webp" />
+    <script type="module" src="../src/landing-v2/main.ts"></script>
   </head>
   <body>
-    <div class="page">
-      <header class="nav">
-        <a class="brand" href="./">
-          <span class="brand-mark" aria-hidden="true">
-            <img id="brand-cat-img" alt="" width="28" height="28" style="width:28px;height:28px;object-fit:contain;display:block;" />
-          </span>
-          <span>摸摸鱼 Momoyu</span>
-        </a>
-        <nav class="nav-links">
-          <a href="./tools/">免费离线工具</a>
-          <a class="hide-sm" href="#features">核心玩法</a>
-          <a href="./invite/">接受好友邀请</a>
-          <a class="nav-pill" href="https://github.com/Baymaxxx/momoyu-pet" target="_blank" rel="noreferrer">GitHub 开源</a>
-        </nav>
-      </header>
-
-      <main>
-        <section class="hero">
-          <div>
-            <span class="kicker">v0.6.2 · 默认极简 · 版本与检查更新 · 高密度百宝箱与 8 款新头像</span>
-            <h1>把工位搭子的小猫，<br />请到你<em>桌面</em>一起摸鱼。</h1>
-            <p class="hero-lead">
-              默认只留一只安静陪敲键盘的灵动小猫，彻底告别多余浮条与打扰。Mac / Windows 跨桌面实时双猫串门、捏脸工坊与 9 套绘本主题随心换；拖文件直接喂给小猫离线压图 / 发票 4合1，老板键与投屏自动躲猫全守护！
-            </p>
-
-            <!-- Shown automatically on phones so Xiaohongshu visitors never drop off! -->
-            <div class="mobile-handoff hidden" id="mobile-handoff">
-              <strong>手机刷到的？先去微信玩，回电脑 10 秒装桌面猫</strong>
-              <p>可在微信搜索小程序「<strong>晃晃神</strong>」先看水彩猫与明信片；复制下方短网址发给电脑微信即可下载桌面端。</p>
-              <button type="button" class="btn btn-primary" id="btn-copy-site-url" style="width:100%;">一键复制网址：lingjidan.cn</button>
-            </div>
-
-            <div class="cta-row" id="desktop-cta-row">
-              <a class="btn btn-primary" id="btn-dl-mac" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.2_macos.dmg" download>下载 macOS 版（v0.6.2）</a>
-              <a class="btn" id="btn-dl-win" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.2_windows_x64.zip" download>下载 Windows 版（v0.6.2）</a>
-            </div>
-            <div class="os-hint" id="os-hint">支持 Apple Silicon / Intel Mac 与 Windows 10/11 · 上海高速直连半秒下完 · 无需管理员权限 · 装一次支持后续新玩法热上新</div>
-            <div class="os-sublinks">
-              <span id="win-channel-note">Windows 默认压缩包避开浏览器下载误拦</span>
-              <a id="btn-dl-win-raw" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.2_x64-setup.exe" download>直接下载 .exe</a>
-              <a href="https://github.com/Baymaxxx/momoyu-pet/releases" target="_blank" rel="noreferrer">GitHub 开源校验 (MIT)</a>
-            </div>
-          </div>
-
-          <!-- Real Interactive 2D Cat Try-On Right Inside Hero! -->
-          <div class="stage-card">
-            <div class="stage-top">
-              <span class="live-chip"><i class="live-dot"></i>零下载先玩 5 秒活猫</span>
-              <span>直接敲键盘拍键 · 点来访三花猫拍飞</span>
-            </div>
-            <div class="canvas-stage" id="web-pet-stage">
-              <canvas id="pet-canvas"></canvas>
-              <canvas id="guest-cat-canvas" class="hidden"></canvas>
-              <div id="friend-interaction-bubble" class="hidden">
-                <span id="friend-bubble-icon"></span>
-                <span id="friend-bubble-text"></span>
+    <main>
+      <section id="play">
+        <canvas id="coast" aria-hidden="true"></canvas>
+        <header class="wrap">
+          <a class="brand" href="#play">
+            <i data-art="cat"></i>
+            摸摸鱼
+            <span>Momoyu</span>
+          </a>
+          <nav>
+            <a href="#play">在线撸猫</a>
+            <a href="#tools">
+              免费工具
+              <b>8</b>
+            </a>
+            <a href="#life">桌宠日常</a>
+          </nav>
+          <a class="git" href="https://github.com/Baymaxxx/momoyu-pet" aria-label="GitHub 开源仓库">
+            <svg viewBox="0 0 24 24" width="23" fill="currentColor">
+              <path
+                d="M12 .6a11.8 11.8 0 0 0-3.73 23c.59.11.8-.26.8-.57v-2.2c-3.29.71-3.98-1.39-3.98-1.39-.54-1.37-1.31-1.73-1.31-1.73-1.08-.74.08-.72.08-.72 1.18.09 1.81 1.22 1.81 1.22 1.06 1.81 2.77 1.29 3.44.99.11-.77.42-1.29.75-1.59-2.62-.3-5.38-1.31-5.38-5.84 0-1.29.46-2.35 1.22-3.18-.12-.3-.53-1.51.12-3.14 0 0 .99-.32 3.25 1.21a11.33 11.33 0 0 1 5.92 0c2.26-1.53 3.25-1.21 3.25-1.21.65 1.63.24 2.84.12 3.14a4.6 4.6 0 0 1 1.22 3.18c0 4.54-2.76 5.54-5.4 5.84.43.37.8 1.09.8 2.2v3.23c0 .31.21.68.81.57A11.8 11.8 0 0 0 12 .6Z"
+              />
+            </svg>
+            GitHub
+          </a>
+          <a class="topGet" href="#get">
+            <i data-art="down"></i>
+            下载桌宠
+          </a>
+        </header>
+        <div class="stage wrap">
+          <div class="pitch">
+            <aside id="relay" hidden aria-label="好友接力挑战">
+              <img alt="" />
+              <div>
+                <strong></strong>
+                <p></p>
               </div>
+              <button id="accept">迎战 →</button>
+            </aside>
+            <div class="eyebrow">
+              <i data-art="heart"></i>
+              免费开源的桌面小猫
+              <span>·</span>
+              Mac / Windows
             </div>
-            <div class="stage-controls" id="breed-bar">
-              <button type="button" class="chip-btn active" data-breed="ragdoll">布偶猫</button>
-              <button type="button" class="chip-btn" data-breed="calico">三花猫</button>
-              <button type="button" class="chip-btn" data-breed="black">小黑猫</button>
-              <button type="button" class="chip-btn" data-breed="orange-tabby">大橘猫</button>
-              <button type="button" class="chip-btn" data-breed="golden-chinchilla">金渐层</button>
-              <button type="button" class="chip-btn" data-breed="sakura-mochi">樱花奶糕</button>
+            <h1>
+              上班带只猫，<br />
+              <em>摸鱼</em>有搭子<span>。</span>
+            </h1>
+            <p>你敲键盘，它跟着拍。还能跑去同事桌面捣蛋！</p>
+            <div class="ctas">
+              <button id="start" class="key gold">
+                <i data-art="game"></i>
+                <span>5 秒手速挑战</span>
+              </button>
+              <button id="badge" class="key">
+                <i data-art="card"></i>
+                晒工牌
+              </button>
             </div>
-            <div class="stage-controls">
-              <button type="button" class="chip-btn warm" id="btn-demo-visit">体验：搭子来捣蛋（点猫拍飞）</button>
-              <button type="button" class="chip-btn" id="btn-demo-kb">切深空黑/抹茶键盘</button>
-              <button type="button" class="chip-btn" id="btn-demo-glasses">试戴小墨镜</button>
-              <button type="button" class="chip-btn" id="btn-demo-treat">喂猫条</button>
+            <div id="quick" aria-label="下载桌宠">
+              <i data-art="down"></i>
+              <button id="quickCopy" hidden>电脑端免费开源 · <b>一键复制网址发给电脑安装</b></button>
+            </div>
+            <small id="tip">不用下载，直接点小猫或键盘就能玩</small>
+          </div>
+          <div id="studio">
+            <div class="shadow"></div>
+            <div id="actor">
+              <canvas id="pet" aria-label="点击小猫，和它一起敲键盘"></canvas>
+              <canvas id="guest"></canvas>
+            </div>
+            <div id="bubble" role="status">敲敲键盘试试喵！</div>
+            <div id="breeds" aria-label="换只小猫"></div>
+            <div id="timer" hidden>
+              <strong>5.0</strong>
+              秒
+              <span>0</span>
+              爪
+              <div></div>
+            </div>
+            <button id="back" class="key" hidden>安全了，叫猫回来</button>
+          </div>
+          <div class="deskbar">
+            <div class="meter">
+              <i data-art="paw"></i>
+              <b id="score">000</b>
+              爪
+              <button id="audio" aria-label="键盘音效" aria-pressed="false"><i data-art="mute"></i></button>
+            </div>
+            <div class="controls">
+              <button id="visit" class="key">
+                <i data-art="friend"></i>
+                搭子串门
+              </button>
+              <button id="food" class="key">
+                <i data-art="fish"></i>
+                喂猫条
+              </button>
+              <button id="shades" class="key">
+                <i data-art="cool"></i>
+                戴墨镜
+              </button>
+              <button id="board" class="key">
+                <i data-art="keys"></i>
+                换键盘
+              </button>
+              <button id="boss" class="key">
+                <i data-art="warn"></i>
+                老板来了
+              </button>
             </div>
           </div>
-        </section>
-
-        <!-- 3-Step Friendly Install Guide (opens automatically when clicking download) -->
-        <section class="install-drawer hidden" id="install-drawer">
-          <div class="install-head">
-            <strong style="font-size:15px;" id="install-drawer-title">下载已开始 · 30 秒极简上手贴纸</strong>
-            <button type="button" class="chip-btn" id="btn-close-install">收起</button>
+        </div>
+      </section>
+      <section id="tools" class="wrap block">
+        <div class="sectionHead">
+          <h2>
+            <i data-art="box"></i>
+            摸鱼工具箱
+            <sup>8 款</sup>
+          </h2>
+          <div class="price">
+            <s>同类工具合计 ¥385/年</s>
+            <b>这里全免费</b>
           </div>
-          <div class="install-steps" id="install-steps-mac">
-            <div class="step-box">
-              <span class="step-num">1</span>
-              <span class="step-title">双击 .dmg 拖进 Applications</span>
-              <p>首次打开若遇 macOS 提示，右键「打开」或到「系统设置 → 隐私与安全性」点<strong>仍要打开</strong>即可。</p>
-            </div>
-            <div class="step-box">
-              <span class="step-num">2</span>
-              <span class="step-title">开启输入监控，看小猫真拍键盘</span>
-              <p>仅本地感知敲键节奏让小猫双爪拍键，<strong>绝不记录或上传任何按键内容</strong>。授权后任意窗口打字都会同步拍键。</p>
-            </div>
-            <div class="step-box">
-              <span class="step-num">3</span>
-              <span class="step-title">发一张暖纸明信片给工位搭子</span>
-              <p>悬停小猫点底部「串门」→ 生成邀请明信片发给同事，互加后<strong>双方立刻解锁「工位降噪头戴耳机」</strong>！</p>
-            </div>
+        </div>
+        <p>点开就用 · 免安装 · 加载后断网也能用 · 文件不上传</p>
+        <div id="grid"></div>
+      </section>
+      <section id="life">
+        <div class="wrap block">
+          <h2>
+            <i data-art="heart"></i>
+            装进电脑，猫就住下了
+          </h2>
+          <div class="diary">
+            <article>
+              <div class="pals"></div>
+              <h3>隔着两块屏幕，也能碰爪</h3>
+              <p>
+                Mac 和 Windows 互相串门。给搭子递冰美式，或来一局 60 秒双猫同频狂打。捣蛋猫抢键盘？一爪拍飞。
+              </p>
+              <a href="./invite/">接受好友邀请 ↗</a>
+            </article>
+            <article>
+              <div class="photos"></div>
+              <h3>13 款小道具，想用再领</h3>
+              <p>
+                领个背包，等猫寄回旅行明信片。也可以打卡、倒数下班。不领的道具安静收在抽屉里，绝不打扰桌面。
+              </p>
+              <button id="next">换一张明信片 ↻</button>
+            </article>
+            <article>
+              <div class="helper"></div>
+              <h3>会帮忙，也会看眼色</h3>
+              <p>
+                拖张图喂给猫，或一键压缩剪贴板图片，合并 PDF
+                也能在本机搞定。平时贴着屏幕边缘探头，投屏自动躲，还能用老板键秒藏。
+              </p>
+              <a id="try" href="#play">回工位演练躲猫 ↑</a>
+            </article>
           </div>
-          <div class="install-steps hidden" id="install-steps-win">
-            <div class="step-box">
-              <span class="step-num">1</span>
-              <span class="step-title">打开 .zip 压缩包并双击安装程序</span>
-              <p>已走国内高速节点直连（约 4.5 MB 半秒下完），默认提供 <strong>.zip 压缩包</strong>避开浏览器下载拦截；免管理员权限，公司电脑也能直接装。</p>
-            </div>
-            <div class="step-box">
-              <span class="step-num">2</span>
-              <span class="step-title">遇蓝色保护窗点「更多信息 → 仍要运行」</span>
-              <p>个人 MIT 开源项目正在办理免费微软商店与代码签名，首次安装会有新应用提示，源码与云端编译全公开可查。</p>
-            </div>
-            <div class="step-box">
-              <span class="step-num">3</span>
-              <span class="step-title">发暖纸明信片给工位搭子开局解锁</span>
-              <p>装完即可敲键盘看三花/布偶猫双爪拍键；悬停点「串门」邀搭子互加，<strong>双方立刻解锁「工位降噪头戴耳机」</strong>！</p>
-            </div>
+        </div>
+      </section>
+      <section id="get" class="wrap block">
+        <i data-art="cat"></i>
+        <h2>给工位添只小猫</h2>
+        <p>
+          MIT 开源 · 无广告 · 无会员 · 不用注册
+          <br />
+          断网照样陪你打字，文件和敲键都不上传
+        </p>
+        <button class="key gold" id="copyUrl" hidden>复制网址，发给电脑安装</button>
+        <div class="downloads">
+          <a class="key" id="windows" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.2_windows_x64.zip">
+            <i data-art="down"></i>
+            Windows
+            <small>ZIP · 约 6.9 MB</small>
+          </a>
+          <a class="key" id="mac" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.2_macos.dmg">
+            <i data-art="down"></i>
+            macOS
+            <small>DMG · 约 16.2 MB</small>
+          </a>
+        </div>
+        <div class="links">
+          v0.6.2
+          <a id="windowsExe" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.2_x64-setup.exe">Windows 直装 .exe</a>
+          <a href="https://github.com/Baymaxxx/momoyu-pet/releases">历史版本</a>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <b>摸摸鱼 Momoyu</b>
+      <a href="https://github.com/Baymaxxx/momoyu-pet">GitHub 开源</a>
+      <a href="./invite/">接受好友邀请</a>
+      <a href="./privacy/">隐私政策</a>
+    </footer>
+    <dialog aria-label="我的摸鱼工牌">
+      <div class="result">
+        <img id="print" alt="摸鱼工牌，长按保存" />
+        <div class="edit">
+          <button class="close" aria-label="关闭">×</button>
+          <h2>你的摸鱼工牌</h2>
+          <p id="summary"></p>
+          <label>
+            工牌昵称
+            <input id="name" placeholder="匿名打工人" maxlength="10" autocomplete="off" />
+          </label>
+          <div class="motto">
+            <label for="quote">今日工位爆梗宣言</label>
+            <button id="shuffle">换一句爆梗 ↻</button>
           </div>
-        </section>
-
-        <section class="atelier-showcase" id="atelier-showcase">
-          <div class="showcase-head">
-            <div>
-              <h2>手绘水彩采风明信片 &amp; 百宝箱道具</h2>
-              <p>全部 36 张日系水彩与彩铅暖纸资产实绘，不领用的道具安静收在抽屉里，绝不打扰桌面</p>
-            </div>
-          </div>
-          <div class="postcard-strip" id="landing-postcard-strip"></div>
-          <div class="stamp-teaser-bar">
-            <div style="font-size:13px;color:var(--ink-2);">
-              <strong style="color:var(--ink);">9 枚手绘纪念邮票免费盖章 + 百宝箱按需领用</strong> · 降噪耳机、冰美式、抹茶 65 键盘、旅行小背包与红腊印来信
-            </div>
-            <div class="stamp-teaser-icons" id="landing-stamp-strip"></div>
-          </div>
-        </section>
-
-        <section class="features" id="features">
-          <article class="feat-card">
-            <span class="feat-tag">默认极简 · 按需领道具</span>
-            <h3>不领不占桌面，装一次常玩常新</h3>
-            <p>打开只有安静拍键盘的毛孩子与搭子串门入口；「旅行小背包」「番茄喝水钟」等全部收在暖纸百宝箱，需要才点一下领用，不需要一键收起清零内存，后续新道具支持安全免重装上新。</p>
-          </article>
-          <article class="feat-card">
-            <span class="feat-tag">旅行小背包</span>
-            <h3>给猫收拾行囊，桌面拆红腊印明信片</h3>
-            <p>塞进小鱼干饭团与胶片相机放猫出门，空键盘上贴好暖纸便利贴与猫爪印；归来时桌面掉下晃动的红腊印信封，点开收获带自家猫角标的高清水彩明信片，还能偶遇工位搭子的小猫！</p>
-          </article>
-          <article class="feat-card">
-            <span class="feat-tag">双猫串门 · 9 枚水彩邮册</span>
-            <h3>实绘木桌小剧场 + 真二维码明信片</h3>
-            <p>跨 Mac / Windows 实时捣蛋、递冰美式、60 秒双猫同频狂打；互加搭子与互串免费点亮 9 枚日系水彩邮票，支持生成带真实可扫二维码的 900×1200 暖纸邀请函与周五摸鱼周报。</p>
-          </article>
-        </section>
-      </main>
-
-      <footer>
-        <span>© 2026 摸摸鱼 Momoyu · MIT 开源 · 仅 ~8.3MB</span>
-        <span>
-          <a href="https://github.com/Baymaxxx/momoyu-pet" target="_blank" rel="noreferrer">GitHub 源码</a>
-          ·
-          <a href="./invite/">接受好友邀请</a>
-          ·
-          <a href="./privacy/">隐私政策</a>
-        </span>
-      </footer>
-    </div>
-
-    <script type="module" src="../src/landingMain.ts"></script>
+          <input id="quote" maxlength="18" placeholder="自己写一句，最多 18 字" autocomplete="off" />
+          <a id="save" download="摸摸鱼工牌.png" class="key gold">
+            <i data-art="down"></i>
+            保存工牌 PNG
+          </a>
+          <button class="key" id="copy">复制战绩，发群挑战</button>
+          <button id="again">再来一局 ↻</button>
+          <small>手机可长按图片保存 · 仅在本机生成</small>
+        </div>
+      </div>
+    </dialog>
+    <div id="toast" role="status"></div>
   </body>
 </html>
