@@ -159,6 +159,7 @@ fn allowed_operations() -> HashSet<&'static str> {
         "mute",
         "report",
         "hide",
+        "travel_postcards",
     ]
     .into_iter()
     .collect()

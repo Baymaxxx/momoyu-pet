@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { applyPetInteraction, type PetInteractionTarget } from '../petInteraction';
 import { GuestCatStage } from './guestCatStage';
 import { renderCatPortraitSvg } from './catIcons';
+import { publishDesktopMail, PLUGIN_PENDING_OPEN_KEY } from '../plugins/desktopPresenceBridge';
 import {
   awardInteractionPoints,
   loadProgression,
@@ -59,7 +60,23 @@ const ACTION_COPY: Record<string, { verb: string; emotion: string; durationMs: n
   counter_slap: { verb: '一爪反拍回来了！', emotion: 'cross', durationMs: 4000 },
   counter_caught: { verb: '当场把你抓包啦！', emotion: 'curious', durationMs: 3800 },
   counter_hug: { verb: '贴贴蹭脸回礼啦！', emotion: 'chin', durationMs: 4200 },
+  travel_postcard: { verb: '的小猫寄来一张采风联名明信片！', emotion: 'happy', durationMs: 6200 },
+  travel_reply: { verb: '的小猫寄来一份暖心手信回礼！', emotion: 'chin', durationMs: 5600 },
 };
+
+function parseTravelPayload(raw?: string): {
+  city?: string;
+  souvenir?: string;
+  title?: string;
+  diary?: string;
+} | null {
+  if (!raw) return null;
+  try {
+    const obj = JSON.parse(raw);
+    if (obj && typeof obj === 'object') return obj;
+  } catch {}
+  return null;
+}
 
 export interface OutgoingInteractionEvent {
   kind: string;
@@ -318,9 +335,39 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     opts.onAudioFeedback?.(payload.kind);
     playWarmAtelierSound(payload.kind === 'mischief' ? 'boop' : 'bell', opts.isMuted?.());
 
+    const isTravelMail = payload.kind === 'travel_postcard' || payload.kind === 'travel_reply';
+    const travelMeta = isTravelMail ? parseTravelPayload(payload.body) : null;
+
+    if (isTravelMail && !payload.preview) {
+      const cityLabel = travelMeta?.city || '远方';
+      void publishDesktopMail({
+        pluginId: 'travel-frog',
+        title:
+          payload.kind === 'travel_reply'
+            ? `${sender}寄来「${travelMeta?.souvenir || '暖心手信'}」回礼`
+            : `${sender}寄来「${cityLabel}」联名明信片`,
+        subtitle: payload.kind === 'travel_reply' ? `${sender}回礼` : cityLabel,
+      });
+      try {
+        window.localStorage.setItem('momoyu_travel_open_album', '1');
+      } catch {}
+    }
+
     const actions: CounterActionDef[] = [];
     if (senderId && !payload.preview) {
-      if (payload.kind === 'mischief' || payload.kind === 'counter_slap') {
+      if (isTravelMail) {
+        actions.push({
+          label: '去拆明信片',
+          onClick: () => {
+            hideBubble();
+            try {
+              window.localStorage.setItem('momoyu_travel_open_album', '1');
+              window.localStorage.setItem(PLUGIN_PENDING_OPEN_KEY, 'travel-frog');
+            } catch {}
+            void invoke('open_companion_panel', { tab: 'plugin:travel-frog', peerId: null, pinned: true }).catch(() => {});
+          },
+        });
+      } else if (payload.kind === 'mischief' || payload.kind === 'counter_slap') {
         actions.push({
           label: '一爪反拍',
           onClick: () => sendCounterMove(senderId, sender, breed, 'counter_slap'),
@@ -362,7 +409,12 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     }
 
     const whisperBody = payload.kind === 'whisper' && payload.body ? payload.body.trim().slice(0, 44) : '';
-    const line = whisperBody ? `${sender}：${whisperBody}` : `${sender}${meta.verb}`;
+    let line = whisperBody ? `${sender}：${whisperBody}` : `${sender}${meta.verb}`;
+    if (payload.kind === 'travel_postcard' && travelMeta?.city) {
+      line = `${sender}的小猫寄来「${travelMeta.city}」联名明信片（附手信·${travelMeta.souvenir || '小鱼干'}）`;
+    } else if (payload.kind === 'travel_reply') {
+      line = `${sender}回礼了「${travelMeta?.souvenir || '暖心手信'}」，快拆信看看！`;
+    }
     renderBubble(breed, line, actions.length > 0 ? 7800 : 5400, actions);
   };
 
@@ -387,6 +439,8 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     counter_slap: { verb: '一爪反拍回去啦 ✓', emotion: 'happy', slaps: [0x41, 0x4b, 0x20] },
     counter_caught: { verb: '当场把对方抓包 ✓', emotion: 'curious', slaps: [0x46, 0x4a] },
     counter_hug: { verb: '贴贴蹭脸回礼 ✓', emotion: 'chin', slaps: [0x48] },
+    travel_postcard: { verb: '寄出采风联名明信片 ✓', emotion: 'happy', slaps: [0x46] },
+    travel_reply: { verb: '寄出暖心手信回礼 ✓', emotion: 'chin', slaps: [0x48] },
   };
 
   const triggerOutgoing = (payload: OutgoingInteractionEvent) => {

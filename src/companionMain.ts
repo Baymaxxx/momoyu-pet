@@ -77,7 +77,11 @@ import {
   savePluginKv,
   syncPluginCatalog,
 } from './plugins/registry';
-import type { MomoyuPluginHost } from './plugins/types';
+import type {
+  CloudTravelPostcardRecord,
+  CoopTravelPostcardPayload,
+  MomoyuPluginHost,
+} from './plugins/types';
 
 interface AppSettings {
   catBreed: string;
@@ -361,6 +365,7 @@ function createPluginHost(pluginId: string): MomoyuPluginHost {
           collarColor: settings.collarColor || 'none',
           friendNames: friends.map((f) => resolveFriendDisplayName(prog, f.id, f.name)),
           friendPeers: friends.map((f) => ({
+            id: f.id,
             name: resolveFriendDisplayName(prog, f.id, f.name),
             breed: f.breed || 'calico',
           })),
@@ -389,6 +394,112 @@ function createPluginHost(pluginId: string): MomoyuPluginHost {
       copyOrDownloadBlob: (blob, filename) => copyOrDownloadPoster(blob, filename),
       renderCatPortrait: (breedId, size = 40, collarColor = 'none') =>
         renderCatPortraitSvg(breedId, size, collarColor),
+      sendCoopPostcard: async (peerId, kind, payload) => {
+        if (!peerId || peerId === '__coach__') return null;
+        try {
+          const peer = getAllFriends().find((f) => f.id === peerId);
+          const res = await invoke<{ id?: string }>('social_rpc', {
+            operation: 'send',
+            payload: {
+              petId: peerId,
+              peerName: peer?.name || payload.toName || '工位搭子',
+              peerBreed: peer?.breed || payload.toBreed || 'calico',
+              kind,
+              body: JSON.stringify(payload),
+              clientId: crypto.randomUUID(),
+            },
+          });
+          return res ?? null;
+        } catch (err) {
+          console.warn('[momoyu] sendCoopPostcard failed:', err);
+          return null;
+        }
+      },
+      fetchCoopPostcards: async () => {
+        const parsePayload = (raw: unknown): CoopTravelPostcardPayload | null => {
+          if (typeof raw !== 'string') return null;
+          try {
+            const obj = JSON.parse(raw);
+            if (obj && typeof obj === 'object' && typeof obj.city === 'string') {
+              return obj as CoopTravelPostcardPayload;
+            }
+          } catch {}
+          return null;
+        };
+        const myProfile = {
+          id: home?.profile.id || summary?.petId || '',
+          name: home?.profile.name || summary?.petName || '摸摸鱼',
+          breed: settings.catBreed || 'ragdoll',
+        };
+        try {
+          const res = await invoke<{ postcards?: Array<Record<string, unknown>> }>('social_rpc', {
+            operation: 'travel_postcards',
+            payload: { limit: 30 },
+          });
+          if (res && Array.isArray(res.postcards)) {
+            const out: CloudTravelPostcardRecord[] = [];
+            for (const row of res.postcards) {
+              const payload = parsePayload(row.body);
+              const kind = row.kind === 'travel_reply' ? 'travel_reply' : 'travel_postcard';
+              if (!payload) continue;
+              const fromObj = (row.from || {}) as Record<string, unknown>;
+              const toObj = (row.to || {}) as Record<string, unknown>;
+              out.push({
+                id: String(row.id || ''),
+                kind,
+                mine: Boolean(row.mine),
+                createdAt: String(row.createdAt || new Date().toISOString()),
+                from: {
+                  id: String(fromObj.id || ''),
+                  name: resolveFriendDisplayName(prog, String(fromObj.id || ''), String(fromObj.name || payload.fromName || '搭子')),
+                  breed: String(fromObj.breed || payload.fromBreed || 'calico'),
+                },
+                to: {
+                  id: String(toObj.id || ''),
+                  name: resolveFriendDisplayName(prog, String(toObj.id || ''), String(toObj.name || payload.toName || '搭子')),
+                  breed: String(toObj.breed || payload.toBreed || 'ragdoll'),
+                },
+                payload,
+              });
+            }
+            return out;
+          }
+        } catch {
+          // Compatibility fallback for v0.5.0 native builds without `travel_postcards` RPC whitelist
+        }
+        const friends = getAllFriends();
+        const collected: CloudTravelPostcardRecord[] = [];
+        await Promise.all(
+          friends.slice(0, 12).map(async (f) => {
+            try {
+              const hist = await invoke<{
+                messages?: Array<{ id: string; kind: string; body: string; mine?: boolean; createdAt?: string }>;
+              }>('social_rpc', {
+                operation: 'history',
+                payload: { petId: f.id },
+              });
+              const msgs = hist?.messages || [];
+              const friendName = resolveFriendDisplayName(prog, f.id, f.name);
+              for (const m of msgs) {
+                if (m.kind !== 'travel_postcard' && m.kind !== 'travel_reply') continue;
+                const payload = parsePayload(m.body);
+                if (!payload) continue;
+                collected.push({
+                  id: String(m.id),
+                  kind: m.kind,
+                  mine: Boolean(m.mine),
+                  createdAt: String(m.createdAt || new Date().toISOString()),
+                  from: m.mine ? myProfile : { id: f.id, name: friendName, breed: f.breed || 'calico' },
+                  to: m.mine ? { id: f.id, name: friendName, breed: f.breed || 'calico' } : myProfile,
+                  payload,
+                });
+              }
+            } catch {}
+          }),
+        );
+        collected.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+        return collected.slice(0, 30);
+      },
     },
     storage: {
       load: <T,>(fallback: T) => loadPluginKv<T>(pluginId, fallback),
@@ -1197,7 +1308,20 @@ function renderFriendRoom(): void {
               .map((m) => {
                 const isText = m.kind === 'text' || m.kind === 'whisper';
                 const cls = !isText ? 'event' : m.mine ? 'mine' : 'theirs';
-                return `<div class="cp-msg ${cls}">${esc(m.body)}</div>`;
+                let displayText = m.body;
+                if (m.kind === 'travel_postcard' || m.kind === 'travel_reply') {
+                  try {
+                    const p = JSON.parse(m.body);
+                    if (m.kind === 'travel_reply') {
+                      displayText = `${m.mine ? '你' : displayName}寄出「${p.city || '采风'}」手信回礼 · ${p.souvenir || '暖心小礼'}`;
+                    } else {
+                      displayText = `${m.mine ? '你' : displayName}寄出「${p.city || '远方'}」联名明信片 · 手信「${p.souvenir || '小鱼干'}」`;
+                    }
+                  } catch {
+                    displayText = m.kind === 'travel_reply' ? '寄出一份暖心手信回礼' : '寄出一张采风联名明信片';
+                  }
+                }
+                return `<div class="cp-msg ${cls}">${esc(displayText)}</div>`;
               })
               .join('')
       }

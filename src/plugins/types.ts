@@ -15,6 +15,33 @@ export interface CatHostMailItem {
   createdAt?: number;
 }
 
+export interface CoopTravelPostcardPayload {
+  v: 1;
+  cardId: string;
+  destId: string;
+  city: string;
+  title: string;
+  souvenir: string;
+  snack?: string;
+  gear?: string;
+  diary: string;
+  fromName: string;
+  fromBreed: string;
+  toName?: string;
+  toBreed?: string;
+  replyToId?: string;
+}
+
+export interface CloudTravelPostcardRecord {
+  id: string;
+  kind: 'travel_postcard' | 'travel_reply';
+  mine: boolean;
+  createdAt: string;
+  from: { id: string; name: string; breed: string };
+  to: { id: string; name: string; breed: string };
+  payload: CoopTravelPostcardPayload;
+}
+
 export interface PetContextSnapshot {
   breed: string;
   breedName: string;
@@ -22,7 +49,7 @@ export interface PetContextSnapshot {
   petId: string;
   collarColor: string;
   friendNames: string[];
-  friendPeers?: Array<{ name: string; breed: string }>;
+  friendPeers?: Array<{ id: string; name: string; breed: string }>;
   soundMuted: boolean;
   isStorePackaged: boolean;
 }
@@ -53,6 +80,12 @@ export interface MomoyuPluginHost {
     awardPoints(delta: number, reason: string): void;
     copyOrDownloadBlob(blob: Blob, filename: string): Promise<'copied' | 'downloaded'>;
     renderCatPortrait(breedId?: string, size?: number, collarColor?: string): string;
+    sendCoopPostcard?(
+      peerId: string,
+      kind: 'travel_postcard' | 'travel_reply',
+      payload: CoopTravelPostcardPayload,
+    ): Promise<{ id?: string } | null>;
+    fetchCoopPostcards?(): Promise<CloudTravelPostcardRecord[]>;
   };
   readonly storage: {
     load<T>(fallback: T): Promise<T>;

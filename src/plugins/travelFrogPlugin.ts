@@ -12,7 +12,12 @@ import gearUmbrellaUrl from '../assets/atelier/items/gear-umbrella.webp';
 import gearBellUrl from '../assets/atelier/items/gear-bell.webp';
 import { ATELIER_CAT_ART } from '../social/catIcons';
 import { drawRealQrCode } from '../social/posterGenerator';
-import type { MomoyuPluginHost, MomoyuPluginModule } from './types';
+import type {
+  CloudTravelPostcardRecord,
+  CoopTravelPostcardPayload,
+  MomoyuPluginHost,
+  MomoyuPluginModule,
+} from './types';
 
 interface TravelDestination {
   id: string;
@@ -58,12 +63,18 @@ interface TravelTrip {
   startedAt: number;
   returnAt: number;
   durationSec: number;
+  friendCameoId?: string | null;
   friendCameo?: string | null;
   friendCameoBreed?: string | null;
 }
 
 interface TravelPostcard {
   id: string;
+  cloudId?: string;
+  cloudKind?: 'travel_postcard' | 'travel_reply';
+  cloudDirection?: 'incoming' | 'outgoing';
+  cloudPeerId?: string;
+  cloudSynced?: boolean;
   destinationId?: string;
   city: string;
   title: string;
@@ -85,8 +96,10 @@ interface TravelState {
   selectedSnack: string;
   selectedGear: string;
   selectedDurationSec: number;
+  selectedTargetPeerId: string | null;
   postcards: TravelPostcard[];
   souvenirs: string[];
+  repliedCloudIds: string[];
   totalTrips: number;
 }
 
@@ -157,10 +170,18 @@ const state: TravelState = {
   selectedSnack: SNACKS[0].id,
   selectedGear: GEARS[0].id,
   selectedDurationSec: 60,
+  selectedTargetPeerId: null,
   postcards: [],
   souvenirs: [],
+  repliedCloudIds: [],
   totalTrips: 0,
 };
+
+const REPLY_SOUVENIRS = ['桂花糯米团', '海盐焦糖饼', '蜜桃乌龙茶包', '手工猫爪饼干', '暖阳柑橘糖'];
+let cloudRecords: CloudTravelPostcardRecord[] = [];
+let cloudSyncing = false;
+let lastCloudSyncAt = 0;
+let replyingCloudId: string | null = null;
 
 let loadPromise: Promise<void> | null = null;
 let activeSubTab: 'pack' | 'album' = 'pack';
@@ -213,8 +234,13 @@ async function ensureStateLoaded(host: MomoyuPluginHost): Promise<void> {
           typeof saved.selectedDurationSec === 'number' && saved.selectedDurationSec >= 30
             ? saved.selectedDurationSec
             : 60;
+        state.selectedTargetPeerId =
+          typeof saved.selectedTargetPeerId === 'string' && saved.selectedTargetPeerId
+            ? saved.selectedTargetPeerId
+            : null;
         state.postcards = Array.isArray(saved.postcards) ? saved.postcards.slice(0, 24) : [];
         state.souvenirs = Array.isArray(saved.souvenirs) ? saved.souvenirs : [];
+        state.repliedCloudIds = Array.isArray(saved.repliedCloudIds) ? saved.repliedCloudIds.slice(0, 60) : [];
         state.totalTrips = typeof saved.totalTrips === 'number' ? saved.totalTrips : state.postcards.length;
       }
       state.loaded = true;
@@ -237,10 +263,123 @@ async function persist(host: MomoyuPluginHost): Promise<void> {
     selectedSnack: state.selectedSnack,
     selectedGear: state.selectedGear,
     selectedDurationSec: state.selectedDurationSec,
+    selectedTargetPeerId: state.selectedTargetPeerId,
     postcards: state.postcards.slice(0, 24),
     souvenirs: state.souvenirs.slice(0, 40),
+    repliedCloudIds: state.repliedCloudIds.slice(0, 60),
     totalTrips: state.totalTrips,
   });
+}
+
+async function syncCloudPostcards(host: MomoyuPluginHost, force = false): Promise<void> {
+  if (!host.pet.fetchCoopPostcards || cloudSyncing) return;
+  if (!force && Date.now() - lastCloudSyncAt < 8000 && cloudRecords.length > 0) return;
+  cloudSyncing = true;
+  try {
+    const list = await host.pet.fetchCoopPostcards();
+    cloudRecords = Array.isArray(list) ? list : [];
+    lastCloudSyncAt = Date.now();
+  } catch {
+    // non-fatal offline
+  } finally {
+    cloudSyncing = false;
+    host.ui.requestRerender();
+  }
+}
+
+function buildMergedPostcards(host: MomoyuPluginHost): TravelPostcard[] {
+  const ctx = host.pet.getContext();
+  const seenCardIds = new Set<string>();
+  const seenCloudIds = new Set<string>();
+  const merged: TravelPostcard[] = [];
+
+  for (const local of state.postcards) {
+    if (local.id) seenCardIds.add(local.id);
+    if (local.cloudId) seenCloudIds.add(local.cloudId);
+    merged.push(local);
+  }
+
+  for (const rec of cloudRecords) {
+    if (rec.id && seenCloudIds.has(rec.id)) continue;
+    if (rec.mine && rec.payload.cardId && seenCardIds.has(rec.payload.cardId)) {
+      const existing = merged.find((m) => m.id === rec.payload.cardId);
+      if (existing) {
+        existing.cloudId = rec.id;
+        existing.cloudSynced = true;
+        existing.cloudDirection = 'outgoing';
+        existing.cloudKind = rec.kind;
+        existing.cloudPeerId = rec.to.id;
+      }
+      continue;
+    }
+    const peer = rec.mine ? rec.to : rec.from;
+    const isReply = rec.kind === 'travel_reply';
+    merged.push({
+      id: `cloud_${rec.id}`,
+      cloudId: rec.id,
+      cloudKind: rec.kind,
+      cloudDirection: rec.mine ? 'outgoing' : 'incoming',
+      cloudPeerId: peer.id,
+      cloudSynced: true,
+      destinationId: rec.payload.destId || undefined,
+      city: rec.payload.city || '梧桐街角',
+      title: rec.payload.title || (isReply ? '暖心手信回礼' : '双猫云端联名'),
+      caption: rec.payload.diary || `${peer.name}的小猫寄来一张采风明信片！`,
+      souvenir: rec.payload.souvenir || '暖心小礼',
+      snack: rec.payload.snack || (isReply ? '手信回礼' : '云端采风'),
+      gear: rec.payload.gear || '胶片相机',
+      myBreed: rec.mine ? ctx.breed || rec.from.breed || 'ragdoll' : rec.from.breed || 'calico',
+      friendCameo: peer.name || '工位搭子',
+      friendCameoBreed: rec.mine ? peer.breed || 'calico' : ctx.breed || rec.to.breed || 'ragdoll',
+      arrivedAt: Date.parse(rec.createdAt) || Date.now(),
+      palette: ['#f6ede0', '#d5743c'],
+    });
+  }
+
+  merged.sort((a, b) => (b.arrivedAt || 0) - (a.arrivedAt || 0));
+  return merged;
+}
+
+async function sendTravelReplyForCard(host: MomoyuPluginHost, pc: TravelPostcard): Promise<void> {
+  if (!pc.cloudId || !pc.cloudPeerId || !host.pet.sendCoopPostcard || replyingCloudId) return;
+  replyingCloudId = pc.cloudId;
+  host.ui.requestRerender();
+  try {
+    const ctx = host.pet.getContext();
+    const souvenir = REPLY_SOUVENIRS[Math.floor(Math.random() * REPLY_SOUVENIRS.length)];
+    const payload: CoopTravelPostcardPayload = {
+      v: 1,
+      cardId: `reply_${Date.now()}`,
+      replyToId: pc.cloudId,
+      destId: pc.destinationId || 'shanghai-wukang',
+      city: pc.city,
+      title: '暖心手信回礼',
+      souvenir,
+      snack: '工位回礼',
+      gear: '幸运铃铛',
+      diary: `收到你从「${pc.city}」寄来的联名明信片啦！我家${ctx.petName}回寄了一份「${souvenir}」，愿你摸鱼愉快～`,
+      fromName: ctx.petName,
+      fromBreed: ctx.breed,
+      toName: pc.friendCameo || '工位搭子',
+      toBreed: pc.friendCameoBreed || 'calico',
+    };
+    const res = await host.pet.sendCoopPostcard(pc.cloudPeerId, 'travel_reply', payload);
+    if (res?.id) {
+      if (!state.repliedCloudIds.includes(pc.cloudId)) {
+        state.repliedCloudIds.unshift(pc.cloudId);
+        await persist(host);
+      }
+      host.pet.playSound('unlock');
+      host.pet.awardPoints(5, `回寄手信 · ${souvenir}`);
+      host.pet.showToast(`已给「${pc.friendCameo || '搭子'}」回寄「${souvenir}」，对方桌面与小程序都会收到！`);
+      void syncCloudPostcards(host, true);
+    } else {
+      host.pet.showToast('手信回礼发送失败，请确认你们仍是好友且网络正常', true);
+    }
+  } finally {
+    replyingCloudId = null;
+    host.ui.requestRerender();
+  }
 }
 
 async function syncAwayPresence(host: MomoyuPluginHost, trip: TravelTrip): Promise<void> {
@@ -265,12 +404,17 @@ async function startTrip(host: MomoyuPluginHost): Promise<void> {
   const peers =
     ctx.friendPeers && ctx.friendPeers.length > 0
       ? ctx.friendPeers.filter((p) => Boolean(p?.name))
-      : ctx.friendNames.filter(Boolean).map((name) => ({ name, breed: 'calico' }));
+      : ctx.friendNames.filter(Boolean).map((name) => ({ id: '', name, breed: 'calico' }));
+  const explicitPeer = state.selectedTargetPeerId
+    ? peers.find((p) => p.id === state.selectedTargetPeerId) || null
+    : null;
   const cameoChance = state.selectedGear === '幸运铃铛' ? 0.85 : 0.45;
   const pickedPeer =
-    peers.length > 0 && Math.random() < cameoChance
+    explicitPeer ||
+    (peers.length > 0 && Math.random() < cameoChance
       ? peers[Math.floor(Math.random() * peers.length)]
-      : null;
+      : null);
+  const friendCameoId = pickedPeer?.id || null;
   const friendCameo = pickedPeer ? pickedPeer.name : null;
   const friendCameoBreed = pickedPeer ? pickedPeer.breed : null;
 
@@ -282,6 +426,7 @@ async function startTrip(host: MomoyuPluginHost): Promise<void> {
     startedAt: now,
     returnAt: now + state.selectedDurationSec * 1000,
     durationSec: state.selectedDurationSec,
+    friendCameoId,
     friendCameo,
     friendCameoBreed,
   };
@@ -346,6 +491,39 @@ async function completeTrip(host: MomoyuPluginHost, earlyRecall: boolean): Promi
   host.pet.showToast(arriveMsg);
   void host.pet.showDesktopNotice(arriveMsg, 5200);
   host.ui.requestRerender();
+
+  // Real cloud co-op delivery: send signed/structured postcard to friend's desktop & WeChat Mini-Program!
+  if (trip.friendCameoId && host.pet.sendCoopPostcard) {
+    const cloudPayload: CoopTravelPostcardPayload = {
+      v: 1,
+      cardId: postcard.id,
+      destId: postcard.destinationId || 'shanghai-wukang',
+      city: postcard.city,
+      title: postcard.title,
+      souvenir: postcard.souvenir,
+      snack: postcard.snack,
+      gear: postcard.gear,
+      diary: postcard.caption,
+      fromName: petCtx.petName,
+      fromBreed: petCtx.breed || 'ragdoll',
+      toName: trip.friendCameo || '工位搭子',
+      toBreed: trip.friendCameoBreed || 'calico',
+    };
+    void host.pet
+      .sendCoopPostcard(trip.friendCameoId, 'travel_postcard', cloudPayload)
+      .then(async (res) => {
+        if (res?.id) {
+          postcard.cloudId = res.id;
+          postcard.cloudSynced = true;
+          postcard.cloudDirection = 'outgoing';
+          postcard.cloudKind = 'travel_postcard';
+          postcard.cloudPeerId = trip.friendCameoId || undefined;
+          await persist(host);
+          host.pet.showToast(`联名明信片已同步寄往「${trip.friendCameo}」的桌面与「晃晃神」小程序！`);
+          host.ui.requestRerender();
+        }
+      });
+  }
 }
 
 function loadImageElement(src: string): Promise<HTMLImageElement | null> {
@@ -573,22 +751,33 @@ const travelFrogPlugin: MomoyuPluginModule = {
       return;
     }
 
+    try {
+      if (window.localStorage.getItem('momoyu_travel_open_album') === '1') {
+        window.localStorage.removeItem('momoyu_travel_open_album');
+        activeSubTab = 'album';
+      }
+    } catch {}
+
     const trip = state.activeTrip;
     const destCount = resolveDestinations(host).length;
-    const currentBreed = host.pet.getContext().breed || 'ragdoll';
+    const petCtx = host.pet.getContext();
+    const currentBreed = petCtx.breed || 'ragdoll';
+    const realPeers = (petCtx.friendPeers || []).filter((p) => Boolean(p?.id && p.id !== '__coach__'));
+    const allPostcards = buildMergedPostcards(host);
     if (!trip && activeSubTab === 'album') {
       void host.pet.setDesktopMail(null);
+      void syncCloudPostcards(host, false);
     }
 
     container.innerHTML = `
       <div class="cp-room-bar">
         <button type="button" class="cp-back-btn" id="btn-travel-back">‹ 百宝箱</button>
-        <span class="cp-stamp" style="display:inline-flex;align-items:center;gap:4px;">${BACKPACK_SVG} 采风 ${state.totalTrips} 次 · 手信 ${state.souvenirs.length} 件</span>
+        <span class="cp-stamp" style="display:inline-flex;align-items:center;gap:4px;">${BACKPACK_SVG} 采风 ${state.totalTrips} 次 · 明信片 ${allPostcards.length} 张</span>
       </div>
 
       <div class="cp-mini-seg" style="width:100%;display:grid;grid-template-columns:1fr 1fr;padding:3px;">
         <button type="button" class="${activeSubTab === 'pack' ? 'active' : ''}" data-travel-tab="pack">${trip ? '旅途实况' : '收拾行囊'}</button>
-        <button type="button" class="${activeSubTab === 'album' ? 'active' : ''}" data-travel-tab="album">明信片册 (${state.postcards.length})</button>
+        <button type="button" class="${activeSubTab === 'album' ? 'active' : ''}" data-travel-tab="album">明信片册 (${allPostcards.length})</button>
       </div>
 
       ${
@@ -648,12 +837,31 @@ const travelFrogPlugin: MomoyuPluginModule = {
                   ).join('')}
                 </div>
 
+                ${
+                  realPeers.length > 0
+                    ? `<div class="cp-sec-head" style="padding:0;margin-top:2px;">
+                         <span>4. 联名寄信搭子</span>
+                         <span style="font-size:10px;color:var(--cp-ink-3);">归来自动寄往对方桌面与小程序</span>
+                       </div>
+                       <div class="cp-chips" style="gap:5px;">
+                         <button type="button" class="cp-chip ${!state.selectedTargetPeerId ? 'active' : ''}" data-pick-peer="">随缘偶遇</button>
+                         ${realPeers
+                           .slice(0, 5)
+                           .map(
+                             (p) =>
+                               `<button type="button" class="cp-chip ${state.selectedTargetPeerId === p.id ? 'active' : ''}" data-pick-peer="${esc(p.id)}">寄给 ${esc(p.name)}</button>`,
+                           )
+                           .join('')}
+                       </div>`
+                    : ''
+                }
+
                 <button type="button" class="cp-btn primary" id="btn-travel-go" style="width:100%;margin-top:4px;padding:8px 10px;">
                   <img src="${itemBackpackUrl}" alt="" width="18" height="18" style="width:18px;height:18px;object-fit:contain;filter:brightness(1.06);" />
                   <span>背上行囊 · 放小猫出门旅行</span>
                 </button>
               </div>`
-          : state.postcards.length === 0
+          : allPostcards.length === 0
             ? `<div class="cp-card" style="align-items:center;text-align:center;padding:22px 14px;">
                  <img src="${itemBackpackUrl}" alt="" width="56" height="56" style="width:56px;height:56px;object-fit:contain;" />
                  <strong style="font-size:12.5px;">明信片册还是空的</strong>
@@ -661,23 +869,54 @@ const travelFrogPlugin: MomoyuPluginModule = {
                  <button type="button" class="cp-btn primary" id="btn-go-pack" style="width:100%;">去收拾行囊</button>
                </div>`
             : `
-              ${state.postcards
-                .map(
-                  (pc) => `
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:0 2px;font-size:10.5px;color:var(--cp-ink-3);">
+                <span>云端联名明信片与「晃晃神」小程序实时同步</span>
+                <button type="button" class="cp-link-btn" id="btn-travel-sync" style="font-size:10.5px;">${cloudSyncing ? '同步中…' : '刷新信箱'}</button>
+              </div>
+              ${allPostcards
+                .map((pc) => {
+                  const isIncoming = pc.cloudDirection === 'incoming';
+                  const isReply = pc.cloudKind === 'travel_reply';
+                  const alreadyReplied = Boolean(pc.cloudId && state.repliedCloudIds.includes(pc.cloudId));
+                  const canReply = Boolean(isIncoming && !isReply && pc.cloudId && pc.cloudPeerId && host.pet.sendCoopPostcard);
+                  const badgeText = isIncoming
+                    ? isReply
+                      ? `来自「${pc.friendCameo || '搭子'}」的手信回礼`
+                      : `云端联名 · 来自「${pc.friendCameo || '搭子'}」`
+                    : pc.cloudSynced
+                      ? `已云端寄给「${pc.friendCameo || '搭子'}」`
+                      : '';
+                  return `
                     <div class="cp-card cp-postcard-item">
                       ${renderPostcardArtworkHtml(pc, currentBreed)}
                       <div class="cp-postcard-body">
+                        ${
+                          badgeText
+                            ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:2px;">
+                                 <span class="cp-breed-pill" style="background:rgba(228,104,53,0.12);color:var(--cp-accent);font-weight:700;">${esc(badgeText)}</span>
+                               </div>`
+                            : ''
+                        }
                         <small style="font-size:11px;color:var(--cp-ink);line-height:1.52;">${esc(pc.caption)}</small>
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10px;color:var(--cp-ink-3);">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10px;color:var(--cp-ink-3);flex-wrap:wrap;">
                           <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;">
                             <span class="cp-breed-pill" style="background:var(--cp-accent-soft);color:var(--cp-accent);">手信 · ${esc(pc.souvenir)}</span>
                             <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(pc.snack)}</span>
                           </span>
-                          <button type="button" class="cp-link-btn" data-export-pc="${esc(pc.id)}" style="font-size:10.5px;flex-shrink:0;">存高清明信片 PNG</button>
+                          <span style="display:inline-flex;align-items:center;gap:8px;flex-shrink:0;">
+                            ${
+                              canReply
+                                ? alreadyReplied
+                                  ? `<span style="color:var(--cp-ink-3);">已回礼 ✓</span>`
+                                  : `<button type="button" class="cp-link-btn" data-reply-pc="${esc(pc.id)}" style="font-size:10.5px;color:var(--cp-accent);font-weight:700;">${replyingCloudId === pc.cloudId ? '寄送中…' : '寄回手信回礼'}</button>`
+                                : ''
+                            }
+                            <button type="button" class="cp-link-btn" data-export-pc="${esc(pc.id)}" style="font-size:10.5px;">存高清明信片</button>
+                          </span>
                         </div>
                       </div>
-                    </div>`,
-                )
+                    </div>`;
+                })
                 .join('')}`
       }
     `;
@@ -710,15 +949,29 @@ const travelFrogPlugin: MomoyuPluginModule = {
         host.ui.requestRerender();
       });
     });
+    container.querySelectorAll<HTMLButtonElement>('[data-pick-peer]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.selectedTargetPeerId = btn.dataset.pickPeer || null;
+        void persist(host);
+        host.ui.requestRerender();
+      });
+    });
     container.querySelector('#btn-travel-go')?.addEventListener('click', () => void startTrip(host));
     container.querySelector('#btn-travel-recall')?.addEventListener('click', () => void completeTrip(host, true));
+    container.querySelector('#btn-travel-sync')?.addEventListener('click', () => void syncCloudPostcards(host, true));
     container.querySelector('#btn-go-pack')?.addEventListener('click', () => {
       activeSubTab = 'pack';
       host.ui.requestRerender();
     });
+    container.querySelectorAll<HTMLButtonElement>('[data-reply-pc]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pc = allPostcards.find((x) => x.id === btn.dataset.replyPc);
+        if (pc) void sendTravelReplyForCard(host, pc);
+      });
+    });
     container.querySelectorAll<HTMLButtonElement>('[data-export-pc]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const pc = state.postcards.find((x) => x.id === btn.dataset.exportPc);
+        const pc = allPostcards.find((x) => x.id === btn.dataset.exportPc);
         if (!pc) return;
         try {
           const blob = await renderTravelPostcardBlob(pc, host);
