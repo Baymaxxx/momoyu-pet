@@ -1372,6 +1372,8 @@ pub struct AppState {
     pub wardrobe_creating: Arc<AtomicBool>,
     pub wardrobe_keep_open: Arc<AtomicBool>,
     pub menu_pinned: Arc<AtomicBool>,
+    pub menu_custom_size: Arc<Mutex<Option<(f64, f64)>>>,
+    pub menu_resize_anchor: Arc<Mutex<Option<(String, f64, f64, f64, f64)>>>,
     pub live_creating: Arc<AtomicBool>,
     pub menu_close_gen: Arc<AtomicU64>,
     pub wardrobe_close_gen: Arc<AtomicU64>,
@@ -2520,17 +2522,7 @@ fn tray_menu_geometry(
 }
 
 fn reposition_context_menu_if_open(app: &AppHandle) {
-    let tray_anchored = app.state::<AppState>().menu_anchor_tray.load(Ordering::Acquire);
-    if !tray_anchored {
-        if let Some(menu_win) = app.get_webview_window("menu") {
-            if menu_win.is_visible().unwrap_or(false) {
-                if let Some((mx, my, lw, lh, _pw, _ph)) = side_menu_geometry(app, None) {
-                    let _ = menu_win.set_size(Size::Logical(LogicalSize::new(lw, lh)));
-                    let _ = menu_win.set_position(PhysicalPosition::new(mx, my));
-                }
-            }
-        }
-    }
+    // Keep the persistent resizable companion panel exactly where the user placed/sized it.
     if let Some(w_win) = app.get_webview_window("wardrobe") {
         if w_win.is_visible().unwrap_or(false) {
             if let Some((mx, my, lw, lh, _pw, _ph)) = side_menu_geometry(app, None) {
@@ -2719,15 +2711,23 @@ async fn open_context_menu_with_anchor(
             #[cfg(not(windows))]
             let use_transparent = true;
 
+            let (init_w, init_h) = app
+                .state::<AppState>()
+                .menu_custom_size
+                .lock()
+                .unwrap()
+                .unwrap_or((lw, lh));
             let created = match tauri::WebviewWindowBuilder::new(
                 &app,
                 "menu",
                 tauri::WebviewUrl::App("menu.html".into()),
             )
             .title("摸摸鱼")
-            .inner_size(lw, lh)
+            .inner_size(init_w, init_h)
+            .min_inner_size(320.0, 440.0)
+            .max_inner_size(960.0, 920.0)
             .decorations(false)
-            .resizable(false)
+            .resizable(true)
             .transparent(use_transparent)
             .shadow(false)
             .always_on_top(true)
@@ -2770,6 +2770,16 @@ async fn open_context_menu_with_anchor(
                     // Companion panel stays open on focus loss (e.g. clicking other apps or
                     // opening native toolbox file pickers) and closes only on explicit user action.
                 }
+                tauri::WindowEvent::Resized(phys) => {
+                    if phys.width >= 320 && phys.height >= 440 {
+                        if let Some(w) = app_ev.get_webview_window("menu") {
+                            let sf = w.scale_factor().unwrap_or(1.0).max(0.5);
+                            let lw_now = (phys.width as f64 / sf).clamp(320.0, 960.0);
+                            let lh_now = (phys.height as f64 / sf).clamp(440.0, 920.0);
+                            *app_ev.state::<AppState>().menu_custom_size.lock().unwrap() = Some((lw_now, lh_now));
+                        }
+                    }
+                }
                 tauri::WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
                     let handle = app_ev.clone();
@@ -2798,25 +2808,32 @@ async fn open_context_menu_with_anchor(
         .store(tray_anchor.is_some(), Ordering::Release);
     state.menu_open.store(true, Ordering::Release);
 
+    let already_visible = menu_win.is_visible().unwrap_or(false);
+    let custom_sz = *state.menu_custom_size.lock().unwrap();
+    let (use_lw, use_lh) = custom_sz.unwrap_or((lw, lh));
     #[cfg(target_os = "macos")]
     {
-        if tray_anchor.is_none() {
-            let _ = menu_win.set_size(Size::Logical(LogicalSize::new(lw, lh)));
-            let _ = menu_win.set_position(PhysicalPosition::new(mx, my));
+        if !already_visible {
+            if tray_anchor.is_none() {
+                let _ = menu_win.set_size(Size::Logical(LogicalSize::new(use_lw, use_lh)));
+                let _ = menu_win.set_position(PhysicalPosition::new(mx, my));
+            }
+            macos_window::present_menu_window(&app, &menu_win, tray_anchor);
+        } else {
+            macos_window::activate_menu_window(&menu_win);
         }
-        macos_window::present_menu_window(&app, &menu_win, tray_anchor);
     }
     #[cfg(not(target_os = "macos"))]
     {
-        if tray_anchor.is_some() {
-            // Move to target monitor first so mixed-DPI monitors apply the right scale factor,
-            // then apply exact physical size and re-pin position cleanly above the taskbar.
-            let _ = menu_win.set_position(PhysicalPosition::new(mx, my));
-            let _ = menu_win.set_size(Size::Physical(tauri::PhysicalSize::new(phys_w, phys_h)));
-            let _ = menu_win.set_position(PhysicalPosition::new(mx, my));
-        } else {
-            let _ = menu_win.set_size(Size::Logical(LogicalSize::new(lw, lh)));
-            let _ = menu_win.set_position(PhysicalPosition::new(mx, my));
+        if !already_visible {
+            if tray_anchor.is_some() && custom_sz.is_none() {
+                let _ = menu_win.set_position(PhysicalPosition::new(mx, my));
+                let _ = menu_win.set_size(Size::Physical(tauri::PhysicalSize::new(phys_w, phys_h)));
+                let _ = menu_win.set_position(PhysicalPosition::new(mx, my));
+            } else {
+                let _ = menu_win.set_size(Size::Logical(LogicalSize::new(use_lw, use_lh)));
+                let _ = menu_win.set_position(PhysicalPosition::new(mx, my));
+            }
         }
         let _ = menu_win.set_always_on_top(true);
         let _ = menu_win.show();
@@ -2942,28 +2959,104 @@ async fn open_friends_window(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn hide_companion_panel_briefly(app: AppHandle, duration_ms: Option<u64>) -> Result<(), String> {
-    if let Some(menu) = app.get_webview_window("menu") {
-        let _ = menu.hide();
-    }
-    let ms = duration_ms.unwrap_or(3600).clamp(1200, 8000);
-    let app_restore = app.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(ms));
-        let app_inner = app_restore.clone();
-        let _ = app_restore.run_on_main_thread(move || {
-            if let Some(menu) = app_inner.get_webview_window("menu") {
-                let _ = menu.show();
-            }
-        });
-    });
+async fn hide_companion_panel_briefly(_app: AppHandle, _duration_ms: Option<u64>) -> Result<(), String> {
+    // Companion panel never auto-hides; user closes it explicitly via the close button or tray.
     Ok(())
 }
 
 #[tauri::command]
+async fn begin_menu_manual_resize(app: AppHandle, dir: String) -> Result<(), String> {
+    let Some(menu) = app.get_webview_window("menu") else {
+        return Err("menu window not found".into());
+    };
+    #[cfg(target_os = "macos")]
+    {
+        let (fx, fy, fw, fh) = macos_window::start_native_window_resize(app.clone(), menu, dir.clone())?;
+        *app.state::<AppState>().menu_resize_anchor.lock().unwrap() =
+            Some((dir, fx, fy, fw, fh));
+        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let sf = menu.scale_factor().unwrap_or(1.0).max(0.5);
+        let frame = match (menu.outer_position(), menu.outer_size()) {
+            (Ok(pos), Ok(sz)) => Some((
+                pos.x as f64 / sf,
+                pos.y as f64 / sf,
+                sz.width as f64 / sf,
+                sz.height as f64 / sf,
+            )),
+            _ => None,
+        };
+        if let Some((fx, fy, fw, fh)) = frame {
+            *app.state::<AppState>().menu_resize_anchor.lock().unwrap() =
+                Some((dir, fx, fy, fw, fh));
+            Ok(())
+        } else {
+            Err("could not read menu window frame".into())
+        }
+    }
+}
+
+#[tauri::command]
+fn step_menu_manual_resize(app: AppHandle, dx: f64, dy: f64) -> Result<(), String> {
+    if !dx.is_finite() || !dy.is_finite() {
+        return Ok(());
+    }
+    let anchor = app.state::<AppState>().menu_resize_anchor.lock().unwrap().clone();
+    let Some((dir, fx, fy, fw, fh)) = anchor else {
+        return Ok(());
+    };
+    let Some(menu) = app.get_webview_window("menu") else {
+        return Ok(());
+    };
+    #[cfg(target_os = "macos")]
+    {
+        macos_window::apply_native_window_resize_delta(&app, &menu, &dir, fx, fy, fw, fh, dx, dy);
+        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let has_e = dir.contains("East");
+        let has_w = dir.contains("West");
+        let has_n = dir.contains("North");
+        let has_s = dir.contains("South");
+
+        let mut nx = fx;
+        let mut nw = fw;
+        if has_e {
+            nw = (fw + dx).clamp(320.0, 960.0);
+        } else if has_w {
+            nw = (fw - dx).clamp(320.0, 960.0);
+            nx = fx + (fw - nw);
+        }
+
+        let mut nh = fh;
+        let mut ny = fy;
+        if has_s {
+            nh = (fh + dy).clamp(440.0, 920.0);
+        } else if has_n {
+            nh = (fh - dy).clamp(440.0, 920.0);
+            ny = fy + (fh - nh);
+        }
+
+        *app.state::<AppState>().menu_custom_size.lock().unwrap() = Some((nw, nh));
+        let _ = menu.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(nx, ny)));
+        let _ = menu.set_size(Size::Logical(LogicalSize::new(nw, nh)));
+        Ok(())
+    }
+}
+
+#[tauri::command]
+fn end_menu_manual_resize(app: AppHandle) {
+    #[cfg(target_os = "macos")]
+    macos_window::stop_native_window_resize();
+    *app.state::<AppState>().menu_resize_anchor.lock().unwrap() = None;
+}
+
+#[tauri::command]
 async fn open_cat_studio_window(app: AppHandle) -> Result<(), String> {
-    // Close companion menu cleanly (keeping menu_open state in sync) before opening Cat Studio.
-    close_context_menu_inner(&app);
+    // Keep the companion panel open so it never auto-closes unexpectedly; Cat Studio floats cleanly above it.
     #[cfg(target_os = "macos")]
     {
         if let Some(mtm) = objc2::MainThreadMarker::new() {
@@ -2997,7 +3090,7 @@ async fn open_cat_studio_window(app: AppHandle) -> Result<(), String> {
     .resizable(false)
     .transparent(use_transparent)
     .shadow(true)
-    .always_on_top(false)
+    .always_on_top(true)
     .visible(false)
     .additional_browser_args(WEBVIEW_BROWSER_ARGS)
     .build()
@@ -11451,6 +11544,8 @@ pub fn run() {
             wardrobe_creating: Arc::new(AtomicBool::new(false)),
             wardrobe_keep_open: Arc::new(AtomicBool::new(false)),
             menu_pinned: Arc::new(AtomicBool::new(false)),
+            menu_custom_size: Arc::new(Mutex::new(None)),
+            menu_resize_anchor: Arc::new(Mutex::new(None)),
             live_creating: Arc::new(AtomicBool::new(false)),
             menu_close_gen: Arc::new(AtomicU64::new(0)),
             wardrobe_close_gen: Arc::new(AtomicU64::new(0)),
@@ -11989,6 +12084,9 @@ pub fn run() {
             close_context_menu,
             open_companion_panel,
             hide_companion_panel_briefly,
+            begin_menu_manual_resize,
+            step_menu_manual_resize,
+            end_menu_manual_resize,
             open_cat_studio_window,
             close_cat_studio_window,
             set_companion_pinned,

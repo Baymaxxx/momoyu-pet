@@ -3067,6 +3067,126 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
+  /**
+   * Travel leisure state (e.g. Travel Frog): keeps the live desktop cat fully visible
+   * in a relaxed vacation mood with a hand-drawn woven straw sunhat & gentle drifting music note.
+   */
+  private drawTravelLeisure2D(
+    ctx: CanvasRenderingContext2D,
+    hcx: number,
+    hcy: number,
+    crownRelY: number,
+    tilt: number,
+    elapsed: number,
+  ): void {
+    const cx = hcx - crownRelY * Math.sin(tilt);
+    const cy = hcy + crownRelY * Math.cos(tilt);
+    const sway = Math.sin(elapsed * 1.45) * 0.04;
+
+    ctx.save();
+    ctx.translate(cx + 1, cy - 6);
+    ctx.rotate(tilt * 0.92 + sway - 0.06);
+
+    // Subtle soft shadow under straw brim
+    ctx.fillStyle = 'rgba(72, 46, 20, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(0, 3.2, 23, 5.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Woven straw brim
+    const brimGrad = ctx.createLinearGradient(-24, -4, 24, 6);
+    brimGrad.addColorStop(0, '#f8e5b4');
+    brimGrad.addColorStop(0.55, '#eccb82');
+    brimGrad.addColorStop(1, '#dcb264');
+    ctx.fillStyle = brimGrad;
+    ctx.strokeStyle = '#73502b';
+    ctx.lineWidth = 1.45;
+    ctx.beginPath();
+    ctx.ellipse(0, 1.8, 24.5, 5.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rounded crown dome
+    const domeGrad = ctx.createLinearGradient(-12, -16, 12, 2);
+    domeGrad.addColorStop(0, '#fbf0cc');
+    domeGrad.addColorStop(0.6, '#efd08a');
+    domeGrad.addColorStop(1, '#d9ac5b');
+    ctx.fillStyle = domeGrad;
+    ctx.beginPath();
+    ctx.moveTo(-13.5, 1.2);
+    ctx.quadraticCurveTo(-12.8, -12.8, 0, -13.2);
+    ctx.quadraticCurveTo(12.8, -12.8, 13.5, 1.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Delicate straw weave lines
+    ctx.strokeStyle = 'rgba(136, 94, 42, 0.24)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(0, -4.5, 9.5, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -1.2, 11.4, Math.PI * 1.08, Math.PI * 1.92);
+    ctx.stroke();
+
+    // Warm sunset-apricot hat ribbon
+    ctx.fillStyle = '#e46835';
+    ctx.strokeStyle = '#8c3917';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-13.6, 0.8);
+    ctx.quadraticCurveTo(0, 4.2, 13.6, 0.8);
+    ctx.lineTo(13.0, -3.1);
+    ctx.quadraticCurveTo(0, 0.2, -13.0, -3.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Soft fluttering ribbon tails on right side
+    const tailWag = Math.sin(elapsed * 2.2) * 1.6;
+    ctx.strokeStyle = '#e46835';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(12.8, -0.4);
+    ctx.quadraticCurveTo(18.5, 1.2 + tailWag * 0.5, 21.5, 6.2 + tailWag);
+    ctx.moveTo(12.6, 0.6);
+    ctx.quadraticCurveTo(16.2, 4.2 + tailWag * 0.4, 17.6, 8.8 + tailWag * 0.7);
+    ctx.stroke();
+    ctx.restore();
+
+    // Gentle drifting golden music note (periodic, subtle, never blocks face)
+    const cycle = (elapsed * 0.38) % 1;
+    const noteAlpha =
+      cycle < 0.22
+        ? cycle / 0.22
+        : cycle > 0.72
+          ? Math.max(0, (1 - cycle) / 0.28)
+          : 1;
+    if (noteAlpha > 0.04) {
+      const floatX = cx + 28 + Math.sin(cycle * Math.PI * 2) * 3.5;
+      const floatY = cy - 16 - cycle * 15;
+      ctx.save();
+      ctx.globalAlpha = noteAlpha * 0.78;
+      ctx.translate(floatX, floatY);
+      ctx.rotate(-0.12 + Math.sin(cycle * Math.PI * 2) * 0.12);
+      ctx.fillStyle = '#e46835';
+      ctx.strokeStyle = '#e46835';
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.ellipse(-2, 3.6, 2.7, 2.0, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0.4, 3.2);
+      ctx.lineTo(0.4, -5.6);
+      ctx.quadraticCurveTo(4.6, -4.4, 4.8, -1.6);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   public isFishing2DSceneActive(): boolean {
     return Boolean(this.fishing2dHook && !this.treatActive);
   }
@@ -5352,6 +5472,7 @@ export class KuroCatEngine {
             ? Math.tanh((this.treatTipX - this.catCenterX) / 110) * 0.14
             : 0;
     const thinkTilt = this.thinkAmt > 0.005 ? (0.11 + Math.sin(this.thinkPhase) * 0.03) * this.thinkAmt : 0;
+    const leisureTilt = this.presenceAway ? Math.sin(this.elapsed * 1.45) * 0.058 : 0;
     const desiredHeadTilt =
       this.typingSway * 0.18 +
       this.typingHunch * (this.strikeRock * 0.065 - 0.02) +
@@ -5365,18 +5486,19 @@ export class KuroCatEngine {
       scruffTilt +
       dizzySway +
       treatTilt +
-      thinkTilt;
+      thinkTilt +
+      leisureTilt;
     this.headTilt = this.headTiltSpring.step(desiredHeadTilt, dt) + wakeShake + this.boopShake + dizzyRecoveryShake;
 
     this.petEnergy = Math.max(0, this.petEnergy - dt * (this.cursorOverCat ? 0.22 : 1.15));
     this.lastDt = dt;
+    const leisureSquint =
+      this.presenceAway && this.typingHunch < 0.15 && Math.sin(this.elapsed * 1.05) > 0.62 ? 0.85 : 0;
     const wantSquint =
-      (this.petEnergy > 0.3 || this.chinAmount > 0.25 || this.kneadAmount > 0.3) &&
-      !this.isCross &&
-      !scruffWanted &&
-      !boopActive &&
-      !dizzyActive
-        ? 1
+      !this.isCross && !scruffWanted && !boopActive && !dizzyActive
+        ? this.petEnergy > 0.3 || this.chinAmount > 0.25 || this.kneadAmount > 0.3
+          ? 1
+          : leisureSquint
         : 0;
     this.squintAmount += (wantSquint - this.squintAmount) * (1 - Math.exp(-12 * dt));
     const wantPrivacy = this.privacyMode ? 1 : 0;
@@ -6284,7 +6406,11 @@ export class KuroCatEngine {
         ctx.translate(-pivotX, -pivotY);
       }
       anime.renderBody(ctx, now, layout, peekP);
-      if (this.crownVisible && !this.privacyMode && !this.treatActive && peekP < 0.35) {
+      if (this.presenceAway && !this.privacyMode && !this.treatActive && peekP < 0.35) {
+        const headCenter = this.spinePoint(0.24, breath);
+        const crownRelY = this.spinePoint(0.11, breath).y - headCenter.y;
+        this.drawTravelLeisure2D(ctx, headCenter.x + purrShift, headCenter.y, crownRelY, this.headTilt, this.elapsed);
+      } else if (this.crownVisible && !this.privacyMode && !this.treatActive && peekP < 0.35) {
         const anchor = anime.getDesktopCrownAnchor(now, layout);
         drawGoldenCrown2D(ctx, anchor.x, anchor.y - 8, anchor.tilt, this.elapsed * 2.2, 0.92);
       } else if (this.santaHatVisible && !this.privacyMode && !this.treatActive && peekP < 0.35) {
@@ -6477,7 +6603,11 @@ export class KuroCatEngine {
         ctx.translate(-pivotX, -pivotY);
       }
       this.plazaSprite2d.renderBody(ctx, spriteState);
-      if (this.crownVisible && !this.privacyMode && !this.treatActive && peekP < 0.35) {
+      if (this.presenceAway && !this.privacyMode && !this.treatActive && peekP < 0.35) {
+        const headCenter = this.spinePoint(0.24, breath);
+        const crownRelY = this.spinePoint(0.11, breath).y - headCenter.y;
+        this.drawTravelLeisure2D(ctx, headCenter.x + purrShift, headCenter.y, crownRelY, this.headTilt, this.elapsed);
+      } else if (this.crownVisible && !this.privacyMode && !this.treatActive && peekP < 0.35) {
         const anchor = this.plazaSprite2d.getCrownAnchor();
         drawGoldenCrown2D(ctx, anchor.x, anchor.y - 6, anchor.tilt, this.elapsed * 2.2, 0.9);
       } else if (this.santaHatVisible && !this.privacyMode && !this.treatActive && peekP < 0.35) {
@@ -6651,15 +6781,8 @@ export class KuroCatEngine {
       }
     }
 
-    // When a plugin sets the cat to `away` (e.g. Travel Frog), keep the 65 keyboard & mouse crisp
-    // and leave two delicate pawprints on the empty seat instead of a blurred cat silhouette.
-    if (this.presenceAway) {
-      this.drawEmptySeatPawprints(ctx);
-      ctx.restore();
-      return;
-    }
-
     // Apply Edge-Peek transform to cat + paws + FX so ONLY the cat head & gripping paws peek cleanly from the screen border!
+    // Note: during travel leisure mode (`this.presenceAway`), keep the live cat fully visible in relaxed vacation mood.
     ctx.save();
     if (fishingRc && fishingRc.catShiftY !== 0) {
       ctx.translate(0, fishingRc.catShiftY);
@@ -6733,7 +6856,11 @@ export class KuroCatEngine {
 
     // Layer 4.5: Alive cat comic FX (anger 💢 mark, tail-slam starburst & dust puffs, sleepy Zzz, chin hearts, groom sparkles)
     if (!fishingRc) {
-      if (this.crownVisible && !this.privacyMode && !this.treatActive && peekP < 0.35) {
+      if (this.presenceAway && !this.privacyMode && !this.treatActive && peekP < 0.35) {
+        const headCenter = this.spinePoint(0.24, breath);
+        const crownRelY = this.spinePoint(0.11, breath).y - headCenter.y;
+        this.drawTravelLeisure2D(ctx, headCenter.x + purrShift, headCenter.y, crownRelY, this.headTilt, this.elapsed);
+      } else if (this.crownVisible && !this.privacyMode && !this.treatActive && peekP < 0.35) {
         const headCenter = this.spinePoint(0.24, breath);
         const crownRelY = this.spinePoint(0.11, breath).y - headCenter.y;
         const hcx = headCenter.x + purrShift;

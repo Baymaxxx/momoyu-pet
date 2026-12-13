@@ -12,6 +12,7 @@ const BROWSER_FALLBACK_KV_PREFIX = 'momoyu_plugin_kv_v1_';
  */
 const BUILTIN_LAZY_LOADERS: Record<string, () => Promise<{ default: MomoyuPluginModule }>> = {
   'travel-frog': () => import('./travelFrogPlugin'),
+  'lunch-wheel': () => import('./lunchWheelPlugin'),
   'focus-timer': () => import('./focusTimerPlugin'),
   'cat-image-studio': () => import('./catImageStudioPlugin'),
   'paper-pdf-workshop': () => import('./paperPdfWorkshopPlugin'),
@@ -44,9 +45,20 @@ export const BUILTIN_TOOLBOX_CATALOG: ToolboxPluginMeta[] = [
     id: 'travel-frog',
     version: '1.0.0',
     name: '旅行小背包',
-    subtitle: '给猫收拾行囊出门采风，留张工位便利贴并随机寄回暖纸明信片与手信',
+    subtitle: '给猫戴上小草帽悠闲采风，桌面保持活猫陪伴并随机寄回暖纸明信片与手信',
     badge: '新玩法',
     iconKey: 'backpack',
+    delivery: 'builtin-lazy',
+    sizeHint: '随取随用 · 极轻道具',
+    hasBuiltinChunk: true,
+  },
+  {
+    id: 'lunch-wheel',
+    version: '1.0.0',
+    name: '今天中午吃什么',
+    subtitle: '治好打工人干饭选择困难：四类场景随心摇签，支持划掉忌口与添加楼下常吃小店',
+    badge: '干饭神器',
+    iconKey: 'lunch',
     delivery: 'builtin-lazy',
     sizeHint: '随取随用 · 极轻道具',
     hasBuiltinChunk: true,
@@ -228,9 +240,9 @@ export function buildMergedToolboxCatalog(snap: PluginSystemSnapshot): ToolboxPl
     byId.set(remote.id, {
       id: remote.id,
       version: remote.version || existing?.version || '1.0.0',
-      name: remote.name || existing?.name || remote.id,
-      subtitle: remote.subtitle || existing?.subtitle || '按需扩展道具',
-      badge: remote.badge || existing?.badge || '扩展',
+      name: (!useOta && existing?.name) || remote.name || existing?.name || remote.id,
+      subtitle: (!useOta && existing?.subtitle) || remote.subtitle || existing?.subtitle || '按需扩展道具',
+      badge: (!useOta && existing?.badge) || remote.badge || existing?.badge || '扩展',
       iconKey: remote.iconKey || existing?.iconKey || 'spark',
       delivery: useOta ? 'signed-ota' : 'builtin-lazy',
       sizeHint:

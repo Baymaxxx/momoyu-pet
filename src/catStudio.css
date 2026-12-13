@@ -45,6 +45,126 @@
   --st-scroll: rgba(255, 228, 198, 0.22);
 }
 
+:root[data-momoyu-theme="matcha"] {
+  --st-paper: #f1f5ec;
+  --st-card: #ffffff;
+  --st-soft: #e4ecdc;
+  --st-soft-hover: #d8e4cd;
+  --st-stage: #e9f1e2;
+  --st-border: rgba(52, 84, 58, 0.14);
+  --st-border-strong: rgba(52, 84, 58, 0.24);
+  --st-ink: #1f2b22;
+  --st-ink-2: #5a6d5e;
+  --st-ink-3: #7e9282;
+  --st-accent: #3b7a57;
+  --st-accent-hover: #2f6547;
+  --st-accent-text: #2a6042;
+  --st-accent-soft: #e1f0e6;
+  --st-accent-ring: rgba(59, 122, 87, 0.28);
+  --st-shadow: 0 4px 14px rgba(38, 66, 44, 0.06);
+  --st-scroll: rgba(52, 84, 58, 0.22);
+}
+
+:root[data-momoyu-theme="sakura"] {
+  --st-paper: #fcf2f4;
+  --st-card: #ffffff;
+  --st-soft: #f5e3e8;
+  --st-soft-hover: #ecd5dc;
+  --st-stage: #f8e9ee;
+  --st-border: rgba(132, 66, 86, 0.14);
+  --st-border-strong: rgba(132, 66, 86, 0.24);
+  --st-ink: #321f26;
+  --st-ink-2: #7a5c66;
+  --st-ink-3: #9d7f89;
+  --st-accent: #c94b6d;
+  --st-accent-hover: #b33c5d;
+  --st-accent-text: #a83455;
+  --st-accent-soft: #fbe5ec;
+  --st-accent-ring: rgba(201, 75, 109, 0.28);
+  --st-shadow: 0 4px 14px rgba(124, 54, 76, 0.06);
+  --st-scroll: rgba(132, 66, 86, 0.22);
+}
+
+:root[data-momoyu-theme="mist"] {
+  --st-paper: #eff4f9;
+  --st-card: #ffffff;
+  --st-soft: #e1eaf3;
+  --st-soft-hover: #d4e0ec;
+  --st-stage: #e6eef7;
+  --st-border: rgba(48, 78, 110, 0.14);
+  --st-border-strong: rgba(48, 78, 110, 0.24);
+  --st-ink: #1b2735;
+  --st-ink-2: #576a7e;
+  --st-ink-3: #7d90a3;
+  --st-accent: #2e6b9e;
+  --st-accent-hover: #245782;
+  --st-accent-text: #215480;
+  --st-accent-soft: #e0edf8;
+  --st-accent-ring: rgba(46, 107, 158, 0.28);
+  --st-shadow: 0 4px 14px rgba(34, 62, 92, 0.06);
+  --st-scroll: rgba(48, 78, 110, 0.22);
+}
+
+:root[data-momoyu-theme="midnight"] {
+  --st-paper: #141b26;
+  --st-card: #1d2636;
+  --st-soft: #263247;
+  --st-soft-hover: #303e56;
+  --st-stage: #192231;
+  --st-border: rgba(190, 214, 248, 0.12);
+  --st-border-strong: rgba(190, 214, 248, 0.22);
+  --st-ink: #edf3fc;
+  --st-ink-2: #9db0cb;
+  --st-ink-3: #6f829d;
+  --st-accent: #5e97eb;
+  --st-accent-hover: #73a6f0;
+  --st-accent-text: #8bb8fa;
+  --st-accent-soft: rgba(94, 151, 235, 0.20);
+  --st-accent-ring: rgba(94, 151, 235, 0.34);
+  --st-shadow: 0 6px 18px rgba(0, 0, 0, 0.30);
+  --st-scroll: rgba(190, 214, 248, 0.22);
+}
+
+:root[data-momoyu-theme="osmanthus"] {
+  --st-paper: #fbf4e3;
+  --st-card: #fffdf7;
+  --st-soft: #f2e5cb;
+  --st-soft-hover: #e8d8b6;
+  --st-stage: #f6ead2;
+  --st-border: rgba(128, 86, 26, 0.14);
+  --st-border-strong: rgba(128, 86, 26, 0.24);
+  --st-ink: #322412;
+  --st-ink-2: #765e40;
+  --st-ink-3: #998160;
+  --st-accent: #b86b14;
+  --st-accent-hover: #9f5a0d;
+  --st-accent-text: #8c4d07;
+  --st-accent-soft: #faecd5;
+  --st-accent-ring: rgba(184, 107, 20, 0.28);
+  --st-shadow: 0 4px 14px rgba(120, 78, 18, 0.06);
+  --st-scroll: rgba(128, 86, 26, 0.22);
+}
+
+:root[data-momoyu-theme="forest"] {
+  --st-paper: #15201b;
+  --st-card: #1d2b24;
+  --st-soft: #26372f;
+  --st-soft-hover: #30443b;
+  --st-stage: #192520;
+  --st-border: rgba(190, 232, 206, 0.12);
+  --st-border-strong: rgba(190, 232, 206, 0.22);
+  --st-ink: #edf6f0;
+  --st-ink-2: #9db9aa;
+  --st-ink-3: #708d7d;
+  --st-accent: #4faa76;
+  --st-accent-hover: #61bc87;
+  --st-accent-text: #7ed4a1;
+  --st-accent-soft: rgba(79, 170, 118, 0.20);
+  --st-accent-ring: rgba(79, 170, 118, 0.34);
+  --st-shadow: 0 6px 18px rgba(0, 0, 0, 0.30);
+  --st-scroll: rgba(190, 232, 206, 0.22);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -248,6 +368,7 @@ body {
 .st-live-canvas {
   width: 100%;
   height: 100%;
+  object-fit: contain;
   display: block;
   cursor: pointer;
 }
@@ -366,16 +487,21 @@ body {
   align-items: center;
 }
 
-/* Recipe Code Drawer */
+/* Recipe Code Drawer (floating warm-paper overlay so live cat stage NEVER squishes!) */
 .st-recipe-box {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 44px;
+  z-index: 14;
   background: var(--st-card);
   border: 1px solid var(--st-border-strong);
-  border-radius: 14px;
-  padding: 9px 11px;
+  border-radius: 16px;
+  padding: 11px 12px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  box-shadow: var(--st-shadow);
+  gap: 8px;
+  box-shadow: 0 14px 32px rgba(39, 32, 27, 0.20);
 }
 
 .st-recipe-head {

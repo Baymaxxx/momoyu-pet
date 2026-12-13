@@ -12,6 +12,7 @@ import itemStampBoxUrl from '../assets/atelier/items/stamp-box.webp';
 import itemLampUrl from '../assets/atelier/items/lamp.webp';
 import itemCalendarUrl from '../assets/atelier/items/calendar.webp';
 import itemWeatherUrl from '../assets/atelier/items/weather.webp';
+import itemLunchWheelUrl from '../assets/atelier/items/lunch-wheel.webp';
 import stampHeadphonesUrl from '../assets/atelier/stamps/headphones.webp';
 import stampCoffeeUrl from '../assets/atelier/stamps/move_coffee.webp';
 import stampGoldenUrl from '../assets/atelier/stamps/breed_golden_chinchilla.webp';
@@ -45,6 +46,7 @@ export const ATELIER_TOOL_ART = {
   lamp: itemLampUrl,
   calendar: itemCalendarUrl,
   weather: itemWeatherUrl,
+  lunch: itemLunchWheelUrl,
 };
 
 export const ATELIER_STAMP_ART: Record<string, string> = {
@@ -232,6 +234,8 @@ export const ATELIER_ICONS = {
   sound: `<svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="M4 8H7.2L11.4 4.5V15.5L7.2 12H4V8Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.2 7.2C15.4 8.4 15.4 11.6 14.2 12.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
   mute: `<svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="M4 8H7.2L11.4 4.5V15.5L7.2 12H4V8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14 8L17 12M17 8L14 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
   moon: `<svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="M15.4 12.9A6.4 6.4 0 0 1 7.1 4.6a6.4 6.4 0 1 0 8.3 8.3Z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
+  bell: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M18 8a6 6 0 1 0-12 0c0 6-2.5 7.5-2.5 8.5h17C20.5 15.5 18 14 18 8Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.6 19.2a2.6 2.6 0 0 0 4.8 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>`,
+  bellOff: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M9.6 4.5A6 6 0 0 1 18 10c0 2.3.5 4 1.1 5.2M6.4 8.2C6.1 9 6 9.8 6 10.6c0 4.3-2 5.4-2.5 6.4h12.2" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.6 19.6a2.6 2.6 0 0 0 4.8 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M3.5 3.5 20.5 20.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
   pin: `<svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="M7.5 3.5H12.5L11.7 8.5L14.3 11.2V12.5H5.7V11.2L8.3 8.5L7.5 3.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 12.5V17" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
   gear: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M10.3 2.4h3.4l.7 2.5a7.7 7.7 0 0 1 2 .8l2.2-1.3 2.4 2.4-1.3 2.2c.3.6.6 1.3.8 2l2.5.7v3.4l-2.5.7c-.2.7-.5 1.4-.8 2l1.3 2.2-2.4 2.4-2.2-1.3c-.6.3-1.3.6-2 .8l-.7 2.5h-3.4l-.7-2.5a7.7 7.7 0 0 1-2-.8l-2.2 1.3-2.4-2.4 1.3-2.2a7.7 7.7 0 0 1-.8-2L1 13.7v-3.4l2.5-.7c.2-.7.5-1.4.8-2L3 5.4 5.4 3l2.2 1.3c.6-.3 1.3-.6 2-.8l.7-2.5Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.1" fill="var(--cp-card, #FAF6EF)" stroke="currentColor" stroke-width="1.8"/></svg>`,
   gift: `<svg width="15" height="15" viewBox="0 0 20 20" fill="none"><rect x="3" y="8.2" width="14" height="8.6" rx="2.2" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.5"/><path d="M2.2 6.5C2.2 5.7 2.8 5.1 3.6 5.1H16.4C17.2 5.1 17.8 5.7 17.8 6.5V8.2H2.2V6.5Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5"/><path d="M10 5.1V16.8" stroke="currentColor" stroke-width="1.5"/><path d="M10 5.1C9.5 3.3 7.9 2.4 6.7 3.1C5.6 3.7 6.2 5.1 8.2 5.1H10ZM10 5.1C10.5 3.3 12.1 2.4 13.3 3.1C14.4 3.7 13.8 5.1 11.8 5.1H10Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>`,

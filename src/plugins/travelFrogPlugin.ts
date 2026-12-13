@@ -435,7 +435,7 @@ async function startTrip(host: MomoyuPluginHost): Promise<void> {
   await host.pet.setDesktopMail(null);
   await syncAwayPresence(host, trip);
   host.pet.playSound('bell');
-  host.pet.showToast(`小猫背上「${trip.gear}」出发去${chosen.city}啦！桌面上已贴好暖纸便利贴`);
+  host.pet.showToast(`小猫戴上小草帽去${chosen.city}悠闲采风啦！寄回明信片立刻喊你`);
   host.ui.requestRerender();
 }
 

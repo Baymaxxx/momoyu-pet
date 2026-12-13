@@ -4173,9 +4173,7 @@ function closeContextMenu(): void {
     syncWindowInteractiveState();
     syncWin7OverlayFn?.(false);
   }
-  if (isTauriRuntime) {
-    void invoke('close_context_menu').catch(() => {});
-  }
+  // Persistent companion panel closes only via explicit × button or tray toggle, never via passive main-window events.
 }
 
 function openContextMenu(clientX: number, clientY: number): void {

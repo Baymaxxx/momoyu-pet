@@ -7,7 +7,7 @@ use block2::RcBlock;
 use objc2::MainThreadMarker;
 use objc2_app_kit::{
     NSApplication, NSApplicationDidChangeScreenParametersNotification, NSEvent,
-    NSFloatingWindowLevel, NSModalPanelWindowLevel, NSNormalWindowLevel, NSScreen,
+    NSFloatingWindowLevel, NSNormalWindowLevel, NSScreen,
     NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior as Behavior, NSWorkspace,
     NSWorkspaceDidWakeNotification, NSWorkspaceSessionDidBecomeActiveNotification,
 };
@@ -1869,7 +1869,9 @@ fn configure_menu_native_window(native: &NSWindow) {
     // `NSModalPanelWindowLevel` (8): strictly above normal apps (0) and `"main"` while menu is
     // open (`NSFloatingWindowLevel` = 3), yet strictly below macOS built-in SCIM IME candidates
     // (~20), menu bar (24), third-party IMK IMEs (25), and native `<select>` popups (101) (#168).
-    native.setLevel(NSModalPanelWindowLevel);
+    // Keep companion panel above desktop cat (NSFloatingWindowLevel=3) and normal apps (0),
+    // while allowing Cat Studio / native open panels to float cleanly above it without closing it.
+    native.setLevel(NSFloatingWindowLevel);
     native.setHidesOnDeactivate(false);
 }
 
@@ -1940,12 +1942,19 @@ pub fn present_menu_window(
                         vis.size.width,
                         vis.size.height,
                     );
+                    let (want_w, want_h) = app
+                        .state::<AppState>()
+                        .menu_custom_size
+                        .lock()
+                        .ok()
+                        .and_then(|g| *g)
+                        .unwrap_or((crate::SIDE_MENU_LOGICAL_W, crate::SIDE_MENU_MAX_LOGICAL_H));
                     let (ox, oy, mw, mh) = crate::compute_macos_tray_menu_frame_appkit(
                         (ax as f64, ay as f64),
                         full,
                         visible,
-                        crate::SIDE_MENU_LOGICAL_W,
-                        crate::SIDE_MENU_MAX_LOGICAL_H,
+                        want_w,
+                        want_h,
                         10.0,
                     );
                     native.setFrame_display(
@@ -1977,6 +1986,168 @@ pub fn activate_menu_window(window: &WebviewWindow) {
 
 pub fn is_menu_still_focused(window: &WebviewWindow) -> bool {
     with_native_window(window, |_, native| native.isKeyWindow()).unwrap_or(false)
+}
+
+static MENU_RESIZE_GEN: AtomicU64 = AtomicU64::new(0);
+
+/// Applies a logical resize delta `(dx, dy)` (CSS screen coordinates: right+, down+) to the
+/// macOS AppKit `NSWindow` frame anchored at `(fx, fy, fw, fh)` (AppKit bottom-left Y-up coords).
+pub fn apply_native_window_resize_delta(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    dir: &str,
+    fx: f64,
+    fy: f64,
+    fw: f64,
+    fh: f64,
+    dx: f64,
+    dy: f64,
+) -> (f64, f64, f64, f64) {
+    let has_e = dir.contains("East");
+    let has_w = dir.contains("West");
+    let has_n = dir.contains("North");
+    let has_s = dir.contains("South");
+
+    let mut nx = fx;
+    let mut nw = fw;
+    if has_e {
+        nw = (fw + dx).clamp(320.0, 960.0);
+    } else if has_w {
+        nw = (fw - dx).clamp(320.0, 960.0);
+        nx = fx + (fw - nw);
+    }
+
+    // AppKit Y points UP; CSS dy points DOWN: dragging South (dy > 0) grows height while pinning top (fy + fh).
+    let mut ny = fy;
+    let mut nh = fh;
+    if has_s {
+        nh = (fh + dy).clamp(440.0, 920.0);
+        ny = (fy + fh) - nh;
+    } else if has_n {
+        nh = (fh - dy).clamp(440.0, 920.0);
+        ny = fy;
+    }
+
+    let win_c = window.clone();
+    let app_c = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let _ = with_native_window(&win_c, |_, native| {
+            native.setFrame_display(
+                NSRect::new(NSPoint::new(nx, ny), NSSize::new(nw, nh)),
+                true,
+            );
+        });
+        if let Ok(mut g) = app_c.state::<AppState>().menu_custom_size.lock() {
+            *g = Some((nw, nh));
+        }
+    });
+    (nx, ny, nw, nh)
+}
+
+/// Starts smooth ~80Hz native macOS resize tracking via `NSEvent::mouseLocation()` and
+/// `NSEvent::pressedMouseButtons()` and returns the initial AppKit frame `(fx, fy, fw, fh)`
+/// so synthetic/accessibility drags can also drive the exact same AppKit frame path seamlessly.
+pub fn start_native_window_resize(
+    app: AppHandle,
+    window: WebviewWindow,
+    dir: String,
+) -> Result<(f64, f64, f64, f64), String> {
+    let gen = MENU_RESIZE_GEN.fetch_add(1, Ordering::AcqRel) + 1;
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Option<(f64, f64, f64, f64, f64, f64)>>(1);
+    let win_init = window.clone();
+    app.run_on_main_thread(move || {
+        let res = with_native_window(&win_init, |_, native| {
+            let f = native.frame();
+            let pt = NSEvent::mouseLocation();
+            (f.origin.x, f.origin.y, f.size.width, f.size.height, pt.x, pt.y)
+        });
+        let _ = tx.send(res);
+    })
+    .map_err(|e| e.to_string())?;
+
+    let Some((fx, fy, fw, fh, mx0, my0)) = rx.recv_timeout(Duration::from_millis(500)).ok().flatten()
+    else {
+        return Err("could not read initial macOS menu window frame".into());
+    };
+
+    let dir_bg = dir.clone();
+    std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        let mut last_delta = (0.0f64, 0.0f64);
+        loop {
+            if MENU_RESIZE_GEN.load(Ordering::Acquire) != gen {
+                break;
+            }
+            if started.elapsed() > Duration::from_secs(20) {
+                break;
+            }
+            let (step_tx, step_rx) = std::sync::mpsc::sync_channel::<(bool, f64, f64)>(1);
+            let app_c = app.clone();
+            let win_c = window.clone();
+            let dir_c = dir_bg.clone();
+            let elapsed_ms = started.elapsed().as_millis() as u64;
+            let prev_d = last_delta;
+            let queued = app.run_on_main_thread(move || {
+                let buttons = NSEvent::pressedMouseButtons();
+                let left_down = (buttons & 1) != 0;
+                let cur = NSEvent::mouseLocation();
+                let dx = cur.x - mx0;
+                // Convert AppKit Y-up delta to CSS Y-down delta
+                let dy = -(cur.y - my0);
+                let moved = (dx - prev_d.0).abs() >= 0.5 || (dy - prev_d.1).abs() >= 0.5;
+                if moved && (dx.abs() >= 0.5 || dy.abs() >= 0.5) {
+                    let has_e = dir_c.contains("East");
+                    let has_w = dir_c.contains("West");
+                    let has_n = dir_c.contains("North");
+                    let has_s = dir_c.contains("South");
+                    let mut nx = fx;
+                    let mut nw = fw;
+                    if has_e {
+                        nw = (fw + dx).clamp(320.0, 960.0);
+                    } else if has_w {
+                        nw = (fw - dx).clamp(320.0, 960.0);
+                        nx = fx + (fw - nw);
+                    }
+                    let mut ny = fy;
+                    let mut nh = fh;
+                    if has_s {
+                        nh = (fh + dy).clamp(440.0, 920.0);
+                        ny = (fy + fh) - nh;
+                    } else if has_n {
+                        nh = (fh - dy).clamp(440.0, 920.0);
+                        ny = fy;
+                    }
+                    let _ = with_native_window(&win_c, |_, native| {
+                        native.setFrame_display(
+                            NSRect::new(NSPoint::new(nx, ny), NSSize::new(nw, nh)),
+                            true,
+                        );
+                    });
+                    if let Ok(mut g) = app_c.state::<AppState>().menu_custom_size.lock() {
+                        *g = Some((nw, nh));
+                    }
+                }
+                let keep_going = left_down || elapsed_ms < 60;
+                let _ = step_tx.send((keep_going, dx, dy));
+            });
+            if queued.is_err() {
+                break;
+            }
+            let (keep_going, dx, dy) = step_rx
+                .recv_timeout(Duration::from_millis(200))
+                .unwrap_or((false, prev_d.0, prev_d.1));
+            last_delta = (dx, dy);
+            if !keep_going {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(12));
+        }
+    });
+    Ok((fx, fy, fw, fh))
+}
+
+pub fn stop_native_window_resize() {
+    MENU_RESIZE_GEN.fetch_add(1, Ordering::AcqRel);
 }
 
 /// Clears AppKit's stuck blue highlight on `NSStatusBarButton` / `NSStatusBarWindow`

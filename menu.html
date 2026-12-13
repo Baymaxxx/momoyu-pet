@@ -18,8 +18,8 @@
         </button>
 
         <div class="cp-header-acts">
-          <button type="button" class="cp-round-btn" id="btn-header-dnd" title="免打扰（开启后桌面猫亮淡金弯月）" aria-label="免打扰"></button>
-          <button type="button" class="cp-round-btn" id="btn-header-settings" title="设置、主题与隐私统计" aria-label="系统设置"></button>
+          <button type="button" class="cp-round-btn" id="btn-header-dnd" title="开启免打扰（暂停桌面来访弹窗）" aria-label="免打扰"></button>
+          <button type="button" class="cp-round-btn" id="btn-header-settings" title="偏好设置与主题" aria-label="系统设置"></button>
           <button type="button" class="cp-round-btn" id="btn-header-close" title="收起面板" aria-label="收起面板"></button>
         </div>
       </header>
@@ -28,8 +28,8 @@
 
       <nav class="cp-tabs cp-tabs-3" id="cp-tabs" role="tablist" aria-label="摸摸鱼主切换">
         <button type="button" class="cp-tab active" data-tab="friends" id="tab-btn-friends" role="tab" aria-selected="true"></button>
-        <button type="button" class="cp-tab" data-tab="cats" id="tab-btn-cats" role="tab" aria-selected="false"></button>
         <button type="button" class="cp-tab" data-tab="toolbox" id="tab-btn-toolbox" role="tab" aria-selected="false"></button>
+        <button type="button" class="cp-tab" data-tab="cats" id="tab-btn-cats" role="tab" aria-selected="false"></button>
       </nav>
 
       <main class="cp-body" id="cp-body"></main>
@@ -41,6 +41,16 @@
           <button type="button" class="cp-quit-btn" id="btn-quit-app">退出</button>
         </div>
       </footer>
+
+      <!-- Resizable edge & corner handles (smooth native Tauri window resize on macOS & Windows) -->
+      <div class="cp-resize-edge n" data-resize="North" aria-hidden="true"></div>
+      <div class="cp-resize-edge s" data-resize="South" aria-hidden="true"></div>
+      <div class="cp-resize-edge e" data-resize="East" aria-hidden="true"></div>
+      <div class="cp-resize-edge w" data-resize="West" aria-hidden="true"></div>
+      <div class="cp-resize-corner nw" data-resize="NorthWest" aria-hidden="true"></div>
+      <div class="cp-resize-corner ne" data-resize="NorthEast" aria-hidden="true"></div>
+      <div class="cp-resize-corner sw" data-resize="SouthWest" aria-hidden="true"></div>
+      <div class="cp-resize-corner se" data-resize="SouthEast" title="拖拽边角调整窗口大小" aria-hidden="true"></div>
     </div>
 
     <script type="module" src="/src/companionMain.ts"></script>

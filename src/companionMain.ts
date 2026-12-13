@@ -4,6 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   initAppleTheme,
   loadAppleThemePreference,
+  MOMOYU_THEME_OPTIONS,
   saveAndBroadcastAppleTheme,
   type AppleThemePreference,
 } from './appleTheme';
@@ -16,7 +17,6 @@ import {
   ATELIER_CAT_CATALOG,
   ATELIER_ICONS,
   ATELIER_PROP_ART,
-  ATELIER_STAGE_ART,
   ATELIER_STAMP_ART,
   ATELIER_TOOL_ART,
   CUSTOM_CAT_ID,
@@ -50,8 +50,6 @@ import {
 import {
   fetchPluginPopularityStats,
   formatPopularityBadge,
-  isAnalyticsEnabled,
-  setAnalyticsEnabled,
   trackEvent,
   type PluginPopularityRecord,
 } from './analytics/telemetry';
@@ -240,14 +238,21 @@ let roomMessages: ChatMessage[] = [];
 let coachMessages: ChatMessage[] = [
   { id: 'c1', mine: false, body: '嗨！我是小橘官猫，先拿我练练手：点上方「捣蛋」或「投喂」，凑满 30 互动值免费戴墨镜！', kind: 'text', createdAt: '' },
 ];
-let pinned = false;
 let editingMyName = false;
+let localDndFallback = (() => {
+  try {
+    return window.localStorage.getItem('momoyu_social_dnd') === '1';
+  } catch {
+    return false;
+  }
+})();
 let showAllBreeds = false;
 let toolboxQuery = '';
 let toolboxSort: 'hot' | 'new' | 'installed' = 'hot';
 let pluginStats: Record<string, PluginPopularityRecord> = {};
 let pluginStatsLoadedAt = 0;
 let emptySearchTimer: number | null = null;
+let scaleInputTimer: number | null = null;
 const dismissedMissedPeerIds = new Set<string>();
 let pendingUpdate: UpdateInfo | null = null;
 let hotStatus: HotUpdateStatus | null = null;
@@ -262,12 +267,19 @@ let lastHomeFetchAt = 0;
 let lastSummarySig = '';
 let toastTimer: number | null = null;
 
-// Room live theater & 60s co-typing state
-let theaterReceipt = '双猫在线 · 点下方立刻同屏演播';
-let theaterReceiptState: 'idle' | 'sending' | 'delivered' = 'idle';
-let theaterPeerPop = '';
-let theaterTimerA: number | null = null;
-let theaterTimerB: number | null = null;
+// Pet scale UI slider maps 0%–100% linearly to native 0.20–0.60
+const PET_SCALE_MIN = 0.2;
+const PET_SCALE_MAX = 0.6;
+function scaleToSliderPct(scale: number): number {
+  const clamped = Math.max(PET_SCALE_MIN, Math.min(PET_SCALE_MAX, scale));
+  return Math.round(((clamped - PET_SCALE_MIN) / (PET_SCALE_MAX - PET_SCALE_MIN)) * 100);
+}
+function sliderPctToScale(pct: number): number {
+  const clamped = Math.max(0, Math.min(100, pct));
+  return Number((PET_SCALE_MIN + (clamped / 100) * (PET_SCALE_MAX - PET_SCALE_MIN)).toFixed(3));
+}
+
+// 60s co-typing state
 let syncActive = false;
 let syncLeft = 60;
 let syncCombo = 0;
@@ -372,9 +384,9 @@ function renderChrome(): void {
   headerTitle.textContent =
     myDisplayName && myDisplayName !== '摸摸鱼' ? `摸摸鱼 · ${myDisplayName}` : `摸摸鱼 · ${safeBreedLabel}`;
 
-  const dndOn = Boolean(home?.profile.dnd ?? summary?.dnd);
+  const dndOn = Boolean(home?.profile.dnd ?? summary?.dnd ?? localDndFallback);
   if (dndOn) {
-    headerStatus.textContent = '免打扰 · 猫耳已亮淡金弯月';
+    headerStatus.textContent = '免打扰 · 已暂停桌面来访弹窗';
   } else if (home?.profile.id || summary?.petId) {
     const id = home?.profile.id || summary?.petId || '';
     headerStatus.textContent = `ID ${id} · 双击猫可唤出`;
@@ -384,7 +396,9 @@ function renderChrome(): void {
     headerStatus.textContent = '单机陪伴中 · 联网即串门';
   }
 
-  btnDnd.innerHTML = ATELIER_ICONS.moon;
+  btnDnd.innerHTML = dndOn ? ATELIER_ICONS.bellOff : ATELIER_ICONS.bell;
+  btnDnd.title = dndOn ? '免打扰已开启（点击恢复桌面来访）' : '开启免打扰（暂停桌面来访弹窗）';
+  btnDnd.setAttribute('aria-pressed', String(dndOn));
   btnDnd.classList.toggle('dnd-on', dndOn);
   btnSettings.innerHTML = ATELIER_ICONS.gear;
   btnSettings.classList.toggle('soft-active', activeView === 'settings');
@@ -654,81 +668,10 @@ function getToolIconSvg(iconKey: string): string {
   if (iconKey === 'weather') {
     return `<img src="${ATELIER_TOOL_ART.weather}" alt="" draggable="false" />`;
   }
+  if (iconKey === 'lunch') {
+    return `<img src="${ATELIER_TOOL_ART.lunch}" alt="" draggable="false" />`;
+  }
   return `<img src="${ATELIER_TOOL_ART.stampBox}" alt="" draggable="false" />`;
-}
-
-function triggerRoomTheater(kind: string): void {
-  theaterReceipt = '正在跨屏传送至搭子桌面…';
-  theaterReceiptState = 'sending';
-  theaterPeerPop = '';
-
-  const popMap: Record<string, string> = {
-    mischief: '别踩我键盘!',
-    offer: '好香贴贴!',
-    peek: '被你抓包啦!',
-    sync_typing: '双猫同频冲!',
-    coffee: '冰美式续命!',
-    fireworks: '烟花好美!',
-    pomodoro: '一起专注!',
-    whisper: '收到悄悄话!',
-  };
-  const propImg = (src: string) =>
-    `<img src="${src}" alt="" width="28" height="28" draggable="false" style="width:28px;height:28px;object-fit:contain;display:block;filter:drop-shadow(0 3px 5px rgba(58,36,16,0.28));" />`;
-  const icMap: Record<string, string> = {
-    mischief: propImg(ATELIER_PROP_ART.paw),
-    offer: propImg(ATELIER_PROP_ART.fish),
-    peek: propImg(ATELIER_PROP_ART.paw),
-    sync_typing: propImg(ATELIER_PROP_ART.paw),
-    coffee: propImg(ATELIER_PROP_ART.coffee),
-    fireworks: propImg(ATELIER_STAMP_ART.move_fireworks),
-    pomodoro: propImg(ATELIER_TOOL_ART.timer),
-    whisper: propImg(ATELIER_PROP_ART.envelope),
-  };
-
-  if (theaterTimerA !== null) window.clearTimeout(theaterTimerA);
-  if (theaterTimerB !== null) window.clearTimeout(theaterTimerB);
-
-  window.requestAnimationFrame(() => {
-    const mine = document.getElementById('cp-theater-mine');
-    const peer = document.getElementById('cp-theater-peer');
-    const fly = document.getElementById('cp-theater-fly');
-    const pop = document.getElementById('cp-theater-pop');
-    const rec = document.getElementById('cp-theater-receipt');
-    if (mine) {
-      mine.classList.remove('mine-lunge');
-      void mine.offsetWidth;
-      mine.classList.add('mine-lunge');
-    }
-    if (fly) {
-      fly.innerHTML = icMap[kind] || ATELIER_ICONS.paw;
-      fly.classList.remove('go');
-      void fly.offsetWidth;
-      fly.classList.add('go');
-    }
-    theaterTimerA = window.setTimeout(() => {
-      theaterReceipt = '已抵达搭子桌面 · 对方实况回演 ✓';
-      theaterReceiptState = 'delivered';
-      theaterPeerPop = popMap[kind] || '已收到!';
-      mine?.classList.remove('mine-lunge');
-      if (peer) {
-        peer.classList.remove('peer-react');
-        void peer.offsetWidth;
-        peer.classList.add('peer-react');
-      }
-      if (pop) {
-        pop.textContent = theaterPeerPop;
-        pop.classList.add('show');
-      }
-      if (rec) {
-        rec.textContent = theaterReceipt;
-        rec.className = 'cp-receipt delivered';
-      }
-    }, 500);
-
-    theaterTimerB = window.setTimeout(() => {
-      pop?.classList.remove('show');
-    }, 3200);
-  });
 }
 
 function stopSyncSession(completed: boolean): void {
@@ -789,8 +732,7 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
   });
   broadcastProgression();
 
-  // <16ms instant Room Live Theater! (For real friends, Rust social_rpc emits momoyu-social-outgoing immediately!)
-  triggerRoomTheater(kind);
+  // For real friends, Rust social_rpc emits momoyu-social-outgoing immediately
   if (peer.id === COACH_PEER_ID) {
     void emit('momoyu-social-outgoing', {
       kind,
@@ -1284,11 +1226,6 @@ async function replayVisitOnDesktop(
   dismissedMissedPeerIds.add(peer.id);
   broadcastProgression();
   trackEvent('room_replay_click', { kind });
-  try {
-    await invoke('hide_companion_panel_briefly', { durationMs: 3600 });
-  } catch {
-    // non-Tauri preview
-  }
   await emit('momoyu-replay-friend-visit', {
     kind,
     sender: displayName,
@@ -1347,23 +1284,6 @@ function renderFriendRoom(): void {
            </div>`
         : ''
     }
-
-    <div class="cp-theater">
-      <div class="cp-theater-top">
-        <span>双猫串门实况</span>
-        <span class="cp-receipt ${theaterReceiptState}" id="cp-theater-receipt">${esc(theaterReceipt)}</span>
-      </div>
-      <div class="cp-theater-stage" style="background-image:url('${ATELIER_STAGE_ART.theaterDesk}');">
-        <div class="cp-actor" id="cp-theater-mine">
-          ${renderCatPortraitSvg(settings.catBreed, 44, settings.collarColor || 'none')}
-        </div>
-        <span class="cp-fly-prop" id="cp-theater-fly"></span>
-        <div class="cp-actor" id="cp-theater-peer">
-          <span class="cp-peer-pop ${theaterPeerPop ? 'show' : ''}" id="cp-theater-pop">${esc(theaterPeerPop)}</span>
-          ${renderCatPortraitSvg(peer.breed || 'calico', 44, 'red')}
-        </div>
-      </div>
-    </div>
 
     <div class="cp-room-extra-moves">
       <button type="button" class="cp-chip active" data-room-act="mischief" title="钻去乱踩键盘 · 对方直点可反拍"><img src="${ATELIER_PROP_ART.paw}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>抢键捣蛋</span></button>
@@ -2156,7 +2076,7 @@ function renderAddFriendView(): void {
 
 function renderSettingsView(): void {
   const themeMode = loadAppleThemePreference();
-  const scalePct = Math.round((settings.scale || 0.68) * 100);
+  const scalePct = scaleToSliderPct(settings.scale ?? 0.5);
 
   bodyEl.innerHTML = `
     <div class="cp-room-bar">
@@ -2165,23 +2085,22 @@ function renderSettingsView(): void {
     </div>
 
     <div class="cp-card" style="gap:9px;">
-      <div class="cp-ctrl-row">
-        <span>奶油暖纸主题</span>
-        <div class="cp-mini-seg">
-          <button type="button" class="${themeMode === 'auto' ? 'active' : ''}" data-theme="auto">自动</button>
-          <button type="button" class="${themeMode === 'light' ? 'active' : ''}" data-theme="light">奶油浅</button>
-          <button type="button" class="${themeMode === 'dark' ? 'active' : ''}" data-theme="dark">胡桃深</button>
+      <div>
+        <div style="font-size:12px;font-weight:700;color:var(--cp-ink);">主题配色</div>
+        <div class="cp-theme-grid">
+          ${MOMOYU_THEME_OPTIONS.map(
+            (opt) => `
+              <button type="button" class="cp-theme-pill ${themeMode === opt.id ? 'active' : ''}" data-theme="${opt.id}">
+                <span class="cp-theme-dot" style="background:${opt.paper};--dot-accent:${opt.accent};" aria-hidden="true"></span>
+                <span>${esc(opt.label)}</span>
+              </button>`,
+          ).join('')}
         </div>
       </div>
 
       <div class="cp-ctrl-row">
         <span>敲键与提示音效</span>
         <button type="button" class="cp-switch ${!settings.soundMuted && settings.typingSoundEnabled ? 'on' : ''}" id="sw-typing-sound"></button>
-      </div>
-
-      <div class="cp-ctrl-row">
-        <span>面板钉在桌面常驻</span>
-        <button type="button" class="cp-switch ${pinned ? 'on' : ''}" id="sw-pin"></button>
       </div>
 
       <div class="cp-ctrl-row">
@@ -2195,16 +2114,8 @@ function renderSettingsView(): void {
       </div>
 
       <div class="cp-ctrl-row">
-        <span>桌宠缩放 (${scalePct}%)</span>
-        <input type="range" id="rng-scale" min="45" max="110" value="${scalePct}" style="width:128px;accent-color:var(--cp-accent);" />
-      </div>
-
-      <div class="cp-ctrl-row">
-        <div style="min-width:0;">
-          <span style="display:block;">匿名体验改进统计</span>
-          <small style="font-size:10px;color:var(--cp-ink-3);">仅统计功能热度，绝不采集按键与聊天</small>
-        </div>
-        <button type="button" class="cp-switch ${isAnalyticsEnabled() ? 'on' : ''}" id="sw-analytics"></button>
+        <span id="lbl-scale-pct">桌宠缩放 (${scalePct}%)</span>
+        <input type="range" id="rng-scale" min="0" max="100" value="${scalePct}" style="width:136px;accent-color:var(--cp-accent);" />
       </div>
     </div>
 
@@ -2249,14 +2160,6 @@ function renderSettingsView(): void {
     showToast(nextOn ? '音效已开启' : '已切换为静音');
     renderView();
   });
-  document.getElementById('sw-pin')?.addEventListener('click', async () => {
-    pinned = !pinned;
-    try {
-      await invoke('set_companion_pinned', { pinned });
-    } catch {}
-    showToast(pinned ? '已钉在桌面常驻（按住顶栏可自由拖拽）' : '已取消常驻');
-    renderView();
-  });
   document.getElementById('sw-top')?.addEventListener('click', () => {
     void applySettingsPatch({ alwaysOnTop: !settings.alwaysOnTop });
     renderView();
@@ -2265,16 +2168,26 @@ function renderSettingsView(): void {
     void applySettingsPatch({ autoStart: !settings.autoStart });
     renderView();
   });
-  document.getElementById('rng-scale')?.addEventListener('change', (e) => {
-    const val = Number((e.target as HTMLInputElement).value) / 100;
-    void applySettingsPatch({ scale: Math.max(0.45, Math.min(1.1, val)) });
-    renderView();
+  const rngScale = document.getElementById('rng-scale') as HTMLInputElement | null;
+  const lblScale = document.getElementById('lbl-scale-pct');
+  rngScale?.addEventListener('input', (e) => {
+    const pct = Number((e.target as HTMLInputElement).value);
+    if (lblScale) lblScale.textContent = `桌宠缩放 (${Math.round(pct)}%)`;
+    const nextScale = sliderPctToScale(pct);
+    if (scaleInputTimer !== null) window.clearTimeout(scaleInputTimer);
+    scaleInputTimer = window.setTimeout(() => {
+      scaleInputTimer = null;
+      void applySettingsPatch({ scale: nextScale });
+    }, 90);
   });
-  document.getElementById('sw-analytics')?.addEventListener('click', () => {
-    const next = !isAnalyticsEnabled();
-    setAnalyticsEnabled(next);
-    showToast(next ? '已开启匿名体验改进统计，感谢帮助摸摸鱼变更好' : '已关闭匿名统计，不会再上报任何数据');
-    renderView();
+  rngScale?.addEventListener('change', (e) => {
+    const pct = Number((e.target as HTMLInputElement).value);
+    if (scaleInputTimer !== null) {
+      window.clearTimeout(scaleInputTimer);
+      scaleInputTimer = null;
+    }
+    if (lblScale) lblScale.textContent = `桌宠缩放 (${Math.round(pct)}%)`;
+    void applySettingsPatch({ scale: sliderPctToScale(pct) });
   });
 
   document.getElementById('btn-export-pass')?.addEventListener('click', async () => {
@@ -2311,6 +2224,7 @@ function renderSettingsView(): void {
 const TOOLBOX_CURATED_HOT_ORDER: Record<string, number> = {
   'cat-image-studio': 120,
   'paper-pdf-workshop': 115,
+  'lunch-wheel': 108,
   'travel-frog': 100,
   'offwork-clock': 95,
   'desk-weather': 90,
@@ -2319,6 +2233,7 @@ const TOOLBOX_CURATED_HOT_ORDER: Record<string, number> = {
 };
 
 const TOOLBOX_CURATED_NEW_ORDER: Record<string, number> = {
+  'lunch-wheel': 125,
   'cat-image-studio': 120,
   'paper-pdf-workshop': 115,
   'desk-weather': 100,
@@ -2331,6 +2246,7 @@ const TOOLBOX_CURATED_NEW_ORDER: Record<string, number> = {
 const TOOLBOX_FUZZY_ALIASES: Record<string, string> = {
   'cat-image-studio': '猫爪压图工坊 压图 压缩 图片 200KB 过审 格式转换 webp jpg png 拼长图 九宫格 证件 正反 A4 水印 防盗 身份证 yatu tupian shuiyin',
   'paper-pdf-workshop': '暖纸 PDF 小作坊 pdf 合并 拆页 提取 发票 2合1 4合1 虚线 报销 图转pdf 转长图 水印 证件 A4 hebing fapiao chaiye',
+  'lunch-wheel': '今天中午吃什么 干饭 午饭 午餐 外卖 抽签 转盘 吃啥 饭搭子 下午茶 轻食 chifan wufan ganfan',
   'travel-frog': '旅行青蛙 采风 明信片 手信 背包 出门 寄信 lvxing qingwa',
   'offwork-clock': '下班倒计时 加班 暖灯 发薪日 工资 倒计时 xiaban djs faxin',
   'desk-calendar': '暖纸桌历 月历 日历 节假日 小长假 放假 小记 rili zhuoli',
@@ -2760,7 +2676,8 @@ tabToolboxBtn.addEventListener('click', () => {
   renderView();
 });
 btnDnd.addEventListener('click', async () => {
-  const nextDnd = !Boolean(home?.profile.dnd ?? summary?.dnd);
+  const nextDnd = !Boolean(home?.profile.dnd ?? summary?.dnd ?? localDndFallback);
+  localDndFallback = nextDnd;
   try {
     localStorage.setItem('momoyu_social_dnd', nextDnd ? '1' : '0');
   } catch {}
@@ -2770,7 +2687,7 @@ btnDnd.addEventListener('click', async () => {
   void emit('momoyu-social-dnd-changed', { dnd: nextDnd }).catch(() => {});
   void invoke('social_rpc', { operation: 'profile', payload: { dnd: nextDnd } }).catch(() => {});
   renderChrome();
-  showToast(nextDnd ? '免打扰已开启（猫耳亮起淡金小弯月，来访自动留痕）' : '免打扰已关闭，恢复实时串门');
+  showToast(nextDnd ? '免打扰已开启，已暂停桌面来访弹窗' : '免打扰已关闭，恢复实时串门');
 });
 btnSettings.addEventListener('click', () => {
   activeView = activeView === 'settings' ? 'friends' : 'settings';
@@ -2839,6 +2756,100 @@ window.setInterval(() => {
 // Boot Sequence (SWR 0ms first paint + parallel IPC + non-blocking plugin hydration)
 async function boot(): Promise<void> {
   initAppleTheme();
+  // Wire 8 edge/corner window resize handles:
+  // - macOS: Rust polls NSEvent::mouseLocation() + pressedMouseButtons() at ~80Hz (works even outside window bounds)
+  // - Windows/Linux: native Tauri startResizeDragging (with pointermove fallback)
+  const isMacPlatform = /mac/i.test(navigator.platform || navigator.userAgent);
+  document.querySelectorAll<HTMLElement>('[data-resize]').forEach((handle) => {
+    handle.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      const dir = handle.dataset.resize as
+        | 'North'
+        | 'South'
+        | 'East'
+        | 'West'
+        | 'NorthWest'
+        | 'NorthEast'
+        | 'SouthWest'
+        | 'SouthEast'
+        | undefined;
+      if (!dir) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const runManualResize = () => {
+        const startScreenX = e.screenX;
+        const startScreenY = e.screenY;
+        const startClientX = e.clientX;
+        const startClientY = e.clientY;
+        let pendingDx = 0;
+        let pendingDy = 0;
+        let hasDelta = false;
+        let rafId: number | null = null;
+        let ready = false;
+        let finished = false;
+        let chain: Promise<unknown> = invoke('begin_menu_manual_resize', { dir })
+          .then(() => {
+            ready = true;
+            if (hasDelta) {
+              return invoke('step_menu_manual_resize', { dx: pendingDx, dy: pendingDy }).catch(() => {});
+            }
+          })
+          .catch(() => {});
+
+        const flush = () => {
+          rafId = null;
+          if (!ready || finished || !hasDelta) return;
+          const dx = pendingDx;
+          const dy = pendingDy;
+          chain = chain.then(() => invoke('step_menu_manual_resize', { dx, dy }).catch(() => {}));
+        };
+        const updateDelta = (ev: MouseEvent) => {
+          const sdx = ev.screenX - startScreenX;
+          const sdy = ev.screenY - startScreenY;
+          const cdx = ev.clientX - startClientX;
+          const cdy = ev.clientY - startClientY;
+          pendingDx = sdx !== 0 ? sdx : cdx;
+          pendingDy = sdy !== 0 ? sdy : cdy;
+          if (pendingDx !== 0 || pendingDy !== 0) hasDelta = true;
+        };
+        const onMove = (ev: MouseEvent) => {
+          if (finished) return;
+          updateDelta(ev);
+          if (rafId === null) rafId = window.requestAnimationFrame(flush);
+        };
+        const cleanup = (ev?: MouseEvent) => {
+          if (finished) return;
+          if (ev) updateDelta(ev);
+          finished = true;
+          if (rafId !== null) window.cancelAnimationFrame(rafId);
+          window.removeEventListener('mousemove', onMove, true);
+          window.removeEventListener('mouseup', cleanup, true);
+          const finalDx = pendingDx;
+          const finalDy = pendingDy;
+          const applyFinal = hasDelta;
+          chain = chain
+            .then(() =>
+              applyFinal
+                ? invoke('step_menu_manual_resize', { dx: finalDx, dy: finalDy }).catch(() => {})
+                : undefined,
+            )
+            .then(() => invoke('end_menu_manual_resize').catch(() => {}));
+        };
+        window.addEventListener('mousemove', onMove, true);
+        window.addEventListener('mouseup', cleanup, true);
+      };
+
+      if (isMacPlatform) {
+        runManualResize();
+        return;
+      }
+
+      void getCurrentWindow()
+        .startResizeDragging(dir)
+        .catch(() => runManualResize());
+    });
+  });
   // Frame 0: paint cached SWR friends (or calm warm-paper skeleton on cold start) immediately!
   renderView();
 
@@ -2947,8 +2958,7 @@ async function boot(): Promise<void> {
   } catch {}
 
   try {
-    await listen<{ tab?: string; peerId?: string | null; pinned?: boolean }>('momoyu-companion-navigate', (ev) => {
-      if (typeof ev.payload?.pinned === 'boolean') pinned = ev.payload.pinned;
+    await listen<{ tab?: string; peerId?: string | null }>('momoyu-companion-navigate', (ev) => {
       try {
         const pendingPid = window.localStorage.getItem(PLUGIN_PENDING_OPEN_KEY);
         if (pendingPid) {

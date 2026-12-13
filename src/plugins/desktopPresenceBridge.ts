@@ -77,15 +77,14 @@ export async function publishDesktopMail(mail: CatHostMailItem | null): Promise<
 }
 
 function formatShortRemaining(returnAt?: number): string {
-  if (!returnAt) return '随缘返程中';
+  if (!returnAt) return '采风中';
   const leftSec = Math.max(0, Math.ceil((returnAt - Date.now()) / 1000));
-  if (leftSec <= 0) return '快到家啦 · 点我收明信片';
+  if (leftSec <= 0) return '刚回家';
   const h = Math.floor(leftSec / 3600);
   const m = Math.floor((leftSec % 3600) / 60);
-  const s = leftSec % 60;
-  if (h > 0) return `约 ${h} 小时 ${m} 分后带手信回家`;
-  if (m > 0) return `约 ${m} 分 ${String(s).padStart(2, '0')} 秒后回家`;
-  return `还有 ${s} 秒就到家啦`;
+  if (h > 0) return `采风中 · ${h}小时${m > 0 ? `${m}分` : ''}`;
+  if (m > 0) return `采风中 · ${m}分`;
+  return `采风中 · ${leftSec}秒`;
 }
 
 export interface DesktopPresenceController {
@@ -107,10 +106,7 @@ export async function initDesktopPresenceHost(opts: {
   onPluginNotice?: (text: string, durationMs?: number) => void;
 }): Promise<DesktopPresenceController> {
   const stageEl = document.getElementById('pet-stage');
-  const cardEl = document.getElementById('momoyu-away-note') as HTMLDivElement | null;
-  const badgeEl = document.getElementById('momoyu-away-badge');
-  const titleEl = document.getElementById('momoyu-away-title');
-  const bodyEl = document.getElementById('momoyu-away-body');
+  const cardEl = document.getElementById('momoyu-away-note') as HTMLElement | null;
   const timerEl = document.getElementById('momoyu-away-timer');
 
   const mailEl = document.getElementById('momoyu-mail-envelope') as HTMLButtonElement | null;
@@ -179,12 +175,8 @@ export async function initDesktopPresenceHost(opts: {
       return;
     }
 
-    if (badgeEl && current.badge && !badgeEl.querySelector('svg')) {
-      badgeEl.textContent = current.badge;
-    }
-    if (titleEl) titleEl.textContent = current.title || '小猫背着行囊出门摸鱼啦';
-    if (bodyEl) bodyEl.textContent = current.note || '工位先留张暖纸小便签，带回明信片立刻拍桌喊你～';
     if (timerEl) timerEl.textContent = formatShortRemaining(current.returnAt);
+    cardEl.title = `${current.title || '小猫悠闲采风中'} · 点击查看旅行手账`;
     cardEl.classList.remove('hidden');
 
     if (tickId === null) {
@@ -258,15 +250,18 @@ export async function initDesktopPresenceHost(opts: {
     getMail: () => currentMail,
     tryHandleClick: (clientX: number, clientY: number) => {
       if (current && current.mode === 'away' && cardEl && !cardEl.classList.contains('hidden')) {
-        const rect = cardEl.getBoundingClientRect();
-        if (
-          clientX >= rect.left &&
-          clientX <= rect.right &&
-          clientY >= rect.top &&
-          clientY <= rect.bottom
-        ) {
-          triggerOpenNote();
-          return true;
+        const opacity = Number.parseFloat(window.getComputedStyle(cardEl).opacity || '0');
+        if (opacity > 0.2) {
+          const rect = cardEl.getBoundingClientRect();
+          if (
+            clientX >= rect.left &&
+            clientX <= rect.right &&
+            clientY >= rect.top &&
+            clientY <= rect.bottom
+          ) {
+            triggerOpenNote();
+            return true;
+          }
         }
       }
       if (currentMail && mailEl && !mailEl.classList.contains('hidden')) {
