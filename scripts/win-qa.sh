@@ -11,7 +11,7 @@ run_ps() {
   local script="$1"
   local encoded
   encoded=$(printf '%s' "$script" | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')
-  ssh -o ConnectTimeout=8 "$HOST" "powershell -NoProfile -NonInteractive -EncodedCommand $encoded"
+  ssh -o ConnectTimeout=8 "$HOST" "powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $encoded"
 }
 
 case "$CMD" in
@@ -29,16 +29,19 @@ case "$CMD" in
       \$dst = Join-Path \$env:TEMP 'Momoyu_setup.exe'
       curl.exe -fsSL '$URL' -o \$dst
       \$size = (Get-Item \$dst).Length
-      Write-Host \"Downloaded: \$dst (\$size bytes)\"
+      Write-Output \"Downloaded: \$dst (\$size bytes)\"
       \$p = Start-Process -FilePath \$dst -ArgumentList '/S' -Wait -PassThru
-      Write-Host \"Installer exit code: \$(\$p.ExitCode)\"
+      Write-Output \"Installer exit code: \$(\$p.ExitCode)\"
       if (\$p.ExitCode -ne 0) { exit \$p.ExitCode }
       \$exe = Join-Path \$env:LOCALAPPDATA 'Momoyu\\Momoyu.exe'
       if (!(Test-Path \$exe)) {
         \$exe = (Get-ChildItem -Path \$env:LOCALAPPDATA -Filter 'Momoyu.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
       }
-      Write-Host \"Installed binary: \$exe\"
-      if (\$exe) { (Get-Item \$exe).VersionInfo | Select-Object FileVersion, ProductVersion | Format-List }
+      Write-Output \"Installed binary: \$exe\"
+      if (\$exe) {
+        \$vi = (Get-Item \$exe).VersionInfo
+        Write-Output \"FileVersion: \$(\$vi.FileVersion)  ProductVersion: \$(\$vi.ProductVersion)\"
+      }
     "
     ;;
 
@@ -55,35 +58,40 @@ case "$CMD" in
       }
       if (!\$exe) { throw 'Momoyu.exe not found' }
       \$taskName = 'MomoyuQA_Launch'
-      schtasks /Delete /TN \$taskName /F 2>\$null | Out-Null
-      \$cmd = '\"' + \$exe + '\" $ARGS'
-      schtasks /Create /TN \$taskName /TR \$cmd /SC ONCE /ST 00:00 /RL LIMITED /F | Out-Null
-      schtasks /Run /TN \$taskName | Out-Null
-      Start-Sleep -Seconds 4
-      schtasks /Delete /TN \$taskName /F 2>\$null | Out-Null
-      Get-Process -Name 'Momoyu' -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, MainWindowTitle, WorkingSet64 | Format-Table -AutoSize
+      Unregister-ScheduledTask -TaskName \$taskName -Confirm:\$false -ErrorAction SilentlyContinue
+      \$action = New-ScheduledTaskAction -Execute \$exe -Argument '$ARGS' -WorkingDirectory (Split-Path \$exe)
+      \$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+      \$principal = New-ScheduledTaskPrincipal -UserId \$me -LogonType Interactive -RunLevel Limited
+      Register-ScheduledTask -TaskName \$taskName -Action \$action -Principal \$principal -Force | Out-Null
+      Start-ScheduledTask -TaskName \$taskName
+      Start-Sleep -Seconds 5
+      Unregister-ScheduledTask -TaskName \$taskName -Confirm:\$false -ErrorAction SilentlyContinue
+      Get-Process -Name 'Momoyu' -ErrorAction SilentlyContinue | ForEach-Object {
+        Write-Output \"PID=\$(\$_.Id) Session=\$(\$_.SessionId) MB=\$([math]::Round(\$_.WorkingSet64/1MB,1)) Title='\$(\$_.MainWindowTitle)'\"
+      }
     "
     ;;
 
   status)
     echo "[win-qa] Inspecting Momoyu process & network request health on $HOST..."
     run_ps "
-      Write-Host '=== Processes ==='
-      Get-Process -Name 'Momoyu' -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, MainWindowTitle, @{n='MB';e={[math]::Round(\$_.WorkingSet64/1MB,1)}} | Format-Table -AutoSize
-      Write-Host '=== Active curl count (should be <= 2) ==='
-      (Get-Process -Name 'curl' -ErrorAction SilentlyContinue | Measure-Object).Count
-      Write-Host '=== AppData tmp residual count ==='
+      Write-Output '=== Processes ==='
+      Get-Process -Name 'Momoyu' -ErrorAction SilentlyContinue | ForEach-Object {
+        Write-Output \"PID=\$(\$_.Id) Session=\$(\$_.SessionId) MB=\$([math]::Round(\$_.WorkingSet64/1MB,1)) Title='\$(\$_.MainWindowTitle)'\"
+      }
+      \$curls = (Get-Process -Name 'curl' -ErrorAction SilentlyContinue | Measure-Object).Count
+      Write-Output \"Active curl count: \$curls\"
       \$tmp = Join-Path \$env:APPDATA 'momoyu-pet\\tmp'
-      if (Test-Path \$tmp) { (Get-ChildItem \$tmp | Measure-Object).Count } else { 0 }
-      Write-Host '=== Installed FileVersion ==='
+      \$tmpCount = if (Test-Path \$tmp) { (Get-ChildItem \$tmp | Measure-Object).Count } else { 0 }
+      Write-Output \"AppData tmp residual count: \$tmpCount\"
       \$exe = Join-Path \$env:LOCALAPPDATA 'Momoyu\\Momoyu.exe'
-      if (Test-Path \$exe) { (Get-Item \$exe).VersionInfo.ProductVersion }
+      if (Test-Path \$exe) { Write-Output \"Installed ProductVersion: \$((Get-Item \$exe).VersionInfo.ProductVersion)\" }
     "
     ;;
 
   screenshot)
     OUT="${2:-/tmp/win10-momoyu-qa.png}"
-    echo "[win-qa] Capturing interactive desktop screenshot on $HOST -> $OUT..."
+    echo "[win-qa] Capturing lossless interactive desktop screenshot on $HOST -> $OUT..."
     run_ps "
       \$ErrorActionPreference = 'Stop'
       \$ps1 = Join-Path \$env:TEMP 'momoyu_shot.ps1'
@@ -92,6 +100,12 @@ case "$CMD" in
       @'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+\$src = @\"
+using System.Runtime.InteropServices;
+public class DpiAware { [DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware(); }
+\"@
+Add-Type -TypeDefinition \$src
+[DpiAware]::SetProcessDPIAware() | Out-Null
 \$bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
 \$bmp = New-Object System.Drawing.Bitmap \$bounds.Width, \$bounds.Height
 \$gfx = [System.Drawing.Graphics]::FromImage(\$bmp)
@@ -101,19 +115,22 @@ Add-Type -AssemblyName System.Drawing
 \$bmp.Dispose()
 '@.Replace('__OUT__', \$outPng) | Set-Content -Encoding UTF8 \$ps1
       \$taskName = 'MomoyuQA_Shot'
-      schtasks /Delete /TN \$taskName /F 2>\$null | Out-Null
-      schtasks /Create /TN \$taskName /TR \"powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \`\"\$ps1\`\"\" /SC ONCE /ST 00:00 /RL LIMITED /F | Out-Null
-      schtasks /Run /TN \$taskName | Out-Null
-      for (\$i = 0; \$i -lt 15; \$i++) {
+      Unregister-ScheduledTask -TaskName \$taskName -Confirm:\$false -ErrorAction SilentlyContinue
+      \$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument \"-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \`\"\$ps1\`\"\"
+      \$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+      \$principal = New-ScheduledTaskPrincipal -UserId \$me -LogonType Interactive -RunLevel Limited
+      Register-ScheduledTask -TaskName \$taskName -Action \$action -Principal \$principal -Force | Out-Null
+      Start-ScheduledTask -TaskName \$taskName
+      for (\$i = 0; \$i -lt 20; \$i++) {
         if (Test-Path \$outPng) { break }
         Start-Sleep -Milliseconds 400
       }
-      schtasks /Delete /TN \$taskName /F 2>\$null | Out-Null
-      if (!(Test-Path \$outPng)) { throw 'Screenshot file was not created (is user logged into Windows desktop?)' }
-      Write-Host \"Saved remote screenshot: \$outPng (\$( (Get-Item \$outPng).Length ) bytes)\"
+      Unregister-ScheduledTask -TaskName \$taskName -Confirm:\$false -ErrorAction SilentlyContinue
+      if (!(Test-Path \$outPng)) { throw 'Screenshot file was not created (is Windows desktop unlocked?)' }
+      Write-Output \"Saved remote screenshot: \$outPng (\$( (Get-Item \$outPng).Length ) bytes)\"
     "
-    REMOTE_TEMP=$(ssh "$HOST" 'powershell -NoProfile -Command "$env:TEMP"' | tr -d '\r\n')
-    scp "$HOST:${REMOTE_TEMP}/momoyu_qa_shot.png" "$OUT"
+    REMOTE_TEMP=$(ssh "$HOST" 'powershell -NoProfile -Command "$env:TEMP"' | tr -d '\r\n' | tr '\\' '/')
+    scp -q "$HOST:${REMOTE_TEMP}/momoyu_qa_shot.png" "$OUT"
     ls -lh "$OUT"
     ;;
 
@@ -122,7 +139,7 @@ Add-Type -AssemblyName System.Drawing
     OUT="${3:-/tmp/win10-momoyu-v040.png}"
     "$0" install "$URL"
     "$0" launch "--friends"
-    sleep 3
+    sleep 4
     "$0" status
     "$0" screenshot "$OUT"
     echo "[win-qa] Full Windows 10 E2E verification complete: $OUT"
