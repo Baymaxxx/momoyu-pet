@@ -762,6 +762,15 @@ async function hydrateEnabledPlugins(): Promise<void> {
 }
 
 function getToolIconSvg(iconKey: string): string {
+  if (iconKey === 'habit-rpg') {
+    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="10" y="7" width="28" height="34" rx="6" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.3"/><path d="M16 7v4M24 7v4M32 7v4" stroke="var(--cp-ink-2)" stroke-width="2.2" stroke-linecap="round"/><path d="M16 18.5h16" stroke="var(--cp-ink-2)" stroke-width="2" stroke-linecap="round"/><circle cx="24" cy="29.5" r="7.5" fill="var(--cp-accent-soft)" stroke="var(--cp-accent)" stroke-width="2" stroke-dasharray="3 2.2"/><ellipse cx="24" cy="31.2" rx="3.2" ry="2.4" fill="var(--cp-accent)"/><circle cx="21" cy="27.5" r="1.2" fill="var(--cp-accent)"/><circle cx="24" cy="26.3" r="1.2" fill="var(--cp-accent)"/><circle cx="27" cy="27.5" r="1.2" fill="var(--cp-accent)"/></svg>`;
+  }
+  if (iconKey === 'receipt-paper') {
+    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M12 9l3-2.5L18 9l3-2.5L24 9l3-2.5L30 9l3-2.5L36 9v30l-3 2.5-3-2.5-3 2.5-3-2.5-3 2.5-3-2.5-3 2.5-3-2.5V9Z" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.3" stroke-linejoin="round"/><path d="M17 16.5h14M17 22h10M17 27.5h14" stroke="var(--cp-ink-2)" stroke-width="2" stroke-linecap="round"/><rect x="23" y="31.5" width="9" height="4.5" rx="1.5" fill="var(--cp-accent)"/></svg>`;
+  }
+  if (iconKey === 'card-layout') {
+    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="13" y="8" width="24" height="32" rx="5" fill="var(--cp-soft-hover)" stroke="var(--cp-ink-2)" stroke-width="2"/><rect x="9" y="11" width="24" height="31" rx="5" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.3"/><path d="M14.5 19h13" stroke="var(--cp-accent)" stroke-width="2.8" stroke-linecap="round"/><path d="M14.5 25.5h12M14.5 31h9" stroke="var(--cp-ink-2)" stroke-width="2" stroke-linecap="round"/><rect x="14.5" y="34.5" width="10" height="3.5" rx="1.5" fill="var(--cp-accent-soft)"/></svg>`;
+  }
   if (iconKey === 'paw-image') {
     return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="7" y="10" width="28" height="24" rx="5.5" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.4"/><path d="M11 28.5l6.5-6.8 5.2 5.2 4-3.8 5.3 5.4" stroke="var(--cp-ink-2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="15.5" cy="17.5" r="2.2" fill="var(--cp-gold)"/><ellipse cx="33" cy="33" rx="6.2" ry="5" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="2"/><circle cx="27.2" cy="25.8" r="2.2" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.8"/><circle cx="32.8" cy="23.8" r="2.3" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.8"/><circle cx="38.2" cy="26.2" r="2.1" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.8"/></svg>`;
   }
@@ -2516,6 +2525,9 @@ function renderSettingsView(): void {
 }
 
 const TOOLBOX_CURATED_HOT_ORDER: Record<string, number> = {
+  'cat-habit-rpg': 132,
+  'warm-receipt-maker': 128,
+  'warm-card-studio': 124,
   'cat-image-studio': 120,
   'paper-pdf-workshop': 115,
   'lunch-wheel': 108,
@@ -2527,6 +2539,9 @@ const TOOLBOX_CURATED_HOT_ORDER: Record<string, number> = {
 };
 
 const TOOLBOX_CURATED_NEW_ORDER: Record<string, number> = {
+  'cat-habit-rpg': 140,
+  'warm-receipt-maker': 136,
+  'warm-card-studio': 132,
   'lunch-wheel': 125,
   'cat-image-studio': 120,
   'paper-pdf-workshop': 115,
@@ -2538,6 +2553,9 @@ const TOOLBOX_CURATED_NEW_ORDER: Record<string, number> = {
 };
 
 const TOOLBOX_FUZZY_ALIASES: Record<string, string> = {
+  'cat-habit-rpg': '小猫自律打卡本 打卡 自律 习惯 养成 RPG 36个10天 倒计时 倒数 考研 考公 战报 专注 印章 daka zilv',
+  'warm-receipt-maker': '暖纸创意小票机 小票 热敏小票 摸鱼小票 宠物领养证 约稿结单 纪念存根 晒图 二维码 xiaopiao lingyang yuegao',
+  'warm-card-studio': '暖纸知识卡片 知识卡片 小红书排版 干货图文 无水印 多页 杂志卡片 笔记排版 kapian paiban ganhuo',
   'cat-image-studio': '猫爪压图工坊 压图 压缩 图片 200KB 过审 格式转换 webp jpg png 拼长图 九宫格 证件 正反 A4 水印 防盗 身份证 yatu tupian shuiyin',
   'paper-pdf-workshop': '暖纸 PDF 小作坊 pdf 合并 拆页 提取 发票 2合1 4合1 虚线 报销 图转pdf 转长图 水印 证件 A4 hebing fapiao chaiye',
   'lunch-wheel': '今天中午吃什么 干饭 午饭 午餐 外卖 抽签 转盘 吃啥 饭搭子 下午茶 轻食 chifan wufan ganfan',

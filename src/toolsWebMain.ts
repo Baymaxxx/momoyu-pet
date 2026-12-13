@@ -9,8 +9,9 @@ import { KuroCatEngine, DEFAULT_AGILITY_TUNING } from './catEngine';
 import { DEFAULT_BUILTIN_CATS } from './catSkins';
 import { ATELIER_CAT_ART } from './social/catIcons';
 import { playWarmAtelierSound } from './social/progression';
+import { createWave1StudioController } from './toolsWave1Panels';
 
-type WorkshopId = 'image' | 'pdf';
+type WorkshopId = 'image' | 'pdf' | 'receipt' | 'card';
 type ImageModeId = '200k' | 'watermark' | 'idcardA4';
 type PdfModeId = 'invoice' | 'merge' | 'split';
 
@@ -128,14 +129,16 @@ function getPdfEngine(): Promise<PdfEngineMod> {
 }
 
 function resolveOfflineAssetBase(rel: string): string {
+  const siteRoot = document.body?.dataset?.siteRoot || '../';
   try {
-    return new URL(`../plugins/${rel}`, window.location.href).href;
+    return new URL(`${siteRoot}plugins/${rel}`, window.location.href).href;
   } catch {
     return `/plugins/${rel}`;
   }
 }
 
 // DOM refs
+const canvasColEl = document.getElementById('tw-canvas-col');
 const brandImgEl = document.getElementById('tw-brand-img') as HTMLImageElement | null;
 const mobileCatImgEl = document.getElementById('tw-mobile-cat-img') as HTMLImageElement | null;
 const nudgeCatImgEl = document.getElementById('tw-nudge-cat-img') as HTMLImageElement | null;
@@ -155,6 +158,7 @@ const progressPctEl = document.getElementById('tw-progress-pct')!;
 const progressFillEl = document.getElementById('tw-progress-fill') as HTMLDivElement;
 const errorBannerEl = document.getElementById('tw-error-banner')!;
 const workbenchEl = document.getElementById('tw-workbench')!;
+const studioHostEl = document.getElementById('tw-studio-host');
 const desktopNudgeEl = document.getElementById('tw-desktop-nudge')!;
 const nudgeCtaEl = document.getElementById('tw-nudge-cta') as HTMLAnchorElement | null;
 const nudgeSubEl = document.getElementById('tw-nudge-sub')!;
@@ -171,22 +175,23 @@ if (nudgeCatImgEl) nudgeCatImgEl.src = ATELIER_CAT_ART.ragdoll;
 
 // Platform-smart desktop download link (auto macOS vs Windows / Microsoft Store)
 function setupDesktopLinks(): void {
+  const siteRoot = document.body?.dataset?.siteRoot || '../';
   const ua = navigator.userAgent || '';
   const isWin = /Win/i.test(ua);
   const isMac = /Mac/i.test(ua) && !/iPhone|iPad/i.test(ua);
-  let href = '../#desktop-cta-row';
+  let href = `${siteRoot}#desktop-cta-row`;
   let ctaLabel = '免费领回桌面';
   if (isWin) {
     if (MICROSOFT_STORE_PRODUCT_ID) {
       href = `https://apps.microsoft.com/detail/${MICROSOFT_STORE_PRODUCT_ID}?mode=mini`;
       ctaLabel = '微软商店领回桌面';
     } else {
-      href = 'https://www.dianmm.site/momoyu/downloads/Momoyu_0.5.0_windows_x64.zip';
+      href = 'https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.1_windows_x64.zip';
       ctaLabel = '领 Windows 桌面猫';
     }
     nudgeSubEl.textContent = '领回桌面常驻（4.5MB · 拖文件直接喂猫 · Windows 免费版）';
   } else if (isMac) {
-    href = 'https://www.dianmm.site/momoyu/downloads/Momoyu_0.5.0_macos.dmg';
+    href = 'https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.1_macos.dmg';
     ctaLabel = '领 Mac 桌面猫';
     nudgeSubEl.textContent = '领回桌面常驻（4.5MB · 拖文件直接喂猫 · macOS 永久免费）';
   }
@@ -210,7 +215,7 @@ setupDesktopLinks();
 function syncOfflineStatus(): void {
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   offlinePillEl.classList.toggle('is-offline', offline);
-  offlineTextEl.textContent = offline ? '已断网 · 照常可用' : '本机离线 · 0 字节上传';
+  offlineTextEl.textContent = offline ? '已断网 · 照常可用' : '离线 0 上传';
   if (offline) {
     showCatSpeech('已断网，照常帮你干活！');
   }
@@ -255,12 +260,24 @@ function initLiveCompanionCat(): void {
     catEngine.start();
 
     window.setTimeout(() => {
-      showCatSpeech(state.workshop === 'pdf' ? '断网也能拼发票哦' : '断网也能帮你压图哦');
+      const greetMap: Record<WorkshopId, string> = {
+        image: '断网也能帮你压图哦',
+        pdf: '断网也能拼发票哦',
+        receipt: '打张暖纸摸鱼小票吧',
+        card: '贴笔记 1 秒出杂志卡',
+      };
+      showCatSpeech(greetMap[state.workshop]);
     }, 3000);
 
     canvas.addEventListener('mouseenter', () => {
       catEngine?.triggerCuriousDemo(1800);
-      showCatSpeech(state.workshop === 'pdf' ? '把发票拖进来我来拼' : '断网也能帮你压图哦');
+      const hoverMap: Record<WorkshopId, string> = {
+        image: '断网也能帮你压图哦',
+        pdf: '把发票拖进来我来拼',
+        receipt: '右下角二维码可藏彩蛋',
+        card: '4 套无水印杂志配色任选',
+      };
+      showCatSpeech(hoverMap[state.workshop]);
     });
     canvas.addEventListener('click', (ev) => {
       catEngine?.onCatTapAtClientPoint(ev.clientX, ev.clientY);
@@ -289,10 +306,32 @@ function initLiveCompanionCat(): void {
 
   document.getElementById('tw-mobile-cat-btn')?.addEventListener('click', () => {
     playWarmAtelierSound('bell');
-    showCatSpeech(state.workshop === 'pdf' ? '断网也能拼发票哦' : '断网也能帮你压图哦');
+    const mobileMap: Record<WorkshopId, string> = {
+      image: '断网也能帮你压图哦',
+      pdf: '断网也能拼发票哦',
+      receipt: '打张暖纸小票晒朋友圈',
+      card: '贴笔记出无水印干货卡',
+    };
+    showCatSpeech(mobileMap[state.workshop]);
   });
 }
 initLiveCompanionCat();
+
+const wave1Studio = createWave1StudioController({
+  catImageSrc: ATELIER_CAT_ART.ragdoll,
+  onExportSuccess: (speech) => {
+    state.hasCompletedOnce = true;
+    playWarmAtelierSound('bell');
+    catEngine?.triggerHappyDemo(2600);
+    showCatSpeech(speech);
+    revealDesktopNudgeIfReady();
+  },
+  onSoftInteract: (speech) => {
+    playWarmAtelierSound('boop');
+    catEngine?.triggerCuriousDemo(1400);
+    if (speech) showCatSpeech(speech);
+  },
+});
 
 function esc(str: string): string {
   return String(str ?? '').replace(/[&<>"']/g, (ch) =>
@@ -757,6 +796,26 @@ function renderHeaderAndModes(): void {
     btn.setAttribute('aria-selected', String(active));
   });
 
+  const isStudio = state.workshop === 'receipt' || state.workshop === 'card';
+  canvasColEl?.classList.toggle('tw-canvas-wide', isStudio);
+  modeStripEl.classList.toggle('hidden', isStudio);
+
+  if (state.workshop === 'receipt') {
+    titleEl.innerHTML =
+      '<span class="tw-title-seg">暖纸创意小票</span><span class="tw-title-dot" aria-hidden="true"> · </span><span class="tw-title-seg">纪念晒图机</span>';
+    subtitleEl.textContent = '热敏锯齿纸张 + 摄影桌布 + 彩蛋真二维码，断网照常出高清 3:4 图';
+    modeStripEl.innerHTML = '';
+    return;
+  }
+
+  if (state.workshop === 'card') {
+    titleEl.innerHTML =
+      '<span class="tw-title-seg">暖纸知识卡片</span><span class="tw-title-dot" aria-hidden="true"> · </span><span class="tw-title-seg">干货图文排版</span>';
+    subtitleEl.textContent = '贴笔记 1 秒出 3:4 无水印暖纸杂志多页卡片，4 套配色一键批量打包';
+    modeStripEl.innerHTML = '';
+    return;
+  }
+
   if (state.workshop === 'image') {
     titleEl.innerHTML =
       '<span class="tw-title-seg">图片压进 200KB</span><span class="tw-title-dot" aria-hidden="true"> · </span><span class="tw-title-seg">证件防盗水印</span>';
@@ -955,6 +1014,27 @@ function renderOptionsBar(): void {
 }
 
 function renderWorkbench(): void {
+  const isStudio = state.workshop === 'receipt' || state.workshop === 'card';
+  if (isStudio) {
+    dropzoneEl.classList.add('hidden');
+    workbenchEl.classList.add('hidden');
+    workbenchEl.innerHTML = '';
+    if (studioHostEl) {
+      studioHostEl.classList.remove('hidden');
+      if (state.workshop === 'receipt') {
+        void wave1Studio.mountReceipt(studioHostEl);
+      } else {
+        void wave1Studio.mountCard(studioHostEl);
+      }
+    }
+    return;
+  }
+
+  if (studioHostEl) {
+    studioHostEl.classList.add('hidden');
+    studioHostEl.innerHTML = '';
+  }
+
   const hasImageWork = state.workshop === 'image' && state.imageResults.length > 0;
   const hasPdfWork = state.workshop === 'pdf' && (state.pdfOutputs.length > 0 || state.pdfDocs.length > 0);
   const showWorkbench = !state.busy && (hasImageWork || hasPdfWork);
@@ -1159,12 +1239,20 @@ function renderAll(): void {
 // ─── Wire Top Tabs, Dropzone, File Pickers, Clipboard Paste ──────────────────
 document.querySelectorAll<HTMLButtonElement>('[data-workshop]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    const next = btn.dataset.workshop === 'pdf' ? 'pdf' : 'image';
+    const raw = btn.dataset.workshop || 'image';
+    const next: WorkshopId =
+      raw === 'pdf' || raw === 'receipt' || raw === 'card' ? raw : 'image';
     if (next === state.workshop) return;
     state.workshop = next;
     setError('');
     renderAll();
-    showCatSpeech(next === 'pdf' ? '已切到暖纸 PDF 小作坊' : '已切到猫爪压图工坊');
+    const msgMap: Record<WorkshopId, string> = {
+      image: '已切到猫爪压图工坊',
+      pdf: '已切到暖纸 PDF 小作坊',
+      receipt: '已切到暖纸创意小票机',
+      card: '已切到暖纸知识卡片排版',
+    };
+    showCatSpeech(msgMap[next]);
   });
 });
 
@@ -1226,6 +1314,7 @@ document.addEventListener('dragleave', () => {
   if (dragDepth === 0) dropzoneEl.classList.remove('is-dragover');
 });
 document.addEventListener('drop', (e) => {
+  if (state.workshop === 'receipt' || state.workshop === 'card') return;
   e.preventDefault();
   dragDepth = 0;
   dropzoneEl.classList.remove('is-dragover');
@@ -1263,14 +1352,23 @@ window.addEventListener('paste', (e) => {
   }
 });
 
-// Deep-link support (?tool=pdf&mode=invoice / ?tool=image&mode=watermark)
+// Deep-link support (data-initial-workshop + ?tool=/tab=receipt|card|pdf|image)
 (function applyInitialQuery() {
   try {
+    const initialAttr = document.body?.dataset?.initialWorkshop;
+    if (initialAttr === 'pdf' || initialAttr === 'receipt' || initialAttr === 'card' || initialAttr === 'image') {
+      state.workshop = initialAttr;
+    }
+    const pathLower = window.location.pathname.toLowerCase();
+    if (/\/receipt\/?$/.test(pathLower)) state.workshop = 'receipt';
+    else if (/\/card\/?$/.test(pathLower)) state.workshop = 'card';
+
     const params = new URLSearchParams(window.location.search);
-    const tool = params.get('tool');
+    const tool = params.get('tool') || params.get('tab');
     const mode = params.get('mode');
-    if (tool === 'pdf') state.workshop = 'pdf';
-    else if (tool === 'image') state.workshop = 'image';
+    if (tool === 'pdf' || tool === 'receipt' || tool === 'card' || tool === 'image') {
+      state.workshop = tool;
+    }
     if (mode === '200k' || mode === 'watermark' || mode === 'idcardA4') {
       state.workshop = 'image';
       state.imageMode = mode;

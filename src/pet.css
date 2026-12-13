@@ -2374,6 +2374,42 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   color: #f6efe7;
 }
 
+/* ─── Generic Plugin Corner Pin Pill (top:10px, h:28px, yields to higher priority pills) ── */
+.momoyu-corner-pin {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 24px);
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: rgba(250, 246, 239, 0.92);
+  border: 1px solid rgba(228, 104, 53, 0.28);
+  box-shadow: 0 4px 12px rgba(62, 40, 18, 0.09);
+  color: #27201b;
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  z-index: 9620;
+}
+
+.momoyu-corner-pin.hidden {
+  display: none !important;
+}
+
+:root[data-momoyu-theme="dark"] .momoyu-corner-pin {
+  background: rgba(39, 33, 29, 0.94);
+  border-color: rgba(240, 126, 76, 0.28);
+  color: #f6efe7;
+}
+
 /* ─── Spec 3.4: Generic host.dropzone Halo & Paw-Catch Popover (y <= 98px) ── */
 .momoyu-drop-halo {
   position: fixed;

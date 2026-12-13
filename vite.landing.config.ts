@@ -59,6 +59,8 @@ export default defineConfig({
       input: {
         index: path.resolve(__dirname, 'momoyu-web/index.html'),
         tools: path.resolve(__dirname, 'momoyu-web/tools/index.html'),
+        toolsReceipt: path.resolve(__dirname, 'momoyu-web/tools/receipt/index.html'),
+        toolsCard: path.resolve(__dirname, 'momoyu-web/tools/card/index.html'),
         invite: path.resolve(__dirname, 'momoyu-web/invite/index.html'),
         privacy: path.resolve(__dirname, 'momoyu-web/privacy/index.html'),
       },

@@ -11,6 +11,9 @@ const BROWSER_FALLBACK_KV_PREFIX = 'momoyu_plugin_kv_v1_';
  * Until a user equips a tool in「摸鱼百宝箱」, zero plugin JS is downloaded, parsed, or held in RAM.
  */
 const BUILTIN_LAZY_LOADERS: Record<string, () => Promise<{ default: MomoyuPluginModule }>> = {
+  'cat-habit-rpg': () => import('./catHabitRpgPlugin'),
+  'warm-receipt-maker': () => import('./warmReceiptMakerPlugin'),
+  'warm-card-studio': () => import('./warmCardStudioPlugin'),
   'travel-frog': () => import('./travelFrogPlugin'),
   'lunch-wheel': () => import('./lunchWheelPlugin'),
   'focus-timer': () => import('./focusTimerPlugin'),
@@ -19,6 +22,39 @@ const BUILTIN_LAZY_LOADERS: Record<string, () => Promise<{ default: MomoyuPlugin
 };
 
 export const BUILTIN_TOOLBOX_CATALOG: ToolboxPluginMeta[] = [
+  {
+    id: 'cat-habit-rpg',
+    version: '1.0.0',
+    name: '小猫自律打卡本',
+    subtitle: '打卡盖朱红爪印喂活小猫涨经验，含 36 个 10 天集章、桌角倒数与 3:4 周报战报卡',
+    badge: '人气主推',
+    iconKey: 'habit-rpg',
+    delivery: 'builtin-lazy',
+    sizeHint: '纯本地 · 零上传',
+    hasBuiltinChunk: true,
+  },
+  {
+    id: 'warm-receipt-maker',
+    version: '1.0.0',
+    name: '暖纸创意小票机',
+    subtitle: '摸鱼小票、宠物领养证、约稿结单与纪念存根，出 3:4 锯齿热敏小票配彩蛋真码',
+    badge: '晒图爆款',
+    iconKey: 'receipt-paper',
+    delivery: 'builtin-lazy',
+    sizeHint: '纯本地 · 零上传',
+    hasBuiltinChunk: true,
+  },
+  {
+    id: 'warm-card-studio',
+    version: '1.0.0',
+    name: '暖纸知识卡片',
+    subtitle: '粘贴笔记 1 秒排成 3:4 无水印暖纸杂志多页卡片，4 套配色一键批量打包导出',
+    badge: '无水印',
+    iconKey: 'card-layout',
+    delivery: 'builtin-lazy',
+    sizeHint: '纯本地 · 零上传',
+    hasBuiltinChunk: true,
+  },
   {
     id: 'cat-image-studio',
     version: '1.0.0',

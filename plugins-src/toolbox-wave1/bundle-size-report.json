@@ -1,0 +1,48 @@
+{
+  "builtAt": "2026-12-13T14:08:26.911Z",
+  "thirdPartyDependencies": 0,
+  "plugins": [
+    {
+      "id": "cat-habit-rpg",
+      "rawBytes": 63707,
+      "rawKiB": 62.21,
+      "tarGzBytes": 18243,
+      "tarGzKiB": 17.82,
+      "budgetKiB": 150,
+      "sha256": "c4ac92abcbf6a80d",
+      "status": "PASS"
+    },
+    {
+      "id": "warm-receipt-maker",
+      "rawBytes": 43222,
+      "rawKiB": 42.21,
+      "tarGzBytes": 13852,
+      "tarGzKiB": 13.53,
+      "budgetKiB": 150,
+      "sha256": "dd21197c17041085",
+      "status": "PASS"
+    },
+    {
+      "id": "warm-card-studio",
+      "rawBytes": 33976,
+      "rawKiB": 33.18,
+      "tarGzBytes": 11071,
+      "tarGzKiB": 10.81,
+      "budgetKiB": 180,
+      "sha256": "363e31e7b3f5faa1",
+      "status": "PASS"
+    }
+  ],
+  "webEngines": [
+    {
+      "file": "src/tools/receiptEngine.bundle.js",
+      "rawBytes": 24914,
+      "rawKiB": 24.33
+    },
+    {
+      "file": "src/tools/cardEngine.bundle.js",
+      "rawBytes": 17665,
+      "rawKiB": 17.25
+    }
+  ]
+}

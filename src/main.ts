@@ -5273,7 +5273,8 @@ async function bootstrap(): Promise<void> {
           engine?.setPresenceAway(away);
         },
         onPluginNotice: (text, durationMs) => {
-          friendStageCtrl?.showNotice(settings.catBreed || 'ragdoll', text, undefined, durationMs ?? 4800);
+          engine?.triggerHappyDemo(2000);
+          desktopDropzoneGiftCtrl?.showTransientBubble(text, durationMs ?? 2400);
         },
       });
       desktopDropzoneGiftCtrl = await initDesktopDropzoneAndGiftHost({
@@ -6336,7 +6337,8 @@ async function bootstrap(): Promise<void> {
       engine?.setPresenceAway(away);
     },
     onPluginNotice: (text, durationMs) => {
-      friendStageCtrl?.showNotice(settings.catBreed || 'ragdoll', text, undefined, durationMs ?? 4800);
+      engine?.triggerHappyDemo(2000);
+      desktopDropzoneGiftCtrl?.showTransientBubble(text, durationMs ?? 2400);
     },
   });
 

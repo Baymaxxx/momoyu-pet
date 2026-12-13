@@ -1,5 +1,38 @@
 [
   {
+    "id": "cat-habit-rpg",
+    "dir": "plugins-src/cat-habit-rpg",
+    "version": "1.0.0",
+    "name": "小猫自律打卡本",
+    "subtitle": "打卡盖朱红爪印喂活小猫涨经验，含 36 个 10 天集章、桌角倒数与 3:4 周报战报卡",
+    "badge": "人气主推",
+    "iconKey": "habit-rpg",
+    "minNativeVersion": "0.6.0",
+    "notes": "纯离线小猫游戏化自律打卡、36 个 10 天集章矩阵、25 分钟轻专注与 900x1200 本周自律战报导出"
+  },
+  {
+    "id": "warm-receipt-maker",
+    "dir": "plugins-src/warm-receipt-maker",
+    "version": "1.0.0",
+    "name": "暖纸创意小票机",
+    "subtitle": "摸鱼小票、宠物领养证、约稿结单与纪念存根，出 3:4 锯齿热敏小票配彩蛋真码",
+    "badge": "晒图爆款",
+    "iconKey": "receipt-paper",
+    "minNativeVersion": "0.6.0",
+    "notes": "4 套场景模板、3 套摄影级桌布衬底、算术自动求和与 900x1200 热敏锯齿小票导出"
+  },
+  {
+    "id": "warm-card-studio",
+    "dir": "plugins-src/warm-card-studio",
+    "version": "1.0.0",
+    "name": "暖纸知识卡片",
+    "subtitle": "粘贴笔记 1 秒排成 3:4 无水印暖纸杂志多页卡片，4 套配色一键批量打包导出",
+    "badge": "无水印",
+    "iconKey": "card-layout",
+    "minNativeVersion": "0.6.0",
+    "notes": "4 套去紫蓝编辑部配色、2 套强停滑封面版式、防塞满一键拆页与零水印多页打包导出"
+  },
+  {
     "id": "cat-image-studio",
     "dir": "plugins-src/cat-image-studio",
     "version": "1.0.0",

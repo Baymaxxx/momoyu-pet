@@ -266,15 +266,48 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
   const giftSparksEl = document.getElementById('momoyu-gift-sparks');
 
   const returnPillEl = document.getElementById('momoyu-return-pill');
+  const cornerPinEl = document.getElementById('momoyu-corner-pin');
+  const CORNER_PIN_KEY = 'momoyu_plugin_corner_pin_v1';
 
   let activeBatch: HostDropBatchPayload | null = null;
   let activeGiftBox: PendingGiftBox | null = null;
   let giftAutoHideTimer: number | null = null;
   let returnTimer: number | null = null;
+  let cornerPinText = '';
+
+  const readCornerPinText = (): string => {
+    try {
+      const raw = window.localStorage.getItem(CORNER_PIN_KEY);
+      if (!raw) return '';
+      const parsed = JSON.parse(raw) as { text?: string } | null;
+      return typeof parsed?.text === 'string' ? parsed.text.trim().slice(0, 16) : '';
+    } catch {
+      return '';
+    }
+  };
+
+  const syncCornerPinVisibility = () => {
+    if (!cornerPinEl) return;
+    const yieldToOther =
+      Boolean(activeBatch) ||
+      Boolean(giftPillEl && !giftPillEl.classList.contains('hidden')) ||
+      Boolean(returnPillEl && !returnPillEl.classList.contains('hidden')) ||
+      Boolean(dropHoverHintEl && !dropHoverHintEl.classList.contains('hidden'));
+    if (!cornerPinText || yieldToOther) {
+      cornerPinEl.classList.add('hidden');
+      return;
+    }
+    cornerPinEl.textContent = cornerPinText;
+    cornerPinEl.classList.remove('hidden');
+  };
+
+  cornerPinText = readCornerPinText();
+  syncCornerPinVisibility();
 
   const setDropHover = (active: boolean) => {
     dropHaloEl?.classList.toggle('hidden', !active);
     dropHoverHintEl?.classList.toggle('hidden', !active);
+    syncCornerPinVisibility();
     opts.onDropHoverChange?.(active);
   };
 
@@ -283,6 +316,7 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
     activeBatch = null;
     dropPopoverEl?.classList.add('hidden');
     if (dropActionsEl) dropActionsEl.innerHTML = '';
+    syncCornerPinVisibility();
     if (prevBatch) {
       void invoke('host_dropzone_clear_batch', { batchId: prevBatch.batchId }).catch(() => {});
     }
@@ -292,18 +326,21 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
     if (!returnPillEl) return;
     returnPillEl.textContent = text;
     returnPillEl.classList.remove('hidden');
+    syncCornerPinVisibility();
     if (returnTimer !== null) window.clearTimeout(returnTimer);
     returnTimer = window.setTimeout(() => {
       returnPillEl.classList.add('hidden');
       returnTimer = null;
+      syncCornerPinVisibility();
     }, durationMs);
   };
 
   const showDropPopoverForBatch = (batch: HostDropBatchPayload) => {
     if (!batch.files?.length || !dropPopoverEl || !dropSummaryEl || !dropActionsEl) return;
     activeBatch = batch;
-    // Hide gift pill temporarily so top safety band never double-stacks
+    // Hide gift pill & corner pin temporarily so top safety band never double-stacks
     giftPillEl?.classList.add('hidden');
+    syncCornerPinVisibility();
 
     dropSummaryEl.textContent = formatDropSummary(batch.files);
     const actions = getDropzoneActionsForFiles(batch.files);
@@ -380,6 +417,7 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
     }
     giftPillEl?.classList.add('hidden');
     giftPillEl?.classList.remove('is-revealed');
+    syncCornerPinVisibility();
   };
 
   const showGiftBox = (box: PendingGiftBox) => {
@@ -390,6 +428,7 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
     giftTextEl.textContent = box.shortLabel.slice(0, 14);
     giftOpenBtn?.classList.remove('hidden');
     giftPillEl.classList.remove('hidden');
+    syncCornerPinVisibility();
     playWarmAtelierSound('bell', opts.isMuted?.());
 
     if (giftAutoHideTimer !== null) window.clearTimeout(giftAutoHideTimer);
@@ -493,6 +532,17 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
       entries.push({ token, name: f.name, size: f.size, ext, kind });
     }
     showDropPopoverForBatch({ batchId, files: entries });
+  });
+
+  window.addEventListener('storage', (ev) => {
+    if (ev.key === CORNER_PIN_KEY) {
+      cornerPinText = readCornerPinText();
+      syncCornerPinVisibility();
+    }
+  });
+  window.addEventListener('momoyu-corner-pin-local', () => {
+    cornerPinText = readCornerPinText();
+    syncCornerPinVisibility();
   });
 
   // Tauri native events

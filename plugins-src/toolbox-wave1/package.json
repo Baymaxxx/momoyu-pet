@@ -1,0 +1,13 @@
+{
+  "name": "momoyu-toolbox-wave1",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "摸摸鱼免费工具第 1 波（小猫自律打卡本 / 暖纸创意小票机 / 暖纸知识卡片排版器）零依赖纯前端 Layer C 与官网共享引擎工作区",
+  "scripts": {
+    "build:plugins": "node scripts/build-plugins.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {}
+}
