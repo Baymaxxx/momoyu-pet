@@ -1,3 +1,4 @@
+import focusTimerArtUrl from '../assets/atelier/items/focus-timer.webp';
 import type { MomoyuPluginHost, MomoyuPluginModule } from './types';
 
 interface FocusTimerState {
@@ -181,7 +182,8 @@ const focusTimerPlugin: MomoyuPluginModule = {
         <span class="cp-stamp">今日番茄 ${state.completedPomodoros} · 喝水 ${state.waterCups}/${cupTarget}</span>
       </div>
 
-      <div class="cp-card" style="align-items:center;text-align:center;gap:10px;padding:16px 14px;">
+      <div class="cp-card" style="align-items:center;text-align:center;gap:9px;padding:14px 14px 16px;">
+        <img src="${focusTimerArtUrl}" alt="" width="56" height="56" draggable="false" style="width:56px;height:56px;object-fit:contain;filter:drop-shadow(0 3px 6px rgba(68,46,24,0.16));" />
         <span class="cp-breed-pill" style="${running ? 'background:var(--cp-accent-soft);color:var(--cp-accent);' : ''}">
           ${running ? (state.mode === 'focus' ? '番茄专注进行中' : '久坐喝水倒计时') : '工位轻陪伴 · 随时开敲'}
         </span>

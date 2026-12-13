@@ -1,3 +1,15 @@
+import postcardKyotoUrl from '../assets/atelier/postcards/kyoto-bamboo.webp';
+import postcardWukangUrl from '../assets/atelier/postcards/shanghai-wukang.webp';
+import postcardErhaiUrl from '../assets/atelier/postcards/dali-erhai.webp';
+import postcardKamakuraUrl from '../assets/atelier/postcards/kamakura-tram.webp';
+import postcardAltayUrl from '../assets/atelier/postcards/altay-cabin.webp';
+import itemBackpackUrl from '../assets/atelier/items/backpack.webp';
+import snackOnigiriUrl from '../assets/atelier/items/snack-onigiri.webp';
+import snackCroissantUrl from '../assets/atelier/items/snack-croissant.webp';
+import snackDorayakiUrl from '../assets/atelier/items/snack-dorayaki.webp';
+import gearCameraUrl from '../assets/atelier/items/gear-camera.webp';
+import gearUmbrellaUrl from '../assets/atelier/items/gear-umbrella.webp';
+import gearBellUrl from '../assets/atelier/items/gear-bell.webp';
 import type { MomoyuPluginHost, MomoyuPluginModule } from './types';
 
 interface TravelDestination {
@@ -6,7 +18,35 @@ interface TravelDestination {
   title: string;
   caption: string;
   souvenir: string;
+  imageUrl?: string;
   palette?: [string, string];
+}
+
+const POSTCARD_ART_BY_ID: Record<string, string> = {
+  'kyoto-bamboo': postcardKyotoUrl,
+  'shanghai-wukang': postcardWukangUrl,
+  'dali-erhai': postcardErhaiUrl,
+  'kamakura-tram': postcardKamakuraUrl,
+  'altay-cabin': postcardAltayUrl,
+};
+
+const POSTCARD_ART_BY_CITY: Record<string, string> = {
+  岚山竹径: postcardKyotoUrl,
+  梧桐街角: postcardWukangUrl,
+  洱海风岸: postcardErhaiUrl,
+  海街电车站: postcardKamakuraUrl,
+  阿勒泰木屋: postcardAltayUrl,
+};
+
+function resolvePostcardArtUrl(pc: { destinationId?: string; city?: string; imageUrl?: string }): string {
+  if (pc.imageUrl) return pc.imageUrl;
+  if (pc.destinationId && POSTCARD_ART_BY_ID[pc.destinationId]) {
+    return POSTCARD_ART_BY_ID[pc.destinationId];
+  }
+  if (pc.city && POSTCARD_ART_BY_CITY[pc.city]) {
+    return POSTCARD_ART_BY_CITY[pc.city];
+  }
+  return postcardWukangUrl;
 }
 
 interface TravelTrip {
@@ -21,6 +61,7 @@ interface TravelTrip {
 
 interface TravelPostcard {
   id: string;
+  destinationId?: string;
   city: string;
   title: string;
   caption: string;
@@ -29,6 +70,7 @@ interface TravelPostcard {
   gear: string;
   friendCameo?: string | null;
   arrivedAt: number;
+  imageUrl?: string;
   palette: [string, string];
 }
 
@@ -87,15 +129,15 @@ const DEFAULT_DESTINATIONS: TravelDestination[] = [
 ];
 
 const SNACKS = [
-  { id: '小鱼干饭团', label: '小鱼干饭团', hint: '管饱爱远游' },
-  { id: '肉桂可颂', label: '肉桂可颂', hint: '容易偶遇街角咖啡馆' },
-  { id: '抹茶铜锣烧', label: '抹茶铜锣烧', hint: '偏爱竹林与茶寮' },
+  { id: '小鱼干饭团', label: '小鱼干饭团', hint: '管饱爱远游', icon: snackOnigiriUrl },
+  { id: '肉桂可颂', label: '肉桂可颂', hint: '偏爱咖啡馆', icon: snackCroissantUrl },
+  { id: '抹茶铜锣烧', label: '抹茶铜锣烧', hint: '竹林茶寮缘', icon: snackDorayakiUrl },
 ];
 
 const GEARS = [
-  { id: '胶片相机', label: '胶片相机', hint: '明信片更有故事感' },
-  { id: '折叠小伞', label: '折叠小伞', hint: '阴雨天也能出门' },
-  { id: '幸运铃铛', label: '幸运铃铛', hint: '高概率偶遇好友的猫' },
+  { id: '胶片相机', label: '胶片相机', hint: '定格好风景', icon: gearCameraUrl },
+  { id: '折叠小伞', label: '折叠小伞', hint: '晴雨都能逛', icon: gearUmbrellaUrl },
+  { id: '幸运铃铛', label: '幸运铃铛', hint: '易偶遇搭子', icon: gearBellUrl },
 ];
 
 const DURATIONS = [
@@ -251,6 +293,7 @@ async function completeTrip(host: MomoyuPluginHost, earlyRecall: boolean): Promi
     : '';
   const postcard: TravelPostcard = {
     id: `pc_${Date.now()}`,
+    destinationId: trip.destination.id,
     city: trip.destination.city,
     title: trip.destination.title,
     caption: cameoLine ? `${trip.destination.caption} ${cameoLine}` : trip.destination.caption,
@@ -259,6 +302,7 @@ async function completeTrip(host: MomoyuPluginHost, earlyRecall: boolean): Promi
     gear: trip.gear,
     friendCameo: trip.friendCameo,
     arrivedAt: Date.now(),
+    imageUrl: trip.destination.imageUrl,
     palette: trip.destination.palette || ['#f6ede0', '#d5743c'],
   };
   state.postcards.unshift(postcard);
@@ -279,103 +323,119 @@ async function completeTrip(host: MomoyuPluginHost, earlyRecall: boolean): Promi
   host.ui.requestRerender();
 }
 
+function loadImageElement(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
 async function renderTravelPostcardBlob(
   card: TravelPostcard,
   host: MomoyuPluginHost,
 ): Promise<Blob> {
   const w = 900;
-  const h = 640;
+  const h = 680;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D 不可用');
 
-  // Warm parchment base
+  // Warm parchment stationery base
   ctx.fillStyle = '#faf6ef';
   ctx.fillRect(0, 0, w, h);
 
-  // Inner editorial frame
+  // Subtle editorial border
   ctx.strokeStyle = 'rgba(114, 86, 56, 0.22)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(26, 26, w - 52, h - 52);
-
-  // Scenery card header banner
-  const [bgLight, accent] = card.palette;
-  const grad = ctx.createLinearGradient(54, 54, w - 54, 320);
-  grad.addColorStop(0, bgLight);
-  grad.addColorStop(1, '#f3e5d3');
-  ctx.fillStyle = grad;
-  ctx.fillRect(54, 54, w - 108, 250);
-
-  // Decorative warm sun + hills
-  ctx.fillStyle = accent;
-  ctx.globalAlpha = 0.22;
-  ctx.beginPath();
-  ctx.arc(w - 170, 140, 56, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(54, 304);
-  ctx.quadraticCurveTo(280, 190, 520, 275);
-  ctx.quadraticCurveTo(700, 215, w - 54, 285);
-  ctx.lineTo(w - 54, 304);
-  ctx.closePath();
-  ctx.fill();
-  ctx.globalAlpha = 1;
-
-  // Stamp seal
-  ctx.save();
-  ctx.translate(w - 148, 126);
-  ctx.rotate(-0.14);
-  ctx.strokeStyle = '#e46835';
   ctx.lineWidth = 2.5;
-  ctx.setLineDash([5, 4]);
-  ctx.strokeRect(-62, -32, 124, 64);
-  ctx.setLineDash([]);
-  ctx.fillStyle = '#e46835';
-  ctx.font = '700 18px "PingFang SC", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('摸摸鱼邮戳', 0, -4);
-  ctx.font = '600 14px "PingFang SC", sans-serif';
-  ctx.fillText(card.city, 0, 19);
+  ctx.strokeRect(24, 24, w - 48, h - 48);
+
+  // Full real watercolor postcard artwork framed at top (804 × 404)
+  const artX = 48;
+  const artY = 48;
+  const artW = w - 96;
+  const artH = 404;
+  const artImg = await loadImageElement(resolvePostcardArtUrl(card));
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(artX, artY, artW, artH, 16);
+  ctx.clip();
+  if (artImg) {
+    const scale = Math.max(artW / artImg.naturalWidth, artH / artImg.naturalHeight);
+    const dw = artImg.naturalWidth * scale;
+    const dh = artImg.naturalHeight * scale;
+    ctx.drawImage(artImg, artX + (artW - dw) / 2, artY + (artH - dh) / 2, dw, dh);
+  } else {
+    const [bgLight] = card.palette;
+    ctx.fillStyle = bgLight || '#f3e5d3';
+    ctx.fillRect(artX, artY, artW, artH);
+  }
+  // Subtle bottom scrim for title legibility
+  const scrim = ctx.createLinearGradient(0, artY + artH - 110, 0, artY + artH);
+  scrim.addColorStop(0, 'rgba(30, 20, 12, 0)');
+  scrim.addColorStop(1, 'rgba(30, 20, 12, 0.62)');
+  ctx.fillStyle = scrim;
+  ctx.fillRect(artX, artY + artH - 110, artW, 110);
   ctx.restore();
 
-  // Headline inside scene
+  // Headline on bottom-left of artwork
   const petCtx = host.pet.getContext();
+  ctx.fillStyle = '#fffdf9';
+  ctx.font = '800 32px "PingFang SC", "Microsoft YaHei UI", sans-serif';
+  ctx.fillText(`${card.city} · ${card.title}`, artX + 26, artY + artH - 44);
+  ctx.fillStyle = 'rgba(255, 250, 242, 0.86)';
+  ctx.font = '600 17px "PingFang SC", sans-serif';
+  ctx.fillText(`${petCtx.petName}（${petCtx.breedName}）的采风明信片`, artX + 26, artY + artH - 18);
+
+  // Tilted warm-paper red-ink postmark seal on top-right of artwork
+  ctx.save();
+  ctx.translate(artX + artW - 88, artY + 52);
+  ctx.rotate(-0.11);
+  ctx.fillStyle = 'rgba(250, 246, 239, 0.90)';
+  ctx.beginPath();
+  ctx.roundRect(-64, -28, 128, 56, 8);
+  ctx.fill();
+  ctx.strokeStyle = '#d95729';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#c94b1e';
+  ctx.font = '700 16px "PingFang SC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('摸摸鱼邮戳', 0, -4);
+  ctx.fillStyle = '#6d5c4e';
+  ctx.font = '600 13px "PingFang SC", sans-serif';
+  ctx.fillText(card.city, 0, 17);
+  ctx.restore();
+
+  // Diary prose below artwork
   ctx.fillStyle = '#27201b';
-  ctx.font = '800 38px "PingFang SC", "Microsoft YaHei UI", sans-serif';
-  ctx.fillText(`${card.city} · ${card.title}`, 86, 152);
-
-  ctx.fillStyle = '#6f5f53';
-  ctx.font = '600 20px "PingFang SC", sans-serif';
-  ctx.fillText(`${petCtx.petName}（${petCtx.breedName}）的工位采风日记`, 86, 198);
-
-  // Souvenir pill
-  ctx.fillStyle = '#e46835';
-  ctx.fillRect(86, 224, 220, 40);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '700 18px "PingFang SC", sans-serif';
-  ctx.fillText(`带回手信：${card.souvenir}`, 102, 250);
-
-  // Body caption with line wrap
-  ctx.fillStyle = '#27201b';
-  ctx.font = '500 24px "PingFang SC", sans-serif';
-  const maxChars = 28;
+  ctx.font = '500 22px "PingFang SC", sans-serif';
+  const maxChars = 32;
   const lines: string[] = [];
   for (let i = 0; i < card.caption.length; i += maxChars) {
     lines.push(card.caption.slice(i, i + maxChars));
   }
-  lines.slice(0, 4).forEach((ln, idx) => {
-    ctx.fillText(ln, 76, 370 + idx * 40);
+  lines.slice(0, 3).forEach((ln, idx) => {
+    ctx.fillText(ln, 54, 498 + idx * 36);
   });
 
-  // Footer meta
+  // Footer souvenir + date + signature
   const dateStr = new Date(card.arrivedAt).toLocaleDateString('zh-CN');
+  ctx.fillStyle = '#e46835';
+  ctx.font = '700 17px "PingFang SC", sans-serif';
+  ctx.fillText(`手信 · ${card.souvenir}`, 54, 622);
   ctx.fillStyle = '#8b7c70';
-  ctx.font = '500 17px "PingFang SC", sans-serif';
-  ctx.fillText(`行囊：${card.snack} + ${card.gear}   ·   ${dateStr}`, 76, 560);
+  ctx.font = '500 16px "PingFang SC", sans-serif';
+  ctx.fillText(`行囊：${card.snack} + ${card.gear} · ${dateStr}`, 210, 622);
   ctx.textAlign = 'right';
-  ctx.fillText('摸摸鱼 Momoyu · lingjidan.cn', w - 76, 560);
+  ctx.fillText('摸摸鱼 Momoyu · lingjidan.cn', w - 54, 622);
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => {
@@ -385,31 +445,16 @@ async function renderTravelPostcardBlob(
   });
 }
 
-function renderPostcardScenerySvg(pc: TravelPostcard): string {
-  const [bgLight, accent] = pc.palette || ['#f6ede0', '#d5743c'];
-  const uid = esc(pc.id.replace(/[^a-zA-Z0-9_-]/g, ''));
+function renderPostcardArtworkHtml(pc: TravelPostcard): string {
+  const artUrl = resolvePostcardArtUrl(pc);
   return `
-    <svg class="cp-postcard-art" viewBox="0 0 320 76" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="bg_${uid}" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="${bgLight}"/>
-          <stop offset="100%" stop-color="#f7ebd9"/>
-        </linearGradient>
-      </defs>
-      <rect width="320" height="76" fill="url(#bg_${uid})"/>
-      <circle cx="56" cy="24" r="15" fill="${accent}" fill-opacity="0.24"/>
-      <path d="M0 76 Q74 36 168 62 T320 50 L320 76 Z" fill="${accent}" fill-opacity="0.18"/>
-      <path d="M0 76 Q110 52 216 68 T320 62 L320 76 Z" fill="${accent}" fill-opacity="0.28"/>
-      <g transform="translate(34, 52)" opacity="0.72">
-        <path d="M-8 10 L-7 -1 L-3 3 L3 3 L7 -1 L8 10 Z" fill="#4a403a"/>
-      </g>
-      <g transform="translate(248, 28) rotate(-7)">
-        <rect x="-46" y="-15" width="92" height="30" rx="4" fill="#faf6ef" fill-opacity="0.76" stroke="#e46835" stroke-width="1.3" stroke-dasharray="3 2"/>
-        <text x="0" y="-2" text-anchor="middle" fill="#e46835" font-size="8.5" font-weight="700">摸摸鱼邮戳</text>
-        <text x="0" y="9.5" text-anchor="middle" fill="#76695e" font-size="8" font-weight="600">${esc(pc.city)}</text>
-      </g>
-      <text x="14" y="24" fill="#27201b" font-size="11.5" font-weight="750">${esc(pc.city)} · ${esc(pc.title)}</text>
-    </svg>`;
+    <div class="cp-postcard-photo-wrap">
+      <img class="cp-postcard-photo" src="${artUrl}" alt="${esc(pc.city)}" loading="lazy" draggable="false" />
+      <div class="cp-postcard-postmark">摸摸鱼邮戳<small>${esc(pc.city)}</small></div>
+      <div class="cp-postcard-scrim">
+        <span class="cp-postcard-title">${esc(pc.city)} · ${esc(pc.title)}</span>
+      </div>
+    </div>`;
 }
 
 const travelFrogPlugin: MomoyuPluginModule = {
@@ -501,35 +546,45 @@ const travelFrogPlugin: MomoyuPluginModule = {
                   <span>1. 塞一份便携点心</span>
                   <span style="font-size:10px;color:var(--cp-ink-3);">已收录 ${destCount} 处采风地</span>
                 </div>
-                <div class="cp-chips">
+                <div class="cp-pack-grid">
                   ${SNACKS.map(
-                    (s) =>
-                      `<button type="button" class="cp-chip ${state.selectedSnack === s.id ? 'active' : ''}" data-pick-snack="${esc(s.id)}" title="${esc(s.hint)}">${esc(s.label)}</button>`,
+                    (s) => `
+                      <button type="button" class="cp-pack-tile ${state.selectedSnack === s.id ? 'active' : ''}" data-pick-snack="${esc(s.id)}" title="${esc(s.hint)}">
+                        <span class="cp-pack-tile-art"><img src="${s.icon}" alt="" draggable="false" /></span>
+                        <strong>${esc(s.label)}</strong>
+                        <small>${esc(s.hint)}</small>
+                      </button>`,
                   ).join('')}
                 </div>
 
                 <div class="cp-sec-head" style="padding:0;margin-top:2px;"><span>2. 挑一件随身小物</span></div>
-                <div class="cp-chips">
+                <div class="cp-pack-grid">
                   ${GEARS.map(
-                    (g) =>
-                      `<button type="button" class="cp-chip ${state.selectedGear === g.id ? 'active' : ''}" data-pick-gear="${esc(g.id)}" title="${esc(g.hint)}">${esc(g.label)}</button>`,
+                    (g) => `
+                      <button type="button" class="cp-pack-tile ${state.selectedGear === g.id ? 'active' : ''}" data-pick-gear="${esc(g.id)}" title="${esc(g.hint)}">
+                        <span class="cp-pack-tile-art"><img src="${g.icon}" alt="" draggable="false" /></span>
+                        <strong>${esc(g.label)}</strong>
+                        <small>${esc(g.hint)}</small>
+                      </button>`,
                   ).join('')}
                 </div>
 
                 <div class="cp-sec-head" style="padding:0;margin-top:2px;"><span>3. 行程节奏</span></div>
-                <div class="cp-chips">
+                <div class="cp-mini-seg" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr);padding:3px;">
                   ${DURATIONS.map(
                     (d) =>
-                      `<button type="button" class="cp-chip ${state.selectedDurationSec === d.sec ? 'active' : ''}" data-pick-dur="${d.sec}">${esc(d.label)} · ${esc(d.tag)}</button>`,
+                      `<button type="button" class="${state.selectedDurationSec === d.sec ? 'active' : ''}" data-pick-dur="${d.sec}" title="${esc(d.tag)}">${esc(d.label)}</button>`,
                   ).join('')}
                 </div>
 
-                <button type="button" class="cp-btn primary" id="btn-travel-go" style="width:100%;margin-top:4px;padding:9px;">
-                  ${BACKPACK_SVG}<span>背上行囊 · 放小猫出门旅行</span>
+                <button type="button" class="cp-btn primary" id="btn-travel-go" style="width:100%;margin-top:4px;padding:8px 10px;">
+                  <img src="${itemBackpackUrl}" alt="" width="18" height="18" style="width:18px;height:18px;object-fit:contain;filter:brightness(1.06);" />
+                  <span>背上行囊 · 放小猫出门旅行</span>
                 </button>
               </div>`
           : state.postcards.length === 0
             ? `<div class="cp-card" style="align-items:center;text-align:center;padding:22px 14px;">
+                 <img src="${itemBackpackUrl}" alt="" width="56" height="56" style="width:56px;height:56px;object-fit:contain;" />
                  <strong style="font-size:12.5px;">明信片册还是空的</strong>
                  <small style="font-size:11px;color:var(--cp-ink-2);">先给小猫收拾行囊出门逛一圈（选 1 分钟短途马上就能收到第一张明信片！）</small>
                  <button type="button" class="cp-btn primary" id="btn-go-pack" style="width:100%;">去收拾行囊</button>
@@ -539,7 +594,7 @@ const travelFrogPlugin: MomoyuPluginModule = {
                 .map(
                   (pc) => `
                     <div class="cp-card cp-postcard-item">
-                      ${renderPostcardScenerySvg(pc)}
+                      ${renderPostcardArtworkHtml(pc)}
                       <div class="cp-postcard-body">
                         <small style="font-size:11px;color:var(--cp-ink);line-height:1.52;">${esc(pc.caption)}</small>
                         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10px;color:var(--cp-ink-3);">
@@ -547,7 +602,7 @@ const travelFrogPlugin: MomoyuPluginModule = {
                             <span class="cp-breed-pill" style="background:var(--cp-accent-soft);color:var(--cp-accent);">手信 · ${esc(pc.souvenir)}</span>
                             <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(pc.snack)}</span>
                           </span>
-                          <button type="button" class="cp-link-btn" data-export-pc="${esc(pc.id)}" style="font-size:10.5px;flex-shrink:0;">存明信片 PNG</button>
+                          <button type="button" class="cp-link-btn" data-export-pc="${esc(pc.id)}" style="font-size:10.5px;flex-shrink:0;">存高清明信片 PNG</button>
                         </div>
                       </div>
                     </div>`,

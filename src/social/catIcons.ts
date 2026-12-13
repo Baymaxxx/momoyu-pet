@@ -1,3 +1,32 @@
+import catRagdollUrl from '../assets/atelier/cats/ragdoll.webp';
+import catCalicoUrl from '../assets/atelier/cats/calico.webp';
+import catBlackUrl from '../assets/atelier/cats/black.webp';
+import catOrangeUrl from '../assets/atelier/cats/orange-tabby.webp';
+import catTuxedoUrl from '../assets/atelier/cats/tuxedo.webp';
+import catSiameseUrl from '../assets/atelier/cats/siamese.webp';
+import catGoldenUrl from '../assets/atelier/cats/golden-chinchilla.webp';
+import catSakuraUrl from '../assets/atelier/cats/sakura-mochi.webp';
+import itemBackpackUrl from '../assets/atelier/items/backpack.webp';
+import itemFocusTimerUrl from '../assets/atelier/items/focus-timer.webp';
+import itemStampBoxUrl from '../assets/atelier/items/stamp-box.webp';
+
+export const ATELIER_CAT_ART: Record<string, string> = {
+  ragdoll: catRagdollUrl,
+  calico: catCalicoUrl,
+  black: catBlackUrl,
+  'orange-tabby': catOrangeUrl,
+  tuxedo: catTuxedoUrl,
+  siamese: catSiameseUrl,
+  'golden-chinchilla': catGoldenUrl,
+  'sakura-mochi': catSakuraUrl,
+};
+
+export const ATELIER_TOOL_ART = {
+  backpack: itemBackpackUrl,
+  timer: itemFocusTimerUrl,
+  stampBox: itemStampBoxUrl,
+};
+
 export interface CatPortraitMeta {
   id: string;
   name: string;
@@ -142,13 +171,9 @@ export const ATELIER_ICONS = {
   backpack: `<svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M5.2 8.2C5.2 5.9 7.1 4.4 10 4.4C12.9 4.4 14.8 5.9 14.8 8.2V15.4C14.8 16.3 14.1 17 13.2 17H6.8C5.9 17 5.2 16.3 5.2 15.4V8.2Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/><path d="M7.6 4.5V3.6A2.4 2.4 0 0 1 12.4 3.6V4.5" stroke="currentColor" stroke-width="1.4"/><rect x="7.2" y="10.8" width="5.6" height="3.4" rx="1.2" stroke="currentColor" stroke-width="1.35"/></svg>`,
 };
 
-let svgUid = 1;
 export function renderCatPortraitSvg(breedId: string | undefined, size = 44, collarColor = 'none'): string {
   const b = getBreedMeta(breedId);
-  const uid = `cp_${svgUid++}`;
-  const darkFur = b.id === 'black' || b.id === 'tuxedo';
-  const stroke = darkFur ? '#14151a' : '#4a403a';
-  const whisker = darkFur ? 'rgba(255,255,255,0.42)' : 'rgba(74,64,58,0.34)';
+  const imgUrl = ATELIER_CAT_ART[b.id] || ATELIER_CAT_ART.ragdoll;
   const collarHex: Record<string, string> = {
     red: '#e46835',
     blue: '#3b8df5',
@@ -156,36 +181,9 @@ export function renderCatPortraitSvg(breedId: string | undefined, size = 44, col
     green: '#2c8f5d',
   };
   const strap = collarHex[collarColor] || (collarColor.startsWith('#') ? collarColor : '');
-  return `
-  <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <defs>
-      <radialGradient id="g_${uid}" cx="50%" cy="38%" r="56%">
-        <stop offset="0%" stop-color="${b.glow}" stop-opacity="0.54"/>
-        <stop offset="100%" stop-color="${b.glow}" stop-opacity="0"/>
-      </radialGradient>
-      <linearGradient id="f_${uid}" x1="0" y1="12" x2="0" y2="58" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stop-color="${b.fur}"/>
-        <stop offset="100%" stop-color="${darkFur ? '#191b20' : '#efe7dc'}"/>
-      </linearGradient>
-    </defs>
-    <circle cx="32" cy="34" r="28" fill="url(#g_${uid})"/>
-    <path d="M18 59 C19 49 23 44 32 44 C41 44 45 49 46 59" fill="url(#f_${uid})" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round"/>
-    ${strap ? `<path d="M22.5 46.8 Q32 51.4 41.5 46.8" stroke="${strap}" stroke-width="3.2" stroke-linecap="round"/><circle cx="32" cy="50.8" r="2.5" fill="#f7cf52" stroke="#b98a1f" stroke-width="0.9"/>` : ''}
-    <path d="M15 29 L13 11 L26 20 Z" fill="${b.patchL}" stroke="${stroke}" stroke-width="1.7" stroke-linejoin="round"/>
-    <path d="M16.5 24.5 L15.5 14.8 L23.5 20.5 Z" fill="${b.earIn}" opacity="0.88"/>
-    <path d="M49 29 L51 11 L38 20 Z" fill="${b.patchR}" stroke="${stroke}" stroke-width="1.7" stroke-linejoin="round"/>
-    <path d="M47.5 24.5 L48.5 14.8 L40.5 20.5 Z" fill="${b.earIn}" opacity="0.88"/>
-    <path d="M14 31 C13 21 21 17 32 17 C43 17 51 21 50 31 C52.2 33 51.6 36.2 49.3 37.5 C47.5 43.2 41 47 32 47 C23 47 16.5 43.2 14.7 37.5 C12.4 36.2 11.8 33 14 31 Z" fill="url(#f_${uid})" stroke="${stroke}" stroke-width="1.7"/>
-    ${b.id === 'calico' ? `<path d="M15 26 C18 19 25 18 28 21 C26 27 21 30 15 30 Z" fill="#e88b43" opacity="0.92"/><path d="M49 26 C46 19 39 18 36 21 C38 27 43 30 49 30 Z" fill="#313238" opacity="0.92"/>` : ''}
-    ${b.id === 'ragdoll' ? `<path d="M16 29 C18 22 25 21 28 26 C27 33 22 36 16 34 Z" fill="#8b7c71" opacity="0.72"/><path d="M48 29 C46 22 39 21 36 26 C37 33 42 36 48 34 Z" fill="#7c6d62" opacity="0.72"/>` : ''}
-    ${b.mask ? `<ellipse cx="32" cy="34" rx="11" ry="8" fill="${b.mask}" opacity="0.85"/>` : ''}
-    ${b.muzzle ? `<ellipse cx="32" cy="38.5" rx="9" ry="6.2" fill="${b.muzzle}"/>` : ''}
-    <ellipse cx="20.5" cy="37" rx="3.1" ry="1.8" fill="#f58fa0" opacity="0.48"/>
-    <ellipse cx="43.5" cy="37" rx="3.1" ry="1.8" fill="#f58fa0" opacity="0.48"/>
-    <ellipse cx="24" cy="31.5" rx="4.4" ry="4.7" fill="${b.eye}"/><ellipse cx="24.4" cy="31.5" rx="2.3" ry="3.2" fill="#13161f"/><circle cx="22.8" cy="29.6" r="1.45" fill="#fff"/><circle cx="25.8" cy="33.1" r="0.65" fill="#fff" opacity="0.8"/>
-    <ellipse cx="40" cy="31.5" rx="4.4" ry="4.7" fill="${b.eye}"/><ellipse cx="40.4" cy="31.5" rx="2.3" ry="3.2" fill="#13161f"/><circle cx="38.8" cy="29.6" r="1.45" fill="#fff"/><circle cx="41.8" cy="33.1" r="0.65" fill="#fff" opacity="0.8"/>
-    <path d="M30.5 36.2 L33.5 36.2 L32 37.9 Z" fill="#f095a0"/>
-    <path d="M29.2 39.2 Q30.8 40.8 32 39.1 Q33.2 40.8 34.8 39.2" stroke="${darkFur && !b.muzzle ? '#d8dce6' : '#4a403a'}" stroke-width="1.35" stroke-linecap="round" fill="none"/>
-    <path d="M12 34 L18 35 M12.5 37.5 L18 37.2 M52 34 L46 35 M51.5 37.5 L46 37.2" stroke="${whisker}" stroke-width="1.15" stroke-linecap="round"/>
-  </svg>`;
+  const bellDot =
+    strap && size >= 28
+      ? `<span style="position:absolute;bottom:1px;left:50%;transform:translateX(-50%);width:${Math.max(6, Math.round(size * 0.19))}px;height:${Math.max(6, Math.round(size * 0.19))}px;border-radius:50%;background:${strap};border:1.5px solid #faf6ef;box-shadow:0 1px 3px rgba(45,28,14,0.28);pointer-events:none;"></span>`
+      : '';
+  return `<span style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;flex-shrink:0;vertical-align:middle;" aria-hidden="true"><img src="${imgUrl}" alt="" width="${size}" height="${size}" draggable="false" style="width:${size}px;height:${size}px;object-fit:contain;display:block;pointer-events:none;user-select:none;filter:drop-shadow(0 2px 3px rgba(58,38,20,0.12));"/>${bellDot}</span>`;
 }

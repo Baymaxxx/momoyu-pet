@@ -1289,15 +1289,172 @@ body {
 }
 
 .cp-tool-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--cp-soft);
+  background: #faf5ec;
+  border: 1px solid var(--cp-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 6px rgba(68, 46, 24, 0.06);
   color: var(--cp-accent);
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+.cp-tool-icon img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(58, 38, 20, 0.14));
+}
+
+/* Illustrated Travel Item Picker Grid (3-column stationery cards) */
+.cp-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.cp-pack-tile {
+  appearance: none;
+  border: 1.5px solid var(--cp-border);
+  background: var(--cp-paper);
+  color: var(--cp-ink);
+  border-radius: 12px;
+  padding: 5px 4px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  font: inherit;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.cp-pack-tile:hover {
+  transform: translateY(-1px);
+  border-color: var(--cp-border-strong);
+}
+
+.cp-pack-tile.active {
+  border-color: var(--cp-accent);
+  background: linear-gradient(180deg, rgba(228, 104, 53, 0.11), var(--cp-card));
+  box-shadow: 0 3px 10px rgba(228, 104, 53, 0.14);
+}
+
+.cp-pack-tile-art {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: #faf6ef;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cp-pack-tile-art img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(58, 38, 20, 0.15));
+}
+
+.cp-pack-tile strong {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.cp-pack-tile small {
+  font-size: 9.5px;
+  color: var(--cp-ink-3);
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Illustrated Travel Postcard Preview Card */
+.cp-postcard-item {
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+  border-radius: 16px;
+}
+
+.cp-postcard-photo-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #f3eadb;
+  border-bottom: 1.5px dashed var(--cp-border-strong);
+}
+
+.cp-postcard-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cp-postcard-scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 22px 12px 8px;
+  background: linear-gradient(180deg, rgba(31, 22, 14, 0) 0%, rgba(31, 22, 14, 0.62) 100%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cp-postcard-title {
+  color: #fffdf9;
+  font-size: 12.5px;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 4px rgba(20, 12, 6, 0.45);
+}
+
+.cp-postcard-postmark {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  transform: rotate(-6deg);
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: rgba(250, 246, 239, 0.88);
+  border: 1.2px dashed rgba(212, 82, 34, 0.82);
+  color: #c94b1e;
+  font-size: 9px;
+  font-weight: 750;
+  line-height: 1.25;
+  text-align: center;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 2px 6px rgba(45, 28, 14, 0.14);
+}
+
+.cp-postcard-postmark small {
+  display: block;
+  font-size: 8.5px;
+  font-weight: 650;
+  color: #6d5c4e;
+}
+
+.cp-postcard-body {
+  padding: 10px 12px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
 }
 
 .cp-tool-meta {
@@ -1365,25 +1522,4 @@ body {
 .cp-round-btn.soft-active.has-badge::after {
   background: var(--cp-accent);
   box-shadow: 0 0 0 1.5px var(--cp-paper);
-}
-
-/* Illustrated Travel Postcard Preview Card */
-.cp-postcard-item {
-  padding: 0;
-  overflow: hidden;
-  gap: 0;
-}
-
-.cp-postcard-art {
-  width: 100%;
-  height: 76px;
-  display: block;
-  border-bottom: 1px dashed var(--cp-border-strong);
-}
-
-.cp-postcard-body {
-  padding: 10px 12px 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
 }

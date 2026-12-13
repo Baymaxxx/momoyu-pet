@@ -12,7 +12,13 @@ import {
   saveAgilityTuning,
   type CatAgilityTuning,
 } from './catEngine';
-import { ATELIER_CAT_CATALOG, ATELIER_ICONS, getBreedMeta, renderCatPortraitSvg } from './social/catIcons';
+import {
+  ATELIER_CAT_CATALOG,
+  ATELIER_ICONS,
+  ATELIER_TOOL_ART,
+  getBreedMeta,
+  renderCatPortraitSvg,
+} from './social/catIcons';
 import {
   awardInteractionPoints,
   exportCatPassport,
@@ -432,9 +438,13 @@ async function hydrateEnabledPlugins(): Promise<void> {
 }
 
 function getToolIconSvg(iconKey: string): string {
-  if (iconKey === 'backpack') return ATELIER_ICONS.backpack;
-  if (iconKey === 'timer') return ATELIER_ICONS.timer;
-  return ATELIER_ICONS.spark;
+  if (iconKey === 'backpack') {
+    return `<img src="${ATELIER_TOOL_ART.backpack}" alt="" draggable="false" />`;
+  }
+  if (iconKey === 'timer') {
+    return `<img src="${ATELIER_TOOL_ART.timer}" alt="" draggable="false" />`;
+  }
+  return `<img src="${ATELIER_TOOL_ART.stampBox}" alt="" draggable="false" />`;
 }
 
 function triggerRoomTheater(kind: string): void {
@@ -914,7 +924,7 @@ function renderFriendsHub(): void {
 
     <div class="cp-milestone" id="btn-open-stamps">
       <div class="cp-mile-row">
-        <span style="display:inline-flex;align-items:center;gap:5px;">${ATELIER_ICONS.stamp} ${
+        <span style="display:inline-flex;align-items:center;gap:6px;"><img src="${ATELIER_TOOL_ART.stampBox}" alt="" width="22" height="22" style="width:22px;height:22px;object-fit:contain;flex-shrink:0;" /> ${
           nextGoal.milestone ? `下一档：${esc(nextGoal.milestone.title)}` : '全套 9 枚摸鱼邮票已集齐！'
         }</span>
         <span style="color:var(--cp-accent);">集章册 ${unlockedCount}/9 ›</span>
@@ -1353,7 +1363,7 @@ function renderCatsGallery(): void {
         return `
           <button type="button" class="cp-cat-tile ${selected ? 'selected' : ''} ${locked ? 'locked' : ''}" data-pick-breed="${c.id}" title="${esc(c.unlockHint || c.vibe)}">
             ${locked ? `<span class="cp-lock-badge">${ATELIER_ICONS.lock}</span>` : ''}
-            ${renderCatPortraitSvg(c.id, 38, selected ? settings.collarColor || 'none' : 'none')}
+            ${renderCatPortraitSvg(c.id, 46, selected ? settings.collarColor || 'none' : 'none')}
             <strong>${esc(c.name.replace('猫', ''))}</strong>
             <small>${esc(c.vibe)}</small>
           </button>`;
@@ -1375,7 +1385,7 @@ function renderCatsGallery(): void {
         <div class="cp-mini-seg">
           <button type="button" class="${kbTheme === 'white' ? 'active' : ''}" data-kb="white">奶油白</button>
           <button type="button" class="${kbTheme === 'dark' ? 'active' : ''}" data-kb="dark">深空黑</button>
-          <button type="button" class="${kbTheme === 'matcha' ? 'active' : ''}" data-kb="matcha">${hasMatcha ? '抹茶' : '抹茶🔒'}</button>
+          <button type="button" class="${kbTheme === 'matcha' ? 'active' : ''}" data-kb="matcha">${hasMatcha ? '抹茶' : `抹茶 ${ATELIER_ICONS.lock}`}</button>
         </div>
       </div>
 
@@ -1415,9 +1425,9 @@ function renderCatsGallery(): void {
       <div class="cp-ctrl-row">
         <span>集章穿戴</span>
         <div class="cp-acc-pills">
-          <button type="button" class="cp-chip ${prog.equipped.sunglasses ? 'active' : ''}" data-acc="sunglasses">${ATELIER_ICONS.glasses} 墨镜${hasGlasses ? '' : '🔒'}</button>
-          <button type="button" class="cp-chip ${prog.equipped.headphones ? 'active' : ''}" data-acc="headphones">${ATELIER_ICONS.headset} 耳机${hasHeadset ? '' : '🔒'}</button>
-          <button type="button" class="cp-chip ${prog.equipped.crown ? 'active' : ''}" data-acc="crown">${ATELIER_ICONS.crown} 皇冠${hasCrown ? '' : '🔒'}</button>
+          <button type="button" class="cp-chip ${prog.equipped.sunglasses ? 'active' : ''}" data-acc="sunglasses">${ATELIER_ICONS.glasses} 墨镜${hasGlasses ? '' : ATELIER_ICONS.lock}</button>
+          <button type="button" class="cp-chip ${prog.equipped.headphones ? 'active' : ''}" data-acc="headphones">${ATELIER_ICONS.headset} 耳机${hasHeadset ? '' : ATELIER_ICONS.lock}</button>
+          <button type="button" class="cp-chip ${prog.equipped.crown ? 'active' : ''}" data-acc="crown">${ATELIER_ICONS.crown} 皇冠${hasCrown ? '' : ATELIER_ICONS.lock}</button>
         </div>
       </div>
     </div>
