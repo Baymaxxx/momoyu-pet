@@ -1012,18 +1012,24 @@ function renderTwoTierNav(): void {
   });
 
   if (subnavToolsEl) {
-    subnavToolsEl.innerHTML = activeGroup.tools
-      .map((t) => {
-        const isActive = state.workshop === t.id;
-        return `<button type="button" class="tw-subtool-btn ${isActive ? 'active' : ''}" data-sub-tool="${t.id}" role="tab" aria-selected="${isActive}">${esc(t.shortName)}</button>`;
-      })
-      .join('');
-    subnavToolsEl.querySelectorAll<HTMLButtonElement>('[data-sub-tool]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.subTool as WorkshopId;
-        if (id) switchWorkshop(id);
+    if (state.workshop === 'hub') {
+      subnavToolsEl.classList.add('is-hub');
+      subnavToolsEl.innerHTML = `<span class="tw-subnav-hub-caption">全部 8 款离线免费工具总览 · 0 字节上传 · 真零水印</span>`;
+    } else {
+      subnavToolsEl.classList.remove('is-hub');
+      subnavToolsEl.innerHTML = activeGroup.tools
+        .map((t) => {
+          const isActive = state.workshop === t.id;
+          return `<button type="button" class="tw-subtool-btn ${isActive ? 'active' : ''}" data-sub-tool="${t.id}" role="tab" aria-selected="${isActive}">${esc(t.shortName)}</button>`;
+        })
+        .join('');
+      subnavToolsEl.querySelectorAll<HTMLButtonElement>('[data-sub-tool]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.subTool as WorkshopId;
+          if (id) switchWorkshop(id);
+        });
       });
-    });
+    }
   }
 
   if (allToolsDrawerEl) {

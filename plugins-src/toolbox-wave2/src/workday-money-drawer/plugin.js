@@ -50,6 +50,9 @@ function injectSalaryStyles() {
   const style = document.createElement('style');
   style.id = id;
   style.textContent = `
+.w1-shell .w1-scroll-body {
+  padding-bottom: 18px;
+}
 .sl-fold-bar {
   display: flex;
   align-items: center;

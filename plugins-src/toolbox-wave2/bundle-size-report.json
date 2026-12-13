@@ -1,25 +1,25 @@
 {
-  "builtAt": "2026-12-13T15:09:48.650Z",
+  "builtAt": "2026-12-13T15:22:17.662Z",
   "thirdPartyDependencies": 0,
   "plugins": [
     {
       "id": "workday-money-drawer",
-      "rawBytes": 62485,
-      "rawKiB": 61.02,
-      "tarGzBytes": 18171,
+      "rawBytes": 62539,
+      "rawKiB": 61.07,
+      "tarGzBytes": 18175,
       "tarGzKiB": 17.75,
       "budgetKiB": 150,
-      "sha256": "745613401b380c41",
+      "sha256": "6691ec0685a8e8f4",
       "status": "PASS"
     },
     {
       "id": "room-layout-sim",
       "rawBytes": 38579,
       "rawKiB": 37.67,
-      "tarGzBytes": 12313,
+      "tarGzBytes": 12312,
       "tarGzKiB": 12.02,
       "budgetKiB": 150,
-      "sha256": "4c7000f714f40ea5",
+      "sha256": "6cb659b7572f2ccc",
       "status": "PASS"
     }
   ],
@@ -41,8 +41,8 @@
     },
     {
       "file": "src/tools/resumeEngine.bundle.js",
-      "rawBytes": 27232,
-      "rawKiB": 26.59
+      "rawBytes": 27208,
+      "rawKiB": 26.57
     }
   ]
 }
