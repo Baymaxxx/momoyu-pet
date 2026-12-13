@@ -30,6 +30,7 @@ import { confirmHotUpdateHealthy } from './hotUpdateClient';
 import {
   initDesktopPresenceHost,
   PLUGIN_OPEN_PANEL_EVENT,
+  PLUGIN_PENDING_OPEN_KEY,
   type DesktopPresenceController,
 } from './plugins/desktopPresenceBridge';
 
@@ -6201,6 +6202,9 @@ async function bootstrap(): Promise<void> {
   let desktopPresenceCtrl: DesktopPresenceController | null = null;
   desktopPresenceCtrl = await initDesktopPresenceHost({
     onOpenPlugin: (pluginId) => {
+      try {
+        window.localStorage.setItem(PLUGIN_PENDING_OPEN_KEY, pluginId);
+      } catch {}
       void invoke('open_companion_panel', { tab: 'friends', peerId: null }).catch(() => {});
       window.setTimeout(() => {
         void emit(PLUGIN_OPEN_PANEL_EVENT, { pluginId }).catch(() => {});

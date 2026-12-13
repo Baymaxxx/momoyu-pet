@@ -5,6 +5,7 @@ export const PET_PRESENCE_EVENT = 'momoyu-pet-presence';
 export const PET_PRESENCE_STORAGE_KEY = 'momoyu_pet_presence_v1';
 export const PLUGIN_DESKTOP_NOTICE_EVENT = 'momoyu-plugin-desktop-notice';
 export const PLUGIN_OPEN_PANEL_EVENT = 'momoyu-open-plugin-view';
+export const PLUGIN_PENDING_OPEN_KEY = 'momoyu_pending_open_plugin_v1';
 
 export function loadSavedPresence(): CatHostPresence | null {
   try {

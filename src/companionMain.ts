@@ -51,6 +51,7 @@ import {
 import {
   PLUGIN_DESKTOP_NOTICE_EVENT,
   PLUGIN_OPEN_PANEL_EVENT,
+  PLUGIN_PENDING_OPEN_KEY,
   publishCatPresence,
 } from './plugins/desktopPresenceBridge';
 import {
@@ -2090,6 +2091,18 @@ async function boot(): Promise<void> {
   if (pluginSnapshot.enabled.length > 0) {
     await hydrateEnabledPlugins();
   }
+  try {
+    const pendingPid = window.localStorage.getItem(PLUGIN_PENDING_OPEN_KEY);
+    if (pendingPid) {
+      window.localStorage.removeItem(PLUGIN_PENDING_OPEN_KEY);
+      if (pluginSnapshot.enabled.includes(pendingPid)) {
+        activePluginId = pendingPid;
+        activeView = 'plugin';
+      } else {
+        activeView = 'toolbox';
+      }
+    }
+  } catch {}
 
   renderView();
   void connectIfNeeded().then(() => {
@@ -2132,6 +2145,9 @@ async function boot(): Promise<void> {
 
   try {
     await listen<{ pluginId?: string }>(PLUGIN_OPEN_PANEL_EVENT, (ev) => {
+      try {
+        window.localStorage.removeItem(PLUGIN_PENDING_OPEN_KEY);
+      } catch {}
       const pid = ev.payload?.pluginId;
       if (pid && pluginSnapshot.enabled.includes(pid)) {
         activePluginId = pid;
@@ -2146,6 +2162,18 @@ async function boot(): Promise<void> {
   try {
     await listen<{ tab?: string; peerId?: string | null; pinned?: boolean }>('momoyu-companion-navigate', (ev) => {
       if (typeof ev.payload?.pinned === 'boolean') pinned = ev.payload.pinned;
+      try {
+        const pendingPid = window.localStorage.getItem(PLUGIN_PENDING_OPEN_KEY);
+        if (pendingPid) {
+          window.localStorage.removeItem(PLUGIN_PENDING_OPEN_KEY);
+          if (pluginSnapshot.enabled.includes(pendingPid)) {
+            activePluginId = pendingPid;
+            activeView = 'plugin';
+            renderView();
+            return;
+          }
+        }
+      } catch {}
       const tab = ev.payload?.tab;
       if (tab === 'cats') activeView = 'cats';
       else if (tab === 'settings') activeView = 'settings';
