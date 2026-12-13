@@ -4,6 +4,7 @@ dist/
 dist-web/
 dist-landing/
 dist-hot-update/
+.edgeone/
 src-tauri/target/
 src-tauri/target-win7/
 src-kylin/target/
