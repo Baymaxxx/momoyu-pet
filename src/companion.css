@@ -513,12 +513,97 @@ body {
 .cp-enter-pill {
   font-size: 11px;
   font-weight: 700;
-  padding: 4px 9px;
+  padding: 4px 10px;
   border-radius: 999px;
   background: var(--cp-accent-soft);
-  color: var(--cp-accent);
+  color: #b84417;
   white-space: nowrap;
   flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+:root[data-momoyu-theme="dark"] .cp-enter-pill {
+  color: #ffa275;
+}
+
+.cp-friend-card {
+  padding: 10px 12px;
+  gap: 0;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.14s ease, box-shadow 0.15s ease;
+}
+
+.cp-friend-card:hover {
+  border-color: rgba(228, 104, 53, 0.42);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(68, 44, 22, 0.08);
+}
+
+.cp-friend-card:hover .cp-enter-pill {
+  background: rgba(228, 104, 53, 0.18);
+}
+
+/* Warm-Paper Loading Skeleton (eliminates 0-friends cold-start flash) */
+.cp-skeleton-card {
+  padding: 10px 12px;
+  gap: 0;
+  pointer-events: none;
+}
+
+.cp-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.cp-skel-avatar,
+.cp-skel-bar,
+.cp-skel-pill {
+  background: linear-gradient(
+    90deg,
+    var(--cp-soft) 0%,
+    var(--cp-soft-hover) 50%,
+    var(--cp-soft) 100%
+  );
+  background-size: 200% 100%;
+  animation: cpSkelShimmer 1.35s ease-in-out infinite;
+}
+
+.cp-skel-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.cp-skel-lines {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cp-skel-bar {
+  height: 10px;
+  border-radius: 999px;
+}
+
+.cp-skel-bar.w-60 { width: 58%; height: 12px; }
+.cp-skel-bar.w-48 { width: 46%; height: 12px; }
+.cp-skel-bar.w-85 { width: 82%; }
+.cp-skel-bar.w-72 { width: 70%; }
+
+.cp-skel-pill {
+  width: 52px;
+  height: 24px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+@keyframes cpSkelShimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
 }
 
 .cp-quick-2 {
@@ -903,10 +988,10 @@ body {
   flex-shrink: 0;
 }
 
-/* Tall Spacious Chat Stream (~210px+) */
+/* Tall Spacious Chat Stream */
 .cp-chat-box {
   flex: 1;
-  min-height: 170px;
+  min-height: 148px;
   background: var(--cp-card);
   border: 1px solid var(--cp-border);
   border-radius: 15px;
@@ -2223,4 +2308,45 @@ body {
 .cp-chips.cp-chips-scroll .cp-chip {
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+/* Unified 1-Row Interactive Room Moves (below dual-cat theater) */
+.cp-room-extra-moves {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+  padding: 1px 0;
+}
+
+.cp-room-extra-moves::-webkit-scrollbar {
+  display: none;
+}
+
+.cp-room-extra-moves .cp-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 4px 9px;
+  font-size: 11px;
+}
+
+.cp-room-extra-moves .cp-chip.active {
+  color: #b84417;
+  border-color: rgba(228, 104, 53, 0.42);
+}
+
+:root[data-momoyu-theme="dark"] .cp-room-extra-moves .cp-chip.active {
+  color: #ffa275;
+  border-color: rgba(240, 126, 76, 0.5);
+}
+
+/* Compact Room Bottom Dock (Quick Replies + Composer only) */
+.cp-room-action-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
 }

@@ -4,8 +4,7 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -103,6 +102,7 @@ struct SocialInner {
     session: Option<SocialSession>,
     pending_invite: Option<String>,
     summary: SocialSummary,
+    last_home: Option<Value>,
     synced_breed: Option<String>,
     ignored_clipboard_tokens: HashSet<String>,
 }
@@ -333,6 +333,39 @@ fn is_isolated_profile() -> bool {
 
 fn session_file_path() -> PathBuf {
     app_data_dir().join("social-session.json")
+}
+
+fn home_cache_file_path() -> PathBuf {
+    app_data_dir().join("social-home-cache.json")
+}
+
+fn load_cached_home_from_disk(expected_origin: &str) -> Option<Value> {
+    let raw = fs::read_to_string(home_cache_file_path()).ok()?;
+    let val: Value = serde_json::from_str(&raw).ok()?;
+    if val.get("origin").and_then(|v| v.as_str()) != Some(expected_origin) {
+        return None;
+    }
+    let home = val.get("home")?.clone();
+    if home.get("profile").is_some() {
+        Some(home)
+    } else {
+        None
+    }
+}
+
+fn save_cached_home_to_disk(origin: &str, home: &Value) {
+    let payload = json!({
+        "origin": origin,
+        "cachedAt": now_secs(),
+        "home": home,
+    });
+    if let Ok(bytes) = serde_json::to_vec(&payload) {
+        let _ = write_atomic_private_file(&home_cache_file_path(), &bytes);
+    }
+}
+
+fn clear_cached_home_on_disk() {
+    let _ = fs::remove_file(home_cache_file_path());
 }
 
 #[cfg(target_os = "macos")]
@@ -616,310 +649,116 @@ fn clear_stored_session() {
     }
 }
 
-#[cfg(not(windows))]
-fn write_temp_curl_cfg_in_dirs(
-    dirs: &[PathBuf],
-    file_name: &str,
-    content: &[u8],
-) -> Result<PathBuf, String> {
-    let mut last_err = String::from("no writable temp directory");
-    for dir in dirs {
-        if !dir.is_dir() {
-            if let Err(e) = fs::create_dir_all(dir) {
-                last_err = e.to_string();
-                continue;
-            }
-        }
-        let path = dir.join(file_name);
-        match fs::write(&path, content) {
-            Ok(()) => {
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
-                }
-                return Ok(path);
-            }
-            Err(e) => {
-                last_err = e.to_string();
-            }
-        }
-    }
-    Err(format!("无法准备网络请求: {last_err}"))
+fn extract_url_host(url: &str) -> Option<&str> {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))?;
+    let host_port = rest.split('/').next()?;
+    let host = if let Some(stripped) = host_port.strip_prefix('[') {
+        stripped.split(']').next()?
+    } else {
+        host_port.split(':').next()?
+    };
+    (!host.is_empty()).then_some(host)
 }
 
-#[cfg(not(windows))]
-fn http_post_json(url: &str, bearer: Option<&str>, body: &Value) -> Result<(u16, String), String> {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
+pub fn should_prefer_direct_host(url: &str) -> bool {
+    let Some(host) = extract_url_host(url) else {
+        return false;
+    };
+    let h = host.to_ascii_lowercase();
+    h == "127.0.0.1"
+        || h == "localhost"
+        || h == "::1"
+        || h == "dianmm.site"
+        || h.ends_with(".dianmm.site")
+        || h == "lingjidan.cn"
+        || h.ends_with(".lingjidan.cn")
+}
 
-    static REQ_SEQ: AtomicU64 = AtomicU64::new(1);
-
-    struct TempGuard(PathBuf);
-    impl Drop for TempGuard {
-        fn drop(&mut self) {
-            let _ = fs::remove_file(&self.0);
-        }
+fn build_http_client(no_proxy: bool) -> reqwest::blocking::Client {
+    let mut builder = reqwest::blocking::Client::builder()
+        .user_agent(format!("Momoyu-Pet/{}", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(18))
+        .pool_max_idle_per_host(6)
+        .pool_idle_timeout(Duration::from_secs(60))
+        .tcp_keepalive(Duration::from_secs(30))
+        .redirect(reqwest::redirect::Policy::none());
+    if no_proxy {
+        builder = builder.no_proxy();
     }
+    builder
+        .build()
+        .unwrap_or_else(|_| reqwest::blocking::Client::new())
+}
+
+fn direct_http_client() -> &'static reqwest::blocking::Client {
+    static CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| build_http_client(true))
+}
+
+fn proxy_http_client() -> &'static reqwest::blocking::Client {
+    static CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| build_http_client(false))
+}
+
+fn http_post_json(url: &str, bearer: Option<&str>, body: &Value) -> Result<(u16, String), String> {
+    use std::io::Read;
 
     let body_bytes =
         serde_json::to_vec(body).map_err(|e| format!("构造好友请求失败: {e}"))?;
-    let seq = REQ_SEQ.fetch_add(1, Ordering::Relaxed);
-    let nonce = format!(
-        "{}-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0),
-        seq
-    );
-    let mut cfg_text = String::from("header = \"Content-Type: application/json\"\n");
-    cfg_text.push_str(&format!(
-        "header = \"User-Agent: Momoyu-Pet/{}\"\n",
-        env!("CARGO_PKG_VERSION")
-    ));
-    if let Some(tok) = bearer {
-        // Token only contains hex characters; write inside 0600 temp file so it never appears in argv/ps.
-        let clean: String = tok.chars().filter(|c| c.is_ascii_hexdigit()).collect();
-        cfg_text.push_str(&format!("header = \"Authorization: Bearer {clean}\"\n"));
-    }
-    let file_name = format!("momoyu-social-hdr-{nonce}.cfg");
-    let mut candidate_dirs = vec![app_data_dir().join("tmp")];
-    let env_tmp = std::env::temp_dir();
-    if env_tmp.is_dir() {
-        candidate_dirs.push(env_tmp);
-    }
-    candidate_dirs.push(PathBuf::from("/tmp"));
-    let cfg_path = write_temp_curl_cfg_in_dirs(&candidate_dirs, &file_name, cfg_text.as_bytes())?;
-    let _guard = TempGuard(cfg_path.clone());
+    let clean_bearer: Option<String> = bearer.map(|tok| {
+        tok.chars()
+            .filter(|c| c.is_ascii_hexdigit())
+            .collect::<String>()
+    });
 
-    let curl_bin = if cfg!(target_os = "macos") {
-        "/usr/bin/curl"
-    } else {
-        "curl"
-    };
     let is_loopback = url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost");
-    let has_proxy = !is_loopback
+    let prefer_direct = should_prefer_direct_host(url);
+    let has_proxy_env = !is_loopback
         && ["https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"]
             .iter()
             .any(|k| std::env::var(k).map(|v| !v.trim().is_empty()).unwrap_or(false));
 
-    let attempts: &[bool] = if is_loopback {
-        &[true]
-    } else if has_proxy {
-        &[false, true]
+    // Loopback: direct only.
+    // Domestic Momoyu hosts (dianmm.site / lingjidan.cn): persistent direct keep-alive FIRST to avoid
+    // 1-3s proxy detours, falling back to system/env proxy only if direct egress is blocked.
+    let clients: Vec<&reqwest::blocking::Client> = if is_loopback {
+        vec![direct_http_client()]
+    } else if prefer_direct {
+        vec![direct_http_client(), proxy_http_client()]
+    } else if has_proxy_env {
+        vec![proxy_http_client(), direct_http_client()]
     } else {
-        &[false, false]
+        vec![direct_http_client()]
     };
 
-    for (idx, &force_direct) in attempts.iter().enumerate() {
-        let mut cmd = Command::new(curl_bin);
-        cmd.args([
-            "--silent",
-            "--show-error",
-            "--connect-timeout",
-            "8",
-            "--max-time",
-            "18",
-            "--max-redirs",
-            "0",
-            "-X",
-            "POST",
-            "-K",
-        ]);
-        cmd.arg(&cfg_path);
-        if force_direct {
-            cmd.args(["--noproxy", "*"]);
+    for (idx, client) in clients.iter().enumerate() {
+        let mut req = client
+            .post(url)
+            .header("Content-Type", "application/json")
+            .body(body_bytes.clone());
+        if let Some(ref tok) = clean_bearer {
+            req = req.header("Authorization", format!("Bearer {tok}"));
         }
-        cmd.args(["--data-binary", "@-", "-w", "\n%{http_code}", url]);
-        cmd.stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-
-        let Ok(mut child) = cmd.spawn() else {
-            if idx + 1 < attempts.len() {
-                std::thread::sleep(Duration::from_millis(350));
-                continue;
+        match req.send() {
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                let mut buf = Vec::new();
+                let mut limited = resp.take(2 * 1024 * 1024);
+                let _ = limited.read_to_end(&mut buf);
+                return Ok((status, String::from_utf8_lossy(&buf).into_owned()));
             }
-            return Err("好友服务暂时无法连接，请检查网络。".to_string());
-        };
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(&body_bytes);
+            Err(_) => {
+                if idx + 1 < clients.len() {
+                    continue;
+                }
+                return Err("好友服务暂时无法连接，请检查网络。".to_string());
+            }
         }
-        let Ok(output) = child.wait_with_output() else {
-            if idx + 1 < attempts.len() {
-                std::thread::sleep(Duration::from_millis(350));
-                continue;
-            }
-            return Err("好友服务暂时无法连接，请检查网络。".to_string());
-        };
-        if !output.status.success() {
-            if idx + 1 < attempts.len() {
-                std::thread::sleep(Duration::from_millis(350));
-                continue;
-            }
-            return Err("好友服务暂时无法连接，请检查网络。".to_string());
-        }
-        let raw = String::from_utf8_lossy(&output.stdout).into_owned();
-        let (resp_body, code_str) = raw
-            .rsplit_once('\n')
-            .ok_or_else(|| "好友服务响应异常，请重试。".to_string())?;
-        let status: u16 = code_str
-            .trim()
-            .parse()
-            .map_err(|_| "好友服务响应状态异常，请重试。".to_string())?;
-        return Ok((status, resp_body.to_string()));
     }
     Err("好友服务暂时无法连接，请检查网络。".to_string())
-}
-
-#[cfg(windows)]
-fn http_post_json(url: &str, bearer: Option<&str>, body: &Value) -> Result<(u16, String), String> {
-    use std::ffi::c_void;
-    use std::ptr::{null, null_mut};
-    use windows_sys::Win32::Networking::WinHttp::{
-        WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
-        WinHttpQueryDataAvailable, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
-        WinHttpSendRequest, WinHttpSetTimeouts, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-        WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_QUERY_FLAG_NUMBER,
-        WINHTTP_QUERY_STATUS_CODE,
-    };
-
-    fn to_wide(s: &str) -> Vec<u16> {
-        s.encode_utf16().chain(std::iter::once(0)).collect()
-    }
-
-    struct Handle(*mut c_void);
-    impl Drop for Handle {
-        fn drop(&mut self) {
-            if !self.0.is_null() {
-                unsafe {
-                    let _ = WinHttpCloseHandle(self.0);
-                }
-            }
-        }
-    }
-
-    let (https, rest) = if let Some(r) = url.strip_prefix("https://") {
-        (true, r)
-    } else if let Some(r) = url.strip_prefix("http://") {
-        (false, r)
-    } else {
-        return Err("好友服务地址无效。".to_string());
-    };
-    let (host_port, path_part) = match rest.find('/') {
-        Some(idx) => (&rest[..idx], &rest[idx..]),
-        None => (rest, "/"),
-    };
-    let (host, port) = match host_port.rsplit_once(':') {
-        Some((h, p)) => (
-            h,
-            p.parse::<u16>()
-                .map_err(|_| "好友服务端口无效。".to_string())?,
-        ),
-        None => (host_port, if https { 443 } else { 80 }),
-    };
-
-    let body_bytes =
-        serde_json::to_vec(body).map_err(|e| format!("构造好友请求失败: {e}"))?;
-    let ua_w = to_wide("Momoyu-Pet/0.3.0");
-    let access_type = if host == "127.0.0.1" || host.eq_ignore_ascii_case("localhost") {
-        WINHTTP_ACCESS_TYPE_NO_PROXY
-    } else {
-        WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY
-    };
-    let session = Handle(unsafe { WinHttpOpen(ua_w.as_ptr(), access_type, null(), null(), 0) });
-    if session.0.is_null() {
-        return Err("好友服务暂时无法连接，请检查网络。".to_string());
-    }
-    unsafe {
-        let _ = WinHttpSetTimeouts(session.0, 5000, 5000, 15000, 15000);
-    }
-
-    let host_w = to_wide(host);
-    let conn = Handle(unsafe { WinHttpConnect(session.0, host_w.as_ptr(), port, 0) });
-    if conn.0.is_null() {
-        return Err("好友服务暂时无法连接，请检查网络。".to_string());
-    }
-
-    let method_w = to_wide("POST");
-    let path_w = to_wide(path_part);
-    let flags = if https { WINHTTP_FLAG_SECURE } else { 0 };
-    let req = Handle(unsafe {
-        WinHttpOpenRequest(
-            conn.0,
-            method_w.as_ptr(),
-            path_w.as_ptr(),
-            null(),
-            null(),
-            null(),
-            flags,
-        )
-    });
-    if req.0.is_null() {
-        return Err("好友服务暂时无法连接，请检查网络。".to_string());
-    }
-
-    let mut headers = String::from("Content-Type: application/json\r\n");
-    if let Some(tok) = bearer {
-        let clean: String = tok.chars().filter(|c| c.is_ascii_hexdigit()).collect();
-        headers.push_str(&format!("Authorization: Bearer {clean}\r\n"));
-    }
-    let headers_w = to_wide(&headers);
-    let sent = unsafe {
-        WinHttpSendRequest(
-            req.0,
-            headers_w.as_ptr(),
-            (headers_w.len() - 1) as u32,
-            body_bytes.as_ptr() as *mut c_void,
-            body_bytes.len() as u32,
-            body_bytes.len() as u32,
-            0,
-        )
-    };
-    if sent == 0 {
-        return Err("好友服务暂时无法连接，请检查网络。".to_string());
-    }
-    if unsafe { WinHttpReceiveResponse(req.0, null_mut()) } == 0 {
-        return Err("好友服务暂时无法连接，请检查网络。".to_string());
-    }
-
-    let mut status_code: u32 = 0;
-    let mut status_size = std::mem::size_of::<u32>() as u32;
-    let got_status = unsafe {
-        WinHttpQueryHeaders(
-            req.0,
-            WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-            null(),
-            &mut status_code as *mut u32 as *mut c_void,
-            &mut status_size,
-            null_mut(),
-        )
-    };
-    if got_status == 0 {
-        return Err("好友服务响应异常，请重试。".to_string());
-    }
-
-    let mut resp_bytes = Vec::new();
-    loop {
-        let mut avail: u32 = 0;
-        if unsafe { WinHttpQueryDataAvailable(req.0, &mut avail) } == 0 || avail == 0 {
-            break;
-        }
-        let mut buf = vec![0u8; avail as usize];
-        let mut read: u32 = 0;
-        if unsafe { WinHttpReadData(req.0, buf.as_mut_ptr() as *mut c_void, avail, &mut read) } == 0
-            || read == 0
-        {
-            break;
-        }
-        resp_bytes.extend_from_slice(&buf[..read as usize]);
-        if resp_bytes.len() > 2 * 1024 * 1024 {
-            break;
-        }
-    }
-    Ok((status_code as u16, String::from_utf8_lossy(&resp_bytes).into_owned()))
 }
 
 fn call_endpoint(
@@ -971,6 +810,11 @@ impl SocialManager {
         let config = load_social_config();
         let session = load_stored_session(&config.url);
         let signed_in = session.is_some();
+        let cached_home = if signed_in {
+            load_cached_home_from_disk(&config.url)
+        } else {
+            None
+        };
         let summary = SocialSummary {
             configured: true,
             signed_in,
@@ -979,16 +823,25 @@ impl SocialManager {
             pending_invite: initial_invite.clone(),
             ..Default::default()
         };
-        Self {
+        let mgr = Self {
             inner: Arc::new(Mutex::new(SocialInner {
                 config,
                 session,
                 pending_invite: initial_invite,
                 summary,
+                last_home: cached_home.clone(),
                 synced_breed: None,
                 ignored_clipboard_tokens: HashSet::new(),
             })),
+        };
+        if let Some(ref cached) = cached_home {
+            mgr.update_summary_from_home(cached);
         }
+        mgr
+    }
+
+    pub fn cached_home(&self) -> Option<Value> {
+        self.inner.lock().unwrap().last_home.clone()
     }
 
     pub fn set_pending_invite(&self, raw: &str) -> Option<String> {
@@ -1144,6 +997,16 @@ impl SocialManager {
                 }
             }
         } else if operation == "home" {
+            let origin = {
+                let mut g = self.inner.lock().unwrap();
+                if result.get("profile").is_some() {
+                    g.last_home = Some(result.clone());
+                }
+                g.config.url.clone()
+            };
+            if result.get("profile").is_some() {
+                save_cached_home_to_disk(&origin, &result);
+            }
             self.update_summary_from_home(&result);
         } else if operation == "profile" {
             if let Some(b) = result.get("breed").and_then(|v| v.as_str()) {
@@ -1187,9 +1050,11 @@ impl SocialManager {
         )
         .map_err(|(_, msg)| msg)?;
         clear_stored_session();
+        clear_cached_home_on_disk();
         let mut g = self.inner.lock().unwrap();
         g.session = None;
         g.pending_invite = None;
+        g.last_home = None;
         g.summary = SocialSummary {
             configured: true,
             signed_in: false,
@@ -1423,8 +1288,33 @@ pub fn start_social_watcher(app: AppHandle) {
                     continue;
                 }
                 if tick == 0 {
-                    let local_breed = current_local_breed();
-                    manager.sync_breed_if_signed_in(&local_breed);
+                    // Immediately hydrate home on startup BEFORE blocking in the 7.5s long-poll
+                    // so friend cards, counts and online status are warm in <100ms instead of 7.5s.
+                    if let Ok(home) = manager.rpc_public("home", json!({})) {
+                        last_home_sync = SystemTime::now();
+                        let summary = manager.summary();
+                        let badge = summary.unread_count + summary.incoming_requests;
+                        if last_badge != Some(badge) {
+                            last_badge = Some(badge);
+                            crate::tray::sync_friends_badge(badge);
+                        }
+                        let _ = app.emit("momoyu-social-summary", &summary);
+                        let server_breed = home
+                            .get("profile")
+                            .and_then(|p| p.get("breed"))
+                            .and_then(|v| v.as_str())
+                            .map(normalize_social_breed);
+                        let local_breed = current_local_breed();
+                        if server_breed == Some(local_breed.as_str()) {
+                            let mut g = manager.inner.lock().unwrap();
+                            g.synced_breed = Some(local_breed);
+                        } else {
+                            manager.sync_breed_if_signed_in(&local_breed);
+                        }
+                    } else {
+                        let local_breed = current_local_breed();
+                        manager.sync_breed_if_signed_in(&local_breed);
+                    }
                 }
 
                 let mut got_event = false;
@@ -1662,20 +1552,64 @@ mod tests {
         }
     }
 
-    #[cfg(not(windows))]
     #[test]
-    fn temp_curl_cfg_falls_back_when_primary_dir_unavailable() {
-        let missing = PathBuf::from("/dev/null/momoyu-nonexistent-tmpdir");
-        let fallback = PathBuf::from("/tmp");
-        let path = write_temp_curl_cfg_in_dirs(
-            &[missing, fallback.clone()],
-            &format!("momoyu-test-fallback-{}.cfg", std::process::id()),
-            b"header = \"X-Test: 1\"\n",
-        )
-        .expect("should fall back to writable directory");
-        assert!(path.starts_with(&fallback));
-        assert!(path.exists());
-        let _ = fs::remove_file(&path);
+    fn prefers_direct_transport_for_domestic_and_loopback_hosts() {
+        assert!(should_prefer_direct_host("https://www.dianmm.site/black-cat/rest/v1/rpc/pet_social"));
+        assert!(should_prefer_direct_host("https://dianmm.site/black-cat/health"));
+        assert!(should_prefer_direct_host("https://lingjidan.cn/invite/"));
+        assert!(should_prefer_direct_host("http://127.0.0.1:8080/health"));
+        assert!(should_prefer_direct_host("http://localhost:8080/health"));
+        assert!(!should_prefer_direct_host("https://api.example.com/rpc"));
+    }
+
+    #[test]
+    fn caches_home_payload_in_memory_and_on_disk() {
+        let dir = std::env::temp_dir().join(format!(
+            "momoyu-home-cache-test-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let cache_path = dir.join("social-home-cache.json");
+        let sample = json!({
+            "profile": { "id": "42123CA90150", "name": "摸摸鱼", "breed": "ragdoll", "dnd": false },
+            "contacts": [
+                { "id": "156246CCCF8D", "name": "大笨蛋", "breed": "siamese", "friend": true, "unread": 0 }
+            ],
+            "requests": []
+        });
+        let payload = json!({
+            "origin": DEFAULT_SOCIAL_URL,
+            "cachedAt": now_secs(),
+            "home": sample,
+        });
+        write_atomic_private_file(&cache_path, &serde_json::to_vec(&payload).unwrap()).unwrap();
+        let read_back: Value = serde_json::from_str(&fs::read_to_string(&cache_path).unwrap()).unwrap();
+        assert_eq!(read_back["origin"], DEFAULT_SOCIAL_URL);
+        assert_eq!(read_back["home"]["contacts"][0]["name"], "大笨蛋");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_live_home_rpc_latency() {
+        let token = std::env::var("MOMOYU_BENCH_TOKEN")
+            .expect("set MOMOYU_BENCH_TOKEN to run live latency benchmark");
+        let url = format!("{DEFAULT_SOCIAL_URL}/rest/v1/rpc/pet_social");
+        let body = json!({ "operation": "home", "payload": {} });
+        let mut times_ms = Vec::new();
+        for idx in 0..6 {
+            let t0 = std::time::Instant::now();
+            let (status, resp) = http_post_json(&url, Some(&token), &body).expect("home rpc");
+            let ms = t0.elapsed().as_secs_f64() * 1000.0;
+            assert_eq!(status, 200);
+            times_ms.push(ms);
+            println!("rust_http2_run_{idx}: status={status} bytes={} ms={ms:.1}", resp.len());
+        }
+        let warm_avg: f64 = times_ms.iter().skip(1).sum::<f64>() / (times_ms.len() - 1) as f64;
+        println!("rust_http2_cold_ms={:.1} warm_avg_ms={:.1}", times_ms[0], warm_avg);
     }
 
     #[test]

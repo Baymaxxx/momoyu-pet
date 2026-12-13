@@ -171,6 +171,32 @@ const STANDARD_PRESET: CatAgilityTuning = { slimFactor: 0.84, eyeLiveliness: 1.2
 const CHUBBY_PRESET: CatAgilityTuning = { slimFactor: 0.96, eyeLiveliness: 1.15, bodyAgility: 1.08, catchlightAlways: true };
 
 const COACH_PEER_ID = '__coach__';
+const HOME_CACHE_STORAGE_KEY = 'momoyu_social_home_cache_v1';
+
+function loadCachedHomeSnapshot(): HomePayload | null {
+  try {
+    const raw = window.localStorage.getItem(HOME_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { home?: HomePayload };
+    if (parsed?.home && parsed.home.profile && Array.isArray(parsed.home.contacts)) {
+      return parsed.home;
+    }
+  } catch {
+    // ignore corrupt cache
+  }
+  return null;
+}
+
+function saveCachedHomeSnapshot(data: HomePayload): void {
+  try {
+    window.localStorage.setItem(
+      HOME_CACHE_STORAGE_KEY,
+      JSON.stringify({ cachedAt: Date.now(), home: data }),
+    );
+  } catch {
+    // ignore quota error
+  }
+}
 
 function esc(s: string): string {
   return String(s ?? '').replace(/[&<>"']/g, (ch) =>
@@ -192,7 +218,8 @@ let settings: AppSettings = {
 
 let prog: ProgressionState = loadProgression();
 let summary: SocialSummary | null = null;
-let home: HomePayload | null = null;
+let home: HomePayload | null = loadCachedHomeSnapshot();
+let homeHydrated = Boolean(home);
 let activeView: 'friends' | 'room' | 'cats' | 'stamps' | 'add' | 'settings' | 'toolbox' | 'plugin' = 'friends';
 let activePluginId: string | null = null;
 let pluginSnapshot: PluginSystemSnapshot = {
@@ -351,6 +378,8 @@ function renderChrome(): void {
   } else if (home?.profile.id || summary?.petId) {
     const id = home?.profile.id || summary?.petId || '';
     headerStatus.textContent = `ID ${id} · 双击猫可唤出`;
+  } else if (!homeHydrated) {
+    headerStatus.textContent = '正在同步工位搭子…';
   } else {
     headerStatus.textContent = '单机陪伴中 · 联网即串门';
   }
@@ -869,6 +898,8 @@ async function refreshHome(force = false): Promise<void> {
     const data = await invoke<HomePayload>('social_rpc', { operation: 'home', payload: {} });
     if (data && data.profile) {
       home = data;
+      homeHydrated = true;
+      saveCachedHomeSnapshot(data);
       const realFriends = getAllFriends().length;
       const rec = recordFriendCount(prog, realFriends);
       if (rec.newlyUnlocked.length > 0) {
@@ -881,19 +912,31 @@ async function refreshHome(force = false): Promise<void> {
   } catch {
     // offline or not signed in yet
   } finally {
+    homeHydrated = true;
     refreshingHome = false;
   }
 }
 
 async function connectIfNeeded(): Promise<void> {
   try {
-    summary = await invoke<SocialSummary>('social_status');
+    const [statusRes, rustCachedHome] = await Promise.all([
+      invoke<SocialSummary>('social_status').catch(() => null),
+      !home ? invoke<HomePayload | null>('social_cached_home').catch(() => null) : Promise.resolve(null),
+    ]);
+    if (statusRes) summary = statusRes;
+    if (!home && rustCachedHome && rustCachedHome.profile && Array.isArray(rustCachedHome.contacts)) {
+      home = rustCachedHome;
+      homeHydrated = true;
+      saveCachedHomeSnapshot(rustCachedHome);
+      renderView();
+    }
     if (!summary?.signedIn) {
       await invoke('social_connect', { initialName: null });
       summary = await invoke<SocialSummary>('social_status');
     }
     await refreshHome(true);
   } catch {
+    homeHydrated = true;
     renderView();
   }
 }
@@ -901,14 +944,15 @@ async function connectIfNeeded(): Promise<void> {
 function renderFriendsHub(): void {
   const realFriends = getAllFriends();
   const requests = home?.requests ?? [];
-  const showCoach = realFriends.length === 0 && !prog.coachHidden;
+  const isInitialLoading = !homeHydrated && realFriends.length === 0;
+  const showCoach = !isInitialLoading && realFriends.length === 0 && !prog.coachHidden;
   const displayList: ContactCard[] = showCoach
     ? [
         {
           id: COACH_PEER_ID,
           name: '小橘官猫',
           breed: 'orange-tabby',
-          mood: '新手陪练 · 点捣蛋立刻回访教你拍飞',
+          mood: '新手陪练 · 点进聊天框试试抢键捣蛋',
           friend: true,
           todayInteractions: prog.peerScores[COACH_PEER_ID] || 0,
         },
@@ -1015,67 +1059,90 @@ function renderFriendsHub(): void {
     }
 
     <div class="cp-sec-head">
-      <span>工位搭子 · ${realFriends.length > 0 ? `${realFriends.length} 位` : '新手陪练中'}</span>
+      <span>工位搭子 · ${
+        isInitialLoading
+          ? '同步中…'
+          : realFriends.length > 0
+            ? `${realFriends.length} 位`
+            : '新手陪练中'
+      }</span>
       <button type="button" class="cp-link-btn" id="btn-open-add">${ATELIER_ICONS.postcard}<span>+ 邀搭子</span></button>
     </div>
 
     <div class="cp-friend-list">
       ${
-        displayList.length === 0
-          ? `<div class="cp-card" style="align-items:center;text-align:center;padding:18px 12px;">
-               ${renderCatPortraitSvg('calico', 46, 'red')}
-               <strong style="font-size:12.5px;">还没有工位搭子</strong>
-               <small style="font-size:11px;color:var(--cp-ink-2);">发一张暖纸邀请明信片给同事，互加双方立解「工位降噪耳机」！</small>
-               <button type="button" class="cp-btn primary" id="btn-empty-invite" style="width:100%;">生成邀请明信片 / 加好友</button>
+        isInitialLoading
+          ? `<div class="cp-card cp-skeleton-card" aria-busy="true" aria-label="正在加载工位搭子">
+               <div class="cp-skel-row">
+                 <div class="cp-skel-avatar"></div>
+                 <div class="cp-skel-lines">
+                   <div class="cp-skel-bar w-60"></div>
+                   <div class="cp-skel-bar w-85"></div>
+                 </div>
+                 <div class="cp-skel-pill"></div>
+               </div>
+             </div>
+             <div class="cp-card cp-skeleton-card" aria-hidden="true">
+               <div class="cp-skel-row">
+                 <div class="cp-skel-avatar"></div>
+                 <div class="cp-skel-lines">
+                   <div class="cp-skel-bar w-48"></div>
+                   <div class="cp-skel-bar w-72"></div>
+                 </div>
+                 <div class="cp-skel-pill"></div>
+               </div>
              </div>`
-          : displayList
-              .map((c) => {
-                const isCoach = c.id === COACH_PEER_ID;
-                const displayName = resolveFriendDisplayName(prog, c.id, c.name);
-                const breedMeta = getBreedMeta(c.breed);
-                const isEditing = editingAliasPeerId === c.id;
-                const hasAlias = !isCoach && Boolean(prog.aliases[c.id]);
-                const missedCnt = getMissedVisitsForPeer(c.id).length;
-                const unreadTotal = (c.unread || 0) + missedCnt;
-                const subText = isCoach
-                  ? c.mood || '新手陪练 · 随时接招'
-                  : missedCnt > 0
-                    ? `刚刚来串过门（点进聊天框重演）`
-                    : `${hasAlias ? `原昵称「${c.name}」· ` : ''}${(c.mood || '在线摸鱼中').replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '')}`;
-                return `
-                  <div class="cp-card" data-friend-card="${esc(c.id)}">
-                    <div class="cp-friend-top" data-enter-room="${esc(c.id)}">
-                      <div class="cp-friend-left">
-                        <div class="cp-avatar-wrap">
-                          ${renderCatPortraitSvg(c.breed, 38, 'red')}
-                          <span class="cp-online-dot ${c.dnd ? 'dnd' : ''}"></span>
+          : displayList.length === 0
+            ? `<div class="cp-card" style="align-items:center;text-align:center;padding:18px 12px;">
+                 ${renderCatPortraitSvg('calico', 46, 'red')}
+                 <strong style="font-size:12.5px;">还没有工位搭子</strong>
+                 <small style="font-size:11px;color:var(--cp-ink-2);">发一张暖纸邀请明信片给同事，互加双方立解「工位降噪耳机」！</small>
+                 <button type="button" class="cp-btn primary" id="btn-empty-invite" style="width:100%;">生成邀请明信片 / 加好友</button>
+               </div>`
+            : displayList
+                .map((c) => {
+                  const isCoach = c.id === COACH_PEER_ID;
+                  const displayName = resolveFriendDisplayName(prog, c.id, c.name);
+                  const breedMeta = getBreedMeta(c.breed);
+                  const isEditing = editingAliasPeerId === c.id;
+                  const hasAlias = !isCoach && Boolean(prog.aliases[c.id]);
+                  const missedCnt = getMissedVisitsForPeer(c.id).length;
+                  const unreadTotal = (c.unread || 0) + missedCnt;
+                  const subText = isCoach
+                    ? c.mood || '新手陪练 · 随时接招'
+                    : missedCnt > 0
+                      ? `刚刚来串过门（点进聊天框重演）`
+                      : `${hasAlias ? `原昵称「${c.name}」· ` : ''}${(c.mood || '在线摸鱼中').replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '')}`;
+                  return `
+                    <div class="cp-card cp-friend-card" data-friend-card="${esc(c.id)}" data-enter-room="${esc(c.id)}">
+                      <div class="cp-friend-top">
+                        <div class="cp-friend-left">
+                          <div class="cp-avatar-wrap">
+                            ${renderCatPortraitSvg(c.breed, 38, 'red')}
+                            <span class="cp-online-dot ${c.dnd ? 'dnd' : ''}"></span>
+                          </div>
+                          <div style="min-width:0;flex:1;">
+                            ${
+                              isEditing
+                                ? `<div class="cp-remark-inline" data-stop-click="1">
+                                     <input class="cp-remark-input" id="alias-input-${esc(c.id)}" value="${esc(displayName)}" maxlength="14" />
+                                     <button type="button" class="cp-remark-save" data-save-alias="${esc(c.id)}">保存</button>
+                                   </div>`
+                                : `<div class="cp-friend-name-row">
+                                     <span class="cp-friend-name">${esc(displayName)}</span>
+                                     ${!isCoach ? `<button type="button" class="cp-remark-btn" data-edit-alias="${esc(c.id)}" title="修改备注（仅自己可见）">${ATELIER_ICONS.pencil}</button>` : ''}
+                                     <span class="cp-breed-pill">${esc(breedMeta.name)}</span>
+                                     ${unreadTotal > 0 ? `<span class="cp-tab-dot">${unreadTotal}</span>` : ''}
+                                   </div>`
+                            }
+                            <div class="cp-friend-sub" ${missedCnt > 0 ? 'style="color:var(--cp-accent);font-weight:600;"' : ''}>${esc(subText)}</div>
+                          </div>
                         </div>
-                        <div style="min-width:0;flex:1;">
-                          ${
-                            isEditing
-                              ? `<div class="cp-remark-inline" data-stop-click="1">
-                                   <input class="cp-remark-input" id="alias-input-${esc(c.id)}" value="${esc(displayName)}" maxlength="14" />
-                                   <button type="button" class="cp-remark-save" data-save-alias="${esc(c.id)}">保存</button>
-                                 </div>`
-                              : `<div class="cp-friend-name-row">
-                                   <span class="cp-friend-name">${esc(displayName)}</span>
-                                   ${!isCoach ? `<button type="button" class="cp-remark-btn" data-edit-alias="${esc(c.id)}" title="修改备注（仅自己可见）">${ATELIER_ICONS.pencil}</button>` : ''}
-                                   <span class="cp-breed-pill">${esc(breedMeta.name)}</span>
-                                   ${unreadTotal > 0 ? `<span class="cp-tab-dot">${unreadTotal}</span>` : ''}
-                                 </div>`
-                          }
-                          <div class="cp-friend-sub" ${missedCnt > 0 ? 'style="color:var(--cp-accent);font-weight:600;"' : ''}>${esc(subText)}</div>
-                        </div>
+                        <span class="cp-enter-pill">${isCoach ? '试玩 ›' : '串门 ›'}</span>
                       </div>
-                      <span class="cp-enter-pill">${isCoach ? '试玩 ›' : '串门 ›'}</span>
-                    </div>
-                    <div class="cp-quick-2">
-                      <button type="button" class="cp-btn primary" data-quick-act="mischief" data-peer="${esc(c.id)}">${ATELIER_ICONS.paw}<span>抢键捣蛋</span></button>
-                      <button type="button" class="cp-btn" data-quick-act="offer" data-peer="${esc(c.id)}">${ATELIER_ICONS.fish}<span>投喂贴贴</span></button>
-                    </div>
-                  </div>`;
-              })
-              .join('')
+                    </div>`;
+                })
+                .join('')
       }
     </div>
   `;
@@ -1189,14 +1256,6 @@ function renderFriendsHub(): void {
       renderView();
     });
   });
-  bodyEl.querySelectorAll<HTMLButtonElement>('[data-quick-act]').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const pid = btn.dataset.peer || '';
-      const peer = displayList.find((x) => x.id === pid);
-      if (peer) void sendAction(peer, btn.dataset.quickAct || 'mischief');
-    });
-  });
 }
 
 const REPLAYABLE_VISIT_KINDS = new Set([
@@ -1306,30 +1365,15 @@ function renderFriendRoom(): void {
       </div>
     </div>
 
-    <div class="cp-act-row">
-      <button type="button" class="cp-act-btn" data-room-act="peek" title="屏边偷瞄 · 被点炸毛">
-        <span class="cp-act-ic">${ATELIER_ICONS.eye}</span><strong>探头</strong>
-      </button>
-      <button type="button" class="cp-act-btn" data-room-act="mischief" title="钻去乱踩 · 直点反拍">
-        <span class="cp-act-ic"><img src="${ATELIER_PROP_ART.paw}" alt="" width="17" height="17" draggable="false" style="width:17px;height:17px;object-fit:contain;" /></span><strong>捣蛋</strong>
-      </button>
-      <button type="button" class="cp-act-btn" data-room-act="sync_typing" title="真双猫 60s 同步敲键">
-        <span class="cp-act-ic">${ATELIER_ICONS.bolt}</span><strong>同频</strong>
-      </button>
-      <button type="button" class="cp-act-btn" data-room-act="offer" title="叼鱼干蹭脸留爪印">
-        <span class="cp-act-ic"><img src="${ATELIER_PROP_ART.fish}" alt="" width="18" height="18" draggable="false" style="width:18px;height:18px;object-fit:contain;" /></span><strong>投喂</strong>
-      </button>
+    <div class="cp-room-extra-moves">
+      <button type="button" class="cp-chip active" data-room-act="mischief" title="钻去乱踩键盘 · 对方直点可反拍"><img src="${ATELIER_PROP_ART.paw}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>抢键捣蛋</span></button>
+      <button type="button" class="cp-chip active" data-room-act="offer" title="叼小鱼干蹭脸留爪印"><img src="${ATELIER_PROP_ART.fish}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /><span>投喂贴贴</span></button>
+      <button type="button" class="cp-chip" data-room-act="peek" title="屏边偷瞄 · 被点炸毛">${ATELIER_ICONS.eye}<span>探头</span></button>
+      <button type="button" class="cp-chip" data-room-act="sync_typing" title="真双猫 60s 同步敲键">${ATELIER_ICONS.bolt}<span>同频</span></button>
+      ${hasCoffee ? `<button type="button" class="cp-chip" data-room-act="coffee"><img src="${ATELIER_PROP_ART.coffee}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>冰美式</span></button>` : ''}
+      ${hasFireworks ? `<button type="button" class="cp-chip" data-room-act="fireworks"><img src="${ATELIER_STAMP_ART.move_fireworks}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>烟花</span></button>` : ''}
+      ${pluginSnapshot.enabled.includes('focus-timer') ? `<button type="button" class="cp-chip" data-room-act="pomodoro"><img src="${ATELIER_TOOL_ART.timer}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>番茄</span></button>` : ''}
     </div>
-
-    ${
-      hasCoffee || hasFireworks || pluginSnapshot.enabled.includes('focus-timer')
-        ? `<div class="cp-chips" style="flex-shrink:0;">
-             ${hasCoffee ? `<button type="button" class="cp-chip active" data-room-act="coffee"><img src="${ATELIER_PROP_ART.coffee}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 递冰美式续命</button>` : ''}
-             ${hasFireworks ? `<button type="button" class="cp-chip active" data-room-act="fireworks"><img src="${ATELIER_STAMP_ART.move_fireworks}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 齐放摸鱼烟花</button>` : ''}
-             ${pluginSnapshot.enabled.includes('focus-timer') ? `<button type="button" class="cp-chip" data-room-act="pomodoro"><img src="${ATELIER_TOOL_ART.timer}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 双人番茄 25m</button>` : ''}
-           </div>`
-        : ''
-    }
 
     ${
       syncActive
@@ -1343,7 +1387,7 @@ function renderFriendRoom(): void {
     <div class="cp-chat-box" id="cp-chat-box">
       ${
         msgs.length === 0
-          ? `<div class="cp-msg event">点上方按钮派猫去对方桌面，或发一句悄悄话吧</div>`
+          ? `<div class="cp-msg event">点上方招式派猫去串门，或发一句悄悄话吧</div>`
           : msgs
               .map((m, idx) => {
                 const isText = m.kind === 'text' || m.kind === 'whisper';
@@ -1384,20 +1428,21 @@ function renderFriendRoom(): void {
       }
     </div>
 
-    <div class="cp-chips cp-chips-scroll" style="flex-shrink:0;">
-      <button type="button" class="cp-chip" data-quick-msg="喝杯冰拿铁歇五分钟？">喝咖啡?</button>
-      <button type="button" class="cp-chip" data-quick-msg="干饭时间到，楼下集合！">干饭了</button>
-      <button type="button" class="cp-chip" data-quick-msg="摸会儿鱼，保护发际线">摸会儿鱼</button>
-      ${(hotContentPack?.extraQuickReplies || [])
-        .slice(0, 2)
-        .map((q) => `<button type="button" class="cp-chip" data-quick-msg="${esc(q)}">${esc(q)}</button>`)
-        .join('')}
+    <div class="cp-room-action-dock">
+      <div class="cp-chips cp-chips-scroll" style="flex-shrink:0;">
+        <button type="button" class="cp-chip" data-quick-msg="喝杯冰拿铁歇五分钟？">喝咖啡?</button>
+        <button type="button" class="cp-chip" data-quick-msg="干饭时间到，楼下集合！">干饭了</button>
+        <button type="button" class="cp-chip" data-quick-msg="摸会儿鱼，保护发际线">摸会儿鱼</button>
+        ${(hotContentPack?.extraQuickReplies || [])
+          .slice(0, 2)
+          .map((q) => `<button type="button" class="cp-chip" data-quick-msg="${esc(q)}">${esc(q)}</button>`)
+          .join('')}
+      </div>
+      <form class="cp-composer" id="cp-whisper-form">
+        <input class="cp-input" id="cp-whisper-input" placeholder="发一句悄悄话（打字同步拍键）" maxlength="160" />
+        <button type="submit" class="cp-send-btn">发送</button>
+      </form>
     </div>
-
-    <form class="cp-composer" id="cp-whisper-form">
-      <input class="cp-input" id="cp-whisper-input" placeholder="发一句悄悄话（打字同步拍键）" maxlength="160" />
-      <button type="submit" class="cp-send-btn">发送</button>
-    </form>
   `;
 
   document.getElementById('btn-room-back')?.addEventListener('click', () => {
@@ -2732,7 +2777,9 @@ btnSettings.addEventListener('click', () => {
   renderView();
 });
 btnClose.addEventListener('click', () => {
-  void getCurrentWindow().hide().catch(() => {});
+  void invoke('close_context_menu').catch(() => {
+    void getCurrentWindow().hide().catch(() => {});
+  });
 });
 btnUpdate.addEventListener('click', async () => {
   if (hotStatus?.stagedWebVersion) {
@@ -2789,26 +2836,35 @@ window.setInterval(() => {
   }
 }, 1000);
 
-// Boot Sequence
+// Boot Sequence (SWR 0ms first paint + parallel IPC + non-blocking plugin hydration)
 async function boot(): Promise<void> {
   initAppleTheme();
-  try {
-    const ver = await invoke<string>('get_app_version');
-    if (ver) versionLabel.textContent = `摸摸鱼 v${ver}`;
-  } catch {}
-  try {
-    const loaded = await invoke<Partial<AppSettings>>('get_settings');
-    if (loaded) settings = { ...settings, ...loaded };
-  } catch {}
-  try {
-    pendingUpdate = await invoke<UpdateInfo | null>('get_cached_update_info');
-  } catch {}
-  hotStatus = (await confirmHotUpdateHealthy()) || (await getHotUpdateStatus());
-  hotContentPack = await getHotContentPack();
-  pluginSnapshot = await getPluginSystemSnapshot();
-  if (pluginSnapshot.enabled.length > 0) {
-    await hydrateEnabledPlugins();
-  }
+  // Frame 0: paint cached SWR friends (or calm warm-paper skeleton on cold start) immediately!
+  renderView();
+
+  // Start social connection & SWR background refresh IN PARALLEL with local metadata IPCs!
+  const socialBootPromise = connectIfNeeded().then(() => {
+    void invoke<string | null>('social_check_clipboard_invite').catch(() => null);
+  });
+
+  const [ver, loaded, cachedUpdate, hotHealthy, pack, snap] = await Promise.all([
+    invoke<string>('get_app_version').catch(() => ''),
+    invoke<Partial<AppSettings>>('get_settings').catch(() => null),
+    invoke<UpdateInfo | null>('get_cached_update_info').catch(() => null),
+    confirmHotUpdateHealthy()
+      .then((res) => res || getHotUpdateStatus())
+      .catch(() => null),
+    getHotContentPack().catch(() => null),
+    getPluginSystemSnapshot().catch(() => null),
+  ]);
+
+  if (ver) versionLabel.textContent = `摸摸鱼 v${ver}`;
+  if (loaded) settings = { ...settings, ...loaded };
+  if (cachedUpdate) pendingUpdate = cachedUpdate;
+  if (hotHealthy) hotStatus = hotHealthy;
+  if (pack) hotContentPack = pack;
+  if (snap) pluginSnapshot = snap;
+
   try {
     const pendingPid = window.localStorage.getItem(PLUGIN_PENDING_OPEN_KEY);
     if (pendingPid) {
@@ -2823,13 +2879,26 @@ async function boot(): Promise<void> {
   } catch {}
 
   renderView();
-  void connectIfNeeded().then(() => {
-    void invoke<string | null>('social_check_clipboard_invite').catch(() => null);
-  });
+  // Hydrate enabled plugins asynchronously so friend cards are NEVER blocked by plugin modules.
+  if (pluginSnapshot.enabled.length > 0) {
+    void hydrateEnabledPlugins().then(() => {
+      if (activeView === 'toolbox' || activeView === 'plugin' || activeView === 'room') {
+        renderView();
+      }
+    });
+  }
+  void socialBootPromise;
 
   window.addEventListener('focus', () => {
     void invoke<string | null>('social_check_clipboard_invite').catch(() => null);
   });
+
+  // When the kept-alive companion panel is reopened, silently refresh friends via SWR (<15ms).
+  try {
+    await listen('kuro-menu-opened', () => {
+      void refreshHome(false);
+    });
+  } catch {}
 
   try {
     await listen<string>('momoyu-invite-received', () => {

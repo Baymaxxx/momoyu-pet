@@ -1402,7 +1402,7 @@ pub struct AppState {
 /// otherwise Windows WebView2 rejects creating the 2nd ("menu") window with HRESULT 0x8007139F.
 const WEBVIEW_BROWSER_ARGS: &str = "--autoplay-policy=no-user-gesture-required --disable-background-networking --disable-sync --disable-extensions --disable-gpu-shader-disk-cache --disable-component-update --disable-default-apps --disable-domain-reliability --disable-speech-api --disable-print-preview --no-pings --renderer-process-limit=1 --num-raster-threads=1 --disk-cache-size=1048576 --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints,CalculateNativeWinOcclusion,SpareRendererForSitePerProcess,SpellCheck,AutofillServerCommunication,AudioServiceOutOfProcess,GlobalMediaControls,HardwareMediaKeyHandling,MediaSessionService,PictureInPicture,LiveCaption,HeavyAdIntervention,InterestFeedContentSuggestions,OptimizationTargetPrediction --js-flags=\"--max-old-space-size=40 --optimize-for-size\"";
 
-const SIDE_MENU_IDLE_DESTROY_SECS: u64 = 10;
+const SIDE_MENU_IDLE_DESTROY_SECS: u64 = 180;
 
 /// Opts a Windows WebView2 instance into Microsoft's official Low-Memory target level
 /// (`ICoreWebView2_19::SetMemoryUsageTargetLevel(LOW)`), instructing Chromium/V8/Blink/Skia
@@ -2767,48 +2767,8 @@ async fn open_context_menu_with_anchor(
                         .store(false, Ordering::Release);
                 }
                 tauri::WindowEvent::Focused(false) => {
-                    let state = app_ev.state::<AppState>();
-                    if state.wardrobe_keep_open.load(Ordering::Acquire)
-                        || state.menu_pinned.load(Ordering::Acquire)
-                    {
-                        return;
-                    }
-                    let elapsed = state.menu_opened_at.lock().unwrap().elapsed();
-                    if elapsed >= Duration::from_millis(360) {
-                        // Defer hiding to the next message-loop turn so we never call `w.hide()`
-                        // re-entrantly inside Win32 `WM_KILLFOCUS` / `WM_ACTIVATE` / IME transitions.
-                        let handle = app_ev.clone();
-                        let _ = app_ev.run_on_main_thread(move || {
-                            let state = handle.state::<AppState>();
-                            if !state.menu_open.load(Ordering::Acquire)
-                                || state.wardrobe_keep_open.load(Ordering::Acquire)
-                                || state.menu_pinned.load(Ordering::Acquire)
-                            {
-                                return;
-                            }
-                            if state.menu_opened_at.lock().unwrap().elapsed()
-                                < Duration::from_millis(360)
-                            {
-                                return;
-                            }
-                            if let Some(w) = handle.get_webview_window("menu") {
-                                #[cfg(windows)]
-                                if win_is_menu_still_focused(&w) {
-                                    return;
-                                }
-                                #[cfg(target_os = "macos")]
-                                if macos_window::is_menu_still_focused(&w) {
-                                    return;
-                                }
-                                let _ = w.hide();
-                            }
-                            *state.menu_last_hidden_at.lock().unwrap() = Instant::now();
-                            state.menu_open.store(false, Ordering::Relaxed);
-                            #[cfg(target_os = "macos")]
-                            macos_window::on_menu_closed(&handle);
-                            schedule_side_menu_idle_destroy(handle.clone());
-                        });
-                    }
+                    // Companion panel stays open on focus loss (e.g. clicking other apps or
+                    // opening native toolbox file pickers) and closes only on explicit user action.
                 }
                 tauri::WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
@@ -3002,10 +2962,8 @@ async fn hide_companion_panel_briefly(app: AppHandle, duration_ms: Option<u64>) 
 
 #[tauri::command]
 async fn open_cat_studio_window(app: AppHandle) -> Result<(), String> {
-    // hide menu before opening cat studio so 344px popup never blocks the 780x560 stage
-    if let Some(menu) = app.get_webview_window("menu") {
-        let _ = menu.hide();
-    }
+    // Close companion menu cleanly (keeping menu_open state in sync) before opening Cat Studio.
+    close_context_menu_inner(&app);
     #[cfg(target_os = "macos")]
     {
         if let Some(mtm) = objc2::MainThreadMarker::new() {
@@ -3119,6 +3077,11 @@ pub(crate) async fn open_friends_window_internal(app: AppHandle) -> Result<(), S
 #[tauri::command]
 fn social_status(manager: State<social::SocialManager>) -> social::SocialSummary {
     manager.summary()
+}
+
+#[tauri::command]
+fn social_cached_home(manager: State<social::SocialManager>) -> Option<serde_json::Value> {
+    manager.cached_home()
 }
 
 #[tauri::command]
@@ -12031,6 +11994,7 @@ pub fn run() {
             set_companion_pinned,
             open_friends_window,
             social_status,
+            social_cached_home,
             social_connect,
             social_rpc,
             social_delete_account,

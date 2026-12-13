@@ -6910,7 +6910,12 @@ async function bootstrap(): Promise<void> {
     if (e.button !== 0) return;
     lastTapDownX = e.clientX;
     lastTapDownY = e.clientY;
-    closeContextMenu();
+    // Only dismiss legacy inline menu; the floating companion panel stays open until explicitly closed.
+    if (menuEl && !menuEl.classList.contains('hidden')) {
+      menuEl.classList.add('hidden');
+      syncWindowInteractiveState();
+      syncWin7OverlayFn?.(false);
+    }
     if (fishingSnapshot.active || cafeModeActive) return;
     if (treatModeActive) {
       e.preventDefault();

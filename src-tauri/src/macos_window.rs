@@ -1870,6 +1870,7 @@ fn configure_menu_native_window(native: &NSWindow) {
     // open (`NSFloatingWindowLevel` = 3), yet strictly below macOS built-in SCIM IME candidates
     // (~20), menu bar (24), third-party IMK IMEs (25), and native `<select>` popups (101) (#168).
     native.setLevel(NSModalPanelWindowLevel);
+    native.setHidesOnDeactivate(false);
 }
 
 fn activate_menu_native(app: &AppHandle, mtm: MainThreadMarker, native: &NSWindow) {
