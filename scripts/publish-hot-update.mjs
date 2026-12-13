@@ -245,12 +245,12 @@ const catalogPlugins = [
   },
 ];
 
-if (opts.pluginId && opts.pluginDir) {
-  const absPluginDir = path.resolve(repoRoot, opts.pluginDir);
+function packAndRegisterOtaPlugin(spec) {
+  const absPluginDir = path.resolve(repoRoot, spec.dir);
   if (!fs.existsSync(path.join(absPluginDir, 'index.js'))) {
     throw new Error(`插件目录缺少 index.js：${absPluginDir}`);
   }
-  const tarName = `plugin-${opts.pluginId}-${opts.pluginVersion}.tar.gz`;
+  const tarName = `plugin-${spec.id}-${spec.version}.tar.gz`;
   const tarPath = path.join(outDir, tarName);
   execFileSync('tar', ['--format=ustar', '-czf', tarPath, '-C', absPluginDir, '.'], {
     env: { ...process.env, COPYFILE_DISABLE: '1' },
@@ -261,29 +261,56 @@ if (opts.pluginId && opts.pluginDir) {
   const tarSigHex = crypto.sign(null, tarBytes, privateKey).toString('hex');
 
   const otaEntry = {
-    id: opts.pluginId,
-    version: opts.pluginVersion,
-    name: opts.pluginName || opts.pluginId,
-    subtitle: opts.pluginSubtitle || '按需签名热更新扩展玩法',
-    badge: opts.pluginBadge,
-    iconKey: opts.pluginIcon,
-    minNativeVersion: opts.minNative,
+    id: spec.id,
+    version: spec.version,
+    name: spec.name || spec.id,
+    subtitle: spec.subtitle || '按需签名热更新扩展玩法',
+    badge: spec.badge || '热更玩法',
+    iconKey: spec.iconKey || 'spark',
+    minNativeVersion: spec.minNativeVersion || opts.minNative,
     maxNativeVersion: null,
     delivery: 'signed-ota',
-    entryPath: `/plugins/${opts.pluginId}/index.js`,
+    entryPath: `/plugins/${spec.id}/index.js`,
     tarGzUrl: `https://www.dianmm.site/momoyu/hot-update/${tarName}`,
     fallbackUrls: [`https://lingjidan.cn/hot-update/${tarName}`],
     sha256,
     sizeBytes: tarBytes.length,
     signatureHex: tarSigHex,
-    notes: opts.notes,
+    notes: spec.notes || opts.notes,
   };
-  const existingIdx = catalogPlugins.findIndex((p) => p.id === opts.pluginId);
+  const existingIdx = catalogPlugins.findIndex((p) => p.id === spec.id);
   if (existingIdx >= 0) catalogPlugins[existingIdx] = otaEntry;
   else catalogPlugins.push(otaEntry);
   console.log(
     `[OK] 已打包并签名独立插件 ${tarName} (${(tarBytes.length / 1024).toFixed(1)} KiB, sha256=${sha256.slice(0, 12)}…)`,
   );
+}
+
+// Auto-discover official cloud plugins declared in plugins-src/catalog.json
+const catalogConfigPath = path.join(repoRoot, 'plugins-src', 'catalog.json');
+if (fs.existsSync(catalogConfigPath)) {
+  const list = JSON.parse(fs.readFileSync(catalogConfigPath, 'utf8'));
+  if (Array.isArray(list)) {
+    for (const spec of list) {
+      if (spec && spec.id && spec.dir && spec.version) {
+        packAndRegisterOtaPlugin(spec);
+      }
+    }
+  }
+}
+
+if (opts.pluginId && opts.pluginDir) {
+  packAndRegisterOtaPlugin({
+    id: opts.pluginId,
+    dir: opts.pluginDir,
+    version: opts.pluginVersion,
+    name: opts.pluginName,
+    subtitle: opts.pluginSubtitle,
+    badge: opts.pluginBadge,
+    iconKey: opts.pluginIcon,
+    minNativeVersion: opts.minNative,
+    notes: opts.notes,
+  });
 }
 
 const catalogEnvelope = signEnvelope(privateKey, {

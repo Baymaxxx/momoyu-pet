@@ -1,8 +1,8 @@
 /**
- * 摸摸鱼 Momoyu — 首个纯云端 Layer C 签名热更新插件：下班倒计时 & 加班暖灯 (`offwork-clock`)
+ * 摸摸鱼 Momoyu — 纯云端 Layer C 签名插件：下班倒计时 & 加班暖灯 (`offwork-clock` v1.1.0)
  *
  * 无需更新客户端，通过 Ed25519 签名包自动挂载到 `/plugins/offwork-clock/*`：
- * - 支持自定义上下班时间、发薪日倒计时与今日工作进度条
+ * - 支持自定义上下班时段 + 任意自定义每月发薪日（1–31 号）+ 遇周末自动提前至周五开关
  * - 过了下班点自动切换为「深夜加班暖灯」模式，到点轻提醒收工
  * - 支持首页极简 1 行状态条（不领用 0 字节不进内存，收起即消失）
  */
@@ -15,6 +15,7 @@ const DEFAULT_STATE = {
   endHour: 18,
   endMin: 30,
   payDay: 10,
+  payAdvanceOnWeekend: true,
   nudgeEnabled: true,
   lastNudgeDate: '',
   lastCheerDate: '',
@@ -44,6 +45,24 @@ function formatHms(totalSec) {
   return `${pad2(h)}:${pad2(m)}:${pad2(s)}`;
 }
 
+function resolvePayDateForMonth(year, monthIdx, targetDay, advanceWeekend) {
+  const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+  const clamped = Math.max(1, Math.min(targetDay, daysInMonth));
+  const dt = new Date(year, monthIdx, clamped, 0, 0, 0, 0);
+  let adjusted = false;
+  if (advanceWeekend) {
+    const dow = dt.getDay();
+    if (dow === 6) {
+      dt.setDate(dt.getDate() - 1);
+      adjusted = true;
+    } else if (dow === 0) {
+      dt.setDate(dt.getDate() - 2);
+      adjusted = true;
+    }
+  }
+  return { date: dt, adjusted };
+}
+
 function computeStatus(now = new Date()) {
   const start = new Date(now);
   start.setHours(state.startHour, state.startMin, 0, 0);
@@ -60,17 +79,17 @@ function computeStatus(now = new Date()) {
   const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
   const isFriday = dayOfWeek === 5;
 
-  // Days until next payDay
-  const targetDay = Math.max(1, Math.min(31, Number(state.payDay) || 10));
-  const daysInThisMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const thisMonthPay = new Date(now.getFullYear(), now.getMonth(), Math.min(targetDay, daysInThisMonth), 0, 0, 0, 0);
+  // Next payday with optional weekend advance-to-Friday
+  const targetDay = Math.max(1, Math.min(31, Math.round(Number(state.payDay) || 10)));
+  const advanceWeekend = state.payAdvanceOnWeekend !== false;
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-  let payDaysLeft = Math.round((thisMonthPay.getTime() - todayStart.getTime()) / 86400000);
+  let nextPay = resolvePayDateForMonth(now.getFullYear(), now.getMonth(), targetDay, advanceWeekend);
+  let payDaysLeft = Math.round((nextPay.date.getTime() - todayStart.getTime()) / 86400000);
   if (payDaysLeft < 0) {
-    const nextMonthDays = new Date(now.getFullYear(), now.getMonth() + 2, 0).getDate();
-    const nextPay = new Date(now.getFullYear(), now.getMonth() + 1, Math.min(targetDay, nextMonthDays), 0, 0, 0, 0);
-    payDaysLeft = Math.round((nextPay.getTime() - todayStart.getTime()) / 86400000);
+    nextPay = resolvePayDateForMonth(now.getFullYear(), now.getMonth() + 1, targetDay, advanceWeekend);
+    payDaysLeft = Math.round((nextPay.date.getTime() - todayStart.getTime()) / 86400000);
   }
+  const nextPayStr = `${nextPay.date.getMonth() + 1}月${nextPay.date.getDate()}日`;
 
   let phase = 'working';
   let leftSec = 0;
@@ -107,7 +126,19 @@ function computeStatus(now = new Date()) {
             ? '胜利就在眼前啦，站起来伸个懒腰，很快就能合盖下班！'
             : '稳住节奏，不急不躁，小猫一直在键盘边陪你数着下班点。';
 
-  return { phase, leftSec, overtimeSec, pct, payDaysLeft, isFriday, isWeekend, warmQuote };
+  return {
+    phase,
+    leftSec,
+    overtimeSec,
+    pct,
+    payDaysLeft,
+    nextPayStr,
+    payAdjusted: nextPay.adjusted,
+    targetDay,
+    isFriday,
+    isWeekend,
+    warmQuote,
+  };
 }
 
 async function ensureLoaded(host) {
@@ -141,7 +172,7 @@ const PAY_PRESETS = [5, 10, 15, 25, 31];
 
 const offworkClockPlugin = {
   id: 'offwork-clock',
-  version: '1.0.0',
+  version: '1.1.0',
 
   renderStatusStrip(host) {
     void ensureLoaded(host);
@@ -201,7 +232,6 @@ const offworkClockPlugin = {
       barEl.style.width = `${st.pct}%`;
     }
 
-    // Gentle once-a-day off-work chime when crossing end time
     if (state.nudgeEnabled && st.phase === 'overtime' && st.overtimeSec >= 0 && st.overtimeSec <= 90) {
       const tk = todayKey();
       if (state.lastNudgeDate !== tk) {
@@ -230,7 +260,10 @@ const offworkClockPlugin = {
       : st.phase === 'weekend'
         ? '周末放松中'
         : formatHms(st.leftSec);
-    const payLabel = st.payDaysLeft === 0 ? '今天就是发薪日！' : `距下次发薪还有 ${st.payDaysLeft} 天`;
+    const payLabel =
+      st.payDaysLeft === 0
+        ? `今天就是发薪日！（${st.nextPayStr}）`
+        : `距发薪还有 ${st.payDaysLeft} 天（${st.nextPayStr}${st.payAdjusted ? '·提前' : ''}）`;
     const endLabel = `${pad2(state.endHour)}:${pad2(state.endMin)}`;
     const cheeredToday = state.lastCheerDate === todayKey();
 
@@ -242,10 +275,10 @@ const offworkClockPlugin = {
 
       <div class="cp-card" style="gap:9px;border:1.5px solid ${isOvertime ? 'rgba(232,146,56,0.58)' : 'rgba(228,104,53,0.34)'};background:${cardBg};">
         <div style="display:flex;align-items:center;gap:11px;">
-          <img src="${LAMP_IMG}" alt="下班暖灯" width="70" height="70" draggable="false" style="width:70px;height:70px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 4px 10px rgba(212,118,42,${isOvertime ? '0.35' : '0.16'}));" />
+          <img src="${LAMP_IMG}" alt="下班暖灯" width="68" height="68" draggable="false" style="width:68px;height:68px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 4px 10px rgba(212,118,42,${isOvertime ? '0.35' : '0.16'}));" />
           <div style="min-width:0;flex:1;">
             <span class="cp-breed-pill" style="background:var(--cp-accent-soft);color:var(--cp-accent);">${isOvertime ? '加班陪护灯 · 记得早退' : st.isFriday ? '周五下班冲刺' : '今日下班倒计时'}</span>
-            <div id="cp-offwork-big-clock" style="font-size:25px;font-weight:850;letter-spacing:-0.02em;color:var(--cp-ink);font-variant-numeric:tabular-nums;margin-top:3px;">${bigVal}</div>
+            <div id="cp-offwork-big-clock" style="font-size:24px;font-weight:850;letter-spacing:-0.02em;color:var(--cp-ink);font-variant-numeric:tabular-nums;margin-top:3px;">${bigVal}</div>
             <div style="font-size:11px;color:var(--cp-accent);font-weight:700;margin-top:1px;">${payLabel}</div>
           </div>
         </div>
@@ -274,12 +307,25 @@ const offworkClockPlugin = {
           <input type="time" id="inp-offwork-end" value="${endLabel}" style="border:1px solid var(--cp-border-strong);background:var(--cp-soft);color:var(--cp-ink);border-radius:9px;padding:3px 8px;font:inherit;font-size:12px;font-weight:700;" />
         </div>
 
-        <div class="cp-sec-head" style="padding:0;margin-top:2px;"><span>每月发薪日</span></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;">
+          <span style="font-size:11.5px;font-weight:650;color:var(--cp-ink-2);">每月发薪日</span>
+          <div style="display:inline-flex;align-items:center;gap:4px;">
+            <button type="button" class="cp-btn" id="btn-ow-pay-dec" style="padding:2px 8px;min-width:24px;font-size:13px;" aria-label="减一天">−</button>
+            <input type="number" id="inp-offwork-payday" min="1" max="31" value="${st.targetDay}" style="width:46px;text-align:center;border:1px solid var(--cp-border-strong);background:var(--cp-soft);color:var(--cp-ink);border-radius:8px;padding:3px 4px;font:inherit;font-size:12px;font-weight:700;" />
+            <span style="font-size:11px;color:var(--cp-ink-2);">号</span>
+            <button type="button" class="cp-btn" id="btn-ow-pay-inc" style="padding:2px 8px;min-width:24px;font-size:13px;" aria-label="加一天">+</button>
+          </div>
+        </div>
         <div class="cp-chips">
           ${PAY_PRESETS.map((d) => {
-            const active = Number(state.payDay) === d;
+            const active = st.targetDay === d;
             return `<button type="button" class="cp-chip ${active ? 'active' : ''}" data-ow-pay="${d}">${d === 31 ? '月底' : `${d} 号`}</button>`;
           }).join('')}
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;">
+          <span style="font-size:11.5px;font-weight:650;color:var(--cp-ink-2);">发薪日遇周末提前至周五</span>
+          <button type="button" class="cp-switch ${state.payAdvanceOnWeekend !== false ? 'on' : ''}" id="btn-ow-pay-adv" aria-label="遇周末提前"></button>
         </div>
 
         <div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;">
@@ -316,13 +362,32 @@ const offworkClockPlugin = {
       }
     });
 
+    const applyPayDay = (raw) => {
+      const n = Math.max(1, Math.min(31, Math.round(Number(raw) || 10)));
+      state.payDay = n;
+      void persist(host);
+      host.pet.playSound('boop');
+      host.ui.requestRerender();
+    };
+
     container.querySelectorAll('[data-ow-pay]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.payDay = Number(btn.getAttribute('data-ow-pay') || 10);
-        void persist(host);
-        host.pet.playSound('boop');
-        host.ui.requestRerender();
-      });
+      btn.addEventListener('click', () => applyPayDay(btn.getAttribute('data-ow-pay')));
+    });
+    container.querySelector('#btn-ow-pay-dec')?.addEventListener('click', () => {
+      applyPayDay(st.targetDay <= 1 ? 31 : st.targetDay - 1);
+    });
+    container.querySelector('#btn-ow-pay-inc')?.addEventListener('click', () => {
+      applyPayDay(st.targetDay >= 31 ? 1 : st.targetDay + 1);
+    });
+    container.querySelector('#inp-offwork-payday')?.addEventListener('change', (ev) => {
+      applyPayDay(ev.target?.value);
+    });
+
+    container.querySelector('#btn-ow-pay-adv')?.addEventListener('click', () => {
+      state.payAdvanceOnWeekend = state.payAdvanceOnWeekend === false;
+      void persist(host);
+      host.pet.playSound('boop');
+      host.ui.requestRerender();
     });
 
     container.querySelector('#btn-ow-nudge')?.addEventListener('click', () => {

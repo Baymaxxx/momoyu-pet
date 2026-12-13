@@ -9,6 +9,9 @@ import catSakuraUrl from '../assets/atelier/cats/sakura-mochi.webp';
 import itemBackpackUrl from '../assets/atelier/items/backpack.webp';
 import itemFocusTimerUrl from '../assets/atelier/items/focus-timer.webp';
 import itemStampBoxUrl from '../assets/atelier/items/stamp-box.webp';
+import itemLampUrl from '../assets/atelier/items/lamp.webp';
+import itemCalendarUrl from '../assets/atelier/items/calendar.webp';
+import itemWeatherUrl from '../assets/atelier/items/weather.webp';
 import stampHeadphonesUrl from '../assets/atelier/stamps/headphones.webp';
 import stampCoffeeUrl from '../assets/atelier/stamps/move_coffee.webp';
 import stampGoldenUrl from '../assets/atelier/stamps/breed_golden_chinchilla.webp';
@@ -39,6 +42,9 @@ export const ATELIER_TOOL_ART = {
   backpack: itemBackpackUrl,
   timer: itemFocusTimerUrl,
   stampBox: itemStampBoxUrl,
+  lamp: itemLampUrl,
+  calendar: itemCalendarUrl,
+  weather: itemWeatherUrl,
 };
 
 export const ATELIER_STAMP_ART: Record<string, string> = {

@@ -565,6 +565,15 @@ function getToolIconSvg(iconKey: string): string {
   if (iconKey === 'timer') {
     return `<img src="${ATELIER_TOOL_ART.timer}" alt="" draggable="false" />`;
   }
+  if (iconKey === 'lamp') {
+    return `<img src="${ATELIER_TOOL_ART.lamp}" alt="" draggable="false" />`;
+  }
+  if (iconKey === 'calendar') {
+    return `<img src="${ATELIER_TOOL_ART.calendar}" alt="" draggable="false" />`;
+  }
+  if (iconKey === 'weather') {
+    return `<img src="${ATELIER_TOOL_ART.weather}" alt="" draggable="false" />`;
+  }
   return `<img src="${ATELIER_TOOL_ART.stampBox}" alt="" draggable="false" />`;
 }
 
@@ -1948,10 +1957,20 @@ function renderToolboxView(): void {
   const renderCard = (item: (typeof catalog)[number], isEquipped: boolean) => {
     const faultReason = pluginSnapshot.faulted[item.id];
     const isBusy = busyPluginId === item.id;
-    const isOtaInstalled = Boolean(pluginSnapshot.installedOta[item.id]);
-    const deliveryLabel = isOtaInstalled
-      ? `已备好 · v${pluginSnapshot.installedOta[item.id].version}`
-      : item.sizeHint;
+    const installedOta = pluginSnapshot.installedOta[item.id];
+    const isOtaInstalled = Boolean(installedOta);
+    const hasOtaUpdate = Boolean(
+      isEquipped &&
+        item.delivery === 'signed-ota' &&
+        installedOta &&
+        item.version &&
+        installedOta.version !== item.version,
+    );
+    const deliveryLabel = hasOtaUpdate
+      ? `已备好 v${installedOta.version} · 可升至 v${item.version}`
+      : isOtaInstalled
+        ? `已备好 · v${installedOta.version}`
+        : item.sizeHint;
 
     return `
       <div class="cp-tool-card ${isEquipped ? 'is-equipped' : ''} ${faultReason ? 'is-faulted' : ''}">
@@ -1978,7 +1997,12 @@ function renderToolboxView(): void {
                 ? `<button type="button" class="cp-btn" style="padding:4px 9px;font-size:11px;" data-recover-plugin="${esc(item.id)}">恢复</button>
                    <button type="button" class="cp-btn" style="padding:4px 9px;font-size:11px;" data-disable-plugin="${esc(item.id)}">收起卸载</button>`
                 : isEquipped
-                  ? `<button type="button" class="cp-btn primary" style="padding:4px 10px;font-size:11px;" data-open-plugin-btn="${esc(item.id)}">打开使用</button>
+                  ? `${
+                      hasOtaUpdate
+                        ? `<button type="button" class="cp-btn" style="padding:4px 9px;font-size:11px;border-color:var(--cp-accent);color:var(--cp-accent);background:var(--cp-accent-soft);" data-upgrade-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>${isBusy ? '升级中…' : `升至 v${esc(item.version)}`}</button>`
+                        : ''
+                    }
+                     <button type="button" class="cp-btn primary" style="padding:4px 10px;font-size:11px;" data-open-plugin-btn="${esc(item.id)}">打开使用</button>
                      <button type="button" class="cp-btn" style="padding:4px 9px;font-size:11px;" data-disable-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>收起</button>`
                   : `<button type="button" class="cp-btn primary" style="padding:4px 11px;font-size:11px;" data-enable-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>${isBusy ? '装入中…' : '+ 领上桌面'}</button>`
             }
@@ -2049,6 +2073,31 @@ function renderToolboxView(): void {
         }
       } catch (err) {
         showToast(`领取失败：${String(err)}`, true);
+      } finally {
+        busyPluginId = null;
+        renderView();
+      }
+    });
+  });
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-upgrade-plugin]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.upgradePlugin || '';
+      if (!id || busyPluginId) return;
+      busyPluginId = id;
+      renderView();
+      try {
+        pluginRuntime.unload(id);
+        pluginSnapshot = await enableToolboxPlugin(id);
+        const mod = await pluginRuntime.ensureLoaded(id, pluginSnapshot, handlePluginFault);
+        if (mod) {
+          playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
+          activePluginId = id;
+          activeView = 'plugin';
+          showToast(`道具已免重装热升级至 v${pluginSnapshot.installedOta[id]?.version || mod.version}！`);
+        }
+      } catch (err) {
+        showToast(`升级失败：${String(err)}`, true);
       } finally {
         busyPluginId = null;
         renderView();
