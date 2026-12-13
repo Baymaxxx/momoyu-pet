@@ -1,6 +1,6 @@
 [package]
 name = "momoyu-pet"
-version = "0.4.1"
+version = "0.5.0"
 description = "摸摸鱼（Momoyu）开源跨平台桌面宠物与好友跨桌面互动伴侣（基于 qianyiai/KuroCat MIT）"
 authors = ["Momoyu Contributors", "Kevin Hao"]
 edition = "2021"

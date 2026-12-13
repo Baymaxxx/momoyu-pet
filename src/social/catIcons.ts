@@ -9,6 +9,20 @@ import catSakuraUrl from '../assets/atelier/cats/sakura-mochi.webp';
 import itemBackpackUrl from '../assets/atelier/items/backpack.webp';
 import itemFocusTimerUrl from '../assets/atelier/items/focus-timer.webp';
 import itemStampBoxUrl from '../assets/atelier/items/stamp-box.webp';
+import stampHeadphonesUrl from '../assets/atelier/stamps/headphones.webp';
+import stampCoffeeUrl from '../assets/atelier/stamps/move_coffee.webp';
+import stampGoldenUrl from '../assets/atelier/stamps/breed_golden_chinchilla.webp';
+import stampCrownUrl from '../assets/atelier/stamps/crown.webp';
+import stampSunglassesUrl from '../assets/atelier/stamps/sunglasses.webp';
+import stampMatchaKbUrl from '../assets/atelier/stamps/kb_matcha.webp';
+import stampFireworksUrl from '../assets/atelier/stamps/move_fireworks.webp';
+import stampSakuraUrl from '../assets/atelier/stamps/breed_sakura_mochi.webp';
+import stampGoldHonorUrl from '../assets/atelier/stamps/gold_stamp.webp';
+import propFishUrl from '../assets/atelier/props/fish.webp';
+import propCoffeeUrl from '../assets/atelier/props/coffee.webp';
+import propPawUrl from '../assets/atelier/props/paw.webp';
+import propEnvelopeUrl from '../assets/atelier/props/envelope.webp';
+import stageTheaterDeskUrl from '../assets/atelier/stages/theater-desk.webp';
 
 export const ATELIER_CAT_ART: Record<string, string> = {
   ragdoll: catRagdollUrl,
@@ -25,6 +39,29 @@ export const ATELIER_TOOL_ART = {
   backpack: itemBackpackUrl,
   timer: itemFocusTimerUrl,
   stampBox: itemStampBoxUrl,
+};
+
+export const ATELIER_STAMP_ART: Record<string, string> = {
+  headphones: stampHeadphonesUrl,
+  move_coffee: stampCoffeeUrl,
+  breed_golden_chinchilla: stampGoldenUrl,
+  crown: stampCrownUrl,
+  sunglasses: stampSunglassesUrl,
+  kb_matcha: stampMatchaKbUrl,
+  move_fireworks: stampFireworksUrl,
+  breed_sakura_mochi: stampSakuraUrl,
+  gold_stamp: stampGoldHonorUrl,
+};
+
+export const ATELIER_PROP_ART = {
+  fish: propFishUrl,
+  coffee: propCoffeeUrl,
+  paw: propPawUrl,
+  envelope: propEnvelopeUrl,
+};
+
+export const ATELIER_STAGE_ART = {
+  theaterDesk: stageTheaterDeskUrl,
 };
 
 export interface CatPortraitMeta {

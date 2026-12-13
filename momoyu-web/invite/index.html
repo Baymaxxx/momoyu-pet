@@ -10,6 +10,7 @@
     />
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
+      .hidden { display: none !important; }
       body {
         min-height: 100vh;
         display: grid;
@@ -25,7 +26,7 @@
       .postcard {
         position: relative;
         width: min(468px, 100%);
-        background: #ffffff;
+        background: #fffdf9;
         border: 1px solid rgba(114, 86, 56, 0.18);
         border-radius: 26px;
         box-shadow: 0 24px 56px rgba(62, 40, 18, 0.13);
@@ -38,18 +39,19 @@
         top: 16px;
         right: 16px;
         width: 58px;
-        height: 68px;
-        border-radius: 10px;
-        border: 1.5px dashed #e46835;
-        background: rgba(228, 104, 53, 0.10);
+        height: 58px;
+        border-radius: 50%;
+        border: 1.8px solid rgba(214, 78, 42, 0.72);
+        box-shadow: inset 0 0 0 3px #fffdf9, inset 0 0 0 4.2px rgba(214, 78, 42, 0.42);
+        background: rgba(250, 246, 239, 0.92);
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        color: #e46835;
-        font-size: 10px;
+        color: #c8441e;
+        font-size: 9.5px;
         font-weight: 800;
-        transform: rotate(5deg);
+        transform: rotate(9deg);
       }
       .kicker {
         display: inline-block;
@@ -62,32 +64,65 @@
         margin-bottom: 14px;
       }
       .cat-hero {
-        margin: 0 auto 10px;
-        width: 78px;
-        height: 78px;
+        margin: 0 auto 12px;
+        width: 96px;
+        height: 96px;
+        border-radius: 50%;
+        background: #faf5ec;
+        border: 1.5px dashed rgba(228, 104, 53, 0.34);
+        display: grid;
+        place-items: center;
+        box-shadow: 0 8px 22px rgba(72, 46, 22, 0.10);
       }
-      h1 { font-size: 22px; font-weight: 850; letter-spacing: -0.02em; margin-bottom: 8px; }
-      p { color: #76695e; font-size: 13.5px; line-height: 1.6; margin-bottom: 14px; }
+      .cat-hero img {
+        width: 82px;
+        height: 82px;
+        object-fit: contain;
+        display: block;
+        filter: drop-shadow(0 3px 6px rgba(58, 38, 18, 0.16));
+      }
+      h1 { font-size: 21px; font-weight: 850; letter-spacing: -0.02em; margin-bottom: 8px; line-height: 1.3; }
+      p { color: #76695e; font-size: 13.2px; line-height: 1.6; margin-bottom: 14px; }
       .gift-pill {
-        background: rgba(228, 104, 53, 0.11);
-        color: #e46835;
-        border-radius: 12px;
-        padding: 9px 12px;
-        font-size: 12.5px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        background: rgba(228, 104, 53, 0.10);
+        border: 1px solid rgba(228, 104, 53, 0.22);
+        color: #c84f22;
+        border-radius: 13px;
+        padding: 8px 12px;
+        font-size: 12.2px;
         font-weight: 750;
-        margin-bottom: 14px;
+        margin-bottom: 12px;
+      }
+      .gift-pill img {
+        width: 26px;
+        height: 26px;
+        object-fit: contain;
+        flex-shrink: 0;
       }
       .token-box {
         background: #faf6ef;
         border: 1px dashed rgba(114, 86, 56, 0.28);
         border-radius: 12px;
-        padding: 10px 12px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        padding: 9px 12px;
         font-size: 11.5px;
-        word-break: break-all;
-        margin-bottom: 16px;
+        margin-bottom: 14px;
         color: #5b4d42;
       }
+      .mobile-miniapp {
+        background: #faf6ef;
+        border: 1px solid rgba(228, 104, 53, 0.32);
+        border-radius: 12px;
+        padding: 9px 12px;
+        font-size: 11.8px;
+        color: #5b4d42;
+        line-height: 1.5;
+        margin-bottom: 12px;
+      }
+      .mobile-miniapp strong { color: #c84f22; }
       .actions { display: flex; flex-direction: column; gap: 9px; }
       .btn {
         display: inline-flex;
@@ -115,8 +150,8 @@
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 9px;
-        margin-top: 16px;
-        padding-top: 16px;
+        margin-top: 15px;
+        padding-top: 15px;
         border-top: 1px dashed rgba(114, 86, 56, 0.22);
       }
       .dl-mini {
@@ -125,14 +160,14 @@
         background: #faf6ef;
         border: 1px solid rgba(114, 86, 56, 0.16);
         color: #27201b;
-        font-size: 12.5px;
+        font-size: 12.2px;
         font-weight: 700;
         text-decoration: none;
       }
       .dl-mini:hover { border-color: #e46835; color: #e46835; }
       .status {
         margin-top: 10px;
-        font-size: 12.5px;
+        font-size: 12.2px;
         font-weight: 700;
         color: #2c8f5d;
         min-height: 18px;
@@ -141,87 +176,31 @@
   </head>
   <body>
     <main class="postcard">
-      <div class="stamp"><span>串门</span><span>邮票</span><span>v0.4</span></div>
+      <div class="stamp"><span>串门</span><span>邮戳</span><span>v0.5</span></div>
       <span class="kicker">摸摸鱼 · 工位搭子邀请明信片</span>
       <div class="cat-hero" aria-hidden="true">
-        <svg viewBox="0 0 64 64" width="78" height="78" fill="none">
-          <circle cx="32" cy="34" r="28" fill="#e46835" fill-opacity="0.12"/>
-          <path d="M15 29L13 11l13 9Z" fill="#e88b43" stroke="#4a403a" stroke-width="1.7" stroke-linejoin="round"/>
-          <path d="M49 29l2-18-13 9Z" fill="#313238" stroke="#4a403a" stroke-width="1.7" stroke-linejoin="round"/>
-          <path d="M14 31c-1-10 7-14 18-14s19 4 18 14c2.2 2 1.6 5.2-.7 6.5-1.8 5.7-8.3 9.5-17.3 9.5s-15.5-3.8-17.3-9.5C12.4 36.2 11.8 33 14 31Z" fill="#fffdf9" stroke="#4a403a" stroke-width="1.7"/>
-          <ellipse cx="24" cy="31.5" rx="4.2" ry="4.5" fill="#4cb944"/><ellipse cx="24.4" cy="31.5" rx="2.2" ry="3" fill="#13161f"/><circle cx="22.8" cy="29.6" r="1.4" fill="#fff"/>
-          <ellipse cx="40" cy="31.5" rx="4.2" ry="4.5" fill="#4cb944"/><ellipse cx="40.4" cy="31.5" rx="2.2" ry="3" fill="#13161f"/><circle cx="38.8" cy="29.6" r="1.4" fill="#fff"/>
-          <path d="M30.5 36.2h3l-1.5 1.7Z" fill="#f095a0"/>
-          <path d="M29.2 39.2q1.6 1.6 2.8-.1 1.2 1.7 2.8.1" stroke="#4a403a" stroke-width="1.35" stroke-linecap="round"/>
-        </svg>
+        <img id="invite-cat-img" alt="摸摸鱼水彩猫" draggable="false" />
       </div>
-      <h1>你的工位搭子喊你一起养摸摸鱼！</h1>
-      <p id="desc">在彼此电脑桌面上实时串门捣蛋、递冰美式续命、60 秒双猫同频狂打，支持 Mac 与 Windows。</p>
-      <div class="gift-pill">接受邀请互加搭子，双方立刻各解锁「工位降噪头戴耳机」</div>
-      <div class="token-box" id="token-box">正在识别邀请码…</div>
+      <h1 id="invite-headline">你的工位搭子喊你一起养摸摸鱼！</h1>
+      <p id="desc">在彼此电脑桌面实时串门捣蛋、递冰美式续命，还能去百宝箱领旅行小背包收水彩明信片，支持 Mac 与 Windows。</p>
+      <div class="gift-pill">
+        <img id="gift-hp-img" alt="" draggable="false" />
+        <span>互加搭子，双方立刻解锁「工位降噪头戴耳机」</span>
+      </div>
+      <div class="mobile-miniapp hidden" id="mobile-miniapp-tip">
+        正在用手机微信打开？可先在微信搜索小程序 <strong>「晃晃神」</strong> 摸猫看明信片，再复制下方链接回电脑 10 秒装桌面猫！
+      </div>
+      <div class="token-box" id="token-box">正在识别邀请函…</div>
       <div class="actions">
         <a class="btn btn-primary" id="btn-open-app" href="../">打开摸摸鱼接受邀请</a>
         <button type="button" class="btn btn-soft" id="btn-copy">复制邀请链接（发给电脑微信）</button>
       </div>
       <div class="status" id="status"></div>
       <div class="dl-row">
-        <a class="dl-mini" id="dl-invite-mac" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.4.1_macos.dmg" download>下载 macOS 版（高速直连）</a>
-        <a class="dl-mini" id="dl-invite-win" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.4.1_windows_x64.zip" download>下载 Windows 版（高速直连）</a>
+        <a class="dl-mini" id="dl-invite-mac" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.5.0_macos.dmg" download>下载 macOS 版（v0.5.0）</a>
+        <a class="dl-mini" id="dl-invite-win" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.5.0_windows_x64.zip" download>下载 Windows 版（v0.5.0）</a>
       </div>
     </main>
-    <script>
-      (function () {
-        var rawHash = (window.location.hash || '').replace(/^#/, '').trim();
-        var params = new URLSearchParams(window.location.search);
-        var tok = rawHash || (params.get('token') || params.get('code') || '').trim();
-        var valid = /^[a-f0-9]{64}$/i.test(tok);
-        var box = document.getElementById('token-box');
-        var openBtn = document.getElementById('btn-open-app');
-        var copyBtn = document.getElementById('btn-copy');
-        var status = document.getElementById('status');
-        var dlMac = document.getElementById('dl-invite-mac');
-        var dlWin = document.getElementById('dl-invite-win');
-        var isMobile = /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent || '');
-        function copyInviteLink(tip) {
-          var base = 'https://lingjidan.cn/invite/';
-          var link = base + '#' + tok;
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(link).then(function () {
-              status.textContent = tip;
-            }).catch(function () {
-              status.textContent = tip;
-            });
-          } else {
-            status.textContent = tip;
-          }
-        }
-        if (valid) {
-          tok = tok.toLowerCase();
-          box.textContent = tok;
-          openBtn.href = 'momoyu://invite?token=' + tok;
-          if (isMobile) {
-            openBtn.textContent = '复制邀请链接发给电脑微信';
-            openBtn.href = '#';
-            openBtn.onclick = function (e) {
-              e.preventDefault();
-              copyInviteLink('已复制邀请链接！发给电脑微信打开并下载，装好 3 秒自动牵手 ✓');
-            };
-          }
-          copyBtn.onclick = function () {
-            copyInviteLink('已复制邀请链接！在电脑打开摸摸鱼会自动识别并一键牵手 ✓');
-          };
-          var onDownloadWithHandoff = function () {
-            copyInviteLink('下载已开始，并已自动收好搭子邀请函！装好打开摸摸鱼 3 秒自动牵手，无需手动填码 ✓');
-          };
-          if (dlMac) dlMac.addEventListener('click', onDownloadWithHandoff);
-          if (dlWin) dlWin.addEventListener('click', onDownloadWithHandoff);
-        } else {
-          box.textContent = '未检测到邀请码，可先下载摸摸鱼后在面板生成专属暖纸邀请明信片。';
-          openBtn.textContent = '前往摸摸鱼官网（先玩 5 秒活猫）';
-          openBtn.href = '../';
-          copyBtn.style.display = 'none';
-        }
-      })();
-    </script>
+    <script type="module" src="../../src/inviteMain.ts"></script>
   </body>
 </html>

@@ -15,6 +15,9 @@ import {
 import {
   ATELIER_CAT_CATALOG,
   ATELIER_ICONS,
+  ATELIER_PROP_ART,
+  ATELIER_STAGE_ART,
+  ATELIER_STAMP_ART,
   ATELIER_TOOL_ART,
   getBreedMeta,
   renderCatPortraitSvg,
@@ -59,6 +62,7 @@ import {
   PLUGIN_OPEN_PANEL_EVENT,
   PLUGIN_PENDING_OPEN_KEY,
   publishCatPresence,
+  publishDesktopMail,
 } from './plugins/desktopPresenceBridge';
 import {
   buildMergedToolboxCatalog,
@@ -348,18 +352,24 @@ function createPluginHost(pluginId: string): MomoyuPluginHost {
     pet: {
       getContext: () => {
         const meta = getBreedMeta(settings.catBreed);
+        const friends = getAllFriends();
         return {
           breed: settings.catBreed || 'ragdoll',
           breedName: meta.name,
           petName: home?.profile.name || summary?.petName || '摸摸鱼',
           petId: home?.profile.id || summary?.petId || '',
           collarColor: settings.collarColor || 'none',
-          friendNames: getAllFriends().map((f) => resolveFriendDisplayName(prog, f.id, f.name)),
+          friendNames: friends.map((f) => resolveFriendDisplayName(prog, f.id, f.name)),
+          friendPeers: friends.map((f) => ({
+            name: resolveFriendDisplayName(prog, f.id, f.name),
+            breed: f.breed || 'calico',
+          })),
           soundMuted: Boolean(settings.soundMuted),
           isStorePackaged: Boolean(pluginSnapshot.isStorePackaged || hotStatus?.isStorePackaged),
         };
       },
       setPresence: (presence) => publishCatPresence(presence),
+      setDesktopMail: (mail) => publishDesktopMail(mail),
       showToast: (msg, isError = false) => showToast(msg, isError),
       showDesktopNotice: async (text, durationMs = 4800) => {
         try {
@@ -462,15 +472,17 @@ function triggerRoomTheater(kind: string): void {
     pomodoro: '一起专注!',
     whisper: '收到悄悄话!',
   };
+  const propImg = (src: string) =>
+    `<img src="${src}" alt="" width="28" height="28" draggable="false" style="width:28px;height:28px;object-fit:contain;display:block;filter:drop-shadow(0 3px 5px rgba(58,36,16,0.28));" />`;
   const icMap: Record<string, string> = {
-    mischief: ATELIER_ICONS.paw,
-    offer: ATELIER_ICONS.fish,
-    peek: ATELIER_ICONS.eye,
-    sync_typing: ATELIER_ICONS.bolt,
-    coffee: ATELIER_ICONS.coffee,
-    fireworks: ATELIER_ICONS.spark,
-    pomodoro: ATELIER_ICONS.timer,
-    whisper: ATELIER_ICONS.spark,
+    mischief: propImg(ATELIER_PROP_ART.paw),
+    offer: propImg(ATELIER_PROP_ART.fish),
+    peek: propImg(ATELIER_PROP_ART.paw),
+    sync_typing: propImg(ATELIER_PROP_ART.paw),
+    coffee: propImg(ATELIER_PROP_ART.coffee),
+    fireworks: propImg(ATELIER_STAMP_ART.move_fireworks),
+    pomodoro: propImg(ATELIER_TOOL_ART.timer),
+    whisper: propImg(ATELIER_PROP_ART.envelope),
   };
 
   if (theaterTimerA !== null) window.clearTimeout(theaterTimerA);
@@ -907,7 +919,7 @@ function renderFriendsHub(): void {
 
     ${activePluginStripsHtml}
 
-    <div class="cp-card">
+    <div class="cp-card" style="padding:8px 10px;gap:6px;">
       <div class="cp-status-top">
         <span class="cp-status-label"><i class="cp-status-dot"></i>${esc(myMood)}</span>
         <span class="cp-stamp">${ATELIER_ICONS.spark} 互动值 ${prog.score}</span>
@@ -1131,15 +1143,14 @@ function renderFriendRoom(): void {
         <span>双猫串门实况</span>
         <span class="cp-receipt ${theaterReceiptState}" id="cp-theater-receipt">${esc(theaterReceipt)}</span>
       </div>
-      <div class="cp-theater-stage">
-        <div class="cp-theater-desk"></div>
+      <div class="cp-theater-stage" style="background-image:url('${ATELIER_STAGE_ART.theaterDesk}');">
         <div class="cp-actor" id="cp-theater-mine">
-          ${renderCatPortraitSvg(settings.catBreed, 38, settings.collarColor || 'none')}
+          ${renderCatPortraitSvg(settings.catBreed, 44, settings.collarColor || 'none')}
         </div>
-        <span class="cp-fly-prop" id="cp-theater-fly">${ATELIER_ICONS.paw}</span>
+        <span class="cp-fly-prop" id="cp-theater-fly"></span>
         <div class="cp-actor" id="cp-theater-peer">
           <span class="cp-peer-pop ${theaterPeerPop ? 'show' : ''}" id="cp-theater-pop">${esc(theaterPeerPop)}</span>
-          ${renderCatPortraitSvg(peer.breed || 'calico', 38, 'red')}
+          ${renderCatPortraitSvg(peer.breed || 'calico', 44, 'red')}
         </div>
       </div>
     </div>
@@ -1149,22 +1160,22 @@ function renderFriendRoom(): void {
         <span class="cp-act-ic">${ATELIER_ICONS.eye}</span><strong>探头</strong>
       </button>
       <button type="button" class="cp-act-btn" data-room-act="mischief" title="钻去乱踩 · 直点反拍">
-        <span class="cp-act-ic">${ATELIER_ICONS.paw}</span><strong>捣蛋</strong>
+        <span class="cp-act-ic"><img src="${ATELIER_PROP_ART.paw}" alt="" width="17" height="17" draggable="false" style="width:17px;height:17px;object-fit:contain;" /></span><strong>捣蛋</strong>
       </button>
       <button type="button" class="cp-act-btn" data-room-act="sync_typing" title="真双猫 60s 同步敲键">
         <span class="cp-act-ic">${ATELIER_ICONS.bolt}</span><strong>同频</strong>
       </button>
       <button type="button" class="cp-act-btn" data-room-act="offer" title="叼鱼干蹭脸留爪印">
-        <span class="cp-act-ic">${ATELIER_ICONS.fish}</span><strong>投喂</strong>
+        <span class="cp-act-ic"><img src="${ATELIER_PROP_ART.fish}" alt="" width="18" height="18" draggable="false" style="width:18px;height:18px;object-fit:contain;" /></span><strong>投喂</strong>
       </button>
     </div>
 
     ${
-      hasCoffee || hasFireworks
+      hasCoffee || hasFireworks || pluginSnapshot.enabled.includes('focus-timer')
         ? `<div class="cp-chips" style="flex-shrink:0;">
-             ${hasCoffee ? `<button type="button" class="cp-chip active" data-room-act="coffee">${ATELIER_ICONS.coffee} 递冰美式续命</button>` : ''}
-             ${hasFireworks ? `<button type="button" class="cp-chip active" data-room-act="fireworks">${ATELIER_ICONS.spark} 齐放摸鱼烟花</button>` : ''}
-             <button type="button" class="cp-chip" data-room-act="pomodoro">${ATELIER_ICONS.timer} 双人番茄 25m</button>
+             ${hasCoffee ? `<button type="button" class="cp-chip active" data-room-act="coffee"><img src="${ATELIER_PROP_ART.coffee}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 递冰美式续命</button>` : ''}
+             ${hasFireworks ? `<button type="button" class="cp-chip active" data-room-act="fireworks"><img src="${ATELIER_STAMP_ART.move_fireworks}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 齐放摸鱼烟花</button>` : ''}
+             ${pluginSnapshot.enabled.includes('focus-timer') ? `<button type="button" class="cp-chip" data-room-act="pomodoro"><img src="${ATELIER_TOOL_ART.timer}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 双人番茄 25m</button>` : ''}
            </div>`
         : ''
     }
@@ -1288,29 +1299,34 @@ function renderStampBook(): void {
       }
     </div>
 
-    ${items
-      .map((m) => {
-        const unlocked = isRewardUnlocked(prog, m.id);
-        const cur = m.track === 'invite' ? prog.maxFriendsSeen : prog.score;
-        const pct = Math.min(100, Math.round((cur / Math.max(1, m.target)) * 100));
-        return `
-          <div class="cp-stamp-card ${unlocked ? 'unlocked' : ''}">
-            <div class="cp-stamp-info">
-              <div style="display:flex;align-items:center;gap:5px;">
-                <strong>${esc(m.title)}</strong>
-                <span class="cp-breed-pill">${esc(m.badge)}</span>
+    <div class="cp-stamp-grid">
+      ${items
+        .map((m) => {
+          const unlocked = isRewardUnlocked(prog, m.id);
+          const cur = m.track === 'invite' ? prog.maxFriendsSeen : prog.score;
+          const pct = Math.min(100, Math.round((cur / Math.max(1, m.target)) * 100));
+          const stampArt = ATELIER_STAMP_ART[m.id] || ATELIER_TOOL_ART.stampBox;
+          return `
+            <div class="cp-postage-card ${unlocked ? 'unlocked' : 'locked'}">
+              <div class="cp-postage-frame">
+                <img class="cp-postage-img" src="${stampArt}" alt="${esc(m.title)}" draggable="false" />
+                ${unlocked ? `<span class="cp-postage-seal">已盖章</span>` : `<span class="cp-postage-req">${esc(m.badge)}</span>`}
               </div>
-              <small>${esc(m.subtitle)}</small>
-              <div class="cp-mile-bar" style="margin-top:5px;"><div class="cp-mile-fill" style="width:${pct}%"></div></div>
-            </div>
-            ${
-              unlocked
-                ? `<button type="button" class="cp-btn primary" style="padding:5px 9px;font-size:11px;" data-equip-reward="${m.id}">去使用</button>`
-                : `<button type="button" class="cp-btn" style="padding:5px 9px;font-size:11px;" data-go-unlock="${m.track}">${m.track === 'invite' ? '去邀请' : '去串门'}</button>`
-            }
-          </div>`;
-      })
-      .join('')}
+              <strong class="cp-postage-title">${esc(m.title)}</strong>
+              <small class="cp-postage-sub">${esc(m.subtitle)}</small>
+              <div class="cp-mile-bar" style="margin-top:4px;"><div class="cp-mile-fill" style="width:${pct}%"></div></div>
+              <div class="cp-postage-foot">
+                <span>${unlocked ? '已收入邮册' : `${Math.min(cur, m.target)}/${m.target}`}</span>
+                ${
+                  unlocked
+                    ? `<button type="button" class="cp-link-btn" style="font-size:10.5px;" data-equip-reward="${m.id}">去使用 ›</button>`
+                    : `<button type="button" class="cp-link-btn" style="font-size:10.5px;" data-go-unlock="${m.track}">${m.track === 'invite' ? '去邀请 ›' : '去串门 ›'}</button>`
+                }
+              </div>
+            </div>`;
+        })
+        .join('')}
+    </div>
   `;
 
   document.getElementById('btn-stamps-back')?.addEventListener('click', () => {
@@ -1425,15 +1441,15 @@ function renderCatsGallery(): void {
       <div class="cp-ctrl-row">
         <span>集章穿戴</span>
         <div class="cp-acc-pills">
-          <button type="button" class="cp-chip ${prog.equipped.sunglasses ? 'active' : ''}" data-acc="sunglasses">${ATELIER_ICONS.glasses} 墨镜${hasGlasses ? '' : ATELIER_ICONS.lock}</button>
-          <button type="button" class="cp-chip ${prog.equipped.headphones ? 'active' : ''}" data-acc="headphones">${ATELIER_ICONS.headset} 耳机${hasHeadset ? '' : ATELIER_ICONS.lock}</button>
-          <button type="button" class="cp-chip ${prog.equipped.crown ? 'active' : ''}" data-acc="crown">${ATELIER_ICONS.crown} 皇冠${hasCrown ? '' : ATELIER_ICONS.lock}</button>
+          <button type="button" class="cp-chip ${prog.equipped.sunglasses ? 'active' : ''}" data-acc="sunglasses"><img src="${ATELIER_STAMP_ART.sunglasses}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 墨镜${hasGlasses ? '' : ATELIER_ICONS.lock}</button>
+          <button type="button" class="cp-chip ${prog.equipped.headphones ? 'active' : ''}" data-acc="headphones"><img src="${ATELIER_STAMP_ART.headphones}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 耳机${hasHeadset ? '' : ATELIER_ICONS.lock}</button>
+          <button type="button" class="cp-chip ${prog.equipped.crown ? 'active' : ''}" data-acc="crown"><img src="${ATELIER_STAMP_ART.crown}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 皇冠${hasCrown ? '' : ATELIER_ICONS.lock}</button>
         </div>
       </div>
     </div>
 
     <button type="button" class="cp-btn primary" id="btn-feed-churu" style="width:100%;padding:9px;">
-      ${ATELIER_ICONS.fish}<span>喂一根金枪鱼小鱼干猫条</span>
+      <img src="${ATELIER_PROP_ART.fish}" alt="" width="20" height="20" style="width:20px;height:20px;object-fit:contain;" /><span>喂一根金枪鱼小鱼干猫条</span>
     </button>
   `;
 
@@ -1519,12 +1535,26 @@ function renderCatsGallery(): void {
   });
 }
 
+function enrichInviteUrl(rawUrl: string): string {
+  const hashIdx = rawUrl.indexOf('#');
+  const base = hashIdx >= 0 ? rawUrl.slice(0, hashIdx) : rawUrl;
+  const hash = hashIdx >= 0 ? rawUrl.slice(hashIdx) : '';
+  const petName = (home?.profile.name || summary?.petName || '').trim().slice(0, 12);
+  const breed = (settings.catBreed || 'ragdoll').trim();
+  const qp = new URLSearchParams();
+  if (breed) qp.set('b', breed);
+  if (petName) qp.set('n', petName);
+  const qs = qp.toString();
+  const sep = base.includes('?') ? '&' : '?';
+  return qs ? `${base}${sep}${qs}${hash}` : rawUrl;
+}
+
 async function triggerInvitePostcardPoster(): Promise<void> {
   try {
     let inviteUrl = 'https://lingjidan.cn/invite/';
     try {
       const res = await invoke<{ link?: string }>('social_rpc', { operation: 'invite', payload: {} });
-      if (res?.link) inviteUrl = res.link;
+      if (res?.link) inviteUrl = enrichInviteUrl(res.link);
     } catch {}
     const meta = getBreedMeta(settings.catBreed);
     const blob = await generateInvitePostcardBlob({
@@ -1616,7 +1646,7 @@ function renderAddFriendView(): void {
   document.getElementById('btn-copy-invite-link')?.addEventListener('click', async () => {
     try {
       const res = await invoke<{ link?: string }>('social_rpc', { operation: 'invite', payload: {} });
-      const url = res?.link || 'https://lingjidan.cn/invite/';
+      const url = res?.link ? enrichInviteUrl(res.link) : 'https://lingjidan.cn/invite/';
       await navigator.clipboard.writeText(url);
       showToast('邀请链接已复制，发给搭子粘贴即可互加！');
     } catch (e) {

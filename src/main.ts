@@ -398,16 +398,25 @@ function syncSocialBreedIfSignedIn(breed: string): void {
   });
 }
 
-let onboardState: 'done' | 'step1' | 'step2' = 'done';
+let onboardState: 'done' | 'perm' | 'step1' | 'step2' = 'done';
+let onboardPermPollId: number | null = null;
 function advanceOnboardOnKey(): void {
-  if (onboardState !== 'step1') return;
+  if (onboardState !== 'step1' && onboardState !== 'perm') return;
   onboardState = 'step2';
+  if (onboardPermPollId !== null) {
+    window.clearInterval(onboardPermPollId);
+    onboardPermPollId = null;
+  }
   const textEl = document.getElementById('momoyu-onboard-text');
+  const permBtn = document.getElementById('btn-onboard-perm');
+  const catsBtn = document.getElementById('btn-onboard-cats');
   const friendsBtn = document.getElementById('btn-onboard-friends');
   const dismissBtn = document.getElementById('btn-onboard-dismiss');
-  if (textEl) textEl.textContent = '🎉 手感不错吧？喊工位搭子一起养，互相串门捣蛋！';
+  if (textEl) textEl.textContent = '敲键已连通！拖动可放任意角落，右键可换猫或进百宝箱领道具';
+  permBtn?.classList.add('hidden');
+  catsBtn?.classList.remove('hidden');
   friendsBtn?.classList.remove('hidden');
-  if (dismissBtn) dismissBtn.textContent = '先单机玩';
+  if (dismissBtn) dismissBtn.textContent = '知道了';
 }
 
 let atelierKeyBatchCount = 0;
@@ -513,29 +522,95 @@ function startAtelierCadenceAndPomodoroLoop(): void {
 function initFirstRunOnboarding(): void {
   const pill = document.getElementById('momoyu-onboard-pill');
   if (!pill) return;
+  const textEl = document.getElementById('momoyu-onboard-text');
+  const permBtn = document.getElementById('btn-onboard-perm');
+  const catsBtn = document.getElementById('btn-onboard-cats');
+  const friendsBtn = document.getElementById('btn-onboard-friends');
+  const dismissBtn = document.getElementById('btn-onboard-dismiss');
+  let alreadyDone = false;
   try {
-    if (window.localStorage.getItem('momoyu_onboard_v1') === 'done') return;
+    alreadyDone = window.localStorage.getItem('momoyu_onboard_v1') === 'done';
   } catch {
-    return;
+    alreadyDone = false;
   }
-  onboardState = 'step1';
-  pill.classList.remove('hidden');
-  const closeOnboard = () => {
+
+  pill.addEventListener('mousedown', (ev) => ev.stopPropagation());
+  pill.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+  const closeOnboard = (persist = true) => {
     onboardState = 'done';
     pill.classList.add('hidden');
-    try {
-      window.localStorage.setItem('momoyu_onboard_v1', 'done');
-    } catch {}
+    if (onboardPermPollId !== null) {
+      window.clearInterval(onboardPermPollId);
+      onboardPermPollId = null;
+    }
+    if (persist) {
+      try {
+        window.localStorage.setItem('momoyu_onboard_v1', 'done');
+      } catch {}
+    }
   };
-  document.getElementById('btn-onboard-dismiss')?.addEventListener('click', (ev) => {
+
+  dismissBtn?.addEventListener('click', (ev) => {
     ev.stopPropagation();
-    closeOnboard();
+    closeOnboard(true);
   });
-  document.getElementById('btn-onboard-friends')?.addEventListener('click', (ev) => {
+  permBtn?.addEventListener('click', (ev) => {
     ev.stopPropagation();
-    closeOnboard();
-    void invoke('open_friends_window').catch(() => {});
+    void invoke('open_macos_input_permissions').catch(() => {});
+    if (textEl) textEl.textContent = '请在系统设置中勾选「摸摸鱼」，开启后立刻自动感应敲键';
   });
+  catsBtn?.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    closeOnboard(true);
+    void invoke('open_companion_panel', { tab: 'cats', peerId: null, pinned: true }).catch(() => {});
+  });
+  friendsBtn?.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    closeOnboard(true);
+    void invoke('open_companion_panel', { tab: 'add', peerId: null, pinned: true }).catch(() => {});
+  });
+
+  const showPermPrompt = () => {
+    onboardState = 'perm';
+    if (textEl) textEl.textContent = '需要开启 macOS「输入监控」，小猫才能跟着你实时拍键盘';
+    permBtn?.classList.remove('hidden');
+    catsBtn?.classList.add('hidden');
+    friendsBtn?.classList.add('hidden');
+    if (dismissBtn) dismissBtn.textContent = '稍后再说';
+    pill.classList.remove('hidden');
+    if (onboardPermPollId === null) {
+      onboardPermPollId = window.setInterval(async () => {
+        try {
+          const st = await invoke<{ supported?: boolean; inputMonitoring?: boolean }>('get_macos_input_status');
+          if (!st?.supported || st.inputMonitoring) {
+            playWarmAtelierSound('unlock', settings.soundMuted === true);
+            advanceOnboardOnKey();
+          }
+        } catch {}
+      }, 2000);
+    }
+  };
+
+  void (async () => {
+    let needsMacPerm = false;
+    try {
+      const st = await invoke<{ supported?: boolean; inputMonitoring?: boolean }>('get_macos_input_status');
+      if (st?.supported && !st.inputMonitoring) needsMacPerm = true;
+    } catch {
+      needsMacPerm = false;
+    }
+    if (needsMacPerm) {
+      showPermPrompt();
+      return;
+    }
+    if (alreadyDone) return;
+    onboardState = 'step1';
+    if (textEl) textEl.textContent = '摸摸鱼已就位！随便敲两下键盘，或拖到舒服的角落';
+    permBtn?.classList.add('hidden');
+    catsBtn?.classList.remove('hidden');
+    friendsBtn?.classList.add('hidden');
+    pill.classList.remove('hidden');
+  })();
 }
 try {
   if (canvasChanke && window.KuroSpec && window.KuroRenderer) {
@@ -4924,7 +4999,7 @@ async function bootstrap(): Promise<void> {
         else engine?.onKeyUp(vk);
       });
         const isInsideOverlayUi = (target: EventTarget | null): boolean =>
-        Boolean(target instanceof HTMLElement && target.closest('#update-toast, #cafe-top-bar, #momoyu-dev-studio, #momoyu-onboard-pill, #momoyu-away-note'));
+        Boolean(target instanceof HTMLElement && target.closest('#update-toast, #cafe-top-bar, #momoyu-dev-studio, #momoyu-onboard-pill, #momoyu-away-note, #momoyu-mail-envelope'));
       window.addEventListener('pointermove', (e) => {
         if (cafeModeActive || isInsideOverlayUi(e.target)) return;
         friendStageCtrl?.onPointerMove(e.clientX, e.clientY);
@@ -6341,6 +6416,14 @@ async function bootstrap(): Promise<void> {
       if (settings.clickThroughLocked && !altOverride) return;
       if (performance.now() - lastVirtualKeyDownAt < 380) return;
       if (desktopPresenceCtrl?.tryHandleClick(cx, cy)) return;
+      const onboardEl = document.getElementById('momoyu-onboard-pill');
+      if (onboardEl && !onboardEl.classList.contains('hidden')) {
+        const hitBtn = Array.from(onboardEl.querySelectorAll<HTMLButtonElement>('button:not(.hidden)')).find((b) => {
+          const r = b.getBoundingClientRect();
+          return cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom;
+        });
+        if (hitBtn) { hitBtn.click(); return; }
+      }
       const keyHit = hitTestClickableKey(cx, cy, altOverride);
       if (keyHit) {
         pressVirtualKey(keyHit, 110);

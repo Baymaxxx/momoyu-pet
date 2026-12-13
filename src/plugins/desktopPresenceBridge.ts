@@ -1,8 +1,11 @@
 import { emit, listen } from '@tauri-apps/api/event';
-import type { CatHostPresence } from './types';
+import { ATELIER_PROP_ART } from '../social/catIcons';
+import type { CatHostMailItem, CatHostPresence } from './types';
 
 export const PET_PRESENCE_EVENT = 'momoyu-pet-presence';
 export const PET_PRESENCE_STORAGE_KEY = 'momoyu_pet_presence_v1';
+export const PET_MAIL_EVENT = 'momoyu-pet-mail';
+export const PET_MAIL_STORAGE_KEY = 'momoyu_pet_mail_v1';
 export const PLUGIN_DESKTOP_NOTICE_EVENT = 'momoyu-plugin-desktop-notice';
 export const PLUGIN_OPEN_PANEL_EVENT = 'momoyu-open-plugin-view';
 export const PLUGIN_PENDING_OPEN_KEY = 'momoyu_pending_open_plugin_v1';
@@ -40,6 +43,39 @@ export async function publishCatPresence(presence: CatHostPresence | null): Prom
   }
 }
 
+export function loadSavedDesktopMail(): CatHostMailItem | null {
+  try {
+    const raw = window.localStorage.getItem(PET_MAIL_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CatHostMailItem;
+    if (!parsed || typeof parsed !== 'object' || !parsed.pluginId) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function publishDesktopMail(mail: CatHostMailItem | null): Promise<void> {
+  const normalized: CatHostMailItem | null =
+    mail && mail.pluginId
+      ? { ...mail, createdAt: mail.createdAt || Date.now() }
+      : null;
+  try {
+    if (normalized) {
+      window.localStorage.setItem(PET_MAIL_STORAGE_KEY, JSON.stringify(normalized));
+    } else {
+      window.localStorage.removeItem(PET_MAIL_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    await emit(PET_MAIL_EVENT, normalized);
+  } catch {
+    // browser preview mode
+  }
+}
+
 function formatShortRemaining(returnAt?: number): string {
   if (!returnAt) return '随缘返程中';
   const leftSec = Math.max(0, Math.ceil((returnAt - Date.now()) / 1000));
@@ -55,14 +91,15 @@ function formatShortRemaining(returnAt?: number): string {
 export interface DesktopPresenceController {
   isAway: () => boolean;
   getPresence: () => CatHostPresence | null;
+  getMail: () => CatHostMailItem | null;
   tryHandleClick: (clientX: number, clientY: number) => boolean;
 }
 
 /**
- * Generic Desktop Cat Presence Host (used by `src/main.ts`).
- * Any plugin can temporarily send the cat away (e.g. Travel Frog, Nap, Errand)
- * and leave a Warm Editorial Atelier sticky note on the desk without adding
- * plugin-specific code to the core desktop engine.
+ * Generic Desktop Cat Presence & Mail Envelope Host (used by `src/main.ts`).
+ * - Away Sticky Note: any plugin can temporarily send the cat away and leave a warm sticky note.
+ * - Arrival Wax-Seal Envelope: any plugin can drop a gently wobbling red-wax-seal envelope next
+ *   to the keyboard (e.g. when a travel postcard arrives) for an unmistakable tactile reveal!
  */
 export async function initDesktopPresenceHost(opts: {
   onOpenPlugin: (pluginId: string) => void;
@@ -76,7 +113,16 @@ export async function initDesktopPresenceHost(opts: {
   const bodyEl = document.getElementById('momoyu-away-body');
   const timerEl = document.getElementById('momoyu-away-timer');
 
+  const mailEl = document.getElementById('momoyu-mail-envelope') as HTMLButtonElement | null;
+  const mailImgEl = document.getElementById('momoyu-mail-img') as HTMLImageElement | null;
+  const mailTitleEl = document.getElementById('momoyu-mail-label');
+
+  if (mailImgEl && !mailImgEl.src) {
+    mailImgEl.src = ATELIER_PROP_ART.envelope;
+  }
+
   let current: CatHostPresence | null = loadSavedPresence();
+  let currentMail: CatHostMailItem | null = loadSavedDesktopMail();
   let tickId: number | null = null;
   let lastOpenClickAt = 0;
 
@@ -88,12 +134,41 @@ export async function initDesktopPresenceHost(opts: {
     opts.onOpenPlugin(pid);
   };
 
+  const triggerOpenMail = () => {
+    const now = performance.now();
+    if (now - lastOpenClickAt < 450) return;
+    lastOpenClickAt = now;
+    const pid = currentMail?.pluginId || 'travel-frog';
+    currentMail = null;
+    renderMail();
+    void publishDesktopMail(null);
+    opts.onOpenPlugin(pid);
+  };
+
+  const renderMail = () => {
+    if (!mailEl) return;
+    const show = Boolean(currentMail && (!current || current.mode !== 'away'));
+    if (!show || !currentMail) {
+      mailEl.classList.add('hidden');
+      return;
+    }
+    if (mailImgEl) mailImgEl.src = ATELIER_PROP_ART.envelope;
+    if (mailTitleEl) {
+      mailTitleEl.textContent = currentMail.subtitle
+        ? `拆「${currentMail.subtitle}」来信`
+        : currentMail.title || '拆新明信片';
+    }
+    mailEl.title = `${currentMail.title || '收到新来信'} · 点击打开`;
+    mailEl.classList.remove('hidden');
+  };
+
   const renderNote = () => {
     const away = Boolean(current && current.mode === 'away');
     if (stageEl) {
       stageEl.classList.toggle('pet-is-away', away);
     }
     opts.onPresenceChange?.(away, away ? current : null);
+    renderMail();
     if (!cardEl) return;
     if (!away || !current) {
       cardEl.classList.add('hidden');
@@ -135,12 +210,24 @@ export async function initDesktopPresenceHost(opts: {
     });
   }
 
+  if (mailEl) {
+    mailEl.addEventListener('mousedown', (ev) => ev.stopPropagation());
+    mailEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    mailEl.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      triggerOpenMail();
+    });
+  }
+
   renderNote();
 
   window.addEventListener('storage', (ev) => {
     if (ev.key === PET_PRESENCE_STORAGE_KEY) {
       current = loadSavedPresence();
       renderNote();
+    } else if (ev.key === PET_MAIL_STORAGE_KEY) {
+      currentMail = loadSavedDesktopMail();
+      renderMail();
     }
   });
 
@@ -149,6 +236,11 @@ export async function initDesktopPresenceHost(opts: {
       const next = ev.payload;
       current = next && next.mode === 'away' ? next : null;
       renderNote();
+    });
+    await listen<CatHostMailItem | null>(PET_MAIL_EVENT, (ev) => {
+      const next = ev.payload;
+      currentMail = next && next.pluginId ? next : null;
+      renderMail();
     });
     await listen<{ text?: string; durationMs?: number }>(PLUGIN_DESKTOP_NOTICE_EVENT, (ev) => {
       const text = ev.payload?.text;
@@ -163,19 +255,31 @@ export async function initDesktopPresenceHost(opts: {
   return {
     isAway: () => Boolean(current && current.mode === 'away'),
     getPresence: () => current,
+    getMail: () => currentMail,
     tryHandleClick: (clientX: number, clientY: number) => {
-      if (!current || current.mode !== 'away' || !cardEl || cardEl.classList.contains('hidden')) {
-        return false;
+      if (current && current.mode === 'away' && cardEl && !cardEl.classList.contains('hidden')) {
+        const rect = cardEl.getBoundingClientRect();
+        if (
+          clientX >= rect.left &&
+          clientX <= rect.right &&
+          clientY >= rect.top &&
+          clientY <= rect.bottom
+        ) {
+          triggerOpenNote();
+          return true;
+        }
       }
-      const rect = cardEl.getBoundingClientRect();
-      if (
-        clientX >= rect.left &&
-        clientX <= rect.right &&
-        clientY >= rect.top &&
-        clientY <= rect.bottom
-      ) {
-        triggerOpenNote();
-        return true;
+      if (currentMail && mailEl && !mailEl.classList.contains('hidden')) {
+        const rect = mailEl.getBoundingClientRect();
+        if (
+          clientX >= rect.left &&
+          clientX <= rect.right &&
+          clientY >= rect.top &&
+          clientY <= rect.bottom
+        ) {
+          triggerOpenMail();
+          return true;
+        }
       }
       return false;
     },

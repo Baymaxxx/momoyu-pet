@@ -30,9 +30,14 @@
     </div>
 
     <button type="button" id="momoyu-unread-badge" class="momoyu-unread-badge hidden" title="你有未读的好友串门小鱼干，点击立刻补播！">
-      <span class="unread-fish-dot" aria-hidden="true">🐟</span>
+      <span class="unread-fish-dot" aria-hidden="true">●</span>
       <span>补播串门</span>
       <span class="unread-count-pill" id="momoyu-unread-count">1</span>
+    </button>
+
+    <button type="button" id="momoyu-mail-envelope" class="momoyu-mail-envelope hidden" title="收到一张新明信片，点击拆信">
+      <img id="momoyu-mail-img" alt="" width="28" height="28" draggable="false" />
+      <span class="momoyu-mail-label" id="momoyu-mail-label">拆新明信片</span>
     </button>
 
     <div id="momoyu-away-note" class="momoyu-away-note hidden" role="button" tabindex="0" title="小猫外出采风中，点击查看旅行手账或唤回">
@@ -58,13 +63,16 @@
       <span class="dock-sep" aria-hidden="true"></span>
       <button type="button" class="dock-pill-btn" id="dock-btn-cats" title="换猫画廊">换猫</button>
       <button type="button" class="dock-pill-btn" id="dock-btn-friends" title="打开好友串门与悄悄话">串门</button>
+      <button type="button" class="dock-pill-btn dock-mail-btn hidden" id="dock-btn-mail" title="打开收到的新明信片">拆新信</button>
     </div>
 
     <div id="momoyu-onboard-pill" class="momoyu-onboard-pill hidden" role="status" aria-live="polite">
-      <span class="momoyu-onboard-text" id="momoyu-onboard-text">🐾 摸摸鱼布偶猫已就位！随便敲两下键盘试试～</span>
+      <span class="momoyu-onboard-text" id="momoyu-onboard-text">摸摸鱼已就位！随便敲两下键盘，或拖到舒服的角落</span>
       <div class="momoyu-onboard-actions" id="momoyu-onboard-actions">
-        <button type="button" class="momoyu-onboard-btn primary hidden" id="btn-onboard-friends">开启好友串门</button>
-        <button type="button" class="momoyu-onboard-btn" id="btn-onboard-dismiss">知道了</button>
+        <button type="button" class="momoyu-onboard-btn primary hidden" id="btn-onboard-perm">开启输入监控</button>
+        <button type="button" class="momoyu-onboard-btn hidden" id="btn-onboard-cats">换只喜欢的猫</button>
+        <button type="button" class="momoyu-onboard-btn primary hidden" id="btn-onboard-friends">邀工位搭子</button>
+        <button type="button" class="momoyu-onboard-btn" id="btn-onboard-dismiss">先自己玩</button>
       </div>
     </div>
 

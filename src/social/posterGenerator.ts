@@ -1,8 +1,10 @@
 /**
- * Zero-dependency Warm Editorial Atelier Postcard & Weekly Report PNG Generator (900x1200).
- * Generates crisp print-grade 900x1200 invitation postcards and Friday weekly reports directly
- * via local HTML5 Canvas, copies to clipboard (Cmd+V ready for WeChat/Xiaohongshu!) or downloads.
+ * Warm Editorial Atelier Postcard & Weekly Report PNG Generator (900x1200).
+ * Uses real hand-painted watercolor cat & stamp assets + ISO/IEC 18004 scannable QR codes
+ * (verified via Apple Vision), ready for WeChat / Xiaohongshu Cmd+V sharing.
  */
+import { ATELIER_CAT_ART, ATELIER_STAMP_ART } from './catIcons';
+import { encodeQrMatrix } from './qrMatrix';
 
 export interface PostcardCatSpec {
   breedId: string;
@@ -31,20 +33,6 @@ export interface WeeklyReportOptions {
   siteUrl: string;
 }
 
-const POSTER_PALETTES: Record<
-  string,
-  { fur: string; patchL: string; patchR: string; earIn: string; eye: string; halo: string; mask?: string; muzzle?: string }
-> = {
-  ragdoll: { fur: '#faf5ec', patchL: '#8a7b70', patchR: '#7b6c61', earIn: '#f3c6c6', eye: '#3b8df5', halo: 'rgba(84,166,255,0.22)' },
-  calico: { fur: '#fffdf9', patchL: '#e88b43', patchR: '#313238', earIn: '#f5b8ba', eye: '#4cb944', halo: 'rgba(244,162,89,0.25)' },
-  black: { fur: '#23252c', patchL: '#23252c', patchR: '#23252c', earIn: '#6e525d', eye: '#a4ea3f', halo: 'rgba(155,224,62,0.18)' },
-  'orange-tabby': { fur: '#f2a44c', patchL: '#dc7c28', patchR: '#dc7c28', earIn: '#f6c3b6', eye: '#68b438', halo: 'rgba(245,166,66,0.25)' },
-  tuxedo: { fur: '#262830', patchL: '#262830', patchR: '#262830', earIn: '#d89ca4', eye: '#66d458', halo: 'rgba(120,145,190,0.20)', muzzle: '#ffffff' },
-  siamese: { fur: '#f2e6d4', patchL: '#5f4b3e', patchR: '#5f4b3e', earIn: '#d8b4a6', eye: '#42a5f5', halo: 'rgba(130,178,240,0.22)', mask: '#544136' },
-  'golden-chinchilla': { fur: '#f5cf84', patchL: '#dca44a', patchR: '#dca44a', earIn: '#f7c5be', eye: '#4ca644', halo: 'rgba(240,180,67,0.28)' },
-  'sakura-mochi': { fur: '#fdf0f3', patchL: '#e7a4b5', patchR: '#e7a4b5', earIn: '#ffdce5', eye: '#4aa8f5', halo: 'rgba(236,122,140,0.24)' },
-};
-
 function rrect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   const rad = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -56,201 +44,34 @@ function rrect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.closePath();
 }
 
-function drawPosterCat(ctx: CanvasRenderingContext2D, cx: number, cy: number, scale: number, cat: PostcardCatSpec): void {
-  const p = POSTER_PALETTES[cat.breedId] ?? POSTER_PALETTES.ragdoll;
-  const darkFur = cat.breedId === 'black' || cat.breedId === 'tuxedo';
-  const stroke = darkFur ? '#14151a' : '#4a403a';
-
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(scale, scale);
-
-  // Warm ambient aura
-  const grad = ctx.createRadialGradient(0, 6, 12, 0, 6, 125);
-  grad.addColorStop(0, p.halo);
-  grad.addColorStop(1, 'rgba(250,246,239,0)');
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(0, 6, 125, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Torso
-  ctx.fillStyle = p.fur;
-  ctx.strokeStyle = stroke;
-  ctx.lineWidth = 4.5;
-  ctx.beginPath();
-  ctx.moveTo(-58, 108);
-  ctx.bezierCurveTo(-54, 62, -36, 48, 0, 48);
-  ctx.bezierCurveTo(36, 48, 54, 62, 58, 108);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Collar
-  const strapMap: Record<string, string> = { red: '#e46835', blue: '#3b8df5', pink: '#ec6294', green: '#2c8f5d' };
-  const strap = cat.collarColor ? strapMap[cat.collarColor] : '';
-  if (strap) {
-    ctx.strokeStyle = strap;
-    ctx.lineWidth = 10;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-36, 56);
-    ctx.quadraticCurveTo(0, 74, 36, 56);
-    ctx.stroke();
-    ctx.fillStyle = '#f5c84c';
-    ctx.strokeStyle = '#b4821a';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(0, 72, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  // Ears
-  const drawEar = (dir: -1 | 1, outer: string) => {
-    ctx.fillStyle = outer;
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 4.5;
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(dir * 66, -12);
-    ctx.lineTo(dir * 74, -84);
-    ctx.lineTo(dir * 22, -48);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = p.earIn;
-    ctx.beginPath();
-    ctx.moveTo(dir * 60, -28);
-    ctx.lineTo(dir * 64, -68);
-    ctx.lineTo(dir * 32, -45);
-    ctx.closePath();
-    ctx.fill();
-  };
-  drawEar(-1, p.patchL);
-  drawEar(1, p.patchR);
-
-  // Fluffy head
-  ctx.fillStyle = p.fur;
-  ctx.strokeStyle = stroke;
-  ctx.lineWidth = 4.5;
-  ctx.beginPath();
-  ctx.ellipse(0, -2, 76, 60, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  if (p.mask) {
-    ctx.fillStyle = p.mask;
-    ctx.globalAlpha = 0.85;
-    ctx.beginPath();
-    ctx.ellipse(0, 8, 42, 30, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-  if (p.muzzle) {
-    ctx.fillStyle = p.muzzle;
-    ctx.beginPath();
-    ctx.ellipse(0, 22, 34, 24, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Rosy cheeks
-  ctx.fillStyle = 'rgba(245, 143, 160, 0.45)';
-  ctx.beginPath();
-  ctx.ellipse(-44, 18, 12, 7, 0, 0, Math.PI * 2);
-  ctx.ellipse(44, 18, 12, 7, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Eyes
-  [-30, 30].forEach((ex) => {
-    ctx.fillStyle = p.eye;
-    ctx.beginPath();
-    ctx.ellipse(ex, -4, 16.5, 18, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#14171f';
-    ctx.beginPath();
-    ctx.ellipse(ex + 1.5, -4, 8.8, 12, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(ex - 4.5, -10.5, 5.2, 0, Math.PI * 2);
-    ctx.fill();
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
   });
-
-  // Sunglasses overlay
-  if (cat.sunglasses) {
-    ctx.fillStyle = 'rgba(34, 26, 21, 0.92)';
-    ctx.strokeStyle = '#e46835';
-    ctx.lineWidth = 4;
-    rrect(ctx, -58, -22, 50, 34, 11);
-    ctx.fill();
-    ctx.stroke();
-    rrect(ctx, 8, -22, 50, 34, 11);
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = '#e46835';
-    ctx.beginPath();
-    ctx.moveTo(-8, -8);
-    ctx.lineTo(8, -8);
-    ctx.stroke();
-  }
-
-  // Headphones overlay
-  if (cat.headphones) {
-    ctx.strokeStyle = '#38312c';
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.arc(0, -10, 82, Math.PI * 1.12, Math.PI * 1.88);
-    ctx.stroke();
-    ctx.fillStyle = '#e46835';
-    rrect(ctx, -90, -24, 18, 42, 9);
-    ctx.fill();
-    rrect(ctx, 72, -24, 18, 42, 9);
-    ctx.fill();
-  }
-
-  // Golden Crown overlay
-  if (cat.crown) {
-    ctx.fillStyle = '#f5c242';
-    ctx.strokeStyle = '#a86b16';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(-28, -56);
-    ctx.lineTo(-34, -92);
-    ctx.lineTo(-10, -74);
-    ctx.lineTo(0, -98);
-    ctx.lineTo(10, -74);
-    ctx.lineTo(34, -92);
-    ctx.lineTo(28, -56);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  // Nose & mouth
-  ctx.fillStyle = '#f095a0';
-  ctx.beginPath();
-  ctx.moveTo(-6, 14);
-  ctx.lineTo(6, 14);
-  ctx.lineTo(0, 21);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = darkFur && !p.muzzle ? '#d8dce6' : '#4a403a';
-  ctx.lineWidth = 3.6;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-12, 26);
-  ctx.quadraticCurveTo(-5, 34, 0, 25);
-  ctx.quadraticCurveTo(5, 34, 12, 26);
-  ctx.stroke();
-
-  ctx.restore();
 }
 
-/** Decorative deterministic matrix stamp for visual postcard aesthetics + clear short URL */
-function drawVisualCodeBadge(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, seedText: string): void {
+/**
+ * Draw a real, scannable ISO/IEC 18004 QR code with crisp 4-module quiet zone.
+ * Keeps dark espresso modules (#27201B) on pure white (#FFFFFF) for instant WeChat / iOS scanning.
+ */
+export function drawRealQrCode(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  text: string,
+): void {
+  const qr = encodeQrMatrix(text);
+  const quiet = 4;
+  const totalMods = qr.size + quiet * 2;
+  const cell = size / totalMods;
+
   ctx.save();
+  // Clean warm-bordered white card
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = 'rgba(114, 86, 56, 0.22)';
   ctx.lineWidth = 2;
@@ -258,40 +79,20 @@ function drawVisualCodeBadge(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.fill();
   ctx.stroke();
 
-  const cells = 11;
-  const pad = 12;
-  const cell = (size - pad * 2) / cells;
-  let h = 2166136261;
-  for (let i = 0; i < seedText.length; i++) {
-    h ^= seedText.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  ctx.fillStyle = '#27201b';
-  const finder = (gx: number, gy: number) => {
-    for (let r = 0; r < 3; r++) {
-      for (let c = 0; c < 3; c++) {
-        if (r === 1 && c === 1) ctx.fillStyle = '#e46835';
-        else ctx.fillStyle = '#27201b';
-        rrect(ctx, x + pad + (gx + c) * cell + 1, y + pad + (gy + r) * cell + 1, cell - 2, cell - 2, 2);
-        ctx.fill();
-      }
-    }
-  };
-  finder(0, 0);
-  finder(cells - 3, 0);
-  finder(0, cells - 3);
-
-  ctx.fillStyle = '#27201b';
-  for (let r = 0; r < cells; r++) {
-    for (let c = 0; c < cells; c++) {
-      const inFinder =
-        (r < 4 && c < 4) || (r < 4 && c >= cells - 4) || (r >= cells - 4 && c < 4);
-      if (inFinder) continue;
-      h = Math.imul(h ^ (r * 31 + c * 17), 16777619);
-      if ((h >>> 0) % 3 !== 0) {
-        rrect(ctx, x + pad + c * cell + 1, y + pad + r * cell + 1, cell - 2, cell - 2, 2.5);
-        ctx.fill();
-      }
+  // Sharp pixel-snapped modules (no sub-pixel gaps)
+  const drawSize = Math.ceil(cell * 1.02);
+  for (let r = 0; r < qr.size; r++) {
+    for (let c = 0; c < qr.size; c++) {
+      if (!qr.modules[r][c]) continue;
+      // Subtle sunset-apricot highlight ONLY on the 3 inner 3x3 finder centers (still high contrast)
+      const inCenter =
+        (r >= 2 && r <= 4 && c >= 2 && c <= 4) ||
+        (r >= 2 && r <= 4 && c >= qr.size - 5 && c <= qr.size - 3) ||
+        (r >= qr.size - 5 && r <= qr.size - 3 && c >= 2 && c <= 4);
+      ctx.fillStyle = inCenter ? '#c84f22' : '#231c17';
+      const px = Math.floor(x + (c + quiet) * cell);
+      const py = Math.floor(y + (r + quiet) * cell);
+      ctx.fillRect(px, py, drawSize, drawSize);
     }
   }
   ctx.restore();
@@ -299,26 +100,195 @@ function drawVisualCodeBadge(ctx: CanvasRenderingContext2D, x: number, y: number
 
 function drawPaperBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   const bg = ctx.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, '#fcf8f2');
-  bg.addColorStop(0.5, '#faf4ea');
-  bg.addColorStop(1, '#f3e9da');
+  bg.addColorStop(0, '#fcf7ef');
+  bg.addColorStop(0.5, '#f9f2e6');
+  bg.addColorStop(1, '#efe4d3');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  // Soft warm ambient blobs
-  const g1 = ctx.createRadialGradient(170, 180, 20, 170, 180, 340);
-  g1.addColorStop(0, 'rgba(228, 104, 53, 0.12)');
+  // Soft sunlit watercolor wash blobs
+  const g1 = ctx.createRadialGradient(180, 180, 20, 180, 180, 380);
+  g1.addColorStop(0, 'rgba(228, 104, 53, 0.11)');
   g1.addColorStop(1, 'rgba(228, 104, 53, 0)');
   ctx.fillStyle = g1;
   ctx.fillRect(0, 0, w, h);
 
-  // Inner editorial paper frame
-  ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = 'rgba(114, 86, 56, 0.16)';
+  const g2 = ctx.createRadialGradient(w - 150, h - 220, 20, w - 150, h - 220, 340);
+  g2.addColorStop(0, 'rgba(232, 180, 118, 0.12)');
+  g2.addColorStop(1, 'rgba(232, 180, 118, 0)');
+  ctx.fillStyle = g2;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle paper fiber speckles
+  ctx.fillStyle = 'rgba(128, 94, 62, 0.035)';
+  let seed = 1337;
+  for (let i = 0; i < 420; i++) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const fx = seed % w;
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const fy = seed % h;
+    ctx.fillRect(fx, fy, 2, 2);
+  }
+
+  // Editorial card frame with subtle drop shadow
+  ctx.save();
+  ctx.shadowColor = 'rgba(72, 46, 22, 0.10)';
+  ctx.shadowBlur = 32;
+  ctx.shadowOffsetY = 12;
+  ctx.fillStyle = '#fffdf9';
+  rrect(ctx, 54, 54, w - 108, h - 108, 38);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(114, 86, 56, 0.18)';
   ctx.lineWidth = 2;
-  rrect(ctx, 56, 56, w - 112, h - 112, 42);
+  rrect(ctx, 54, 54, w - 108, h - 108, 38);
+  ctx.stroke();
+
+  // Inner fine stationery rule
+  ctx.strokeStyle = 'rgba(114, 86, 56, 0.08)';
+  ctx.lineWidth = 1.5;
+  rrect(ctx, 70, 70, w - 140, h - 140, 28);
+  ctx.stroke();
+}
+
+function drawVermilionPostmark(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  topText: string,
+  midText: string,
+  botText: string,
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(0.11);
+
+  // Wavy cancellation lines to the left
+  ctx.strokeStyle = 'rgba(214, 78, 42, 0.34)';
+  ctx.lineWidth = 2.4;
+  for (const dy of [-18, 0, 18]) {
+    ctx.beginPath();
+    ctx.moveTo(-128, dy);
+    ctx.bezierCurveTo(-108, dy - 7, -92, dy + 7, -72, dy);
+    ctx.stroke();
+  }
+
+  // Outer & inner ink rings
+  ctx.strokeStyle = 'rgba(214, 78, 42, 0.72)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, 62, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(0, 0, 52, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(214, 78, 42, 0.85)';
+  ctx.textAlign = 'center';
+  ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText(topText, 0, -21);
+  ctx.font = '800 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText(midText, 0, 7);
+  ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText(botText, 0, 31);
+  ctx.restore();
+}
+
+async function drawWatercolorCatMedallion(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  cat: PostcardCatSpec,
+): Promise<void> {
+  // Soft cream medallion with warm apricot halo
+  const halo = ctx.createRadialGradient(cx, cy, radius * 0.2, cx, cy, radius * 1.32);
+  halo.addColorStop(0, 'rgba(228, 104, 53, 0.16)');
+  halo.addColorStop(1, 'rgba(250, 246, 239, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 1.32, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.fillStyle = '#faf5ec';
+  ctx.strokeStyle = 'rgba(138, 104, 70, 0.22)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+
+  // Inner dashed stationery ring
+  ctx.strokeStyle = 'rgba(228, 104, 53, 0.26)';
+  ctx.lineWidth = 1.8;
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius - 10, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // Hand-painted watercolor plush cat portrait
+  const catUrl = ATELIER_CAT_ART[cat.breedId] || ATELIER_CAT_ART.ragdoll;
+  const catImg = await loadImage(catUrl);
+  if (catImg) {
+    const drawSz = radius * 1.62;
+    ctx.save();
+    ctx.shadowColor = 'rgba(72, 46, 22, 0.14)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 6;
+    ctx.drawImage(catImg, cx - drawSz / 2, cy - drawSz / 2, drawSz, drawSz);
+    ctx.restore();
+  }
+
+  // Collar color charm dot at bottom of medallion if worn
+  const collarHex: Record<string, string> = {
+    red: '#e46835',
+    blue: '#3b8df5',
+    pink: '#ec6294',
+    green: '#2c8f5d',
+  };
+  const strap = cat.collarColor ? collarHex[cat.collarColor] : '';
+  if (strap) {
+    ctx.save();
+    ctx.fillStyle = strap;
+    ctx.strokeStyle = '#fffdf9';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy + radius - 6, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Render equipped watercolor wearable charms neatly beside the medallion
+  const charms: string[] = [];
+  if (cat.headphones) charms.push(ATELIER_STAMP_ART.headphones);
+  if (cat.sunglasses) charms.push(ATELIER_STAMP_ART.sunglasses);
+  if (cat.crown) charms.push(ATELIER_STAMP_ART.crown);
+  if (charms.length > 0) {
+    const imgs = await Promise.all(charms.map(loadImage));
+    imgs.forEach((im, idx) => {
+      if (!im) return;
+      const angle = -0.35 + idx * 0.42;
+      const bx = cx + Math.cos(angle) * (radius + 26);
+      const by = cy + Math.sin(angle) * (radius + 26);
+      ctx.save();
+      ctx.fillStyle = '#fffdf9';
+      ctx.strokeStyle = 'rgba(228, 104, 53, 0.32)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(bx, by, 32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.drawImage(im, bx - 24, by - 24, 48, 48);
+      ctx.restore();
+    });
+  }
 }
 
 export async function generateInvitePostcardBlob(opts: InvitePostcardOptions): Promise<Blob> {
@@ -331,84 +301,79 @@ export async function generateInvitePostcardBlob(opts: InvitePostcardOptions): P
 
   drawPaperBackdrop(ctx, w, h);
 
-  // Postage stamp top-right
-  ctx.save();
-  ctx.translate(w - 175, 165);
-  ctx.rotate(0.08);
-  ctx.fillStyle = 'rgba(228, 104, 53, 0.12)';
-  ctx.strokeStyle = '#e46835';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([8, 6]);
-  rrect(ctx, -64, -76, 128, 152, 18);
-  ctx.fill();
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.fillStyle = '#e46835';
-  ctx.font = '800 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('工位串门', 0, -18);
-  ctx.fillText('邀请邮票', 0, 16);
-  ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('v0.4', 0, 48);
-  ctx.restore();
-
-  // Top kicker
-  ctx.fillStyle = 'rgba(228, 104, 53, 0.14)';
-  rrect(ctx, 110, 112, 260, 44, 22);
+  // Top-left kicker pill
+  ctx.fillStyle = 'rgba(228, 104, 53, 0.13)';
+  rrect(ctx, 106, 108, 272, 44, 22);
   ctx.fill();
   ctx.fillStyle = '#e46835';
   ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('摸摸鱼 · 工位搭子明信片', 240, 141);
+  ctx.fillText('摸摸鱼 · 工位搭子邀请函', 242, 137);
 
-  // Cat Portrait Hero
-  drawPosterCat(ctx, w / 2, 390, 1.48, opts.cat);
+  // Top-right vermilion postmark
+  drawVermilionPostmark(ctx, w - 178, 168, 'MOMOYU POST', '工位串门', 'v0.5');
+
+  // Center watercolor cat medallion
+  await drawWatercolorCatMedallion(ctx, w / 2, 392, 152, opts.cat);
 
   // Main Headline
   ctx.fillStyle = '#27201b';
   ctx.textAlign = 'center';
-  ctx.font = '800 46px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText(`「${opts.cat.petName || '摸摸鱼'}」邀你来做工位搭子`, w / 2, 622);
+  ctx.font = '800 44px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText(`「${opts.cat.petName || '摸摸鱼'}」喊你来做工位搭子`, w / 2, 622);
 
   ctx.fillStyle = '#76695e';
-  ctx.font = '600 26px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText(`当前状态：${opts.cat.moodText || '正在摸鱼中'} · ${opts.cat.breedName}`, w / 2, 672);
+  ctx.font = '600 25px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText(`品种：${opts.cat.breedName} · ${opts.cat.moodText || '工位陪敲键盘中'}`, w / 2, 670);
 
-  // Two-way gift pill
-  ctx.fillStyle = 'rgba(228, 104, 53, 0.12)';
-  rrect(ctx, 130, 718, w - 260, 68, 34);
+  // Mutual gift banner with real watercolor headphones icon
+  ctx.fillStyle = 'rgba(228, 104, 53, 0.11)';
+  ctx.strokeStyle = 'rgba(228, 104, 53, 0.24)';
+  ctx.lineWidth = 1.5;
+  rrect(ctx, 118, 712, w - 236, 74, 37);
   ctx.fill();
-  ctx.fillStyle = '#e46835';
-  ctx.font = '700 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('互加搭子，双方立刻各解锁「工位降噪头戴耳机」', w / 2, 761);
+  ctx.stroke();
 
-  // Dashed divider
+  const hpImg = await loadImage(ATELIER_STAMP_ART.headphones);
+  if (hpImg) {
+    ctx.drawImage(hpImg, 146, 725, 48, 48);
+  }
+  ctx.fillStyle = '#c84f22';
+  ctx.font = '700 23px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('互加搭子，双方立刻各解锁「工位降噪头戴耳机」', w / 2 + 20, 758);
+
+  // Dashed postcard fold divider
   ctx.strokeStyle = 'rgba(114, 86, 56, 0.22)';
   ctx.lineWidth = 2;
   ctx.setLineDash([8, 8]);
   ctx.beginPath();
-  ctx.moveTo(110, 838);
-  ctx.lineTo(w - 110, 838);
+  ctx.moveTo(106, 834);
+  ctx.lineTo(w - 106, 834);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Bottom Left Info + Right Stamp Code
+  // Bottom Left Info + Right REAL Scannable QR Code
   ctx.textAlign = 'left';
   ctx.fillStyle = '#27201b';
-  ctx.font = '800 30px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('Mac / Windows 跨桌面实时串门', 114, 922);
+  ctx.font = '800 29px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('扫码免填码 · 3 秒牵手串门', 110, 912);
 
   ctx.fillStyle = '#76695e';
-  ctx.font = '600 23px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText(`好友 ID：${opts.petId}`, 114, 968);
-  ctx.fillText('官网直下 · 仅 6.8MB · 开源 MIT', 114, 1008);
+  ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText(`搭子 ID：${opts.petId}`, 110, 956);
+  ctx.fillText('Mac / Windows 跨桌面双猫实时互动', 110, 996);
+  ctx.fillText('微信扫码可先预览 · 电脑打开直接装', 110, 1036);
 
   ctx.fillStyle = '#e46835';
-  ctx.font = '700 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.font = '700 21px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   const shortDisplay = opts.inviteUrl.replace(/^https?:\/\//, '').slice(0, 38);
-  ctx.fillText(shortDisplay, 114, 1062);
+  ctx.fillText(shortDisplay, 110, 1084);
 
-  drawVisualCodeBadge(ctx, w - 280, 886, 168, opts.inviteUrl || opts.petId);
+  drawRealQrCode(ctx, w - 306, 864, 200, opts.inviteUrl || 'https://lingjidan.cn/');
+  ctx.fillStyle = '#8b7b6c';
+  ctx.textAlign = 'center';
+  ctx.font = '600 16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('长按识别 / 扫码接受邀请', w - 206, 1090);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('海报生成失败'))), 'image/png');
@@ -425,56 +390,78 @@ export async function generateWeeklyReportBlob(opts: WeeklyReportOptions): Promi
 
   drawPaperBackdrop(ctx, w, h);
 
-  ctx.fillStyle = 'rgba(228, 104, 53, 0.14)';
-  rrect(ctx, 110, 112, 260, 44, 22);
+  ctx.fillStyle = 'rgba(228, 104, 53, 0.13)';
+  rrect(ctx, 106, 108, 256, 44, 22);
   ctx.fill();
   ctx.fillStyle = '#e46835';
   ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('摸摸鱼 · 本周工位周报', 240, 141);
+  ctx.fillText('摸摸鱼 · 本周工位周报', 234, 137);
 
-  drawPosterCat(ctx, w / 2, 365, 1.42, opts.cat);
+  drawVermilionPostmark(ctx, w - 178, 166, 'WEEKLY LOG', '摸鱼战报', 'v0.5');
+
+  await drawWatercolorCatMedallion(ctx, w / 2, 362, 140, opts.cat);
 
   ctx.fillStyle = '#27201b';
-  ctx.font = '800 44px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText(`${opts.cat.petName || '摸摸鱼'}的本周摸鱼战绩`, w / 2, 588);
+  ctx.textAlign = 'center';
+  ctx.font = '800 42px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText(`${opts.cat.petName || '摸摸鱼'}的本周摸鱼战绩`, w / 2, 574);
 
   // 3 warm stat cards
   const cards = [
     { label: '本周陪敲键盘', val: `${Math.max(128, opts.weeklyKeys).toLocaleString()} 键` },
     { label: '搭子跨屏互串', val: `${Math.max(1, opts.weeklyInteractions)} 次` },
-    { label: '集章已解锁', val: `${opts.unlockedCount} / 9 项` },
+    { label: '邮票已集齐', val: `${opts.unlockedCount} / 9 枚` },
   ];
   cards.forEach((c, idx) => {
     const cx = 104 + idx * 238;
     ctx.fillStyle = '#faf6ef';
-    ctx.strokeStyle = 'rgba(114, 86, 56, 0.16)';
+    ctx.strokeStyle = 'rgba(114, 86, 56, 0.18)';
     ctx.lineWidth = 2;
-    rrect(ctx, cx, 648, 218, 152, 24);
+    rrect(ctx, cx, 622, 218, 146, 22);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#76695e';
-    ctx.font = '600 21px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.fillText(c.label, cx + 109, 700);
+    ctx.font = '600 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(c.label, cx + 109, 672);
 
     ctx.fillStyle = '#e46835';
-    ctx.font = '800 32px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.fillText(c.val, cx + 109, 758);
+    ctx.font = '800 31px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(c.val, cx + 109, 730);
   });
 
+  // Dashed divider
+  ctx.strokeStyle = 'rgba(114, 86, 56, 0.22)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 8]);
+  ctx.beginPath();
+  ctx.moveTo(106, 824);
+  ctx.lineTo(w - 106, 824);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Bottom summary + real QR code to lingjidan.cn
+  ctx.textAlign = 'left';
   ctx.fillStyle = '#27201b';
-  ctx.font = '700 27px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.font = '800 28px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   const peer = opts.topPeerName ? `最佳工位搭子：@${opts.topPeerName}` : '本周认真陪你敲下每一行代码';
-  ctx.fillText(peer, w / 2, 882);
+  ctx.fillText(peer, 110, 912);
 
   ctx.fillStyle = '#76695e';
-  ctx.font = '600 23px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText(`累计互动值 ${opts.totalScore} 分 · 奶油暖纸绘本桌宠`, w / 2, 928);
+  ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText(`累计互动值 ${opts.totalScore} 分 · 奶油暖纸绘本桌宠`, 110, 958);
+  ctx.fillText('Mac / Windows 免费开源 · 百宝箱按需领玩法', 110, 998);
 
   ctx.fillStyle = '#e46835';
-  ctx.font = '700 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText(opts.siteUrl.replace(/^https?:\/\//, ''), w / 2, 1054);
+  ctx.font = '700 23px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText((opts.siteUrl || 'https://lingjidan.cn/').replace(/^https?:\/\//, ''), 110, 1054);
+
+  drawRealQrCode(ctx, w - 294, 864, 188, opts.siteUrl || 'https://lingjidan.cn/');
+  ctx.fillStyle = '#8b7b6c';
+  ctx.textAlign = 'center';
+  ctx.font = '600 15px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('扫码领养同款桌面猫', w - 200, 1078);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('周报生成失败'))), 'image/png');

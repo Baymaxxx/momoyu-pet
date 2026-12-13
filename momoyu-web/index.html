@@ -339,6 +339,91 @@
       }
       .os-sublinks a:hover { color: var(--accent); }
 
+      /* Watercolor Postcard & Toolbox Gallery */
+      .atelier-showcase {
+        margin-bottom: 36px;
+      }
+      .showcase-head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+        flex-wrap: wrap;
+      }
+      .showcase-head h2 {
+        font-size: 20px;
+        font-weight: 850;
+        letter-spacing: -0.02em;
+      }
+      .showcase-head p {
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+      .postcard-strip {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 12px;
+      }
+      @media (max-width: 960px) {
+        .postcard-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      .pc-tile {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 8px 22px rgba(62, 40, 18, 0.07);
+        transition: transform 0.18s ease, box-shadow 0.18s ease;
+      }
+      .pc-tile:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 14px 30px rgba(62, 40, 18, 0.12);
+      }
+      .pc-tile img {
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        object-fit: cover;
+        display: block;
+      }
+      .pc-tile-meta {
+        padding: 9px 11px 10px;
+      }
+      .pc-tile-meta strong {
+        display: block;
+        font-size: 13px;
+        font-weight: 800;
+        margin-bottom: 2px;
+      }
+      .pc-tile-meta span {
+        display: block;
+        font-size: 11.5px;
+        color: var(--ink-2);
+      }
+      .stamp-teaser-bar {
+        margin-top: 12px;
+        padding: 12px 16px;
+        border-radius: 16px;
+        background: var(--card);
+        border: 1px dashed var(--border-strong);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .stamp-teaser-icons {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .stamp-teaser-icons img {
+        width: 38px;
+        height: 38px;
+        object-fit: contain;
+        filter: drop-shadow(0 2px 5px rgba(62, 40, 18, 0.14));
+      }
+
       /* Feature Cards */
       .features {
         display: grid;
@@ -389,11 +474,7 @@
       <header class="nav">
         <a class="brand" href="./">
           <span class="brand-mark" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-              <path d="M5 11L4 5l5 3h6l5-3-1 6c.5 4.4-2.5 7.5-7 7.5S4.5 15.4 5 11Z" fill="#e46835" fill-opacity="0.18" stroke="#e46835" stroke-width="1.8" stroke-linejoin="round"/>
-              <circle cx="9.5" cy="12" r="1.3" fill="#27201b"/>
-              <circle cx="14.5" cy="12" r="1.3" fill="#27201b"/>
-            </svg>
+            <img id="brand-cat-img" alt="" width="28" height="28" style="width:28px;height:28px;object-fit:contain;display:block;" />
           </span>
           <span>摸摸鱼 Momoyu</span>
         </a>
@@ -407,27 +488,27 @@
       <main>
         <section class="hero">
           <div>
-            <span class="kicker">v0.4.1 · 奶油暖纸绘本 · 免管理员权限 · 装一次支持热更新</span>
+            <span class="kicker">v0.5.0 · 默认极简 · 日系水彩绘本 · 百宝箱按需领玩法</span>
             <h1>把工位搭子的小猫，<br />请到你<em>桌面</em>一起摸鱼。</h1>
             <p class="hero-lead">
-              告别厚重杂乱的桌宠壳。Mac / Windows 跨桌面实时双猫串门——修长活眼真拍键盘、直点捣蛋猫一爪拍飞反击、零隐私感知打字节律，互加搭子与互串还能解锁降噪耳机、小墨镜、抹茶键盘与隐藏猫种。
+              默认只留一只安静陪敲键盘的灵动小猫，绝不臃肿打扰。Mac / Windows 跨桌面实时双猫串门拍飞、9 枚手绘水彩纪念邮票免费盖章；想玩更多？打开「百宝箱」按需领用旅行小背包，收手绘水彩明信片！
             </p>
 
             <!-- Shown automatically on phones so Xiaohongshu visitors never drop off! -->
             <div class="mobile-handoff hidden" id="mobile-handoff">
-              <strong>手机刷到的？先存网址回电脑 10 秒装好</strong>
-              <p>摸摸鱼是 Mac / Windows 桌面端伴侣软件，复制短网址发给电脑微信 / 文件传输助手即可直接下载。</p>
+              <strong>手机刷到的？先去微信玩，回电脑 10 秒装桌面猫</strong>
+              <p>可在微信搜索小程序「<strong>晃晃神</strong>」先看水彩猫与明信片；复制下方短网址发给电脑微信即可下载桌面端。</p>
               <button type="button" class="btn btn-primary" id="btn-copy-site-url" style="width:100%;">一键复制网址：lingjidan.cn</button>
             </div>
 
             <div class="cta-row" id="desktop-cta-row">
-              <a class="btn btn-primary" id="btn-dl-mac" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.4.1_macos.dmg" download>下载 macOS 版（v0.4.1）</a>
-              <a class="btn" id="btn-dl-win" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.4.1_windows_x64.zip" download>下载 Windows 版（v0.4.1）</a>
+              <a class="btn btn-primary" id="btn-dl-mac" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.5.0_macos.dmg" download>下载 macOS 版（v0.5.0）</a>
+              <a class="btn" id="btn-dl-win" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.5.0_windows_x64.zip" download>下载 Windows 版（v0.5.0）</a>
             </div>
-            <div class="os-hint" id="os-hint">支持 Apple Silicon / Intel Mac 与 Windows 10/11 · 上海高速直连半秒下完 · 无需管理员权限 · 装一次支持后续新玩法热更新</div>
+            <div class="os-hint" id="os-hint">支持 Apple Silicon / Intel Mac 与 Windows 10/11 · 上海高速直连半秒下完 · 无需管理员权限 · 装一次支持后续新玩法热上新</div>
             <div class="os-sublinks">
               <span id="win-channel-note">Windows 默认压缩包避开浏览器下载误拦</span>
-              <a id="btn-dl-win-raw" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.4.1_x64-setup.exe" download>直接下载 .exe</a>
+              <a id="btn-dl-win-raw" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.5.0_x64-setup.exe" download>直接下载 .exe</a>
               <a href="https://github.com/Baymaxxx/momoyu-pet/releases" target="_blank" rel="noreferrer">GitHub 开源校验 (MIT)</a>
             </div>
           </div>
@@ -505,27 +586,43 @@
           </div>
         </section>
 
+        <section class="atelier-showcase" id="atelier-showcase">
+          <div class="showcase-head">
+            <div>
+              <h2>手绘水彩采风明信片 &amp; 百宝箱道具</h2>
+              <p>全部 36 张日系水彩与彩铅暖纸资产实绘，不领用的道具安静收在抽屉里，绝不打扰桌面</p>
+            </div>
+          </div>
+          <div class="postcard-strip" id="landing-postcard-strip"></div>
+          <div class="stamp-teaser-bar">
+            <div style="font-size:13px;color:var(--ink-2);">
+              <strong style="color:var(--ink);">9 枚手绘纪念邮票免费盖章 + 百宝箱按需领用</strong> · 降噪耳机、冰美式、抹茶 65 键盘、旅行小背包与红腊印来信
+            </div>
+            <div class="stamp-teaser-icons" id="landing-stamp-strip"></div>
+          </div>
+        </section>
+
         <section class="features" id="features">
           <article class="feat-card">
-            <span class="feat-tag">双向镜像实况</span>
-            <h3>发起串门也能亲眼看对方反应</h3>
-            <p>不再对着空气点按钮——你发捣蛋、递小鱼干或冰美式时，自家桌面传送框和串门房小剧场都会实时请出对方真品种小猫同框回演，送达即翻绿回执；离座错过也会留下未读小鱼干一键补播。</p>
+            <span class="feat-tag">默认极简 · 按需领道具</span>
+            <h3>不领不占桌面，装一次常玩常新</h3>
+            <p>打开只有安静拍键盘的毛孩子与搭子串门入口；「旅行小背包」「番茄喝水钟」等全部收在暖纸百宝箱，需要才点一下领用，不需要一键收起清零内存，后续新道具支持安全免重装上新。</p>
           </article>
           <article class="feat-card">
-            <span class="feat-tag">摸鱼集章册</span>
-            <h3>邀搭子 &amp; 互动值双线免费解锁</h3>
-            <p>邀 1/2/3/5 位搭子解锁降噪耳机、递冰美式续命、招财金渐层与动态金皇冠；日常互串与 60s 同频狂打攒互动值解锁琥珀小墨镜、抹茶拿铁键盘、烟花招式与樱花奶糕猫，全免费零氪金。</p>
+            <span class="feat-tag">旅行小背包</span>
+            <h3>给猫收拾行囊，桌面拆红腊印明信片</h3>
+            <p>塞进小鱼干饭团与胶片相机放猫出门，空键盘上贴好暖纸便利贴与猫爪印；归来时桌面掉下晃动的红腊印信封，点开收获带自家猫角标的高清水彩明信片，还能偶遇工位搭子的小猫！</p>
           </article>
           <article class="feat-card">
-            <span class="feat-tag">工位轻陪伴</span>
-            <h3>零隐私活人感 + 番茄专注喝水</h3>
-            <p>本地按敲键频率自动推导「狂敲键盘中 / 发呆摸鱼中」，不上传任何隐私；支持 25m 番茄专注与 45m 喝水提醒、原位改搭子备注、小猫护照 10 秒换机漫游与周五周报明信片。</p>
+            <span class="feat-tag">双猫串门 · 9 枚水彩邮册</span>
+            <h3>实绘木桌小剧场 + 真二维码明信片</h3>
+            <p>跨 Mac / Windows 实时捣蛋、递冰美式、60 秒双猫同频狂打；互加搭子与互串免费点亮 9 枚日系水彩邮票，支持生成带真实可扫二维码的 900×1200 暖纸邀请函与周五摸鱼周报。</p>
           </article>
         </section>
       </main>
 
       <footer>
-        <span>© 2026 摸摸鱼 Momoyu · MIT 开源 · 仅 ~6.8MB</span>
+        <span>© 2026 摸摸鱼 Momoyu · MIT 开源 · 仅 ~8.3MB</span>
         <span>
           <a href="https://github.com/Baymaxxx/momoyu-pet" target="_blank" rel="noreferrer">GitHub 源码</a>
           ·

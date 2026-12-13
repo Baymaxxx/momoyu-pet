@@ -2,7 +2,18 @@ import { KuroCatEngine, DEFAULT_AGILITY_TUNING } from './catEngine';
 import { DEFAULT_BUILTIN_CATS } from './catSkins';
 import { catAudio } from './audio';
 import { GuestCatStage } from './social/guestCatStage';
-import { renderCatPortraitSvg } from './social/catIcons';
+import {
+  ATELIER_CAT_ART,
+  ATELIER_PROP_ART,
+  ATELIER_STAMP_ART,
+  ATELIER_TOOL_ART,
+  renderCatPortraitSvg,
+} from './social/catIcons';
+import postcardKyotoUrl from './assets/atelier/postcards/kyoto-bamboo.webp';
+import postcardWukangUrl from './assets/atelier/postcards/shanghai-wukang.webp';
+import postcardErhaiUrl from './assets/atelier/postcards/dali-erhai.webp';
+import postcardKamakuraUrl from './assets/atelier/postcards/kamakura-tram.webp';
+import postcardAltayUrl from './assets/atelier/postcards/altay-cabin.webp';
 import { playWarmAtelierSound } from './social/progression';
 
 const canvas = document.getElementById('pet-canvas') as HTMLCanvasElement;
@@ -15,6 +26,50 @@ const bubbleText = document.getElementById('friend-bubble-text') as HTMLSpanElem
 // Optional Microsoft Store Product ID (12-char ID, e.g. '9N...').
 // Once filled in after Store certification, Windows primary CTA automatically upgrades to 1-click Store install (0 yellow shield, 0 blue box).
 const MICROSOFT_STORE_PRODUCT_ID: string | null = null;
+
+// Render watercolor brand mark + postcard gallery + stamp teaser strip
+(function renderAtelierShowcase() {
+  const brandImg = document.getElementById('brand-cat-img') as HTMLImageElement | null;
+  if (brandImg) brandImg.src = ATELIER_CAT_ART.ragdoll;
+
+  const pcStrip = document.getElementById('landing-postcard-strip');
+  if (pcStrip) {
+    const cards = [
+      { img: postcardKyotoUrl, city: '岚山竹径', sub: '青竹书签 · 竹林茶寮歇脚' },
+      { img: postcardWukangUrl, city: '梧桐街角', sub: '肉桂邮票 · 暖阳咖啡馆' },
+      { img: postcardErhaiUrl, city: '洱海风岸', sub: '海风贝壳 · 看云发呆' },
+      { img: postcardKamakuraUrl, city: '海街电车站', sub: '叮当车票 · 胶片抓拍' },
+      { img: postcardAltayUrl, city: '阿勒泰木屋', sub: '松果徽章 · 壁炉烤鱼干' },
+    ];
+    pcStrip.innerHTML = cards
+      .map(
+        (c) => `
+      <article class="pc-tile">
+        <img src="${c.img}" alt="${c.city}" loading="lazy" draggable="false" />
+        <div class="pc-tile-meta">
+          <strong>${c.city}</strong>
+          <span>${c.sub}</span>
+        </div>
+      </article>`,
+      )
+      .join('');
+  }
+
+  const stampStrip = document.getElementById('landing-stamp-strip');
+  if (stampStrip) {
+    const icons = [
+      { src: ATELIER_TOOL_ART.backpack, alt: '旅行小背包' },
+      { src: ATELIER_PROP_ART.envelope, alt: '红腊印明信片信封' },
+      { src: ATELIER_STAMP_ART.headphones, alt: '工位降噪耳机' },
+      { src: ATELIER_STAMP_ART.kb_matcha, alt: '抹茶拿铁键盘' },
+      { src: ATELIER_STAMP_ART.move_coffee, alt: '递冰美式续命' },
+      { src: ATELIER_STAMP_ART.gold_stamp, alt: '终身摸鱼合伙人金章' },
+    ];
+    stampStrip.innerHTML = icons
+      .map((ic) => `<img src="${ic.src}" alt="${ic.alt}" title="${ic.alt}" draggable="false" />`)
+      .join('');
+  }
+})();
 
 // Smart OS highlight + Mobile handoff card + Store 1-click readiness
 (function setupPlatformCta() {
@@ -69,7 +124,7 @@ const MICROSOFT_STORE_PRODUCT_ID: string | null = null;
         : '已为你优先推荐 Windows 高速直连版（约 4.5 MB 半秒下完 · 免管理员权限 · 装一次支持热更新）';
     }
   } else if (/Mac/i.test(ua)) {
-    if (osHint) osHint.textContent = '已为你优先推荐 macOS 高速直连版（约 6.8 MB · 装一次支持热更新 · 无需注册）';
+    if (osHint) osHint.textContent = '已为你优先推荐 macOS 高速直连版（约 8.3 MB · 装一次支持热更新 · 无需注册）';
   }
 
   macBtn?.addEventListener('click', () => showStepsFor('mac'));

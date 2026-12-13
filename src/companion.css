@@ -745,20 +745,22 @@ body {
 
 .cp-theater-stage {
   position: relative;
-  height: 44px;
+  height: 76px;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  padding: 0 22px 2px;
+  padding: 0 26px 7px;
+  border-radius: 11px;
+  background-color: var(--cp-soft);
+  background-size: cover;
+  background-position: center bottom;
+  border: 1px solid rgba(114, 86, 56, 0.14);
+  box-shadow: inset 0 -10px 18px rgba(72, 46, 22, 0.06);
+  overflow: hidden;
 }
 
 .cp-theater-desk {
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 2px;
-  border-bottom: 1.5px dashed var(--cp-border-strong);
-  pointer-events: none;
+  display: none;
 }
 
 .cp-actor {
@@ -812,30 +814,27 @@ body {
 .cp-fly-prop {
   position: absolute;
   left: 72px;
-  bottom: 16px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--cp-accent);
-  color: #ffffff;
+  bottom: 22px;
+  width: 30px;
+  height: 30px;
+  background: transparent;
   display: grid;
   place-items: center;
-  box-shadow: 0 5px 12px rgba(228, 104, 53, 0.32);
   opacity: 0;
   pointer-events: none;
   z-index: 4;
 }
 
 .cp-fly-prop.go {
-  animation: cpPropArc 0.58s cubic-bezier(0.25, 0.85, 0.35, 1) forwards;
+  animation: cpPropArc 0.62s cubic-bezier(0.25, 0.85, 0.35, 1) forwards;
 }
 
 @keyframes cpPropArc {
-  0% { opacity: 0; transform: translate(0, 0) scale(0.6); }
-  18% { opacity: 1; transform: translate(20px, -16px) scale(1.05); }
-  56% { opacity: 1; transform: translate(74px, -24px) scale(1.1); }
-  90% { opacity: 1; transform: translate(124px, -5px) scale(0.95); }
-  100% { opacity: 0; transform: translate(136px, 2px) scale(0.5); }
+  0% { opacity: 0; transform: translate(0, 0) scale(0.55) rotate(-14deg); }
+  18% { opacity: 1; transform: translate(20px, -20px) scale(1.08) rotate(8deg); }
+  56% { opacity: 1; transform: translate(76px, -30px) scale(1.16) rotate(-6deg); }
+  90% { opacity: 1; transform: translate(128px, -8px) scale(0.95) rotate(12deg); }
+  100% { opacity: 0; transform: translate(142px, 2px) scale(0.45) rotate(18deg); }
 }
 
 /* 4-in-1 Compact Horizontal Action Row */
@@ -1100,7 +1099,156 @@ body {
   flex-wrap: wrap;
 }
 
-/* Stamp Book Cards */
+/* Collectible Watercolor Postage Stamp Album */
+.cp-stamp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cp-postage-card {
+  position: relative;
+  background: var(--cp-card);
+  border: 1px solid var(--cp-border);
+  border-radius: 14px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  box-shadow: var(--cp-card-shadow);
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.cp-postage-card.unlocked {
+  border-color: rgba(228, 104, 53, 0.38);
+  background: linear-gradient(160deg, rgba(228, 104, 53, 0.05), var(--cp-card) 58%);
+}
+
+.cp-postage-frame {
+  position: relative;
+  height: 76px;
+  border-radius: 10px;
+  background: var(--cp-soft);
+  border: 1.5px dashed rgba(138, 104, 70, 0.28);
+  display: grid;
+  place-items: center;
+  margin-bottom: 3px;
+  overflow: hidden;
+}
+
+.cp-postage-card.unlocked .cp-postage-frame {
+  border-color: rgba(228, 104, 53, 0.44);
+  background: radial-gradient(circle at 50% 45%, rgba(255, 240, 222, 0.72), var(--cp-soft));
+}
+
+.cp-postage-img {
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 3px 6px rgba(58, 38, 18, 0.15));
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.cp-postage-card.locked .cp-postage-img {
+  filter: grayscale(0.95) opacity(0.42) contrast(0.95);
+}
+
+.cp-postage-seal {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  transform: rotate(-12deg);
+  padding: 1.5px 5px;
+  border-radius: 4px;
+  border: 1.2px solid rgba(212, 72, 34, 0.85);
+  background: rgba(255, 250, 244, 0.90);
+  color: #c8441e;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.cp-postage-req {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  padding: 1.5px 5px;
+  border-radius: 999px;
+  background: var(--cp-card);
+  border: 1px solid var(--cp-border);
+  color: var(--cp-ink-2);
+  font-size: 8.5px;
+  font-weight: 700;
+}
+
+.cp-postage-title {
+  font-size: 11.2px;
+  font-weight: 750;
+  line-height: 1.28;
+  color: var(--cp-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-postage-sub {
+  font-size: 9.8px;
+  line-height: 1.35;
+  color: var(--cp-ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 26px;
+}
+
+.cp-postage-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 9.8px;
+  color: var(--cp-ink-3);
+  margin-top: 2px;
+}
+
+/* Breed-specific cat corner stamps on Travel Postcards */
+.cp-postcard-cat-stamps {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  z-index: 3;
+}
+
+.cp-postcard-cat-dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #faf6ef;
+  border: 2px solid #fffdf9;
+  box-shadow: 0 3px 8px rgba(34, 20, 10, 0.28);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.cp-postcard-cat-dot.friend {
+  width: 26px;
+  height: 26px;
+  margin-right: -8px;
+  z-index: 1;
+}
+
+.cp-postcard-cat-dot img {
+  width: 88%;
+  height: 88%;
+  object-fit: contain;
+  display: block;
+}
+
+/* Stamp Book Cards (legacy fallback) */
 .cp-stamp-card {
   background: var(--cp-card);
   border: 1px solid var(--cp-border);

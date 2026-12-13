@@ -2,6 +2,13 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { renderCatPortraitSvg } from './catIcons';
 import { loadProgression, resolveFriendDisplayName } from './progression';
+import {
+  loadSavedDesktopMail,
+  PET_MAIL_EVENT,
+  PET_MAIL_STORAGE_KEY,
+  publishDesktopMail,
+} from '../plugins/desktopPresenceBridge';
+import type { CatHostMailItem } from '../plugins/types';
 
 interface QuickFriendInfo {
   id: string;
@@ -33,8 +40,10 @@ export async function initDesktopDock(): Promise<DesktopDockController> {
   const labelEl = document.getElementById('dock-friend-label') as HTMLSpanElement | null;
   const catsBtn = document.getElementById('dock-btn-cats') as HTMLButtonElement | null;
   const friendsBtn = document.getElementById('dock-btn-friends') as HTMLButtonElement | null;
+  const mailBtn = document.getElementById('dock-btn-mail') as HTMLButtonElement | null;
 
   let topFriend: QuickFriendInfo | null = null;
+  let pendingMail: CatHostMailItem | null = loadSavedDesktopMail();
   let signedIn = false;
   let hideTimer: number | null = null;
   let dockHovered = false;
@@ -146,6 +155,28 @@ export async function initDesktopDock(): Promise<DesktopDockController> {
       });
   });
 
+  const renderMailButton = () => {
+    if (!mailBtn) return;
+    if (pendingMail?.pluginId) {
+      mailBtn.classList.remove('hidden');
+      mailBtn.textContent = '拆新信';
+      mailBtn.title = `${pendingMail.title || '收到新明信片'} · 点击查看`;
+    } else {
+      mailBtn.classList.add('hidden');
+    }
+  };
+  renderMailButton();
+
+  mailBtn?.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const pid = pendingMail?.pluginId || 'travel-frog';
+    pendingMail = null;
+    renderMailButton();
+    void publishDesktopMail(null);
+    void invoke('open_companion_panel', { tab: `plugin:${pid}`, peerId: null, pinned: true }).catch(() => {});
+  });
+
   catsBtn?.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -165,6 +196,22 @@ export async function initDesktopDock(): Promise<DesktopDockController> {
   try {
     await listen<SocialSummaryPayload>('momoyu-social-summary', (ev) => {
       applySummary(ev.payload);
+    });
+  } catch {
+    // non-Tauri preview
+  }
+
+  window.addEventListener('storage', (ev) => {
+    if (ev.key === PET_MAIL_STORAGE_KEY) {
+      pendingMail = loadSavedDesktopMail();
+      renderMailButton();
+    }
+  });
+
+  try {
+    await listen<CatHostMailItem | null>(PET_MAIL_EVENT, (ev) => {
+      pendingMail = ev.payload && ev.payload.pluginId ? ev.payload : null;
+      renderMailButton();
     });
   } catch {
     // non-Tauri preview

@@ -518,25 +518,8 @@ pub fn install_skill_by_code(raw_code: &str) -> Result<SkillInstallResult, Strin
         (meta, updated, idx.skills)
     };
 
-    #[cfg(not(test))]
-    {
-        let ping_id = meta.id.clone();
-        let ping_code = meta.code.clone();
-        let _ = std::thread::Builder::new()
-            .name("kuro-skill-dl-ping".to_string())
-            .spawn(move || {
-                let body = serde_json::json!({
-                    "targetType": "skill",
-                    "id": ping_id,
-                    "shortCode": ping_code,
-                })
-                .to_string();
-                crate::updater::post_json_fire_and_forget(
-                    "https://kurocat.org/api/v1/adopts",
-                    &body,
-                );
-            });
-    }
+    // Upstream kurocat.org telemetry ping removed for Momoyu privacy hygiene.
+    let _ = (&meta.id, &meta.code);
 
     Ok(SkillInstallResult {
         skill: meta,

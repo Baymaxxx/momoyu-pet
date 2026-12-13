@@ -8,6 +8,13 @@ export interface CatHostPresence {
   updatedAt?: number;
 }
 
+export interface CatHostMailItem {
+  pluginId: string;
+  title: string;
+  subtitle?: string;
+  createdAt?: number;
+}
+
 export interface PetContextSnapshot {
   breed: string;
   breedName: string;
@@ -15,6 +22,7 @@ export interface PetContextSnapshot {
   petId: string;
   collarColor: string;
   friendNames: string[];
+  friendPeers?: Array<{ name: string; breed: string }>;
   soundMuted: boolean;
   isStorePackaged: boolean;
 }
@@ -38,6 +46,7 @@ export interface MomoyuPluginHost {
   readonly pet: {
     getContext(): PetContextSnapshot;
     setPresence(presence: CatHostPresence | null): Promise<void>;
+    setDesktopMail(mail: CatHostMailItem | null): Promise<void>;
     showToast(message: string, isError?: boolean): void;
     showDesktopNotice(text: string, durationMs?: number): Promise<void>;
     playSound(kind: 'bell' | 'boop' | 'unlock'): void;

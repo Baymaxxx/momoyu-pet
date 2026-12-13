@@ -2235,6 +2235,88 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   color: #e46835;
 }
 
+/* Wobbling Red-Wax-Seal Watercolor Arrival Envelope on Desktop */
+.momoyu-mail-envelope {
+  position: fixed;
+  right: 14px;
+  bottom: 42px;
+  z-index: 44;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 7px;
+  border-radius: 14px;
+  background: rgba(250, 246, 239, 0.98);
+  border: 1.5px solid rgba(228, 104, 53, 0.48);
+  box-shadow: 0 10px 24px rgba(58, 34, 16, 0.22), 0 0 0 3px rgba(228, 104, 53, 0.12);
+  color: #27201b;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: momoyuMailWobble 2.2s ease-in-out infinite;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.momoyu-mail-envelope:hover {
+  animation: none;
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 14px 28px rgba(58, 34, 16, 0.26), 0 0 0 4px rgba(228, 104, 53, 0.18);
+}
+
+.momoyu-mail-envelope.hidden {
+  display: none !important;
+}
+
+.momoyu-mail-envelope img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 4px rgba(62, 36, 16, 0.20));
+}
+
+.momoyu-mail-label {
+  color: #c84f22;
+  white-space: nowrap;
+}
+
+:root[data-momoyu-theme="dark"] .momoyu-mail-envelope {
+  background: rgba(34, 28, 24, 0.96);
+  border-color: rgba(240, 126, 76, 0.56);
+  color: #f6efe7;
+}
+
+:root[data-momoyu-theme="dark"] .momoyu-mail-label {
+  color: #f49b6c;
+}
+
+@keyframes momoyuMailWobble {
+  0%, 72%, 100% { transform: translateY(0) rotate(0deg); }
+  78% { transform: translateY(-4px) rotate(-5deg); }
+  84% { transform: translateY(-2px) rotate(4.5deg); }
+  90% { transform: translateY(-3px) rotate(-2.5deg); }
+  95% { transform: translateY(0) rotate(1.5deg); }
+}
+
+.dock-pill-btn.dock-mail-btn {
+  background: rgba(228, 104, 53, 0.16);
+  color: #c84f22;
+  font-weight: 750;
+}
+
+.dock-pill-btn.dock-mail-btn.hidden {
+  display: none !important;
+}
+
+:root[data-momoyu-theme="dark"] .dock-pill-btn.dock-mail-btn {
+  background: rgba(240, 126, 76, 0.24);
+  color: #f8ab80;
+}
+
 .away-note-body {
   margin-top: 4px;
   font-size: 10.5px;

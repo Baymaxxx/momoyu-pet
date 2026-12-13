@@ -10,6 +10,8 @@ import snackDorayakiUrl from '../assets/atelier/items/snack-dorayaki.webp';
 import gearCameraUrl from '../assets/atelier/items/gear-camera.webp';
 import gearUmbrellaUrl from '../assets/atelier/items/gear-umbrella.webp';
 import gearBellUrl from '../assets/atelier/items/gear-bell.webp';
+import { ATELIER_CAT_ART } from '../social/catIcons';
+import { drawRealQrCode } from '../social/posterGenerator';
 import type { MomoyuPluginHost, MomoyuPluginModule } from './types';
 
 interface TravelDestination {
@@ -57,6 +59,7 @@ interface TravelTrip {
   returnAt: number;
   durationSec: number;
   friendCameo?: string | null;
+  friendCameoBreed?: string | null;
 }
 
 interface TravelPostcard {
@@ -68,7 +71,9 @@ interface TravelPostcard {
   souvenir: string;
   snack: string;
   gear: string;
+  myBreed?: string;
   friendCameo?: string | null;
+  friendCameoBreed?: string | null;
   arrivedAt: number;
   imageUrl?: string;
   palette: [string, string];
@@ -257,12 +262,17 @@ async function startTrip(host: MomoyuPluginHost): Promise<void> {
   const chosen = pickList[Math.floor(Math.random() * pickList.length)] || DEFAULT_DESTINATIONS[0];
 
   const ctx = host.pet.getContext();
-  const friends = ctx.friendNames.filter(Boolean);
+  const peers =
+    ctx.friendPeers && ctx.friendPeers.length > 0
+      ? ctx.friendPeers.filter((p) => Boolean(p?.name))
+      : ctx.friendNames.filter(Boolean).map((name) => ({ name, breed: 'calico' }));
   const cameoChance = state.selectedGear === '幸运铃铛' ? 0.85 : 0.45;
-  const friendCameo =
-    friends.length > 0 && Math.random() < cameoChance
-      ? friends[Math.floor(Math.random() * friends.length)]
+  const pickedPeer =
+    peers.length > 0 && Math.random() < cameoChance
+      ? peers[Math.floor(Math.random() * peers.length)]
       : null;
+  const friendCameo = pickedPeer ? pickedPeer.name : null;
+  const friendCameoBreed = pickedPeer ? pickedPeer.breed : null;
 
   const now = Date.now();
   const trip: TravelTrip = {
@@ -273,9 +283,11 @@ async function startTrip(host: MomoyuPluginHost): Promise<void> {
     returnAt: now + state.selectedDurationSec * 1000,
     durationSec: state.selectedDurationSec,
     friendCameo,
+    friendCameoBreed,
   };
   state.activeTrip = trip;
   await persist(host);
+  await host.pet.setDesktopMail(null);
   await syncAwayPresence(host, trip);
   host.pet.playSound('bell');
   host.pet.showToast(`小猫背上「${trip.gear}」出发去${chosen.city}啦！桌面上已贴好暖纸便利贴`);
@@ -288,6 +300,7 @@ async function completeTrip(host: MomoyuPluginHost, earlyRecall: boolean): Promi
   state.activeTrip = null;
   state.totalTrips += 1;
 
+  const petCtx = host.pet.getContext();
   const cameoLine = trip.friendCameo
     ? `路上刚好偶遇了「${trip.friendCameo}」的小猫，一起晒了会儿太阳！`
     : '';
@@ -300,7 +313,9 @@ async function completeTrip(host: MomoyuPluginHost, earlyRecall: boolean): Promi
     souvenir: trip.destination.souvenir,
     snack: trip.snack,
     gear: trip.gear,
+    myBreed: petCtx.breed || 'ragdoll',
     friendCameo: trip.friendCameo,
+    friendCameoBreed: trip.friendCameoBreed,
     arrivedAt: Date.now(),
     imageUrl: trip.destination.imageUrl,
     palette: trip.destination.palette || ['#f6ede0', '#d5743c'],
@@ -312,6 +327,16 @@ async function completeTrip(host: MomoyuPluginHost, earlyRecall: boolean): Promi
   }
   await persist(host);
   await host.pet.setPresence(null);
+  // Drop a wobbling red-wax-seal envelope next to the desktop keyboard when returning naturally
+  if (!earlyRecall) {
+    await host.pet.setDesktopMail({
+      pluginId: 'travel-frog',
+      title: `收到「${postcard.city}」明信片`,
+      subtitle: postcard.city,
+    });
+  } else {
+    await host.pet.setDesktopMail(null);
+  }
   host.pet.playSound('unlock');
   host.pet.awardPoints(8, `旅行明信片 · ${postcard.city}`);
   activeSubTab = 'album';
@@ -383,14 +408,37 @@ async function renderTravelPostcardBlob(
   ctx.fillRect(artX, artY + artH - 110, artW, 110);
   ctx.restore();
 
-  // Headline on bottom-left of artwork
+  // Headline on bottom-left of artwork + breed-specific watercolor cat corner medallions
   const petCtx = host.pet.getContext();
   ctx.fillStyle = '#fffdf9';
   ctx.font = '800 32px "PingFang SC", "Microsoft YaHei UI", sans-serif';
   ctx.fillText(`${card.city} · ${card.title}`, artX + 26, artY + artH - 44);
-  ctx.fillStyle = 'rgba(255, 250, 242, 0.86)';
+  ctx.fillStyle = 'rgba(255, 250, 242, 0.88)';
   ctx.font = '600 17px "PingFang SC", sans-serif';
   ctx.fillText(`${petCtx.petName}（${petCtx.breedName}）的采风明信片`, artX + 26, artY + artH - 18);
+
+  const myBreedId = card.myBreed || petCtx.breed || 'ragdoll';
+  const myCatImg = await loadImageElement(ATELIER_CAT_ART[myBreedId] || ATELIER_CAT_ART.ragdoll);
+  const friendCatImg = card.friendCameo
+    ? await loadImageElement(ATELIER_CAT_ART[card.friendCameoBreed || 'calico'] || ATELIER_CAT_ART.calico)
+    : null;
+  const drawStampAvatar = (im: HTMLImageElement | null, cx: number, cy: number, r: number) => {
+    if (!im) return;
+    ctx.save();
+    ctx.fillStyle = '#faf6ef';
+    ctx.strokeStyle = '#fffdf9';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.drawImage(im, cx - r * 0.84, cy - r * 0.84, r * 1.68, r * 1.68);
+    ctx.restore();
+  };
+  if (friendCatImg) {
+    drawStampAvatar(friendCatImg, artX + artW - 102, artY + artH - 48, 32);
+  }
+  drawStampAvatar(myCatImg, artX + artW - 50, artY + artH - 48, 34);
 
   // Tilted warm-paper red-ink postmark seal on top-right of artwork
   ctx.save();
@@ -414,28 +462,34 @@ async function renderTravelPostcardBlob(
   ctx.fillText(card.city, 0, 17);
   ctx.restore();
 
-  // Diary prose below artwork
+  // Diary prose below artwork (leave room on right for scannable QR stamp)
+  ctx.textAlign = 'left';
   ctx.fillStyle = '#27201b';
-  ctx.font = '500 22px "PingFang SC", sans-serif';
-  const maxChars = 32;
+  ctx.font = '500 21px "PingFang SC", sans-serif';
+  const maxChars = 28;
   const lines: string[] = [];
   for (let i = 0; i < card.caption.length; i += maxChars) {
     lines.push(card.caption.slice(i, i + maxChars));
   }
   lines.slice(0, 3).forEach((ln, idx) => {
-    ctx.fillText(ln, 54, 498 + idx * 36);
+    ctx.fillText(ln, 54, 498 + idx * 35);
   });
 
   // Footer souvenir + date + signature
   const dateStr = new Date(card.arrivedAt).toLocaleDateString('zh-CN');
   ctx.fillStyle = '#e46835';
   ctx.font = '700 17px "PingFang SC", sans-serif';
-  ctx.fillText(`手信 · ${card.souvenir}`, 54, 622);
+  ctx.fillText(`手信 · ${card.souvenir}`, 54, 626);
   ctx.fillStyle = '#8b7c70';
-  ctx.font = '500 16px "PingFang SC", sans-serif';
-  ctx.fillText(`行囊：${card.snack} + ${card.gear} · ${dateStr}`, 210, 622);
-  ctx.textAlign = 'right';
-  ctx.fillText('摸摸鱼 Momoyu · lingjidan.cn', w - 54, 622);
+  ctx.font = '500 15px "PingFang SC", sans-serif';
+  ctx.fillText(`行囊：${card.snack} + ${card.gear} · ${dateStr} · lingjidan.cn`, 212, 626);
+
+  // Scannable miniature QR code stamp on bottom-right so Xiaohongshu viewers can scan & adopt!
+  drawRealQrCode(ctx, w - 154, 486, 106, 'https://lingjidan.cn/');
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#8b7c70';
+  ctx.font = '600 12px "PingFang SC", sans-serif';
+  ctx.fillText('扫码领养同款猫', w - 101, 612);
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => {
@@ -445,12 +499,25 @@ async function renderTravelPostcardBlob(
   });
 }
 
-function renderPostcardArtworkHtml(pc: TravelPostcard): string {
+function renderPostcardArtworkHtml(pc: TravelPostcard, fallbackBreed: string): string {
   const artUrl = resolvePostcardArtUrl(pc);
+  const myBreed = pc.myBreed || fallbackBreed || 'ragdoll';
+  const myCatSrc = ATELIER_CAT_ART[myBreed] || ATELIER_CAT_ART.ragdoll;
+  const friendCatSrc = pc.friendCameo
+    ? ATELIER_CAT_ART[pc.friendCameoBreed || 'calico'] || ATELIER_CAT_ART.calico
+    : '';
   return `
     <div class="cp-postcard-photo-wrap">
       <img class="cp-postcard-photo" src="${artUrl}" alt="${esc(pc.city)}" loading="lazy" draggable="false" />
       <div class="cp-postcard-postmark">摸摸鱼邮戳<small>${esc(pc.city)}</small></div>
+      <div class="cp-postcard-cat-stamps" title="本张明信片的寄信小猫">
+        ${
+          friendCatSrc
+            ? `<span class="cp-postcard-cat-dot friend"><img src="${friendCatSrc}" alt="" draggable="false" /></span>`
+            : ''
+        }
+        <span class="cp-postcard-cat-dot"><img src="${myCatSrc}" alt="" draggable="false" /></span>
+      </div>
       <div class="cp-postcard-scrim">
         <span class="cp-postcard-title">${esc(pc.city)} · ${esc(pc.title)}</span>
       </div>
@@ -508,6 +575,10 @@ const travelFrogPlugin: MomoyuPluginModule = {
 
     const trip = state.activeTrip;
     const destCount = resolveDestinations(host).length;
+    const currentBreed = host.pet.getContext().breed || 'ragdoll';
+    if (!trip && activeSubTab === 'album') {
+      void host.pet.setDesktopMail(null);
+    }
 
     container.innerHTML = `
       <div class="cp-room-bar">
@@ -594,7 +665,7 @@ const travelFrogPlugin: MomoyuPluginModule = {
                 .map(
                   (pc) => `
                     <div class="cp-card cp-postcard-item">
-                      ${renderPostcardArtworkHtml(pc)}
+                      ${renderPostcardArtworkHtml(pc, currentBreed)}
                       <div class="cp-postcard-body">
                         <small style="font-size:11px;color:var(--cp-ink);line-height:1.52;">${esc(pc.caption)}</small>
                         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10px;color:var(--cp-ink-3);">
@@ -670,6 +741,7 @@ const travelFrogPlugin: MomoyuPluginModule = {
       await persist(host);
     }
     await host.pet.setPresence(null);
+    await host.pet.setDesktopMail(null);
   },
 };
 
