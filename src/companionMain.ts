@@ -47,26 +47,27 @@ import {
   type ProgressionState,
   type UnlockTrack,
 } from './social/progression';
-import {
-  fetchPluginPopularityStats,
-  formatPopularityBadge,
-  trackEvent,
-  type PluginPopularityRecord,
-} from './analytics/telemetry';
+import { trackEvent } from './analytics/telemetry';
 import {
   copyOrDownloadPoster,
   generateInvitePostcardBlob,
-  generateSavingsReportBlob,
-  generateWeeklyReportBlob,
 } from './social/posterGenerator';
+import { recordToolboxSavingsOp } from './social/savingsLedger';
 import {
-  dismissSavingsReportNudge,
-  estimateMonthlySavingsYuan,
-  formatMonthLabel,
-  getCurrentMonthSavings,
-  recordToolboxSavingsOp,
-  shouldShowSavingsReportNudge,
-} from './social/savingsLedger';
+  clearCustomToolboxOrder,
+  getToolboxFocusBadge,
+  getToolboxShortSubtitle,
+  hydrateCustomToolboxOrderFromKv,
+  loadCustomToolboxOrder,
+  matchesToolboxCategory,
+  moveToolboxItemByOffset,
+  moveToolboxItemToTop,
+  reorderToolboxItem,
+  resolveEffectiveToolboxOrder,
+  saveCustomToolboxOrder,
+  sortToolboxCatalog,
+  type ToolboxCategoryId,
+} from './plugins/toolboxOrder';
 import {
   dismissAutostartNudge,
   getSoloKeyProgress,
@@ -116,7 +117,6 @@ import {
   PluginModuleRuntime,
   reportToolboxPluginFault,
   savePluginKv,
-  syncPluginCatalog,
 } from './plugins/registry';
 import type {
   CloudTravelPostcardRecord,
@@ -281,9 +281,11 @@ let localDndFallback = (() => {
 })();
 let showAllBreeds = false;
 let toolboxQuery = '';
-let toolboxSort: 'hot' | 'new' | 'installed' = 'hot';
-let pluginStats: Record<string, PluginPopularityRecord> = {};
-let pluginStatsLoadedAt = 0;
+let toolboxCategory: ToolboxCategoryId = 'all';
+let toolboxReorderMode = false;
+let toolboxCustomOrder: string[] | null = loadCustomToolboxOrder();
+let toolboxStripIndex = 0;
+let toolboxStripCollapsed = false;
 let emptySearchTimer: number | null = null;
 let scaleInputTimer: number | null = null;
 const dismissedMissedPeerIds = new Set<string>();
@@ -515,6 +517,8 @@ function renderChrome(): void {
   const isTopTab = activeView === 'friends' || activeView === 'cats' || activeView === 'toolbox';
   tabsNav.classList.toggle('hidden', !isTopTab);
   bodyEl.classList.toggle('room-mode', activeView === 'room');
+  bodyEl.classList.toggle('toolbox-mode', activeView === 'toolbox');
+  bodyEl.classList.toggle('cats-mode', activeView === 'cats');
 
   if (hotStatus?.stagedWebVersion) {
     btnUpdate.textContent = `有新体验 · 点此刷新`;
@@ -1745,16 +1749,17 @@ function renderCatsGallery(): void {
         { id: CUSTOM_CAT_ID, label: '专属猫' },
         { id: 'ragdoll', label: '布偶' },
         { id: 'calico', label: '三花' },
-        { id: 'orange-tabby', label: '大橘' },
         { id: 'black', label: '小黑' },
+        { id: 'orange-tabby', label: '大橘' },
       ]
     : [
         { id: 'ragdoll', label: '布偶' },
         { id: 'calico', label: '三花' },
-        { id: 'orange-tabby', label: '大橘' },
         { id: 'black', label: '小黑' },
+        { id: 'orange-tabby', label: '大橘' },
         { id: 'siamese', label: '暹罗' },
       ];
+  const pendingBoxCount = loadSoloRewards().pendingBoxes.length;
 
   const kbTheme =
     prog.equipped.keyboardTheme === 'matcha'
@@ -1919,7 +1924,7 @@ function renderCatsGallery(): void {
       }
     </div>
 
-    <!-- Section 3: Compact Growth Rewards & Weekly Postcard Card -->
+    <!-- Section 3: Compact Full-Width Growth Rewards Card -->
     <div class="cp-growth-card">
       <div class="cp-growth-head">
         <div class="cp-growth-head-left">
@@ -1937,16 +1942,18 @@ function renderCatsGallery(): void {
         }</span>
       </div>
       <div class="cp-mile-bar"><div class="cp-mile-fill" style="width:${nextGoal.pct}%"></div></div>
-      <div class="cp-growth-pills">
-        <button type="button" class="cp-growth-pill-btn" id="btn-open-growth">
-          ${ATELIER_ICONS.gift}<span>成长奖励 ${unlockedCount}/9${loadSoloRewards().pendingBoxes.length > 0 ? ` · ${loadSoloRewards().pendingBoxes.length} 礼盒` : ''} ›</span>
-        </button>
-        <button type="button" class="cp-growth-pill-btn" id="btn-mycat-weekly">
-          ${ATELIER_ICONS.postcard}<span>周报明信片 ›</span>
-        </button>
-      </div>
-      <button type="button" class="cp-growth-pill-btn" id="btn-mycat-savings" style="width:100%;margin-top:6px;">
-        ${ATELIER_ICONS.spark}<span>导出本月反会员税省钱战报卡 PNG ›</span>
+      <button type="button" class="cp-growth-entry-btn" id="btn-open-growth">
+        <span class="cp-growth-entry-left">
+          ${ATELIER_ICONS.gift}
+          <span>成长奖励（已解锁 ${unlockedCount}/9）</span>
+        </span>
+        <span class="cp-growth-entry-right">
+          ${
+            pendingBoxCount > 0
+              ? `<span class="cp-growth-box-pill">${pendingBoxCount} 礼盒待拆</span><span class="cp-growth-chevron">›</span>`
+              : `<span class="cp-growth-more">查看图鉴 ›</span>`
+          }
+        </span>
       </button>
     </div>
   `;
@@ -2015,12 +2022,6 @@ function renderCatsGallery(): void {
   document.getElementById('btn-open-growth')?.addEventListener('click', () => {
     activeView = 'stamps';
     renderView();
-  });
-  document.getElementById('btn-mycat-weekly')?.addEventListener('click', () => {
-    void triggerWeeklyReportPoster();
-  });
-  document.getElementById('btn-mycat-savings')?.addEventListener('click', () => {
-    void triggerSavingsReportPoster();
   });
 
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-pick-breed]').forEach((btn) => {
@@ -2156,66 +2157,6 @@ async function triggerInvitePostcardPoster(): Promise<void> {
     showToast(mode === 'copied' ? '已生成 900×1200 暖纸明信片并复制，直接 Cmd+V 发群里！' : '已保存 900×1200 暖纸邀请明信片 PNG！');
   } catch (e) {
     showToast(`生成明信片失败：${String(e)}`, true);
-  }
-}
-
-async function triggerWeeklyReportPoster(): Promise<void> {
-  try {
-    const meta = getBreedMeta(settings.catBreed);
-    const blob = await generateWeeklyReportBlob({
-      cat: {
-        breedId: settings.catBreed,
-        breedName: meta.name,
-        petName: home?.profile.name || summary?.petName || '摸摸鱼',
-        moodText: '本周摸鱼总结',
-        collarColor: settings.collarColor,
-        sunglasses: prog.equipped.sunglasses,
-        headphones: prog.equipped.headphones,
-        crown: prog.equipped.crown,
-      },
-      weeklyKeys: prog.weekly.keys,
-      weeklyInteractions: prog.weekly.interactions,
-      totalScore: prog.score,
-      unlockedCount: getUnlockedCount(prog),
-      topPeerName: prog.weekly.topPeerName,
-      siteUrl: 'https://lingjidan.cn/',
-    });
-    const mode = await copyOrDownloadPoster(blob, `momoyu-weekly-${Date.now()}.png`);
-    showToast(mode === 'copied' ? '周报明信片已复制到剪贴板，直接 Cmd+V 晒朋友圈/小红书！' : '周报明信片 PNG 已保存！');
-  } catch (e) {
-    showToast(`生成周报失败：${String(e)}`, true);
-  }
-}
-
-async function triggerSavingsReportPoster(): Promise<void> {
-  try {
-    const meta = getBreedMeta(settings.catBreed);
-    const cur = getCurrentMonthSavings();
-    const yuan = estimateMonthlySavingsYuan(cur);
-    const blob = await generateSavingsReportBlob({
-      cat: {
-        breedId: settings.catBreed,
-        breedName: meta.name,
-        petName: home?.profile.name || summary?.petName || '摸摸鱼',
-        moodText: '本月反会员税战报',
-        collarColor: settings.collarColor,
-      },
-      monthLabel: formatMonthLabel(cur.monthKey),
-      estimatedYuan: yuan,
-      filesProcessed: cur.filesProcessed,
-      imageOps: cur.imageOps,
-      pdfOps: cur.pdfOps,
-      toolsUrl: 'https://lingjidan.cn/tools',
-    });
-    const mode = await copyOrDownloadPoster(blob, `momoyu-savings-${cur.monthKey}.png`);
-    playWarmAtelierSound('bell', Boolean(settings.soundMuted));
-    showToast(
-      mode === 'copied'
-        ? '900×1200 省钱战报卡已复制！直接 Cmd+V 晒工位群/小红书'
-        : '900×1200 省钱战报卡 PNG 已保存！',
-    );
-  } catch (e) {
-    showToast(`生成省钱战报卡失败：${String(e)}`, true);
   }
 }
 
@@ -2530,37 +2471,12 @@ function renderSettingsView(): void {
   });
 }
 
-const TOOLBOX_CURATED_HOT_ORDER: Record<string, number> = {
-  'workday-money-drawer': 138,
-  'cat-habit-rpg': 132,
-  'room-layout-sim': 130,
-  'warm-receipt-maker': 128,
-  'warm-card-studio': 124,
-  'cat-image-studio': 120,
-  'paper-pdf-workshop': 115,
-  'lunch-wheel': 108,
-  'travel-frog': 100,
-  'offwork-clock': 95,
-  'desk-weather': 90,
-  'desk-calendar': 85,
-  'focus-timer': 80,
-};
-
-const TOOLBOX_CURATED_NEW_ORDER: Record<string, number> = {
-  'workday-money-drawer': 148,
-  'room-layout-sim': 144,
-  'cat-habit-rpg': 140,
-  'warm-receipt-maker': 136,
-  'warm-card-studio': 132,
-  'lunch-wheel': 125,
-  'cat-image-studio': 120,
-  'paper-pdf-workshop': 115,
-  'desk-weather': 100,
-  'desk-calendar': 95,
-  'offwork-clock': 90,
-  'travel-frog': 85,
-  'focus-timer': 80,
-};
+const TB_ARRANGE_ICON = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 4.2h11M2.5 8h7.5M2.5 11.8h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12.2 6.8v5.8m0 0-1.9-1.9m1.9 1.9 1.9-1.9" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const TB_GRIP_ICON = `<svg width="10" height="14" viewBox="0 0 10 14" fill="none" aria-hidden="true"><circle cx="3" cy="2.5" r="1.15" fill="currentColor"/><circle cx="7" cy="2.5" r="1.15" fill="currentColor"/><circle cx="3" cy="7" r="1.15" fill="currentColor"/><circle cx="7" cy="7" r="1.15" fill="currentColor"/><circle cx="3" cy="11.5" r="1.15" fill="currentColor"/><circle cx="7" cy="11.5" r="1.15" fill="currentColor"/></svg>`;
+const TB_TOP_ICON = `<svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 2.5h8M7 11.5V4.8m0 0L4.2 7.6M7 4.8l2.8 2.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const TB_UP_ICON = `<svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M7 11V3.5m0 0L3.8 6.7M7 3.5l3.2 3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const TB_DOWN_ICON = `<svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M7 3v7.5m0 0L3.8 7.3M7 10.5l3.2-3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const TB_REMOVE_ICON = `<svg width="10" height="10" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
 
 const TOOLBOX_FUZZY_ALIASES: Record<string, string> = {
   'workday-money-drawer': '工位算账小抽屉 算账 摸鱼赚 薪资 时薪 秒薪 52周 存钱 攒钱 房贷 等额本息 等额本金 年终奖 个税 防窥 遮眼 财报 suanzhang cunqian fangdai geshui',
@@ -2581,7 +2497,8 @@ const TOOLBOX_FUZZY_ALIASES: Record<string, string> = {
 function matchesToolboxQuery(item: ReturnType<typeof buildMergedToolboxCatalog>[number], rawQ: string): boolean {
   const q = rawQ.trim().toLowerCase();
   if (!q) return true;
-  const hay = `${item.id} ${item.name} ${item.subtitle} ${item.badge} ${TOOLBOX_FUZZY_ALIASES[item.id] || ''}`.toLowerCase();
+  const shortSub = getToolboxShortSubtitle(item);
+  const hay = `${item.id} ${item.name} ${shortSub} ${item.subtitle} ${item.badge} ${TOOLBOX_FUZZY_ALIASES[item.id] || ''}`.toLowerCase();
   if (hay.includes(q)) return true;
   // Character subsequence fuzzy match (e.g. "旅蛙" matches "旅行青蛙")
   const tokens = q.split(/\s+/).filter(Boolean);
@@ -2597,51 +2514,46 @@ function matchesToolboxQuery(item: ReturnType<typeof buildMergedToolboxCatalog>[
   });
 }
 
-function ensurePluginStatsLoaded(): void {
-  const now = Date.now();
-  if (now - pluginStatsLoadedAt < 60_000) return;
-  pluginStatsLoadedAt = now;
-  void fetchPluginPopularityStats().then((stats) => {
-    if (Object.keys(stats).length > 0) {
-      pluginStats = stats;
-      if (activeView === 'toolbox') renderToolboxListOnly();
-    }
-  });
+function getOrderedToolboxCatalog(): ReturnType<typeof buildMergedToolboxCatalog> {
+  const catalog = buildMergedToolboxCatalog(pluginSnapshot);
+  return sortToolboxCatalog(catalog, toolboxCustomOrder);
+}
+
+function commitToolboxOrder(nextOrder: string[]): void {
+  toolboxCustomOrder = saveCustomToolboxOrder(nextOrder);
+  renderToolboxListOnly();
 }
 
 function buildToolboxListHtml(): string {
-  const catalog = buildMergedToolboxCatalog(pluginSnapshot);
-  const q = toolboxQuery.trim();
-  let filtered = catalog.filter((item) => matchesToolboxQuery(item, q));
+  const ordered = getOrderedToolboxCatalog();
+  const q = toolboxReorderMode ? '' : toolboxQuery.trim();
+  const filtered = toolboxReorderMode
+    ? ordered
+    : ordered.filter(
+        (item) =>
+          matchesToolboxCategory(item.id, toolboxCategory, pluginSnapshot.enabled) &&
+          matchesToolboxQuery(item, q),
+      );
 
-  if (toolboxSort === 'installed') {
-    filtered = filtered.filter((item) => pluginSnapshot.enabled.includes(item.id));
-  } else if (toolboxSort === 'new') {
-    filtered.sort(
-      (a, b) => (TOOLBOX_CURATED_NEW_ORDER[b.id] || 50) - (TOOLBOX_CURATED_NEW_ORDER[a.id] || 50),
-    );
-  } else {
-    filtered.sort((a, b) => {
-      const aCats = pluginStats[a.id]?.activeCats || 0;
-      const bCats = pluginStats[b.id]?.activeCats || 0;
-      if (bCats !== aCats) return bCats - aCats;
-      return (TOOLBOX_CURATED_HOT_ORDER[b.id] || 50) - (TOOLBOX_CURATED_HOT_ORDER[a.id] || 50);
-    });
-  }
-
-  const showTopBadges = toolboxSort === 'hot' && !q;
+  const officeTipHtml =
+    !toolboxReorderMode && toolboxCategory === 'office' && !q
+      ? `<div class="cp-tb-office-tip">
+           <span>截图在剪贴板？本机离线秒压</span>
+           <button type="button" class="cp-tb-office-tip-btn" id="btn-tb-clip-compress">压剪贴板图</button>
+         </div>`
+      : '';
 
   if (filtered.length === 0) {
-    return `<div class="cp-card" style="text-align:center;padding:18px 12px;color:var(--cp-ink-2);font-size:11.5px;">
+    return `${officeTipHtml}<div class="cp-card" style="text-align:center;padding:18px 12px;color:var(--cp-ink-2);font-size:11.5px;">
       ${
-        toolboxSort === 'installed' && !q
-          ? '还没有领用小道具，切到「热门」挑一件放上桌面吧～'
-          : `没找到和「${esc(q)}」相关的道具，试试搜“旅行”“天气”或“倒计时”`
+        toolboxCategory === 'installed' && !q
+          ? '还没有领用小道具，切到「全部」挑一件放上桌面吧～'
+          : `没找到和「${esc(q)}」相关的道具，试试搜“旅行”“算账”或“压图”`
       }
     </div>`;
   }
 
-  return filtered
+  const cardsHtml = filtered
     .map((item, idx) => {
       const isEquipped = pluginSnapshot.enabled.includes(item.id);
       const faultReason = pluginSnapshot.faulted[item.id];
@@ -2654,61 +2566,205 @@ function buildToolboxListHtml(): string {
           item.version &&
           installedOta.version !== item.version,
       );
-      const rankNum = showTopBadges && idx < 3 ? idx + 1 : 0;
-      const activeCats = pluginStats[item.id]?.activeCats || 0;
-      const isNewTool = (TOOLBOX_CURATED_NEW_ORDER[item.id] || 0) >= 90;
-      const cleanBadge = (raw: string): string => {
-        if (/热更|OTA/i.test(raw)) return '焕新推荐';
-        if (/云端/.test(raw)) return '新上架';
-        return raw;
-      };
-      const popularityText = hasOtaUpdate
-        ? `有新版可刷新体验`
-        : formatPopularityBadge(activeCats, isNewTool);
+      const shortSub = getToolboxShortSubtitle(item);
+      const focusBadge = !toolboxReorderMode ? getToolboxFocusBadge(item.id) : null;
+      const canClickCard = !toolboxReorderMode && isEquipped && !faultReason && !isBusy;
+      const isFirst = idx === 0;
+      const isLast = idx === filtered.length - 1;
+
+      const rightControlsHtml = toolboxReorderMode
+        ? `<div class="cp-tool-order-acts">
+             <button type="button" class="cp-order-icon-btn" data-order-top="${esc(item.id)}" title="置顶到第 1 位" aria-label="置顶到第 1 位" ${isFirst ? 'disabled' : ''}>${TB_TOP_ICON}</button>
+             <button type="button" class="cp-order-icon-btn" data-order-up="${esc(item.id)}" title="上移一位" aria-label="上移一位" ${isFirst ? 'disabled' : ''}>${TB_UP_ICON}</button>
+             <button type="button" class="cp-order-icon-btn" data-order-down="${esc(item.id)}" title="下移一位" aria-label="下移一位" ${isLast ? 'disabled' : ''}>${TB_DOWN_ICON}</button>
+           </div>`
+        : `<div class="cp-tool-acts">
+             ${
+               faultReason
+                 ? `<button type="button" class="cp-tool-open-btn" data-recover-plugin="${esc(item.id)}">恢复</button>
+                    <button type="button" class="cp-tool-remove-btn" data-disable-plugin="${esc(item.id)}" title="收起道具" aria-label="收起道具">${TB_REMOVE_ICON}</button>`
+                 : isEquipped
+                   ? hasOtaUpdate
+                     ? `<button type="button" class="cp-tool-claim-btn" data-upgrade-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>${isBusy ? '更新中…' : '更新'}</button>
+                        <button type="button" class="cp-tool-remove-btn" data-disable-plugin="${esc(item.id)}" title="收起道具" aria-label="收起道具" ${isBusy ? 'disabled' : ''}>${TB_REMOVE_ICON}</button>`
+                     : `<button type="button" class="cp-tool-open-btn" data-open-plugin-btn="${esc(item.id)}">打开</button>
+                        <button type="button" class="cp-tool-remove-btn" data-disable-plugin="${esc(item.id)}" title="收起道具" aria-label="收起道具" ${isBusy ? 'disabled' : ''}>${TB_REMOVE_ICON}</button>`
+                   : `<button type="button" class="cp-tool-claim-btn" data-enable-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>${isBusy ? '领用中…' : '领用'}</button>`
+             }
+           </div>`;
 
       return `
-        <div class="cp-tool-card ${isEquipped ? 'is-equipped' : ''} ${faultReason ? 'is-faulted' : ''} ${rankNum > 0 ? 'has-rank' : ''}">
-          ${rankNum > 0 ? `<span class="cp-rank-badge r${rankNum}">TOP ${rankNum}</span>` : ''}
-          <div class="cp-tool-head">
-            <span class="cp-tool-icon">${getToolIconSvg(item.iconKey)}</span>
-            <div class="cp-tool-meta">
-              <div class="cp-tool-title-row">
-                <strong>${esc(item.name)}</strong>
-                <span class="cp-breed-pill">${esc(cleanBadge(item.badge))}</span>
-              </div>
-              <div class="cp-tool-desc">${esc(item.subtitle)}</div>
-            </div>
-          </div>
+        <div class="cp-tool-card is-compact ${isEquipped ? 'is-equipped' : ''} ${faultReason ? 'is-faulted' : ''} ${toolboxReorderMode ? 'is-reordering' : ''} ${canClickCard ? 'is-clickable' : ''}" data-tool-id="${esc(item.id)}" ${toolboxReorderMode ? `data-reorder-id="${esc(item.id)}"` : ''} ${canClickCard ? `data-open-plugin-card="${esc(item.id)}"` : ''}>
           ${
-            faultReason
-              ? `<div style="font-size:10.5px;color:var(--cp-red);line-height:1.4;">已隔离保护主猫：${esc(faultReason)}</div>`
+            toolboxReorderMode
+              ? `<span class="cp-drag-handle" data-drag-handle="${esc(item.id)}" title="按住上下拖拽调整顺序" aria-label="拖拽排序">${TB_GRIP_ICON}</span>`
               : ''
           }
-          <div class="cp-tool-foot">
-            <span class="cp-tool-size">${esc(popularityText)}</span>
-            <div class="cp-tool-acts">
-              ${
-                faultReason
-                  ? `<button type="button" class="cp-btn cp-tool-act-btn" data-recover-plugin="${esc(item.id)}">恢复</button>
-                     <button type="button" class="cp-btn cp-tool-act-btn" data-disable-plugin="${esc(item.id)}">收起</button>`
-                  : isEquipped
-                    ? hasOtaUpdate
-                      ? `<button type="button" class="cp-btn primary cp-tool-act-btn" data-upgrade-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>${isBusy ? '更新中…' : '更新'}</button>
-                         <button type="button" class="cp-btn cp-tool-act-btn" data-disable-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>收起</button>`
-                      : `<button type="button" class="cp-btn primary cp-tool-act-btn" data-open-plugin-btn="${esc(item.id)}">打开</button>
-                         <button type="button" class="cp-btn cp-tool-act-btn" data-disable-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>收起</button>`
-                    : `<button type="button" class="cp-btn primary cp-tool-act-btn" data-enable-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>${isBusy ? '装入中…' : '+ 领上桌面'}</button>`
-              }
+          <span class="cp-tool-icon-wrap">
+            <span class="cp-tool-icon">${getToolIconSvg(item.iconKey)}</span>
+            ${isEquipped ? '<span class="cp-tool-equipped-dot" aria-hidden="true"></span>' : ''}
+          </span>
+          <div class="cp-tool-meta">
+            <div class="cp-tool-title-row">
+              <strong>${esc(item.name)}</strong>
+              ${focusBadge ? `<span class="cp-tool-tag">${esc(focusBadge)}</span>` : ''}
             </div>
+            ${
+              faultReason
+                ? `<div class="cp-tool-desc is-fault" title="${esc(faultReason)}">已隔离保护主猫</div>`
+                : `<div class="cp-tool-desc" title="${esc(item.subtitle)}">${esc(shortSub)}</div>`
+            }
           </div>
+          ${rightControlsHtml}
         </div>`;
     })
     .join('');
+
+  return `${officeTipHtml}${cardsHtml}`;
+}
+
+function wireToolboxDragReorder(container: HTMLElement): void {
+  if (!toolboxReorderMode) return;
+  container.querySelectorAll<HTMLElement>('[data-drag-handle]').forEach((handle) => {
+    handle.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0) return;
+      const dragId = handle.dataset.dragHandle || '';
+      if (!dragId) return;
+      const card = handle.closest<HTMLElement>('[data-reorder-id]');
+      if (!card) return;
+
+      ev.preventDefault();
+      const startY = ev.clientY;
+      let dragging = false;
+      let targetId = '';
+      let dropPos: 'before' | 'after' = 'before';
+
+      const clearIndicators = () => {
+        container.querySelectorAll<HTMLElement>('[data-reorder-id]').forEach((el) => {
+          el.classList.remove('is-drop-before', 'is-drop-after');
+        });
+      };
+
+      const onMove = (moveEv: PointerEvent) => {
+        if (!dragging && Math.abs(moveEv.clientY - startY) < 4) return;
+        if (!dragging) {
+          dragging = true;
+          card.classList.add('is-dragging');
+          document.body.style.cursor = 'grabbing';
+        }
+        clearIndicators();
+        targetId = '';
+        const cards = Array.from(container.querySelectorAll<HTMLElement>('[data-reorder-id]'));
+        for (const candidate of cards) {
+          const cid = candidate.dataset.reorderId || '';
+          if (!cid || cid === dragId) continue;
+          const rect = candidate.getBoundingClientRect();
+          if (moveEv.clientY >= rect.top - 4 && moveEv.clientY <= rect.bottom + 4) {
+            targetId = cid;
+            dropPos = moveEv.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+            candidate.classList.add(dropPos === 'before' ? 'is-drop-before' : 'is-drop-after');
+            break;
+          }
+        }
+        if (!targetId && cards.length > 1) {
+          const first = cards[0];
+          const last = cards[cards.length - 1];
+          const firstRect = first.getBoundingClientRect();
+          const lastRect = last.getBoundingClientRect();
+          if (moveEv.clientY < firstRect.top && first.dataset.reorderId !== dragId) {
+            targetId = first.dataset.reorderId || '';
+            dropPos = 'before';
+            first.classList.add('is-drop-before');
+          } else if (moveEv.clientY > lastRect.bottom && last.dataset.reorderId !== dragId) {
+            targetId = last.dataset.reorderId || '';
+            dropPos = 'after';
+            last.classList.add('is-drop-after');
+          }
+        }
+      };
+
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove, true);
+        window.removeEventListener('pointerup', onUp, true);
+        window.removeEventListener('pointercancel', onUp, true);
+        document.body.style.cursor = '';
+        card.classList.remove('is-dragging');
+        clearIndicators();
+        if (dragging && targetId && targetId !== dragId) {
+          const catalogIds = buildMergedToolboxCatalog(pluginSnapshot).map((x) => x.id);
+          const curOrder = resolveEffectiveToolboxOrder(catalogIds, toolboxCustomOrder);
+          const nextOrder = reorderToolboxItem(curOrder, dragId, targetId, dropPos);
+          commitToolboxOrder(nextOrder);
+        }
+      };
+
+      window.addEventListener('pointermove', onMove, true);
+      window.addEventListener('pointerup', onUp, true);
+      window.addEventListener('pointercancel', onUp, true);
+    });
+  });
 }
 
 function wireToolboxCardEvents(container: HTMLElement): void {
+  container.querySelector<HTMLButtonElement>('#btn-tb-clip-compress')?.addEventListener('click', () => {
+    void runClipboardImageCompress({
+      onNotify: (msg) => showToast(msg),
+      isMuted: () => Boolean(settings.soundMuted),
+    });
+  });
+
+  if (toolboxReorderMode) {
+    const getCurOrder = () => {
+      const catalogIds = buildMergedToolboxCatalog(pluginSnapshot).map((x) => x.id);
+      return resolveEffectiveToolboxOrder(catalogIds, toolboxCustomOrder);
+    };
+
+    container.querySelectorAll<HTMLButtonElement>('[data-order-top]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.orderTop || '';
+        if (!id) return;
+        commitToolboxOrder(moveToolboxItemToTop(getCurOrder(), id));
+      });
+    });
+
+    container.querySelectorAll<HTMLButtonElement>('[data-order-up]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.orderUp || '';
+        if (!id) return;
+        commitToolboxOrder(moveToolboxItemByOffset(getCurOrder(), id, -1));
+      });
+    });
+
+    container.querySelectorAll<HTMLButtonElement>('[data-order-down]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.orderDown || '';
+        if (!id) return;
+        commitToolboxOrder(moveToolboxItemByOffset(getCurOrder(), id, 1));
+      });
+    });
+
+    wireToolboxDragReorder(container);
+    return;
+  }
+
+  container.querySelectorAll<HTMLElement>('[data-open-plugin-card]').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement | null)?.closest('button')) return;
+      const id = card.dataset.openPluginCard || '';
+      if (!id) return;
+      trackEvent('plugin_open', { pluginId: id });
+      activePluginId = id;
+      activeView = 'plugin';
+      renderView();
+    });
+  });
+
   container.querySelectorAll<HTMLButtonElement>('[data-enable-plugin]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
       const id = btn.dataset.enablePlugin || '';
       if (!id || busyPluginId) return;
       busyPluginId = id;
@@ -2721,10 +2777,10 @@ function wireToolboxCardEvents(container: HTMLElement): void {
           playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
           activePluginId = id;
           activeView = 'plugin';
-          showToast('道具已领上桌面，立刻试试看吧！');
+          showToast('道具已领用，立刻试试看吧！');
         }
       } catch (err) {
-        showToast(`领取失败：${String(err)}`, true);
+        showToast(`领用失败：${String(err)}`, true);
       } finally {
         busyPluginId = null;
         renderView();
@@ -2733,7 +2789,8 @@ function wireToolboxCardEvents(container: HTMLElement): void {
   });
 
   container.querySelectorAll<HTMLButtonElement>('[data-upgrade-plugin]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
       const id = btn.dataset.upgradePlugin || '';
       if (!id || busyPluginId) return;
       busyPluginId = id;
@@ -2747,7 +2804,7 @@ function wireToolboxCardEvents(container: HTMLElement): void {
           playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
           activePluginId = id;
           activeView = 'plugin';
-          showToast(`道具已免重装热升级至新版！`);
+          showToast('道具已升级至新版！');
         }
       } catch (err) {
         showToast(`升级失败：${String(err)}`, true);
@@ -2759,7 +2816,8 @@ function wireToolboxCardEvents(container: HTMLElement): void {
   });
 
   container.querySelectorAll<HTMLButtonElement>('[data-open-plugin-btn]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
       const id = btn.dataset.openPluginBtn || '';
       if (!id) return;
       trackEvent('plugin_open', { pluginId: id });
@@ -2770,7 +2828,8 @@ function wireToolboxCardEvents(container: HTMLElement): void {
   });
 
   container.querySelectorAll<HTMLButtonElement>('[data-disable-plugin]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
       const id = btn.dataset.disablePlugin || '';
       if (!id || busyPluginId) return;
       busyPluginId = id;
@@ -2796,7 +2855,8 @@ function wireToolboxCardEvents(container: HTMLElement): void {
   });
 
   container.querySelectorAll<HTMLButtonElement>('[data-recover-plugin]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
       const id = btn.dataset.recoverPlugin || '';
       if (!id) return;
       try {
@@ -2818,64 +2878,107 @@ function renderToolboxListOnly(): void {
   wireToolboxCardEvents(host);
 }
 
-function renderToolboxView(): void {
-  ensurePluginStatsLoaded();
-  const activePluginStripsHtml = pluginSnapshot.enabled
-    .map((id) => {
-      if (pluginSnapshot.faulted[id]) return '';
-      const mod = pluginRuntime.getLoaded(id);
-      if (!mod) return '';
-      return (
-        pluginRuntime.safeRenderStrip(mod, createPluginHost(id), (pid, reason) => {
-          void handlePluginFault(pid, reason);
-        }) || ''
-      );
-    })
-    .filter(Boolean)
-    .join('');
+function collectActiveToolboxStrips(): Array<{ id: string; html: string; hasCustomBind: boolean }> {
+  const out: Array<{ id: string; html: string; hasCustomBind: boolean }> = [];
+  for (const id of pluginSnapshot.enabled) {
+    if (pluginSnapshot.faulted[id]) continue;
+    const mod = pluginRuntime.getLoaded(id);
+    if (!mod) continue;
+    const raw = pluginRuntime.safeRenderStrip(mod, createPluginHost(id), (pid, reason) => {
+      void handlePluginFault(pid, reason);
+    });
+    if (!raw || !raw.trim()) continue;
+    const trimmed = raw.trim();
+    const html = trimmed.includes('cp-plugin-strip')
+      ? trimmed
+      : `<div class="cp-plugin-strip" data-open-plugin="${esc(id)}">
+           <div class="cp-plugin-strip-main">
+             <span class="cp-plugin-strip-text">${esc(trimmed)}</span>
+           </div>
+           <span class="cp-plugin-strip-cta">打开 ›</span>
+         </div>`;
+    out.push({ id, html, hasCustomBind: typeof mod.bindStatusStrip === 'function' });
+  }
+  return out;
+}
 
-  const curMonthSavings = getCurrentMonthSavings();
-  const showSavingsNudge = shouldShowSavingsReportNudge(curMonthSavings);
-  const estYuan = estimateMonthlySavingsYuan(curMonthSavings);
+function renderToolboxView(): void {
+  const catalog = buildMergedToolboxCatalog(pluginSnapshot);
+  const totalCount = catalog.length;
+  const enabledCount = catalog.filter((item) => pluginSnapshot.enabled.includes(item.id)).length;
+  const activeStrips = toolboxReorderMode ? [] : collectActiveToolboxStrips();
+  const safeStripIdx = activeStrips.length > 0 ? toolboxStripIndex % activeStrips.length : 0;
+  const currentStrip = activeStrips[safeStripIdx] || null;
+
+  const mountedBarHtml = currentStrip
+    ? toolboxStripCollapsed
+      ? `<div class="cp-desk-mounted-collapsed" id="cp-desk-mounted-wrap">
+           <button type="button" class="cp-strip-expand-btn" id="btn-strip-expand">已收起 ${activeStrips.length} 条桌宠动态 ▾</button>
+         </div>`
+      : `<div class="cp-desk-mounted-wrap" id="cp-desk-mounted-wrap">
+           <div class="cp-desk-mounted-slot">${currentStrip.html}</div>
+           ${
+             activeStrips.length > 1
+               ? `<button type="button" class="cp-strip-cycle-btn" id="btn-strip-cycle" title="切换下一条动态">${safeStripIdx + 1}/${activeStrips.length} ▾</button>
+                  <button type="button" class="cp-strip-hide-btn" id="btn-strip-collapse" title="收起动态条" aria-label="收起动态条">×</button>`
+               : ''
+           }
+         </div>`
+    : '';
 
   bodyEl.innerHTML = `
-    ${
-      showSavingsNudge
-        ? `<div class="cp-solo-banner" id="cp-tb-savings-banner">
-             <span style="font-size:11px;font-weight:700;color:var(--cp-ink);">本月已离线处理 ${curMonthSavings.filesProcessed} 个文件 · 预计省 ¥${estYuan}</span>
-             <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
-               <button type="button" class="cp-as-btn" id="btn-tb-savings-card">出战报卡</button>
-               <button type="button" class="cp-as-close" id="btn-tb-savings-dismiss" aria-label="收起">×</button>
-             </div>
-           </div>`
-        : ''
-    }
-
-    <div class="cp-tb-search">
-      ${ATELIER_ICONS.search}
-      <input id="cp-tb-search-input" type="text" value="${esc(toolboxQuery)}" placeholder="搜道具，如 倒计时、旅行、天气…" />
-      ${toolboxQuery ? `<button type="button" class="cp-tb-clear" id="cp-tb-clear-btn" title="清空搜索">×</button>` : ''}
-    </div>
-
-    <div class="cp-tb-sort-row">
-      <div class="cp-tb-sort-pills">
-        <button type="button" class="cp-sort-pill ${toolboxSort === 'hot' ? 'active' : ''}" data-tb-sort="hot">热门</button>
-        <button type="button" class="cp-sort-pill ${toolboxSort === 'new' ? 'active' : ''}" data-tb-sort="new">最新</button>
-        <button type="button" class="cp-sort-pill ${toolboxSort === 'installed' ? 'active' : ''}" data-tb-sort="installed">已领用 (${pluginSnapshot.enabled.length})</button>
+    <div class="cp-tb-head">
+      <div class="cp-tb-topbar">
+        <div class="cp-tb-search ${toolboxReorderMode ? 'is-disabled' : ''}">
+          ${ATELIER_ICONS.search}
+          <input id="cp-tb-search-input" type="text" value="${esc(toolboxReorderMode ? '' : toolboxQuery)}" placeholder="${toolboxReorderMode ? '整理排序中…' : '搜道具…'}" ${toolboxReorderMode ? 'disabled' : ''} />
+          ${!toolboxReorderMode && toolboxQuery ? `<button type="button" class="cp-tb-clear" id="cp-tb-clear-btn" title="清空搜索">×</button>` : ''}
+        </div>
+        <button type="button" class="cp-tb-arrange-btn ${toolboxReorderMode ? 'is-active' : ''}" id="btn-tb-arrange">
+          ${toolboxReorderMode ? '完成' : `${TB_ARRANGE_ICON}<span>整理</span>`}
+        </button>
       </div>
-      <button type="button" class="cp-link-btn" id="btn-tb-clip-compress" style="font-size:10.5px;">压剪贴板图</button>
+
+      ${
+        toolboxReorderMode
+          ? `<div class="cp-tb-reorder-bar">
+               <span class="cp-tb-reorder-hint">拖抓手或点按钮调顺序</span>
+               <button type="button" class="cp-link-btn" id="btn-tb-reset-order" style="font-size:11px;">恢复默认</button>
+             </div>`
+          : `<div class="cp-tb-filter-row" role="tablist" aria-label="道具意图分类">
+               <button type="button" class="cp-sort-pill ${toolboxCategory === 'all' ? 'active' : ''}" data-tb-cat="all">全部(${totalCount})</button>
+               <button type="button" class="cp-sort-pill ${toolboxCategory === 'installed' ? 'active' : ''}" data-tb-cat="installed">已领用(${enabledCount})</button>
+               <button type="button" class="cp-sort-pill ${toolboxCategory === 'companion' ? 'active' : ''}" data-tb-cat="companion">摸鱼陪伴</button>
+               <button type="button" class="cp-sort-pill ${toolboxCategory === 'share' ? 'active' : ''}" data-tb-cat="share">晒图算账</button>
+               <button type="button" class="cp-sort-pill ${toolboxCategory === 'office' ? 'active' : ''}" data-tb-cat="office">办公文件</button>
+             </div>`
+      }
     </div>
 
-    ${
-      activePluginStripsHtml
-        ? `<div class="cp-desk-mounted-wrap" id="cp-desk-mounted-wrap">${activePluginStripsHtml}</div>`
-        : ''
-    }
+    ${mountedBarHtml}
 
-    <div id="cp-tb-list-host" style="display:flex;flex-direction:column;gap:9px;">
+    <div id="cp-tb-list-host" class="cp-tb-list-host">
       ${buildToolboxListHtml()}
     </div>
   `;
+
+  document.getElementById('btn-tb-arrange')?.addEventListener('click', () => {
+    if (!toolboxReorderMode) {
+      toolboxReorderMode = true;
+      toolboxCategory = 'all';
+      toolboxQuery = '';
+    } else {
+      toolboxReorderMode = false;
+    }
+    renderToolboxView();
+  });
+
+  document.getElementById('btn-tb-reset-order')?.addEventListener('click', () => {
+    toolboxCustomOrder = null;
+    clearCustomToolboxOrder();
+    showToast('已恢复默认排序');
+    renderToolboxView();
+  });
 
   const searchInp = document.getElementById('cp-tb-search-input') as HTMLInputElement | null;
   searchInp?.addEventListener('input', () => {
@@ -2915,52 +3018,46 @@ function renderToolboxView(): void {
     renderToolboxView();
   });
 
-  bodyEl.querySelectorAll<HTMLButtonElement>('[data-tb-sort]').forEach((btn) => {
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-tb-cat]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      toolboxSort = (btn.dataset.tbSort as 'hot' | 'new' | 'installed') || 'hot';
+      toolboxCategory = (btn.dataset.tbCat as ToolboxCategoryId) || 'all';
       renderToolboxView();
     });
   });
 
-  document.getElementById('btn-tb-savings-card')?.addEventListener('click', () => {
-    void triggerSavingsReportPoster();
+  document.getElementById('btn-strip-cycle')?.addEventListener('click', () => {
+    if (activeStrips.length > 1) {
+      toolboxStripIndex = (safeStripIdx + 1) % activeStrips.length;
+      renderToolboxView();
+    }
   });
-  document.getElementById('btn-tb-savings-dismiss')?.addEventListener('click', () => {
-    dismissSavingsReportNudge();
+  document.getElementById('btn-strip-collapse')?.addEventListener('click', () => {
+    toolboxStripCollapsed = true;
     renderToolboxView();
   });
-  document.getElementById('btn-tb-clip-compress')?.addEventListener('click', () => {
-    void runClipboardImageCompress({
-      onNotify: (msg) => showToast(msg),
-      isMuted: () => Boolean(settings.soundMuted),
-    });
+  document.getElementById('btn-strip-expand')?.addEventListener('click', () => {
+    toolboxStripCollapsed = false;
+    renderToolboxView();
   });
 
-  document.getElementById('btn-sync-catalog')?.addEventListener('click', async () => {
-    try {
-      pluginSnapshot = await syncPluginCatalog();
-      pluginStatsLoadedAt = 0;
-      ensurePluginStatsLoaded();
-      showToast('百宝箱已同步最新道具 ✓');
-    } catch {
-      showToast('当前百宝箱已是最新 ✓');
-    }
-    renderView();
-  });
-
-  // Bind enabled daily tool quick strips at top of Toolbox
+  // Bind only the single currently visible mounted strip
   const mountedWrap = document.getElementById('cp-desk-mounted-wrap');
-  if (mountedWrap) {
-    for (const id of pluginSnapshot.enabled) {
-      if (pluginSnapshot.faulted[id]) continue;
-      const mod = pluginRuntime.getLoaded(id);
-      if (mod?.bindStatusStrip) {
-        try {
-          mod.bindStatusStrip(mountedWrap, createPluginHost(id));
-        } catch (err) {
-          void handlePluginFault(id, `状态条交互异常：${String(err)}`);
-        }
+  if (mountedWrap && currentStrip && !toolboxStripCollapsed) {
+    const mod = pluginRuntime.getLoaded(currentStrip.id);
+    if (mod?.bindStatusStrip) {
+      try {
+        mod.bindStatusStrip(mountedWrap, createPluginHost(currentStrip.id));
+      } catch (err) {
+        void handlePluginFault(currentStrip.id, `状态条交互异常：${String(err)}`);
       }
+    } else {
+      mountedWrap
+        .querySelector<HTMLElement>(`[data-open-plugin="${currentStrip.id}"]`)
+        ?.addEventListener('click', () => {
+          activePluginId = currentStrip.id;
+          activeView = 'plugin';
+          renderView();
+        });
     }
   }
 
@@ -3001,6 +3098,9 @@ function renderView(): void {
   prog = loadProgression();
   const switchedView = lastRenderedView !== activeView;
   lastRenderedView = activeView;
+  if (switchedView && activeView !== 'toolbox' && toolboxReorderMode) {
+    toolboxReorderMode = false;
+  }
   renderChrome();
   renderAutostartNudge();
   if (activeView === 'friends') renderFriendsHub();
@@ -3220,7 +3320,7 @@ async function boot(): Promise<void> {
     void invoke<string | null>('social_check_clipboard_invite').catch(() => null);
   });
 
-  const [ver, loaded, cachedUpdate, hotHealthy, pack, snap] = await Promise.all([
+  const [ver, loaded, cachedUpdate, hotHealthy, pack, snap, hydratedOrder] = await Promise.all([
     invoke<string>('get_app_version').catch(() => ''),
     invoke<Partial<AppSettings>>('get_settings').catch(() => null),
     invoke<UpdateInfo | null>('get_cached_update_info').catch(() => null),
@@ -3229,6 +3329,7 @@ async function boot(): Promise<void> {
       .catch(() => null),
     getHotContentPack().catch(() => null),
     getPluginSystemSnapshot().catch(() => null),
+    hydrateCustomToolboxOrderFromKv().catch(() => null),
   ]);
 
   if (ver) versionLabel.textContent = `摸摸鱼 v${ver}`;
@@ -3237,6 +3338,7 @@ async function boot(): Promise<void> {
   if (hotHealthy) hotStatus = hotHealthy;
   if (pack) hotContentPack = pack;
   if (snap) pluginSnapshot = snap;
+  if (hydratedOrder && hydratedOrder.length > 0) toolboxCustomOrder = hydratedOrder;
 
   try {
     const pendingPid = window.localStorage.getItem(PLUGIN_PENDING_OPEN_KEY);

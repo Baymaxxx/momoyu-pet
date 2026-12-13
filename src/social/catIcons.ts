@@ -259,9 +259,17 @@ export function renderCatPortraitSvg(breedId: string | undefined, size = 44, col
   const b = getBreedMeta(breedId);
   const customThumb = isCustomCatId(breedId) ? getCustomCatThumb() : null;
   const imgUrl = customThumb || ATELIER_CAT_ART[b.id] || ATELIER_CAT_ART.ragdoll;
+  const isDarkCoat = !customThumb && (b.id === 'black' || b.id === 'tuxedo');
+  const cls = [
+    'cp-cat-portrait',
+    isDarkCoat ? 'is-dark-coat' : '',
+    customThumb ? 'is-custom' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
   const imgStyle = customThumb
-    ? `width:${size}px;height:${size}px;object-fit:cover;border-radius:50%;display:block;pointer-events:none;user-select:none;filter:drop-shadow(0 2px 3px rgba(58,38,20,0.12));`
-    : `width:${size}px;height:${size}px;object-fit:contain;display:block;pointer-events:none;user-select:none;filter:drop-shadow(0 2px 3px rgba(58,38,20,0.12));`;
+    ? `width:${size}px;height:${size}px;object-fit:cover;border-radius:50%;display:block;pointer-events:none;user-select:none;`
+    : `width:${size}px;height:${size}px;object-fit:contain;display:block;pointer-events:none;user-select:none;`;
   const collarHex: Record<string, string> = {
     red: '#e46835',
     blue: '#3b8df5',
@@ -269,9 +277,10 @@ export function renderCatPortraitSvg(breedId: string | undefined, size = 44, col
     green: '#2c8f5d',
   };
   const strap = collarHex[collarColor] || (collarColor.startsWith('#') ? collarColor : '');
+  const bellSize = Math.max(6, Math.min(9, Math.round(size * 0.19)));
   const bellDot =
     strap && size >= 28
-      ? `<span style="position:absolute;bottom:1px;left:50%;transform:translateX(-50%);width:${Math.max(6, Math.round(size * 0.19))}px;height:${Math.max(6, Math.round(size * 0.19))}px;border-radius:50%;background:${strap};border:1.5px solid #faf6ef;box-shadow:0 1px 3px rgba(45,28,14,0.28);pointer-events:none;"></span>`
+      ? `<span class="cp-cat-bell-dot" style="position:absolute;bottom:1px;left:50%;transform:translateX(-50%);width:${bellSize}px;height:${bellSize}px;border-radius:50%;background:${strap};border:1.5px solid var(--cp-avatar-bell-rim, var(--cp-card, #faf6ef));box-shadow:0 1px 3px rgba(45,28,14,0.28);pointer-events:none;z-index:2;"></span>`
       : '';
-  return `<span style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;flex-shrink:0;vertical-align:middle;" aria-hidden="true"><img src="${imgUrl}" alt="" width="${size}" height="${size}" draggable="false" style="${imgStyle}"/>${bellDot}</span>`;
+  return `<span class="${cls}" data-breed="${b.id}" style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:50%;flex-shrink:0;vertical-align:middle;" aria-hidden="true"><img src="${imgUrl}" alt="" width="${size}" height="${size}" draggable="false" class="cp-cat-portrait-img" style="${imgStyle}"/>${bellDot}</span>`;
 }

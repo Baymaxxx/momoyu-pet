@@ -1,0 +1,186 @@
+#!/usr/bin/env node
+/**
+ * Unit tests for Momoyu Toolbox High-Density UX, Custom Order Persistence, and Cat Avatar Portrait HTML:
+ * - src/plugins/toolboxOrder.ts
+ * - src/social/catIcons.ts
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const require = createRequire(path.join(repoRoot, 'package.json'));
+const esbuild = require('esbuild');
+
+async function loadTsModule(relPath) {
+  const res = await esbuild.build({
+    entryPoints: [path.join(repoRoot, relPath)],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    loader: { '.webp': 'dataurl' },
+    plugins: [
+      {
+        name: 'stub-tauri-and-plugins',
+        setup(build) {
+          build.onResolve({ filter: /^@tauri-apps\/api\/|^\.\/(workdayMoneyDrawerPlugin|roomLayoutSimPlugin|catHabitRpgPlugin|warmReceiptMakerPlugin|warmCardStudioPlugin|travelFrogPlugin|lunchWheelPlugin|focusTimerPlugin|catImageStudioPlugin|paperPdfWorkshopPlugin)$/ }, (args) => ({
+            path: args.path,
+            namespace: 'stub',
+          }));
+          build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
+            contents:
+              'export const invoke = async () => null; export const listen = async () => () => {}; export const emit = async () => {}; export default { id: "stub", version: "1.0.0", renderView() {} };',
+            loader: 'js',
+          }));
+        },
+      },
+    ],
+  });
+  const code = res.outputFiles[0].text;
+  const dataUrl = `data:text/javascript;base64,${Buffer.from(code, 'utf8').toString('base64')}`;
+  return import(dataUrl);
+}
+
+function installLocalStorageMock() {
+  const map = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: (k) => map.delete(k),
+      clear: () => map.clear(),
+    },
+  };
+  globalThis.localStorage = globalThis.window.localStorage;
+  return map;
+}
+
+test('TOOLBOX_DEFAULT_ORDER hard-locks top 3 and deterministically appends unknown plugins at the tail', async () => {
+  installLocalStorageMock();
+  const mod = await loadTsModule('src/plugins/toolboxOrder.ts');
+
+  assert.equal(mod.TOOLBOX_DEFAULT_ORDER.length, 13);
+  assert.deepEqual(mod.TOOLBOX_DEFAULT_ORDER.slice(0, 3), [
+    'travel-frog',
+    'offwork-clock',
+    'workday-money-drawer',
+  ]);
+
+  // Input catalog in arbitrary scrambled order + 2 unknown future tools
+  const scrambled = [
+    'future-alpha',
+    'desk-calendar',
+    'paper-pdf-workshop',
+    'workday-money-drawer',
+    'cat-image-studio',
+    'offwork-clock',
+    'travel-frog',
+    'future-beta',
+    'focus-timer',
+    'lunch-wheel',
+    'cat-habit-rpg',
+    'warm-receipt-maker',
+    'warm-card-studio',
+    'room-layout-sim',
+    'desk-weather',
+  ];
+  const resolved = mod.resolveEffectiveToolboxOrder(scrambled, null);
+  assert.deepEqual(resolved.slice(0, 3), ['travel-frog', 'offwork-clock', 'workday-money-drawer']);
+  assert.deepEqual(resolved.slice(-2), ['future-alpha', 'future-beta']);
+});
+
+test('5 intent categories partition all 13 tools cleanly with concise subtitles and <=4 focus badges', async () => {
+  installLocalStorageMock();
+  const mod = await loadTsModule('src/plugins/toolboxOrder.ts');
+
+  const companion = mod.TOOLBOX_CATEGORY_MAP.companion;
+  const share = mod.TOOLBOX_CATEGORY_MAP.share;
+  const office = mod.TOOLBOX_CATEGORY_MAP.office;
+  assert.equal(companion.length, 6);
+  assert.equal(share.length, 5);
+  assert.equal(office.length, 2);
+
+  const union = new Set([...companion, ...share, ...office]);
+  assert.equal(union.size, 13);
+  for (const id of mod.TOOLBOX_DEFAULT_ORDER) {
+    assert.equal(union.has(id), true, `missing category mapping for ${id}`);
+    assert.ok(mod.TOOLBOX_SHORT_SUBTITLES[id], `missing short subtitle for ${id}`);
+  }
+
+  const badgeCount = Object.keys(mod.TOOLBOX_FOCUS_BADGES).length;
+  assert.ok(badgeCount >= 1 && badgeCount <= 4, `expected 1..4 focus badges, got ${badgeCount}`);
+
+  assert.equal(mod.matchesToolboxCategory('travel-frog', 'companion', []), true);
+  assert.equal(mod.matchesToolboxCategory('travel-frog', 'office', []), false);
+  assert.equal(mod.matchesToolboxCategory('cat-image-studio', 'office', []), true);
+  assert.equal(mod.matchesToolboxCategory('cat-image-studio', 'installed', ['cat-image-studio']), true);
+  assert.equal(mod.matchesToolboxCategory('cat-image-studio', 'installed', []), false);
+});
+
+test('custom reorder operations (top / up / down / drag) and persistence merge cleanly across restarts', async () => {
+  const store = installLocalStorageMock();
+  const mod = await loadTsModule('src/plugins/toolboxOrder.ts');
+
+  const base = [...mod.TOOLBOX_DEFAULT_ORDER];
+  const topped = mod.moveToolboxItemToTop(base, 'cat-image-studio');
+  assert.equal(topped[0], 'cat-image-studio');
+  assert.equal(topped[1], 'travel-frog');
+
+  const movedDown = mod.moveToolboxItemByOffset(topped, 'cat-image-studio', 1);
+  assert.equal(movedDown[0], 'travel-frog');
+  assert.equal(movedDown[1], 'cat-image-studio');
+
+  const movedUp = mod.moveToolboxItemByOffset(movedDown, 'cat-image-studio', -1);
+  assert.equal(movedUp[0], 'cat-image-studio');
+
+  // Edge bounds are no-ops
+  assert.deepEqual(mod.moveToolboxItemByOffset(movedUp, 'cat-image-studio', -1), movedUp);
+  assert.deepEqual(mod.moveToolboxItemByOffset(movedUp, movedUp[movedUp.length - 1], 1), movedUp);
+
+  // Drag reorder before / after
+  const dragged = mod.reorderToolboxItem(movedUp, 'desk-calendar', 'offwork-clock', 'before');
+  assert.equal(dragged.indexOf('desk-calendar'), dragged.indexOf('offwork-clock') - 1);
+
+  const draggedAfter = mod.reorderToolboxItem(dragged, 'travel-frog', 'workday-money-drawer', 'after');
+  assert.equal(draggedAfter.indexOf('travel-frog'), draggedAfter.indexOf('workday-money-drawer') + 1);
+
+  // Persist to momoyu_toolbox_custom_order_v1
+  mod.saveCustomToolboxOrder(draggedAfter);
+  assert.ok(store.has('momoyu_toolbox_custom_order_v1'));
+  const reloaded = mod.loadCustomToolboxOrder();
+  assert.deepEqual(reloaded, draggedAfter);
+
+  // Merge when catalog removes an obsolete item and adds a new item
+  const nextCatalogIds = [...base.filter((x) => x !== 'desk-weather'), 'brand-new-tool'];
+  const merged = mod.resolveEffectiveToolboxOrder(nextCatalogIds, reloaded);
+  assert.equal(merged.includes('desk-weather'), false);
+  assert.equal(merged[0], draggedAfter[0]);
+  assert.equal(merged[merged.length - 1], 'brand-new-tool');
+
+  // Reset to default
+  mod.clearCustomToolboxOrder();
+  assert.equal(mod.loadCustomToolboxOrder(), null);
+  assert.deepEqual(mod.resolveEffectiveToolboxOrder(base, null).slice(0, 3), [
+    'travel-frog',
+    'offwork-clock',
+    'workday-money-drawer',
+  ]);
+});
+
+test('renderCatPortraitSvg marks dark-coat breeds and renders centered bottom bell dot for R5/R6', async () => {
+  installLocalStorageMock();
+  const icons = await loadTsModule('src/social/catIcons.ts');
+
+  const blackHtml = icons.renderCatPortraitSvg('black', 44, 'red');
+  assert.match(blackHtml, /cp-cat-portrait is-dark-coat/);
+  assert.match(blackHtml, /data-breed="black"/);
+  assert.match(blackHtml, /cp-cat-bell-dot/);
+  assert.match(blackHtml, /bottom:1px;left:50%/);
+
+  const ragdollHtml = icons.renderCatPortraitSvg('ragdoll', 34, 'none');
+  assert.match(ragdollHtml, /cp-cat-portrait/);
+  assert.doesNotMatch(ragdollHtml, /is-dark-coat/);
+  assert.doesNotMatch(ragdollHtml, /cp-cat-bell-dot/);
+});
