@@ -458,7 +458,7 @@ export function createWave1StudioController(cb: Wave1StudioCallbacks): Wave1Stud
           <div class="tw-studio-editor">
             <div class="tw-studio-sec">
               <div class="tw-studio-label"><span>编辑部配色主题</span><span class="tw-studio-hint">零紫蓝 · 纯杂志质感</span></div>
-              <div class="tw-swatch-group">${themeCircles}</div>
+              <div class="tw-swatch-group tw-swatch-group-4">${themeCircles}</div>
             </div>
 
             <div class="tw-studio-sec">

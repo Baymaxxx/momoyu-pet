@@ -1,35 +1,35 @@
 {
-  "builtAt": "2026-12-13T14:08:26.911Z",
+  "builtAt": "2026-12-13T14:15:48.260Z",
   "thirdPartyDependencies": 0,
   "plugins": [
     {
       "id": "cat-habit-rpg",
-      "rawBytes": 63707,
-      "rawKiB": 62.21,
-      "tarGzBytes": 18243,
-      "tarGzKiB": 17.82,
+      "rawBytes": 64864,
+      "rawKiB": 63.34,
+      "tarGzBytes": 18513,
+      "tarGzKiB": 18.08,
       "budgetKiB": 150,
-      "sha256": "c4ac92abcbf6a80d",
+      "sha256": "d0586878ed496848",
       "status": "PASS"
     },
     {
       "id": "warm-receipt-maker",
-      "rawBytes": 43222,
-      "rawKiB": 42.21,
-      "tarGzBytes": 13852,
-      "tarGzKiB": 13.53,
+      "rawBytes": 44246,
+      "rawKiB": 43.21,
+      "tarGzBytes": 14006,
+      "tarGzKiB": 13.68,
       "budgetKiB": 150,
-      "sha256": "dd21197c17041085",
+      "sha256": "70fd045af9174c73",
       "status": "PASS"
     },
     {
       "id": "warm-card-studio",
-      "rawBytes": 33976,
-      "rawKiB": 33.18,
-      "tarGzBytes": 11071,
-      "tarGzKiB": 10.81,
+      "rawBytes": 35392,
+      "rawKiB": 34.56,
+      "tarGzBytes": 11374,
+      "tarGzKiB": 11.11,
       "budgetKiB": 180,
-      "sha256": "363e31e7b3f5faa1",
+      "sha256": "8cf8e67b2eb125dc",
       "status": "PASS"
     }
   ],
@@ -41,8 +41,8 @@
     },
     {
       "file": "src/tools/cardEngine.bundle.js",
-      "rawBytes": 17665,
-      "rawKiB": 17.25
+      "rawBytes": 17833,
+      "rawKiB": 17.42
     }
   ]
 }

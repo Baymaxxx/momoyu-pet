@@ -28,9 +28,9 @@ function wrapRichRuns(ctx, runs, maxWidth, fontNormal, fontBold, maxLines = 40) 
     const rawText = String(run.text || '');
     ctx.font = run.highlight ? fontBold : fontNormal;
 
-    // Keep short highlighted key phrases (<= 6 chars, e.g. 「不花钱」) atomic so they never split awkwardly across lines
+    // Keep short highlighted key phrases (<= 8 chars, e.g. 「不花钱」「1 件关键产出」) atomic so they never split awkwardly across lines
     const chars = Array.from(rawText);
-    if (run.highlight && chars.length > 1 && chars.length <= 6 && !rawText.includes('\n')) {
+    if (run.highlight && chars.length > 1 && chars.length <= 8 && !rawText.includes('\n')) {
       const phraseW = ctx.measureText(rawText).width;
       if (phraseW <= maxWidth && curWidth > 0 && curWidth + phraseW > maxWidth) {
         lines.push(curLine);
@@ -85,7 +85,8 @@ function drawRichLine(ctx, segments, x, baselineY, fontSize, theme, opts = {}) {
   const fontNormal = opts.fontNormal || `500 ${fontSize}px ${FONT_SANS}`;
   const fontBold = opts.fontBold || `800 ${fontSize}px ${FONT_SANS}`;
   const colorNormal = opts.colorNormal || theme.ink;
-  const colorHighlight = opts.colorHighlight || theme.ink;
+  // On dark themes (e.g. 黑曜金句), highlighted body words use luminous warm apricot ink + soft amber backing for crystal contrast!
+  const colorHighlight = opts.colorHighlight || (theme.isDark ? '#F5A26B' : theme.ink);
   const useMarker = opts.useMarker !== false;
 
   let totalW = 0;
@@ -97,10 +98,18 @@ function drawRichLine(ctx, segments, x, baselineY, fontSize, theme, opts = {}) {
 
   for (const seg of segments) {
     if (seg.highlight && useMarker) {
-      const markH = Math.round(fontSize * 0.36);
-      ctx.fillStyle = theme.markBg;
-      rrect(ctx, drawX - 4, baselineY - markH + 5, seg.width + 8, markH, 6);
-      ctx.fill();
+      if (theme.isDark) {
+        const padY = Math.round(fontSize * 0.16);
+        const pillH = Math.round(fontSize * 1.18);
+        ctx.fillStyle = 'rgba(228, 104, 53, 0.22)';
+        rrect(ctx, drawX - 6, baselineY - fontSize * 0.92 - padY * 0.3, seg.width + 12, pillH, 8);
+        ctx.fill();
+      } else {
+        const markH = Math.round(fontSize * 0.36);
+        ctx.fillStyle = theme.markBg;
+        rrect(ctx, drawX - 4, baselineY - markH + 5, seg.width + 8, markH, 6);
+        ctx.fill();
+      }
     }
     ctx.font = seg.highlight ? fontBold : fontNormal;
     ctx.fillStyle = seg.highlight ? colorHighlight : colorNormal;

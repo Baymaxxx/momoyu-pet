@@ -135,10 +135,10 @@ const warmReceiptMakerPlugin = {
 
           <div class="w1-field-row">
             <span class="w1-field-label">
-              <span>${isAdoption ? '领养档案项' : '小票明细（自动求和防错账）'}</span>
+              <span>${isAdoption ? '领养档案项' : '小票明细（自动求和）'}</span>
               ${
                 receipt.items.length < 7
-                  ? `<button type="button" class="cp-chip" id="btn-rc-add-item" style="padding:1px 7px;font-size:10.5px;">+ 加一行</button>`
+                  ? `<button type="button" class="cp-chip w1-nowrap" id="btn-rc-add-item" style="padding:2px 8px;font-size:10.5px;">+ 加一行</button>`
                   : ''
               }
             </span>
@@ -180,22 +180,24 @@ const warmReceiptMakerPlugin = {
     }
 
     container.innerHTML = `
-      <div class="w1-root">
-        <div class="cp-room-bar">
-          <button type="button" class="cp-back-btn" id="btn-rc-back">‹ 百宝箱</button>
+      <div class="w1-shell">
+        <div class="cp-room-bar" style="flex-shrink:0;">
+          <button type="button" class="cp-back-btn w1-nowrap" id="btn-rc-back">‹ 百宝箱</button>
           <span class="w1-trust-pill"><span class="w1-trust-dot"></span>断网可用 · 零上传</span>
         </div>
 
-        <div style="display:flex;gap:5px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;">
+        <div style="display:flex;gap:5px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;flex-shrink:0;">
           ${templatePills}
         </div>
 
-        <div class="w1-tabs cols-2" role="tablist">
+        <div class="w1-tabs cols-2" role="tablist" style="flex-shrink:0;">
           <button type="button" class="w1-tab ${viewMode === 'edit' ? 'active' : ''}" data-rc-view="edit" role="tab" aria-selected="${viewMode === 'edit'}">改内容</button>
           <button type="button" class="w1-tab ${viewMode === 'preview' ? 'active' : ''}" data-rc-view="preview" role="tab" aria-selected="${viewMode === 'preview'}">看小票</button>
         </div>
 
-        ${mainBody}
+        <div class="w1-scroll-body">
+          ${mainBody}
+        </div>
 
         <div class="w1-act-bar">
           <button type="button" class="cp-btn primary" id="btn-rc-save">保存 3:4 小票</button>

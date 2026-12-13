@@ -10,12 +10,47 @@ export function injectWave1Styles() {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
+.cp-body:has(.w1-shell) {
+  overflow: hidden !important;
+  padding-bottom: 0 !important;
+}
 .w1-root {
   display: flex;
   flex-direction: column;
   gap: 8px;
   color: var(--cp-ink);
   font-size: 12px;
+}
+.w1-shell {
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--cp-ink);
+  font-size: 12px;
+}
+.w1-scroll-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+  padding-right: 1px;
+}
+.w1-scroll-body::-webkit-scrollbar {
+  width: 4px;
+}
+.w1-scroll-body::-webkit-scrollbar-thumb {
+  background: var(--cp-scroll, rgba(114, 86, 56, 0.22));
+  border-radius: 999px;
+}
+.w1-nowrap {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
 }
 .w1-trust-pill {
   display: inline-flex;
@@ -148,14 +183,13 @@ export function injectWave1Styles() {
   background: #faf6ef;
 }
 .w1-act-bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 4;
+  flex-shrink: 0;
   display: flex;
   gap: 6px;
   width: 100%;
-  padding: 6px 0 2px;
-  background: var(--cp-bg);
+  padding: 8px 0 9px;
+  background: var(--cp-paper, #faf6ef);
+  border-top: 1px solid var(--cp-border-strong);
 }
 .w1-act-bar .cp-btn {
   flex: 1;
@@ -294,6 +328,16 @@ export function injectWave1Styles() {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+.w1-swatch-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.w1-swatch-grid-4 .w1-swatch {
+  justify-content: center;
+  padding: 5px 8px;
+  font-size: 11px;
 }
 .w1-swatch {
   appearance: none;

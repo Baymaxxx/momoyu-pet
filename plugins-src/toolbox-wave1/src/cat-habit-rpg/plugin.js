@@ -423,6 +423,14 @@ function formatFocusRemaining() {
   return `${pad2(m)}:${pad2(s)}`;
 }
 
+function dismissCompanionToast() {
+  try {
+    document.getElementById('cp-toast')?.classList.add('hidden');
+  } catch {
+    // ignore
+  }
+}
+
 const catHabitRpgPlugin = {
   id: 'cat-habit-rpg',
   version: '1.0.0',
@@ -753,15 +761,17 @@ const catHabitRpgPlugin = {
   _renderReportView(container, host, petCtx) {
     const summary = computeWeeklySummary(state);
     container.innerHTML = `
-      <div class="w1-root">
-        <div class="cp-room-bar">
-          <button type="button" class="cp-back-btn" id="btn-hb-report-back">‹ 返回打卡本</button>
+      <div class="w1-shell">
+        <div class="cp-room-bar" style="flex-shrink:0;">
+          <button type="button" class="cp-back-btn w1-nowrap" id="btn-hb-report-back">‹ 返回打卡本</button>
           <span class="w1-trust-pill"><span class="w1-trust-dot"></span>本周自律战报</span>
         </div>
-        <div class="w1-preview-wrap">
-          <canvas id="hb-report-preview" class="w1-preview-canvas" width="900" height="1200"></canvas>
-          <div style="font-size:11px;color:var(--cp-ink-2);text-align:center;">
-            900 × 1200 竖版暖纸战报 · 数据自动汇总零穿帮
+        <div class="w1-scroll-body">
+          <div class="w1-preview-wrap">
+            <canvas id="hb-report-preview" class="w1-preview-canvas" width="900" height="1200" style="max-width:210px;"></canvas>
+            <div style="font-size:11px;color:var(--cp-ink-2);text-align:center;">
+              900 × 1200 竖版暖纸战报 · 数据自动汇总零穿帮
+            </div>
           </div>
         </div>
         <div class="w1-act-bar">
@@ -782,6 +792,7 @@ const catHabitRpgPlugin = {
     }
 
     container.querySelector('#btn-hb-report-back')?.addEventListener('click', () => {
+      dismissCompanionToast();
       activeTab = 'today';
       host.ui.requestRerender();
     });
@@ -811,14 +822,19 @@ const catHabitRpgPlugin = {
   },
 
   _bindMainEvents(container, host) {
-    container.querySelector('#btn-hb-back')?.addEventListener('click', () => host.ui.goBackToToolbox());
+    container.querySelector('#btn-hb-back')?.addEventListener('click', () => {
+      dismissCompanionToast();
+      host.ui.goBackToToolbox();
+    });
     container.querySelector('#btn-hb-open-report')?.addEventListener('click', () => {
+      dismissCompanionToast();
       activeTab = 'report';
       host.ui.requestRerender();
     });
 
     container.querySelectorAll('[data-hb-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        dismissCompanionToast();
         activeTab = btn.getAttribute('data-hb-tab') || 'today';
         host.ui.requestRerender();
       });

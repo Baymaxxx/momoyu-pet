@@ -313,6 +313,40 @@ try {
   assert.ok(bubbleGeom && bubbleGeom.top >= 8 && bubbleGeom.bottom <= 48, `主窗喂猫气泡越界: ${JSON.stringify(bubbleGeom)}`);
   await petPage.screenshot({ path: path.join(outDir, '11-desktop-420-feed-bubble.png') });
   report.checks.push({ name: 'desktop-420-feed-bubble', pass: true, detail: bubbleGeom });
+
+  // Capture corner countdown pin pill (必补实景图 A: 桌角倒数胶囊实景 + 自动礼让验证)
+  const cornerGeom = await petPage.evaluate(() => {
+    const ret = document.getElementById('momoyu-return-pill');
+    ret?.classList.add('hidden');
+    localStorage.setItem(
+      'momoyu_plugin_corner_pin_v1',
+      JSON.stringify({ pluginId: 'cat-habit-rpg', text: '距省考笔试还有 84 天', updatedAt: Date.now() }),
+    );
+    window.dispatchEvent(new CustomEvent('momoyu-corner-pin-local'));
+    const pin = document.getElementById('momoyu-corner-pin');
+    if (!pin || pin.classList.contains('hidden')) return null;
+    const r = pin.getBoundingClientRect();
+    return {
+      text: pin.textContent,
+      top: Math.round(r.top),
+      bottom: Math.round(r.bottom),
+      height: Math.round(r.height),
+      width: Math.round(r.width),
+    };
+  });
+  assert.ok(cornerGeom && cornerGeom.top >= 8 && cornerGeom.bottom <= 48, `主窗桌角倒数胶囊越界: ${JSON.stringify(cornerGeom)}`);
+  await petPage.screenshot({ path: path.join(outDir, '18-desktop-420-corner-countdown.png') });
+
+  // Verify corner pin automatically yields (hides) when higher-priority transient bubble appears
+  const yieldsOnBubble = await petPage.evaluate(() => {
+    const ret = document.getElementById('momoyu-return-pill');
+    ret.textContent = '礼盒弹出优先展示';
+    ret.classList.remove('hidden');
+    window.dispatchEvent(new CustomEvent('momoyu-corner-pin-local'));
+    return document.getElementById('momoyu-corner-pin')?.classList.contains('hidden') === true;
+  });
+  assert.equal(yieldsOnBubble, true, '桌角倒数胶囊未向高优气泡自动礼让隐藏');
+  report.checks.push({ name: 'desktop-420-corner-countdown', pass: true, detail: { ...cornerGeom, yieldsOnBubble } });
   await petCtx.close();
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -343,12 +377,24 @@ try {
   report.qrDecodes['card-receipt-workday.png'] = rcWorkQr;
   report.cardStats['card-receipt-workday.png'] = { w: rcWorkInfo.w, h: rcWorkInfo.h, std: rcWorkInfo.std };
 
-  // Click Save button -> trigger 64px restraint desktop nudge bar & screenshot 1440x900
+  // Click Save button -> trigger 64px restraint desktop nudge bar & screenshot 1440x900 (top + scrolled nudge bar 必补实景图 B)
   await webPage.click('#tw-rc-save');
   await webPage.waitForTimeout(450);
-  const nudgeVisible = await webPage.evaluate(() => !document.getElementById('tw-desktop-nudge')?.classList.contains('hidden'));
-  assert.equal(nudgeVisible, true, '导出小票后应温和展开 64px 暖纸领猫条');
+  const nudgeInfo = await webPage.evaluate(() => {
+    const el = document.getElementById('tw-desktop-nudge');
+    if (!el || el.classList.contains('hidden')) return null;
+    const r = el.getBoundingClientRect();
+    return { height: Math.round(r.height), width: Math.round(r.width), text: (el.innerText || '').trim().slice(0, 60) };
+  });
+  assert.ok(nudgeInfo && nudgeInfo.height >= 60 && nudgeInfo.height <= 88, `导出后领猫横条异常: ${JSON.stringify(nudgeInfo)}`);
   await webPage.screenshot({ path: path.join(outDir, '12-web-1440-receipt.png'), fullPage: false });
+  await webPage.evaluate(() => {
+    document.getElementById('tw-desktop-nudge')?.scrollIntoView({ behavior: 'instant', block: 'end' });
+  });
+  await webPage.waitForTimeout(250);
+  await webPage.screenshot({ path: path.join(outDir, '19-web-1440-nudge-bar.png'), fullPage: false });
+  report.checks.push({ name: 'web-1440-restraint-nudge-bar', pass: true, detail: nudgeInfo });
+  await webPage.evaluate(() => window.scrollTo(0, 0));
 
   // Switch to Adoption Certificate (宠物领养证 + 深胡桃木桌 + 摸摸鱼猫立绘) -> capture PNG + QR decode
   await webPage.click('[data-wrc-tpl="adoption"]');

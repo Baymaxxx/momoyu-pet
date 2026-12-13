@@ -116,24 +116,25 @@ const warmCardStudioPlugin = {
         <div class="cp-card" style="gap:8px;">
           <div class="w1-field-row">
             <span class="w1-field-label"><span>编辑部配色</span></span>
-            <div class="w1-swatch-row">${themeSwatches}</div>
+            <div class="w1-swatch-grid-4">${themeSwatches}</div>
           </div>
 
           <div class="w1-row-between">
-            <span style="font-size:11px;font-weight:700;color:var(--cp-ink-2);">封面版式</span>
+            <span style="font-size:11px;font-weight:700;color:var(--cp-ink-2);white-space:nowrap;">封面版式</span>
             <div style="display:flex;gap:4px;">
-              <button type="button" class="cp-chip ${ws.includeCover && ws.coverLayout === 'editorial' ? 'active' : ''}" data-wc-cover="editorial">杂志刊头</button>
-              <button type="button" class="cp-chip ${ws.includeCover && ws.coverLayout === 'minimal' ? 'active' : ''}" data-wc-cover="minimal">极简金句</button>
-              <button type="button" class="cp-chip ${!ws.includeCover ? 'active' : ''}" data-wc-cover="none">无封面</button>
+              <button type="button" class="cp-chip w1-nowrap ${ws.includeCover && ws.coverLayout === 'editorial' ? 'active' : ''}" data-wc-cover="editorial">杂志刊头</button>
+              <button type="button" class="cp-chip w1-nowrap ${ws.includeCover && ws.coverLayout === 'minimal' ? 'active' : ''}" data-wc-cover="minimal">极简金句</button>
+              <button type="button" class="cp-chip w1-nowrap ${!ws.includeCover ? 'active' : ''}" data-wc-cover="none">无封面</button>
             </div>
           </div>
 
           <div class="w1-field-row">
             <span class="w1-field-label">
-              <span>笔记正文（# 封面 / ## 分页 / **重点** / &gt; 引语）</span>
-              <button type="button" class="cp-chip" id="btn-wc-reset-demo" style="padding:1px 7px;font-size:10.5px;">载入示范</button>
+              <span>笔记正文</span>
+              <button type="button" class="cp-chip w1-nowrap" id="btn-wc-reset-demo" style="padding:2px 8px;font-size:10.5px;">载入示范</button>
             </span>
-            <textarea class="w1-textarea" id="inp-wc-note" style="min-height:142px;" placeholder="粘贴你的干货笔记，用 ## 切分下一页">${escHtml(ws.noteText)}</textarea>
+            <textarea class="w1-textarea" id="inp-wc-note" style="min-height:132px;" placeholder="粘贴你的干货笔记，用 ## 切分下一页">${escHtml(ws.noteText)}</textarea>
+            <div style="font-size:10.5px;line-height:1.45;color:var(--cp-ink-2);">支持 # 封面、## 自动分页、**重点高亮**、- 清单与 &gt; 引语，成图自动清除符号</div>
           </div>
 
           <div class="w1-grid-2">
@@ -142,8 +143,8 @@ const warmCardStudioPlugin = {
               <input type="text" class="w1-input" id="inp-wc-kicker" maxlength="24" value="${escHtml(ws.kicker)}" />
             </div>
             <div class="w1-field-row">
-              <span class="w1-field-label"><span>作者署名（留空无水印）</span></span>
-              <input type="text" class="w1-input" id="inp-wc-author" maxlength="20" value="${escHtml(ws.author)}" placeholder="可留空" />
+              <span class="w1-field-label"><span>作者署名</span></span>
+              <input type="text" class="w1-input" id="inp-wc-author" maxlength="20" value="${escHtml(ws.author)}" placeholder="留空无水印" />
             </div>
           </div>
 
@@ -156,18 +157,20 @@ const warmCardStudioPlugin = {
     }
 
     container.innerHTML = `
-      <div class="w1-root">
-        <div class="cp-room-bar">
-          <button type="button" class="cp-back-btn" id="btn-wc-back">‹ 百宝箱</button>
+      <div class="w1-shell">
+        <div class="cp-room-bar" style="flex-shrink:0;">
+          <button type="button" class="cp-back-btn w1-nowrap" id="btn-wc-back">‹ 百宝箱</button>
           <span class="w1-trust-pill"><span class="w1-trust-dot"></span>真无水印 · 离线出图</span>
         </div>
 
-        <div class="w1-tabs cols-2" role="tablist">
+        <div class="w1-tabs cols-2" role="tablist" style="flex-shrink:0;">
           <button type="button" class="w1-tab ${viewMode === 'edit' ? 'active' : ''}" data-wc-view="edit" role="tab" aria-selected="${viewMode === 'edit'}">写内容</button>
           <button type="button" class="w1-tab ${viewMode === 'preview' ? 'active' : ''}" data-wc-view="preview" role="tab" aria-selected="${viewMode === 'preview'}">看卡片 (${cards.length})</button>
         </div>
 
-        ${mainBody}
+        <div class="w1-scroll-body">
+          ${mainBody}
+        </div>
 
         <div class="w1-act-bar">
           <button type="button" class="cp-btn primary" id="btn-wc-export-all">保存全套卡片</button>

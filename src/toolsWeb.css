@@ -1088,6 +1088,20 @@ input {
   gap: 8px;
 }
 
+.tw-swatch-group.tw-swatch-group-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.tw-swatch-group.tw-swatch-group-4 .tw-swatch-pill {
+  padding: 4px 6px;
+  font-size: 12px;
+  gap: 5px;
+  justify-content: center;
+  white-space: nowrap;
+}
+
 .tw-swatch-pill {
   appearance: none;
   border: 1.5px solid var(--border-strong);
@@ -1341,6 +1355,15 @@ input {
   }
   .tw-swatch-pill {
     min-height: 38px;
+  }
+  .tw-swatch-group.tw-swatch-group-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .tw-swatch-group.tw-swatch-group-4 .tw-swatch-pill {
+    padding: 6px 10px;
+    font-size: 12.5px;
+    gap: 7px;
   }
   .tw-studio-grid2 {
     grid-template-columns: minmax(0, 1fr);
