@@ -3,7 +3,7 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
@@ -27,8 +27,16 @@ const WEB_MANIFEST_ENDPOINTS: &[&str] = &[
     "https://lingjidan.cn/hot-update/manifest.json",
 ];
 
+const PLUGIN_CATALOG_ENDPOINTS: &[&str] = &[
+    "https://www.dianmm.site/momoyu/hot-update/plugins-catalog.json",
+    "https://lingjidan.cn/hot-update/plugins-catalog.json",
+];
+
 const MAX_TAR_GZ_BYTES: usize = 12 * 1024 * 1024;
 const MAX_EXTRACTED_TOTAL_BYTES: usize = 24 * 1024 * 1024;
+const MAX_PLUGIN_TAR_GZ_BYTES: usize = 4 * 1024 * 1024;
+const MAX_PLUGIN_EXTRACTED_BYTES: usize = 8 * 1024 * 1024;
+const MAX_PLUGIN_KV_BYTES: usize = 128 * 1024;
 const MAX_EXTRACTED_FILES: usize = 512;
 const MAX_BOOT_ATTEMPTS_BEFORE_ROLLBACK: u32 = 2;
 
@@ -53,6 +61,51 @@ fn content_pack_cache_path(root: &Path) -> PathBuf {
 
 fn slot_dir_for(root: &Path, version: &str) -> PathBuf {
     root.join("slots").join(sanitize_version_dir(version))
+}
+
+fn plugins_state_path(root: &Path) -> PathBuf {
+    root.join("plugins-state.json")
+}
+
+fn plugins_catalog_cache_path(root: &Path) -> PathBuf {
+    root.join("plugins-catalog.verified.json")
+}
+
+fn plugin_install_dir(root: &Path, plugin_id: &str, version: &str) -> PathBuf {
+    root.join("plugins")
+        .join(plugin_id)
+        .join(sanitize_version_dir(version))
+}
+
+fn plugin_kv_file_path(root: &Path, plugin_id: &str) -> PathBuf {
+    root.join("plugin-data")
+        .join(format!("{}.json", plugin_id))
+}
+
+pub fn sanitize_plugin_id(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.len() < 2 || trimmed.len() > 40 {
+        return Err("插件 ID 长度须在 2~40 字符之间".to_string());
+    }
+    let bytes = trimmed.as_bytes();
+    if !bytes[0].is_ascii_lowercase() && !bytes[0].is_ascii_digit() {
+        return Err(format!("非法插件 ID: {}", raw));
+    }
+    if !bytes
+        .iter()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-' || *b == b'_')
+    {
+        return Err(format!("插件 ID 仅允许小写字母、数字、- 和 _: {}", raw));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn default_min_native_ver() -> String {
+    "0.4.1".to_string()
+}
+
+fn default_plugin_delivery() -> String {
+    "builtin-lazy".to_string()
 }
 
 fn sanitize_version_dir(raw: &str) -> String {
@@ -114,10 +167,93 @@ pub struct HotContentPack {
     pub banner: Option<ContentBanner>,
     #[serde(default)]
     pub extra_quick_replies: Vec<String>,
+    /// Legacy v0.4.1 field kept for backward compatibility; new plugin data belongs in `plugin_data`.
     #[serde(default)]
     pub travel_destinations: Vec<TravelDestination>,
+    /// Generic plugin-scoped pure data map (key = pluginId) so new plugins never need Rust schema changes.
+    #[serde(default)]
+    pub plugin_data: BTreeMap<String, serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub store_product_id: Option<String>,
+}
+
+/// Layer C: Signed remote plugin catalog entry for on-demand toolbox plugins.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginCatalogItem {
+    pub id: String,
+    pub version: String,
+    pub name: String,
+    pub subtitle: String,
+    #[serde(default)]
+    pub badge: String,
+    #[serde(default)]
+    pub icon_key: String,
+    #[serde(default = "default_min_native_ver")]
+    pub min_native_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_native_version: Option<String>,
+    /// `"builtin-lazy"` (all channels incl. MSIX Store) or `"signed-ota"` (Direct Download only).
+    #[serde(default = "default_plugin_delivery")]
+    pub delivery: String,
+    #[serde(default)]
+    pub entry_path: String,
+    #[serde(default)]
+    pub tar_gz_url: String,
+    #[serde(default)]
+    pub fallback_urls: Vec<String>,
+    #[serde(default)]
+    pub sha256: String,
+    #[serde(default)]
+    pub size_bytes: u64,
+    #[serde(default)]
+    pub signature_hex: String,
+    #[serde(default)]
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginCatalogManifest {
+    pub catalog_version: String,
+    #[serde(default)]
+    pub updated_at: String,
+    #[serde(default)]
+    pub plugins: Vec<PluginCatalogItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledOtaPlugin {
+    pub id: String,
+    pub version: String,
+    pub entry_path: String,
+    pub installed_at: u64,
+    pub size_bytes: u64,
+}
+
+/// Persisted user toolbox state: `enabled` is always empty by default (Core Only principle).
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginRegistryState {
+    #[serde(default)]
+    pub enabled: Vec<String>,
+    #[serde(default)]
+    pub installed_ota: BTreeMap<String, InstalledOtaPlugin>,
+    #[serde(default)]
+    pub faulted: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginSystemSnapshot {
+    pub is_store_packaged: bool,
+    pub ota_plugins_allowed: bool,
+    pub enabled: Vec<String>,
+    pub installed_ota: BTreeMap<String, InstalledOtaPlugin>,
+    pub faulted: BTreeMap<String, String>,
+    pub remote_catalog: Vec<PluginCatalogItem>,
+    pub catalog_version: Option<String>,
 }
 
 /// Layer B: Ed25519-signed full frontend bundle manifest (Direct Download channels only).
@@ -234,17 +370,37 @@ pub fn decode_and_verify_envelope<T: for<'de> Deserialize<'de>>(
 /// Pure-Rust Zip-Slip safe POSIX ustar `.tar.gz` extractor.
 /// Rejects absolute paths, `..`, backslashes, symlinks, hardlinks, device nodes, and oversize payloads.
 pub fn extract_tar_gz_safely(tar_gz_bytes: &[u8], dest_dir: &Path) -> Result<usize, String> {
-    if tar_gz_bytes.len() > MAX_TAR_GZ_BYTES {
-        return Err("热更新压缩包超过 12 MiB 上限".to_string());
+    extract_tar_gz_safely_with_limits(
+        tar_gz_bytes,
+        dest_dir,
+        MAX_TAR_GZ_BYTES,
+        MAX_EXTRACTED_TOTAL_BYTES,
+    )
+}
+
+pub fn extract_tar_gz_safely_with_limits(
+    tar_gz_bytes: &[u8],
+    dest_dir: &Path,
+    max_archive_bytes: usize,
+    max_extracted_bytes: usize,
+) -> Result<usize, String> {
+    if tar_gz_bytes.len() > max_archive_bytes {
+        return Err(format!(
+            "热更新压缩包超过 {:.1} MiB 上限",
+            max_archive_bytes as f64 / (1024.0 * 1024.0)
+        ));
     }
     let mut decoder = GzDecoder::new(tar_gz_bytes);
     let mut tar_data = Vec::new();
-    let mut limited = (&mut decoder).take((MAX_EXTRACTED_TOTAL_BYTES + 1) as u64);
+    let mut limited = (&mut decoder).take((max_extracted_bytes + 1) as u64);
     limited
         .read_to_end(&mut tar_data)
         .map_err(|e| format!("解压 gzip 失败: {}", e))?;
-    if tar_data.len() > MAX_EXTRACTED_TOTAL_BYTES {
-        return Err("热更新解压后体积超过 24 MiB 安全上限".to_string());
+    if tar_data.len() > max_extracted_bytes {
+        return Err(format!(
+            "热更新解压后体积超过 {:.1} MiB 安全上限",
+            max_extracted_bytes as f64 / (1024.0 * 1024.0)
+        ));
     }
 
     if dest_dir.exists() {
@@ -317,7 +473,7 @@ pub fn extract_tar_gz_safely(tar_gz_bytes: &[u8], dest_dir: &Path) -> Result<usi
                     return Err("热更新文件数量超过安全上限".to_string());
                 }
                 total_written = total_written.saturating_add(body.len());
-                if total_written > MAX_EXTRACTED_TOTAL_BYTES {
+                if total_written > max_extracted_bytes {
                     return Err("热更新总文件体积超过安全上限".to_string());
                 }
                 let target = dest_dir.join(&rel_path);
@@ -399,6 +555,47 @@ fn save_state_to(root: &Path, state: &HotUpdateState) -> Result<(), String> {
     fs::write(&tmp, json).map_err(|e| format!("写入热更新状态失败: {}", e))?;
     let _ = fs::remove_file(&final_path);
     fs::rename(&tmp, &final_path).map_err(|e| format!("原子提交热更新状态失败: {}", e))
+}
+
+fn load_plugins_state_from(root: &Path) -> PluginRegistryState {
+    let path = plugins_state_path(root);
+    fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<PluginRegistryState>(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_plugins_state_to(root: &Path, state: &PluginRegistryState) -> Result<(), String> {
+    fs::create_dir_all(root).map_err(|e| format!("创建插件状态目录失败: {}", e))?;
+    let tmp = root.join("plugins-state.json.tmp");
+    let final_path = plugins_state_path(root);
+    let json = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
+    fs::write(&tmp, json).map_err(|e| format!("写入插件状态失败: {}", e))?;
+    let _ = fs::remove_file(&final_path);
+    fs::rename(&tmp, &final_path).map_err(|e| format!("原子提交插件状态失败: {}", e))
+}
+
+fn build_active_plugin_dirs(
+    root: &Path,
+    state: &PluginRegistryState,
+    ota_allowed: bool,
+) -> HashMap<String, PathBuf> {
+    let mut map = HashMap::new();
+    if !ota_allowed {
+        return map;
+    }
+    for id in &state.enabled {
+        if state.faulted.contains_key(id) {
+            continue;
+        }
+        if let Some(inst) = state.installed_ota.get(id) {
+            let dir = plugin_install_dir(root, id, &inst.version);
+            if dir.is_dir() {
+                map.insert(id.clone(), dir);
+            }
+        }
+    }
+    map
 }
 
 fn parse_version_tuple(raw: &str) -> (u64, u64, u64) {
@@ -501,12 +698,13 @@ pub fn resolve_boot_slot(
     (state, None, rolled_back_from)
 }
 
-/// Shared runtime registry holding the active hot-update asset slot + status.
+/// Shared runtime registry holding the active hot-update asset slot + Layer C plugin dirs + status.
 pub struct HotUpdateRuntime {
     root: PathBuf,
     is_store_packaged: bool,
     web_ota_allowed: bool,
     active_dir: Arc<RwLock<Option<PathBuf>>>,
+    active_plugin_dirs: Arc<RwLock<HashMap<String, PathBuf>>>,
     inner: Mutex<HotRuntimeInner>,
 }
 
@@ -517,6 +715,8 @@ struct HotRuntimeInner {
     last_error: Option<String>,
     last_rolled_back_from: Option<String>,
     content_pack: Option<HotContentPack>,
+    plugins_state: PluginRegistryState,
+    plugin_catalog: Option<PluginCatalogManifest>,
 }
 
 static RUNTIME: OnceLock<Arc<HotUpdateRuntime>> = OnceLock::new();
@@ -532,11 +732,17 @@ pub fn init_runtime() -> Arc<HotUpdateRuntime> {
             let cached_pack = fs::read_to_string(content_pack_cache_path(&root))
                 .ok()
                 .and_then(|s| serde_json::from_str::<HotContentPack>(&s).ok());
+            let plugins_state = load_plugins_state_from(&root);
+            let plugin_dirs = build_active_plugin_dirs(&root, &plugins_state, web_ota_allowed);
+            let cached_catalog = fs::read_to_string(plugins_catalog_cache_path(&root))
+                .ok()
+                .and_then(|s| serde_json::from_str::<PluginCatalogManifest>(&s).ok());
             Arc::new(HotUpdateRuntime {
                 root,
                 is_store_packaged: is_store,
                 web_ota_allowed,
                 active_dir: Arc::new(RwLock::new(active_path)),
+                active_plugin_dirs: Arc::new(RwLock::new(plugin_dirs)),
                 inner: Mutex::new(HotRuntimeInner {
                     state,
                     staged_version: None,
@@ -544,6 +750,8 @@ pub fn init_runtime() -> Arc<HotUpdateRuntime> {
                     last_error: None,
                     last_rolled_back_from: rolled_back,
                     content_pack: cached_pack,
+                    plugins_state,
+                    plugin_catalog: cached_catalog,
                 }),
             })
         })
@@ -571,11 +779,13 @@ impl<R: Runtime> Assets<R> for NullAssets {
     }
 }
 
-/// Tauri v2 `Assets<R>` overlay: serves verified hot-updated frontend files on the exact native
+/// Tauri v2 `Assets<R>` overlay: serves verified hot-updated frontend files (Layer B) and
+/// on-demand signed OTA plugins under `/plugins/<id>/*` (Layer C) on the exact native
 /// `tauri://localhost` / `http://tauri.localhost` origin, seamlessly falling back to embedded assets.
 pub struct HotOverlayAssets<R: Runtime> {
     fallback: Box<dyn Assets<R>>,
     active_dir: Arc<RwLock<Option<PathBuf>>>,
+    active_plugin_dirs: Arc<RwLock<HashMap<String, PathBuf>>>,
 }
 
 impl<R: Runtime> HotOverlayAssets<R> {
@@ -583,13 +793,39 @@ impl<R: Runtime> HotOverlayAssets<R> {
         Self {
             fallback,
             active_dir: rt.active_dir.clone(),
+            active_plugin_dirs: rt.active_plugin_dirs.clone(),
+        }
+    }
+
+    fn resolve_plugin_asset(&self, rel: &str) -> Option<Vec<u8>> {
+        let rest = rel.strip_prefix("plugins/")?;
+        let (raw_id, raw_sub) = rest.split_once('/')?;
+        let plugin_id = sanitize_plugin_id(raw_id).ok()?;
+        let clean_sub = sanitize_archive_rel_path(raw_sub).ok()?;
+        if clean_sub.as_os_str().is_empty() {
+            return None;
+        }
+        let guard = self.active_plugin_dirs.read().ok()?;
+        let plugin_dir = guard.get(&plugin_id)?;
+        let candidate = plugin_dir.join(&clean_sub);
+        if candidate.is_file() {
+            fs::read(&candidate).ok()
+        } else {
+            None
         }
     }
 
     fn resolve_overlay_file(&self, key: &AssetKey) -> Option<Vec<u8>> {
-        let dir = self.active_dir.read().ok()?.clone()?;
         let raw = key.as_ref().trim_start_matches('/');
         let rel = if raw.is_empty() { "index.html" } else { raw };
+
+        // Layer C: isolated on-demand signed OTA plugin mount (`/plugins/<id>/<file>`)
+        if rel.starts_with("plugins/") {
+            return self.resolve_plugin_asset(rel);
+        }
+
+        // Layer B: core frontend hot-fix overlay
+        let dir = self.active_dir.read().ok()?.clone()?;
         let clean_rel = sanitize_archive_rel_path(rel).ok()?;
         if clean_rel.as_os_str().is_empty() {
             return None;
@@ -795,6 +1031,9 @@ impl HotUpdateRuntime {
             }
         }
 
+        // 3. Layer C: Best-effort signed plugin catalog refresh (never installs anything automatically!)
+        let _ = self.sync_plugin_catalog(app);
+
         {
             let mut g = self.inner.lock().unwrap();
             g.last_checked_at = Some(now_unix_secs());
@@ -938,6 +1177,304 @@ impl HotUpdateRuntime {
             }
         }
     }
+
+    fn refresh_active_plugin_dirs(&self, state: &PluginRegistryState) {
+        let next = build_active_plugin_dirs(&self.root, state, self.web_ota_allowed);
+        if let Ok(mut w) = self.active_plugin_dirs.write() {
+            *w = next;
+        }
+    }
+
+    pub fn plugin_snapshot(&self) -> PluginSystemSnapshot {
+        let g = self.inner.lock().unwrap();
+        let remote_catalog = g
+            .plugin_catalog
+            .as_ref()
+            .map(|c| {
+                c.plugins
+                    .iter()
+                    .filter(|p| {
+                        is_native_compatible(
+                            crate::updater::CURRENT_VERSION,
+                            &p.min_native_version,
+                            p.max_native_version.as_deref(),
+                        )
+                    })
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        PluginSystemSnapshot {
+            is_store_packaged: self.is_store_packaged,
+            ota_plugins_allowed: self.web_ota_allowed,
+            enabled: g.plugins_state.enabled.clone(),
+            installed_ota: g.plugins_state.installed_ota.clone(),
+            faulted: g.plugins_state.faulted.clone(),
+            remote_catalog,
+            catalog_version: g
+                .plugin_catalog
+                .as_ref()
+                .map(|c| c.catalog_version.clone()),
+        }
+    }
+
+    pub fn sync_plugin_catalog(
+        &self,
+        app: Option<&AppHandle>,
+    ) -> Result<PluginSystemSnapshot, String> {
+        let raw = Self::fetch_first_text(PLUGIN_CATALOG_ENDPOINTS)?;
+        let catalog =
+            decode_and_verify_envelope::<PluginCatalogManifest>(&raw, HOT_UPDATE_PUBKEY_HEX)?;
+        {
+            let mut g = self.inner.lock().unwrap();
+            g.plugin_catalog = Some(catalog.clone());
+            let _ = fs::create_dir_all(&self.root);
+            if let Ok(json) = serde_json::to_string_pretty(&catalog) {
+                let _ = fs::write(plugins_catalog_cache_path(&self.root), json);
+            }
+        }
+        let snap = self.plugin_snapshot();
+        if let Some(a) = app {
+            let _ = a.emit("momoyu-plugins-updated", &snap);
+        }
+        Ok(snap)
+    }
+
+    /// Verifies SHA-256 + strict Ed25519 signature + Zip-Slip safety and commits an on-demand OTA plugin.
+    pub fn stage_verified_ota_plugin_bytes(
+        &self,
+        item: &PluginCatalogItem,
+        archive_bytes: &[u8],
+        pubkey_hex: &str,
+    ) -> Result<InstalledOtaPlugin, String> {
+        if !self.web_ota_allowed {
+            return Err("当前为微软商店版，按商店规范不支持下载外部插件代码包".to_string());
+        }
+        let id = sanitize_plugin_id(&item.id)?;
+        if archive_bytes.len() > MAX_PLUGIN_TAR_GZ_BYTES {
+            return Err("插件压缩包超过 4 MiB 安全上限".to_string());
+        }
+        let actual_sha = crate::updater::sha256_hex(archive_bytes);
+        if actual_sha != item.sha256.trim().to_ascii_lowercase() {
+            return Err("插件压缩包 SHA-256 校验未通过".to_string());
+        }
+        verify_ed25519_strict(pubkey_hex, archive_bytes, &item.signature_hex)?;
+
+        let staging_dir = self
+            .root
+            .join("plugins-staging")
+            .join(&id)
+            .join(sanitize_version_dir(&item.version));
+        extract_tar_gz_safely_with_limits(
+            archive_bytes,
+            &staging_dir,
+            MAX_PLUGIN_TAR_GZ_BYTES,
+            MAX_PLUGIN_EXTRACTED_BYTES,
+        )?;
+
+        let prefix = format!("/plugins/{}/", id);
+        let entry_rel_raw = if item.entry_path.trim().is_empty() {
+            "index.js"
+        } else {
+            item.entry_path
+                .trim()
+                .strip_prefix(&prefix)
+                .unwrap_or(item.entry_path.trim().trim_start_matches('/'))
+        };
+        let entry_rel = sanitize_archive_rel_path(entry_rel_raw)?;
+        let entry_file = staging_dir.join(&entry_rel);
+        let meta = fs::metadata(&entry_file)
+            .map_err(|_| format!("插件包缺少入口文件: {}", entry_rel_raw))?;
+        if !meta.is_file() || meta.len() == 0 {
+            return Err(format!("插件入口文件为空: {}", entry_rel_raw));
+        }
+
+        let final_dir = plugin_install_dir(&self.root, &id, &item.version);
+        if let Some(parent) = final_dir.parent() {
+            fs::create_dir_all(parent).map_err(|e| format!("创建插件目录失败: {}", e))?;
+        }
+        if final_dir.exists() {
+            let _ = fs::remove_dir_all(&final_dir);
+        }
+        fs::rename(&staging_dir, &final_dir)
+            .map_err(|e| format!("提交插件安装目录失败: {}", e))?;
+
+        let canonical_entry = format!("/plugins/{}/{}", id, entry_rel.to_string_lossy().replace('\\', "/"));
+        Ok(InstalledOtaPlugin {
+            id,
+            version: item.version.clone(),
+            entry_path: canonical_entry,
+            installed_at: now_unix_secs(),
+            size_bytes: archive_bytes.len() as u64,
+        })
+    }
+
+    pub fn enable_plugin(
+        &self,
+        raw_id: &str,
+        app: Option<&AppHandle>,
+    ) -> Result<PluginSystemSnapshot, String> {
+        let id = sanitize_plugin_id(raw_id)?;
+
+        // Check if remote catalog specifies an OTA download for this plugin
+        let ota_candidate: Option<PluginCatalogItem> = {
+            let g = self.inner.lock().unwrap();
+            let already_ver = g.plugins_state.installed_ota.get(&id).map(|x| x.version.clone());
+            g.plugin_catalog.as_ref().and_then(|c| {
+                c.plugins
+                    .iter()
+                    .find(|p| p.id == id && p.delivery == "signed-ota")
+                    .filter(|p| {
+                        is_native_compatible(
+                            crate::updater::CURRENT_VERSION,
+                            &p.min_native_version,
+                            p.max_native_version.as_deref(),
+                        )
+                    })
+                    .filter(|p| already_ver.as_deref() != Some(p.version.as_str()))
+                    .cloned()
+            })
+        };
+
+        let mut newly_installed: Option<InstalledOtaPlugin> = None;
+        if let Some(item) = ota_candidate {
+            if !self.web_ota_allowed {
+                return Err("当前为微软商店版，该云端扩展需等待商店版本随包内置".to_string());
+            }
+            if !item.tar_gz_url.trim().is_empty() {
+                let mut urls = Vec::with_capacity(1 + item.fallback_urls.len());
+                urls.push(item.tar_gz_url.clone());
+                urls.extend(item.fallback_urls.clone());
+                let bytes = Self::fetch_first_bytes(&urls, MAX_PLUGIN_TAR_GZ_BYTES)?;
+                let installed =
+                    self.stage_verified_ota_plugin_bytes(&item, &bytes, HOT_UPDATE_PUBKEY_HEX)?;
+                newly_installed = Some(installed);
+            }
+        }
+
+        {
+            let mut g = self.inner.lock().unwrap();
+            if let Some(inst) = newly_installed {
+                g.plugins_state.installed_ota.insert(id.clone(), inst);
+            }
+            g.plugins_state.faulted.remove(&id);
+            if !g.plugins_state.enabled.contains(&id) {
+                g.plugins_state.enabled.push(id);
+            }
+            save_plugins_state_to(&self.root, &g.plugins_state)?;
+            self.refresh_active_plugin_dirs(&g.plugins_state);
+        }
+
+        let snap = self.plugin_snapshot();
+        if let Some(a) = app {
+            let _ = a.emit("momoyu-plugins-updated", &snap);
+        }
+        Ok(snap)
+    }
+
+    pub fn disable_plugin(
+        &self,
+        raw_id: &str,
+        purge_files: bool,
+        app: Option<&AppHandle>,
+    ) -> Result<PluginSystemSnapshot, String> {
+        let id = sanitize_plugin_id(raw_id)?;
+        {
+            let mut g = self.inner.lock().unwrap();
+            g.plugins_state.enabled.retain(|x| x != &id);
+            g.plugins_state.faulted.remove(&id);
+            if purge_files {
+                g.plugins_state.installed_ota.remove(&id);
+                let plugin_root = self.root.join("plugins").join(&id);
+                if plugin_root.exists() {
+                    let _ = fs::remove_dir_all(&plugin_root);
+                }
+            }
+            save_plugins_state_to(&self.root, &g.plugins_state)?;
+            self.refresh_active_plugin_dirs(&g.plugins_state);
+        }
+        let snap = self.plugin_snapshot();
+        if let Some(a) = app {
+            let _ = a.emit("momoyu-plugins-updated", &snap);
+        }
+        Ok(snap)
+    }
+
+    /// Single-plugin circuit breaker: isolates one misbehaving plugin without affecting core pet or panel.
+    pub fn report_plugin_fault(
+        &self,
+        raw_id: &str,
+        reason: &str,
+        app: Option<&AppHandle>,
+    ) -> Result<PluginSystemSnapshot, String> {
+        let id = sanitize_plugin_id(raw_id)?;
+        let clean_reason: String = reason.trim().chars().take(240).collect();
+        {
+            let mut g = self.inner.lock().unwrap();
+            g.plugins_state.faulted.insert(
+                id,
+                if clean_reason.is_empty() {
+                    "插件运行异常，已自动隔离保护桌面主猫".to_string()
+                } else {
+                    clean_reason
+                },
+            );
+            save_plugins_state_to(&self.root, &g.plugins_state)?;
+            self.refresh_active_plugin_dirs(&g.plugins_state);
+        }
+        let snap = self.plugin_snapshot();
+        if let Some(a) = app {
+            let _ = a.emit("momoyu-plugins-updated", &snap);
+        }
+        Ok(snap)
+    }
+
+    pub fn clear_plugin_fault(
+        &self,
+        raw_id: &str,
+        app: Option<&AppHandle>,
+    ) -> Result<PluginSystemSnapshot, String> {
+        let id = sanitize_plugin_id(raw_id)?;
+        {
+            let mut g = self.inner.lock().unwrap();
+            g.plugins_state.faulted.remove(&id);
+            save_plugins_state_to(&self.root, &g.plugins_state)?;
+            self.refresh_active_plugin_dirs(&g.plugins_state);
+        }
+        let snap = self.plugin_snapshot();
+        if let Some(a) = app {
+            let _ = a.emit("momoyu-plugins-updated", &snap);
+        }
+        Ok(snap)
+    }
+
+    pub fn plugin_kv_get(&self, raw_id: &str) -> Result<Option<serde_json::Value>, String> {
+        let id = sanitize_plugin_id(raw_id)?;
+        let path = plugin_kv_file_path(&self.root, &id);
+        if !path.is_file() {
+            return Ok(None);
+        }
+        let raw = fs::read_to_string(&path).map_err(|e| format!("读取插件存档失败: {}", e))?;
+        let val = serde_json::from_str::<serde_json::Value>(&raw)
+            .map_err(|e| format!("解析插件存档失败: {}", e))?;
+        Ok(Some(val))
+    }
+
+    pub fn plugin_kv_set(&self, raw_id: &str, value: serde_json::Value) -> Result<(), String> {
+        let id = sanitize_plugin_id(raw_id)?;
+        let json = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
+        if json.len() > MAX_PLUGIN_KV_BYTES {
+            return Err("插件本地数据超过 128 KiB 安全上限".to_string());
+        }
+        let path = plugin_kv_file_path(&self.root, &id);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|e| format!("创建插件存档目录失败: {}", e))?;
+        }
+        let tmp = path.with_extension("json.tmp");
+        fs::write(&tmp, json).map_err(|e| format!("写入插件存档失败: {}", e))?;
+        let _ = fs::remove_file(&path);
+        fs::rename(&tmp, &path).map_err(|e| format!("提交插件存档失败: {}", e))
+    }
 }
 
 /// Non-blocking background sync: checks signed content pack & hot web bundle 12s after launch
@@ -1025,6 +1562,7 @@ mod tests {
             banner: None,
             extra_quick_replies: vec!["去喝冰美式?".to_string()],
             travel_destinations: vec![],
+            plugin_data: BTreeMap::new(),
             store_product_id: None,
         };
         let payload_bytes = serde_json::to_vec(&pack).unwrap();
@@ -1133,5 +1671,153 @@ mod tests {
         assert!(!is_native_compatible("0.4.0", "0.4.1", Some("0.4.99")));
         assert!(!is_native_compatible("0.5.0", "0.4.1", Some("0.4.99")));
         assert!(is_native_compatible("0.5.0", "0.4.1", None));
+    }
+
+    fn make_test_runtime(root: PathBuf, web_ota_allowed: bool) -> HotUpdateRuntime {
+        HotUpdateRuntime {
+            root,
+            is_store_packaged: !web_ota_allowed,
+            web_ota_allowed,
+            active_dir: Arc::new(RwLock::new(None)),
+            active_plugin_dirs: Arc::new(RwLock::new(HashMap::new())),
+            inner: Mutex::new(HotRuntimeInner {
+                state: HotUpdateState::default(),
+                staged_version: None,
+                last_checked_at: None,
+                last_error: None,
+                last_rolled_back_from: None,
+                content_pack: None,
+                plugins_state: PluginRegistryState::default(),
+                plugin_catalog: None,
+            }),
+        }
+    }
+
+    #[test]
+    fn plugin_id_validation_blocks_traversal_and_upper() {
+        assert_eq!(sanitize_plugin_id("travel-frog").unwrap(), "travel-frog");
+        assert_eq!(sanitize_plugin_id("focus_timer_2").unwrap(), "focus_timer_2");
+        assert!(sanitize_plugin_id("../evil").is_err());
+        assert!(sanitize_plugin_id("TravelFrog").is_err());
+        assert!(sanitize_plugin_id("a").is_err());
+        assert!(sanitize_plugin_id("bad/path").is_err());
+    }
+
+    #[test]
+    fn layer_c_ota_plugin_lifecycle_overlay_fault_and_purge() {
+        let (sk, pk_hex) = make_test_keypair();
+        let root = std::env::temp_dir().join(format!(
+            "momoyu-plugin-test-{}-{}",
+            std::process::id(),
+            now_unix_secs()
+        ));
+        let _ = fs::remove_dir_all(&root);
+
+        // 1. Default Core-Only: zero plugins enabled on fresh runtime
+        let rt = make_test_runtime(root.clone(), true);
+        let init_snap = rt.plugin_snapshot();
+        assert!(init_snap.enabled.is_empty());
+        assert!(init_snap.ota_plugins_allowed);
+
+        // 2. Build a signed Layer C plugin tar.gz
+        let js_payload = b"export default { id: 'travel-frog', version: '1.0.0' };";
+        let archive = build_tar_gz(&[("index.js", b'0', js_payload)]);
+        let sha = crate::updater::sha256_hex(&archive);
+        let sig = sign_hex(&sk, &archive);
+        let item = PluginCatalogItem {
+            id: "travel-frog".to_string(),
+            version: "1.0.0".to_string(),
+            name: "旅行小背包".to_string(),
+            subtitle: "猫咪出门寄明信片".to_string(),
+            badge: "玩法".to_string(),
+            icon_key: "backpack".to_string(),
+            min_native_version: "0.4.1".to_string(),
+            max_native_version: None,
+            delivery: "signed-ota".to_string(),
+            entry_path: "/plugins/travel-frog/index.js".to_string(),
+            tar_gz_url: "https://lingjidan.cn/hot-update/plugin-travel-frog-1.0.0.tar.gz".to_string(),
+            fallback_urls: vec![],
+            sha256: sha,
+            size_bytes: archive.len() as u64,
+            signature_hex: sig,
+            notes: "test".to_string(),
+        };
+
+        // Tampered bytes must be rejected
+        let mut bad_archive = archive.clone();
+        bad_archive[0] ^= 0xff;
+        assert!(rt
+            .stage_verified_ota_plugin_bytes(&item, &bad_archive, &pk_hex)
+            .is_err());
+
+        // Valid signed plugin stages cleanly
+        let installed = rt
+            .stage_verified_ota_plugin_bytes(&item, &archive, &pk_hex)
+            .expect("valid signed plugin must stage");
+        assert_eq!(installed.entry_path, "/plugins/travel-frog/index.js");
+
+        // Register & enable -> active_plugin_dirs exposes /plugins/travel-frog/index.js
+        {
+            let mut g = rt.inner.lock().unwrap();
+            g.plugins_state
+                .installed_ota
+                .insert("travel-frog".to_string(), installed);
+        }
+        let snap = rt.enable_plugin("travel-frog", None).unwrap();
+        assert_eq!(snap.enabled, vec!["travel-frog".to_string()]);
+        let overlay = HotOverlayAssets::<tauri::Wry>::new(Box::new(NullAssets), &rt);
+        let served = overlay
+            .resolve_overlay_file(&AssetKey::from("plugins/travel-frog/index.js"))
+            .expect("enabled signed plugin must serve through HotOverlayAssets");
+        assert_eq!(served, js_payload);
+        // Traversal out of plugin dir must fail
+        assert!(overlay
+            .resolve_overlay_file(&AssetKey::from("plugins/travel-frog/../state.json"))
+            .is_none());
+
+        // 3. Single-plugin fault circuit breaker immediately stops serving plugin files
+        let faulted = rt
+            .report_plugin_fault("travel-frog", "render boom", None)
+            .unwrap();
+        assert_eq!(
+            faulted.faulted.get("travel-frog").map(String::as_str),
+            Some("render boom")
+        );
+        assert!(overlay
+            .resolve_overlay_file(&AssetKey::from("plugins/travel-frog/index.js"))
+            .is_none());
+
+        // Recovering fault restores overlay serving
+        let recovered = rt.clear_plugin_fault("travel-frog", None).unwrap();
+        assert!(recovered.faulted.is_empty());
+        assert!(overlay
+            .resolve_overlay_file(&AssetKey::from("plugins/travel-frog/index.js"))
+            .is_some());
+
+        // 4. Generic plugin KV storage works and enforces 128 KiB cap
+        rt.plugin_kv_set("travel-frog", serde_json::json!({ "trips": 3 }))
+            .unwrap();
+        let kv = rt.plugin_kv_get("travel-frog").unwrap().unwrap();
+        assert_eq!(kv["trips"], 3);
+        let huge = serde_json::json!({ "blob": "x".repeat(MAX_PLUGIN_KV_BYTES + 1024) });
+        assert!(rt.plugin_kv_set("travel-frog", huge).is_err());
+
+        // 5. Disable + purge deletes code directory cleanly while preserving user memories
+        let after_disable = rt.disable_plugin("travel-frog", true, None).unwrap();
+        assert!(after_disable.enabled.is_empty());
+        assert!(after_disable.installed_ota.is_empty());
+        assert!(!root.join("plugins").join("travel-frog").exists());
+        assert!(rt.plugin_kv_get("travel-frog").unwrap().is_some());
+
+        // 6. MSIX Store runtime blocks OTA plugin staging but allows builtin-lazy enable
+        let store_rt = make_test_runtime(root.join("store"), false);
+        assert!(store_rt
+            .stage_verified_ota_plugin_bytes(&item, &archive, &pk_hex)
+            .is_err());
+        let store_snap = store_rt.enable_plugin("travel-frog", None).unwrap();
+        assert_eq!(store_snap.enabled, vec!["travel-frog".to_string()]);
+        assert!(!store_snap.ota_plugins_allowed);
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

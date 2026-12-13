@@ -2170,6 +2170,97 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   display: none !important;
 }
 
+/* Generic Desktop Cat Away Presence Sticky Note (used by plugins like Travel Frog) */
+.pet-stage.pet-is-away #pet-canvas,
+.pet-stage.pet-is-away #pet-canvas-3d,
+.pet-stage.pet-is-away #pet-canvas-chanke {
+  opacity: 0.16;
+  filter: grayscale(0.45) blur(1px);
+  transition: opacity 0.35s ease, filter 0.35s ease;
+}
+
+.momoyu-away-note {
+  position: fixed;
+  left: 50%;
+  top: 52%;
+  transform: translate(-50%, -50%) rotate(-1.6deg);
+  width: 212px;
+  padding: 12px 13px 10px;
+  border-radius: 14px;
+  background: rgba(250, 246, 239, 0.97);
+  border: 1.5px solid rgba(228, 104, 53, 0.38);
+  box-shadow: 0 12px 26px rgba(42, 26, 14, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  color: #27201b;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  z-index: 42;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.momoyu-away-note:hover {
+  transform: translate(-50%, -52%) rotate(0deg);
+  box-shadow: 0 14px 30px rgba(42, 26, 14, 0.28);
+}
+
+.momoyu-away-note.hidden {
+  display: none !important;
+}
+
+:root[data-momoyu-theme="dark"] .momoyu-away-note {
+  background: rgba(34, 28, 24, 0.96);
+  border-color: rgba(240, 126, 76, 0.45);
+  color: #f6efe7;
+}
+
+.away-note-tape {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  transform: translateX(-50%) rotate(2deg);
+  width: 54px;
+  height: 13px;
+  border-radius: 3px;
+  background: rgba(228, 104, 53, 0.32);
+  border: 1px solid rgba(228, 104, 53, 0.22);
+}
+
+.away-note-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 750;
+  color: #e46835;
+}
+
+.away-note-body {
+  margin-top: 5px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #6b5e54;
+}
+
+:root[data-momoyu-theme="dark"] .away-note-body {
+  color: #b7a89c;
+}
+
+.away-note-foot {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(114, 86, 56, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: #8c7d70;
+}
+
+.away-note-cta {
+  font-weight: 750;
+  color: #e46835;
+}
+
 
 
 

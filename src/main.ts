@@ -27,6 +27,7 @@ import { applyPetInteraction, type PetInteractionEvent } from './petInteraction'
 import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
 import { initDesktopDock, type DesktopDockController } from './social/desktopDock';
 import { confirmHotUpdateHealthy } from './hotUpdateClient';
+import { initDesktopPresenceHost, PLUGIN_OPEN_PANEL_EVENT } from './plugins/desktopPresenceBridge';
 
 window.addEventListener('DOMContentLoaded', () => {
   window.requestAnimationFrame(() => {
@@ -5164,6 +5165,12 @@ async function bootstrap(): Promise<void> {
           } catch {}
         },
       });
+      void initDesktopPresenceHost({
+        onOpenPlugin: () => {},
+        onPluginNotice: (text, durationMs) => {
+          friendStageCtrl?.showNotice(settings.catBreed || 'ragdoll', text, undefined, durationMs ?? 4800);
+        },
+      });
       const qVisit = q.get('visit')?.trim();
       if (qVisit) {
         const qGuest = q.get('guest')?.trim() || 'black';
@@ -6183,6 +6190,18 @@ async function bootstrap(): Promise<void> {
   initAppleTheme();
   let desktopDockCtrl: DesktopDockController | null = null;
   desktopDockCtrl = await initDesktopDock();
+
+  void initDesktopPresenceHost({
+    onOpenPlugin: (pluginId) => {
+      void invoke('open_companion_panel', { tab: 'friends', peerId: null }).catch(() => {});
+      window.setTimeout(() => {
+        void emit(PLUGIN_OPEN_PANEL_EVENT, { pluginId }).catch(() => {});
+      }, 160);
+    },
+    onPluginNotice: (text, durationMs) => {
+      friendStageCtrl?.showNotice(settings.catBreed || 'ragdoll', text, undefined, durationMs ?? 4800);
+    },
+  });
 
   syncSocialBreedIfSignedIn(settings.catBreed);
   try {

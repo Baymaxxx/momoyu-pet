@@ -46,7 +46,27 @@ import {
   onHotUpdateReady,
   type HotContentPack,
   type HotUpdateStatus,
+  type PluginSystemSnapshot,
 } from './hotUpdateClient';
+import {
+  PLUGIN_DESKTOP_NOTICE_EVENT,
+  PLUGIN_OPEN_PANEL_EVENT,
+  publishCatPresence,
+} from './plugins/desktopPresenceBridge';
+import {
+  buildMergedToolboxCatalog,
+  clearToolboxPluginFault,
+  disableToolboxPlugin,
+  enableToolboxPlugin,
+  getPluginSystemSnapshot,
+  loadPluginKv,
+  onPluginsUpdated,
+  PluginModuleRuntime,
+  reportToolboxPluginFault,
+  savePluginKv,
+  syncPluginCatalog,
+} from './plugins/registry';
+import type { MomoyuPluginHost } from './plugins/types';
 
 interface AppSettings {
   catBreed: string;
@@ -143,7 +163,19 @@ let settings: AppSettings = {
 let prog: ProgressionState = loadProgression();
 let summary: SocialSummary | null = null;
 let home: HomePayload | null = null;
-let activeView: 'friends' | 'room' | 'cats' | 'stamps' | 'add' | 'settings' = 'friends';
+let activeView: 'friends' | 'room' | 'cats' | 'stamps' | 'add' | 'settings' | 'toolbox' | 'plugin' = 'friends';
+let activePluginId: string | null = null;
+let pluginSnapshot: PluginSystemSnapshot = {
+  isStorePackaged: false,
+  otaPluginsAllowed: true,
+  enabled: [],
+  installedOta: {},
+  faulted: {},
+  remoteCatalog: [],
+  catalogVersion: null,
+};
+const pluginRuntime = new PluginModuleRuntime();
+let busyPluginId: string | null = null;
 let stampTrack: UnlockTrack = 'invite';
 let selectedPeerId: string | null = null;
 let editingAliasPeerId: string | null = null;
@@ -193,6 +225,7 @@ const toastEl = document.getElementById('cp-toast') as HTMLElement;
 const headerSwatch = document.getElementById('header-cat-swatch') as HTMLElement;
 const headerTitle = document.getElementById('header-cat-title') as HTMLElement;
 const headerStatus = document.getElementById('header-status-line') as HTMLElement;
+const btnToolbox = document.getElementById('btn-header-toolbox') as HTMLButtonElement;
 const btnMute = document.getElementById('btn-header-mute') as HTMLButtonElement;
 const btnDnd = document.getElementById('btn-header-dnd') as HTMLButtonElement;
 const btnPin = document.getElementById('btn-header-pin') as HTMLButtonElement;
@@ -266,6 +299,9 @@ function renderChrome(): void {
     headerStatus.textContent = '单机陪伴中 · 联网即串门';
   }
 
+  btnToolbox.innerHTML = ATELIER_ICONS.toolbox;
+  btnToolbox.classList.toggle('active', activeView === 'toolbox' || activeView === 'plugin');
+  btnToolbox.classList.toggle('has-badge', pluginSnapshot.enabled.length > 0);
   btnMute.innerHTML = settings.soundMuted ? ATELIER_ICONS.mute : ATELIER_ICONS.sound;
   btnMute.classList.toggle('active', !settings.soundMuted);
   btnDnd.innerHTML = ATELIER_ICONS.moon;
@@ -305,31 +341,105 @@ function renderChrome(): void {
   }
 }
 
-function formatRemainingSec(sec: number): string {
-  const s = Math.max(0, Math.floor(sec));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
-}
-
-function startPomodoro(mode: 'focus' | 'hydrate'): void {
-  const durationSec = mode === 'focus' ? 25 * 60 : 45 * 60;
-  prog.pomodoro = {
-    mode,
-    durationSec,
-    endsAt: Date.now() + durationSec * 1000,
+function createPluginHost(pluginId: string): MomoyuPluginHost {
+  return {
+    pluginId,
+    pet: {
+      getContext: () => {
+        const meta = getBreedMeta(settings.catBreed);
+        return {
+          breed: settings.catBreed || 'ragdoll',
+          breedName: meta.name,
+          petName: home?.profile.name || summary?.petName || '摸摸鱼',
+          petId: home?.profile.id || summary?.petId || '',
+          collarColor: settings.collarColor || 'none',
+          friendNames: getAllFriends().map((f) => resolveFriendDisplayName(prog, f.id, f.name)),
+          soundMuted: Boolean(settings.soundMuted),
+          isStorePackaged: Boolean(pluginSnapshot.isStorePackaged || hotStatus?.isStorePackaged),
+        };
+      },
+      setPresence: (presence) => publishCatPresence(presence),
+      showToast: (msg, isError = false) => showToast(msg, isError),
+      showDesktopNotice: async (text, durationMs = 4800) => {
+        try {
+          await emit(PLUGIN_DESKTOP_NOTICE_EVENT, { text, durationMs });
+        } catch {}
+      },
+      playSound: (kind) => playWarmAtelierSound(kind, Boolean(settings.soundMuted)),
+      awardPoints: (delta, reason) => {
+        const safeDelta = Math.max(0, Math.min(20, Math.round(delta)));
+        if (safeDelta <= 0) return;
+        prog.score += safeDelta;
+        broadcastProgression();
+        if (reason) {
+          showToast(`${reason} · 互动值 +${safeDelta}`);
+        }
+      },
+      copyOrDownloadBlob: (blob, filename) => copyOrDownloadPoster(blob, filename),
+      renderCatPortrait: (breedId, size = 40, collarColor = 'none') =>
+        renderCatPortraitSvg(breedId, size, collarColor),
+    },
+    storage: {
+      load: <T,>(fallback: T) => loadPluginKv<T>(pluginId, fallback),
+      save: <T,>(value: T) => savePluginKv<T>(pluginId, value),
+    },
+    content: {
+      getPluginData: <T,>(fallback: T): T => {
+        const fromMap = hotContentPack?.pluginData?.[pluginId];
+        if (fromMap && typeof fromMap === 'object') {
+          return fromMap as T;
+        }
+        // Backward-compat fallback for v0.4.1 content packs carrying legacy `travelDestinations`
+        if (pluginId === 'travel-frog' && Array.isArray(hotContentPack?.travelDestinations) && hotContentPack.travelDestinations.length > 0) {
+          return { destinations: hotContentPack.travelDestinations } as unknown as T;
+        }
+        return fallback;
+      },
+    },
+    ui: {
+      requestRerender: () => {
+        if (activeView === 'friends' || activeView === 'toolbox' || (activeView === 'plugin' && activePluginId === pluginId)) {
+          renderView();
+        }
+      },
+      openPluginView: (id: string) => {
+        activePluginId = id;
+        activeView = 'plugin';
+        renderView();
+      },
+      goBackToToolbox: () => {
+        activeView = 'toolbox';
+        renderView();
+      },
+    },
   };
-  broadcastProgression();
-  playWarmAtelierSound('bell', Boolean(settings.soundMuted));
-  showToast(mode === 'focus' ? '已开启 25 分钟番茄专注（小猫已戴上耳机陪敲）' : '已开启 45 分钟久坐喝水轻提醒');
+}
+
+async function handlePluginFault(pluginId: string, reason: string): Promise<void> {
+  pluginRuntime.unload(pluginId);
+  try {
+    pluginSnapshot = await reportToolboxPluginFault(pluginId, reason);
+  } catch {
+    pluginSnapshot.faulted[pluginId] = reason;
+  }
+  showToast(`道具「${pluginId}」出现异常，已自动隔离保护桌面主猫`, true);
+  if (activeView === 'plugin' && activePluginId === pluginId) {
+    activeView = 'toolbox';
+  }
   renderView();
 }
 
-function stopPomodoro(): void {
-  prog.pomodoro = { mode: 'idle', endsAt: 0, durationSec: 1500 };
-  broadcastProgression();
-  showToast('已结束计时');
-  renderView();
+async function hydrateEnabledPlugins(): Promise<void> {
+  for (const id of pluginSnapshot.enabled) {
+    if (pluginSnapshot.faulted[id]) continue;
+    await pluginRuntime.ensureLoaded(id, pluginSnapshot, handlePluginFault);
+  }
+}
+
+function getToolIconSvg(iconKey: string): string {
+  if (iconKey === 'backpack') return ATELIER_ICONS.backpack;
+  if (iconKey === 'timer') return ATELIER_ICONS.timer;
+  return ATELIER_ICONS.spark;
 }
 
 function triggerRoomTheater(kind: string): void {
@@ -483,8 +593,8 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
   if (kind === 'sync_typing') {
     startSyncSession(peer);
   }
-  if (kind === 'pomodoro') {
-    startPomodoro('focus');
+  if (kind === 'pomodoro' && !pluginSnapshot.enabled.includes('focus-timer')) {
+    showToast('提示：去顶栏「百宝箱」领个番茄喝水钟，可开启完整倒计时与喝水打卡～');
   }
 
   // Official Starter Coach Cat runs locally with playful instant reply!
@@ -619,7 +729,17 @@ function renderFriendsHub(): void {
   const myMood = moodMode === 'auto' ? `自动感知 · ${(home?.profile.mood || '发呆摸鱼中').replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '')}` : moodMode.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '');
   const nextGoal = getNextMilestone(prog);
   const unlockedCount = getUnlockedCount(prog);
-  const pomoRemaining = prog.pomodoro.mode !== 'idle' ? Math.max(0, Math.floor((prog.pomodoro.endsAt - Date.now()) / 1000)) : 0;
+  const activePluginStripsHtml = pluginSnapshot.enabled
+    .map((id) => {
+      if (pluginSnapshot.faulted[id]) return '';
+      const mod = pluginRuntime.getLoaded(id);
+      if (!mod) return '';
+      return pluginRuntime.safeRenderStrip(mod, createPluginHost(id), (pid, reason) => {
+        void handlePluginFault(pid, reason);
+      }) || '';
+    })
+    .filter(Boolean)
+    .join('');
 
   const pendingTok = summary?.pendingInvite || '';
   if (pendingTok && pendingTok !== previewingInviteToken && pendingInvitePreview?.token !== pendingTok) {
@@ -780,6 +900,8 @@ function renderFriendsHub(): void {
       }
     </div>
 
+    ${activePluginStripsHtml}
+
     <div class="cp-card">
       <div class="cp-status-top">
         <span class="cp-status-label"><i class="cp-status-dot"></i>${esc(myMood)}</span>
@@ -792,21 +914,6 @@ function renderFriendsHub(): void {
             return `<button type="button" class="cp-chip ${moodMode === m ? 'active' : ''}" data-set-mood="${esc(m)}">${label}</button>`;
           })
           .join('')}
-      </div>
-      <div class="cp-pomo-row">
-        <span style="display:inline-flex;align-items:center;gap:4px;">${ATELIER_ICONS.timer}${
-          prog.pomodoro.mode !== 'idle' && pomoRemaining > 0
-            ? `${prog.pomodoro.mode === 'focus' ? '番茄专注' : '久坐喝水'} <strong id="cp-pomo-clock" style="color:var(--cp-accent);">${formatRemainingSec(pomoRemaining)}</strong>`
-            : '工位轻陪伴'
-        }</span>
-        <div style="display:flex;gap:5px;">
-          ${
-            prog.pomodoro.mode !== 'idle' && pomoRemaining > 0
-              ? `<button type="button" class="cp-chip active" id="btn-pomo-stop">结束</button>`
-              : `<button type="button" class="cp-chip" id="btn-pomo-focus">专注 25m</button>
-                 <button type="button" class="cp-chip" id="btn-pomo-hydrate">喝水 45m</button>`
-          }
-        </div>
       </div>
     </div>
 
@@ -968,9 +1075,17 @@ function renderFriendsHub(): void {
     });
   });
 
-  document.getElementById('btn-pomo-focus')?.addEventListener('click', () => startPomodoro('focus'));
-  document.getElementById('btn-pomo-hydrate')?.addEventListener('click', () => startPomodoro('hydrate'));
-  document.getElementById('btn-pomo-stop')?.addEventListener('click', () => stopPomodoro());
+  for (const id of pluginSnapshot.enabled) {
+    if (pluginSnapshot.faulted[id]) continue;
+    const mod = pluginRuntime.getLoaded(id);
+    if (mod?.bindStatusStrip) {
+      try {
+        mod.bindStatusStrip(bodyEl, createPluginHost(id));
+      } catch (err) {
+        void handlePluginFault(id, `状态条交互异常：${String(err)}`);
+      }
+    }
+  }
 }
 
 function renderFriendRoom(): void {
@@ -1643,6 +1758,203 @@ function renderSettingsView(): void {
   });
 }
 
+function renderToolboxView(): void {
+  const catalog = buildMergedToolboxCatalog(pluginSnapshot);
+  const equipped = catalog.filter((c) => pluginSnapshot.enabled.includes(c.id));
+  const shelf = catalog.filter((c) => !pluginSnapshot.enabled.includes(c.id));
+
+  const renderCard = (item: (typeof catalog)[number], isEquipped: boolean) => {
+    const faultReason = pluginSnapshot.faulted[item.id];
+    const isBusy = busyPluginId === item.id;
+    const isOtaInstalled = Boolean(pluginSnapshot.installedOta[item.id]);
+    const deliveryLabel = isOtaInstalled
+      ? `签名热装 v${pluginSnapshot.installedOta[item.id].version}`
+      : item.delivery === 'signed-ota' && pluginSnapshot.otaPluginsAllowed
+        ? `${item.sizeHint} · Ed25519`
+        : item.sizeHint;
+
+    return `
+      <div class="cp-tool-card ${isEquipped ? 'is-equipped' : ''} ${faultReason ? 'is-faulted' : ''}">
+        <div class="cp-tool-head">
+          <span class="cp-tool-icon">${getToolIconSvg(item.iconKey)}</span>
+          <div class="cp-tool-meta">
+            <div class="cp-tool-title-row">
+              <strong>${esc(item.name)}</strong>
+              <span class="cp-breed-pill">${esc(item.badge)}</span>
+            </div>
+            <div class="cp-tool-desc">${esc(item.subtitle)}</div>
+          </div>
+        </div>
+        ${
+          faultReason
+            ? `<div style="font-size:10.5px;color:var(--cp-red);line-height:1.4;">已隔离保护主猫：${esc(faultReason)}</div>`
+            : ''
+        }
+        <div class="cp-tool-foot">
+          <span class="cp-tool-size">${esc(deliveryLabel)}</span>
+          <div class="cp-tool-acts">
+            ${
+              faultReason
+                ? `<button type="button" class="cp-btn" style="padding:4px 9px;font-size:11px;" data-recover-plugin="${esc(item.id)}">恢复</button>
+                   <button type="button" class="cp-btn" style="padding:4px 9px;font-size:11px;" data-disable-plugin="${esc(item.id)}">收起卸载</button>`
+                : isEquipped
+                  ? `<button type="button" class="cp-btn primary" style="padding:4px 10px;font-size:11px;" data-open-plugin-btn="${esc(item.id)}">打开使用</button>
+                     <button type="button" class="cp-btn" style="padding:4px 9px;font-size:11px;" data-disable-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>收起</button>`
+                  : `<button type="button" class="cp-btn primary" style="padding:4px 11px;font-size:11px;" data-enable-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>${isBusy ? '装入中…' : '+ 领上桌面'}</button>`
+            }
+          </div>
+        </div>
+      </div>`;
+  };
+
+  bodyEl.innerHTML = `
+    <div class="cp-room-bar">
+      <button type="button" class="cp-back-btn" id="btn-toolbox-back">‹ 返回搭子</button>
+      <span class="cp-stamp">${ATELIER_ICONS.toolbox} 已领 ${equipped.length} 件 · 按需加载</span>
+    </div>
+
+    <div class="cp-card" style="gap:4px;padding:9px 12px;background:var(--cp-soft);box-shadow:none;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+        <strong style="font-size:11.5px;">默认极简 · 零负担按需装</strong>
+        <button type="button" class="cp-link-btn" id="btn-sync-catalog" style="font-size:10.5px;">刷新云端道具架</button>
+      </div>
+      <small style="font-size:10.5px;color:var(--cp-ink-2);line-height:1.42;">
+        不领的道具不占首页、不进内存；${
+          pluginSnapshot.isStorePackaged
+            ? '当前为微软商店版（合规懒加载分包 + 签名内容热更）'
+            : '当前支持 Ed25519 签名免重装热上新，收起即清零'
+        }。
+      </small>
+    </div>
+
+    ${
+      equipped.length > 0
+        ? `<div class="cp-sec-head"><span>已放到桌面 (${equipped.length})</span></div>
+           ${equipped.map((item) => renderCard(item, true)).join('')}`
+        : ''
+    }
+
+    <div class="cp-sec-head"><span>道具架 · 按需领取 (${shelf.length})</span></div>
+    ${
+      shelf.length === 0
+        ? `<div class="cp-card" style="text-align:center;padding:14px 12px;color:var(--cp-ink-2);font-size:11px;">道具架上的小玩具都已领到桌面啦！</div>`
+        : shelf.map((item) => renderCard(item, false)).join('')
+    }
+  `;
+
+  document.getElementById('btn-toolbox-back')?.addEventListener('click', () => {
+    activeView = 'friends';
+    renderView();
+  });
+  document.getElementById('btn-sync-catalog')?.addEventListener('click', async () => {
+    try {
+      pluginSnapshot = await syncPluginCatalog();
+      showToast(`道具架已同步${pluginSnapshot.catalogVersion ? `（${pluginSnapshot.catalogVersion}）` : ''} ✓`);
+    } catch {
+      showToast('当前道具架已是最新 ✓');
+    }
+    renderView();
+  });
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-enable-plugin]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.enablePlugin || '';
+      if (!id || busyPluginId) return;
+      busyPluginId = id;
+      renderView();
+      try {
+        pluginSnapshot = await enableToolboxPlugin(id);
+        const mod = await pluginRuntime.ensureLoaded(id, pluginSnapshot, handlePluginFault);
+        if (mod) {
+          playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
+          activePluginId = id;
+          activeView = 'plugin';
+          showToast('道具已领上桌面，立刻试试看吧！');
+        }
+      } catch (err) {
+        showToast(`领取失败：${String(err)}`, true);
+      } finally {
+        busyPluginId = null;
+        renderView();
+      }
+    });
+  });
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-open-plugin-btn]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.openPluginBtn || '';
+      if (!id) return;
+      activePluginId = id;
+      activeView = 'plugin';
+      renderView();
+    });
+  });
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-disable-plugin]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.disablePlugin || '';
+      if (!id || busyPluginId) return;
+      busyPluginId = id;
+      renderView();
+      try {
+        const mod = pluginRuntime.getLoaded(id);
+        if (mod?.onDisable) {
+          await Promise.resolve(mod.onDisable(createPluginHost(id))).catch(() => {});
+        }
+        pluginRuntime.unload(id);
+        pluginSnapshot = await disableToolboxPlugin(id, true);
+        if (activePluginId === id) activePluginId = null;
+        playWarmAtelierSound('boop', Boolean(settings.soundMuted));
+        showToast('已收起道具并释放本地空间，桌面恢复极简清净');
+      } catch (err) {
+        showToast(`收起失败：${String(err)}`, true);
+      } finally {
+        busyPluginId = null;
+        renderView();
+      }
+    });
+  });
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-recover-plugin]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.recoverPlugin || '';
+      if (!id) return;
+      try {
+        pluginSnapshot = await clearToolboxPluginFault(id);
+        showToast('已解除隔离，可重新打开试用');
+      } catch {}
+      renderView();
+    });
+  });
+}
+
+function renderPluginView(): void {
+  const pid = activePluginId;
+  if (!pid || !pluginSnapshot.enabled.includes(pid)) {
+    activeView = 'toolbox';
+    renderToolboxView();
+    return;
+  }
+  if (pluginSnapshot.faulted[pid]) {
+    activeView = 'toolbox';
+    renderToolboxView();
+    return;
+  }
+  const mod = pluginRuntime.getLoaded(pid);
+  if (!mod) {
+    bodyEl.innerHTML = `<div class="cp-card" style="text-align:center;padding:24px 12px;color:var(--cp-ink-2);">正在按需加载道具模块…</div>`;
+    void pluginRuntime.ensureLoaded(pid, pluginSnapshot, handlePluginFault).then((loaded) => {
+      if (loaded && activeView === 'plugin' && activePluginId === pid) {
+        renderView();
+      }
+    });
+    return;
+  }
+  pluginRuntime.safeRenderView(mod, bodyEl, createPluginHost(pid), (faultId, reason) => {
+    void handlePluginFault(faultId, reason);
+  });
+}
+
 function renderView(): void {
   prog = loadProgression();
   renderChrome();
@@ -1651,6 +1963,8 @@ function renderView(): void {
   else if (activeView === 'cats') renderCatsGallery();
   else if (activeView === 'stamps') renderStampBook();
   else if (activeView === 'add') renderAddFriendView();
+  else if (activeView === 'toolbox') renderToolboxView();
+  else if (activeView === 'plugin') renderPluginView();
   else renderSettingsView();
 }
 
@@ -1665,6 +1979,10 @@ tabFriendsBtn.addEventListener('click', () => {
 });
 tabCatsBtn.addEventListener('click', () => {
   activeView = 'cats';
+  renderView();
+});
+btnToolbox.addEventListener('click', () => {
+  activeView = activeView === 'toolbox' ? 'friends' : 'toolbox';
   renderView();
 });
 btnMute.addEventListener('click', () => {
@@ -1741,13 +2059,16 @@ btnQuit.addEventListener('click', () => {
   void invoke('quit_app').catch(() => {});
 });
 
-// Live Pomodoro Clock Tick (1s)
+// Live 1s heartbeat ONLY ticks enabled & loaded plugins (zero overhead when none equipped!)
 window.setInterval(() => {
-  if (prog.pomodoro.mode === 'idle') return;
-  const rem = Math.max(0, Math.floor((prog.pomodoro.endsAt - Date.now()) / 1000));
-  const clock = document.getElementById('cp-pomo-clock');
-  if (clock) clock.textContent = formatRemainingSec(rem);
-  if (rem === 0 && activeView === 'friends') renderView();
+  for (const id of pluginSnapshot.enabled) {
+    if (pluginSnapshot.faulted[id]) continue;
+    const mod = pluginRuntime.getLoaded(id);
+    if (!mod) continue;
+    pluginRuntime.safeTick(mod, createPluginHost(id), (pid, reason) => {
+      void handlePluginFault(pid, reason);
+    });
+  }
 }, 1000);
 
 // Boot Sequence
@@ -1766,6 +2087,10 @@ async function boot(): Promise<void> {
   } catch {}
   hotStatus = (await confirmHotUpdateHealthy()) || (await getHotUpdateStatus());
   hotContentPack = await getHotContentPack();
+  pluginSnapshot = await getPluginSystemSnapshot();
+  if (pluginSnapshot.enabled.length > 0) {
+    await hydrateEnabledPlugins();
+  }
 
   renderView();
   void connectIfNeeded().then(() => {
@@ -1800,6 +2125,24 @@ async function boot(): Promise<void> {
     hotContentPack = pack;
     renderView();
   });
+
+  void onPluginsUpdated((snap) => {
+    pluginSnapshot = snap;
+    void hydrateEnabledPlugins().then(() => renderView());
+  });
+
+  try {
+    await listen<{ pluginId?: string }>(PLUGIN_OPEN_PANEL_EVENT, (ev) => {
+      const pid = ev.payload?.pluginId;
+      if (pid && pluginSnapshot.enabled.includes(pid)) {
+        activePluginId = pid;
+        activeView = 'plugin';
+      } else {
+        activeView = 'toolbox';
+      }
+      renderView();
+    });
+  } catch {}
 
   try {
     await listen<{ tab?: string; peerId?: string | null; pinned?: boolean }>('momoyu-companion-navigate', (ev) => {

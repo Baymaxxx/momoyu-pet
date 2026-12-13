@@ -37,7 +37,46 @@ export interface HotContentPack {
   banner?: HotContentBanner | null;
   extraQuickReplies: string[];
   travelDestinations: HotTravelDestination[];
+  /** Generic plugin-scoped pure data map (key = pluginId) */
+  pluginData?: Record<string, unknown>;
   storeProductId?: string | null;
+}
+
+export interface PluginCatalogItem {
+  id: string;
+  version: string;
+  name: string;
+  subtitle: string;
+  badge: string;
+  iconKey: string;
+  minNativeVersion: string;
+  maxNativeVersion?: string | null;
+  delivery: 'builtin-lazy' | 'signed-ota' | string;
+  entryPath: string;
+  tarGzUrl: string;
+  fallbackUrls: string[];
+  sha256: string;
+  sizeBytes: number;
+  signatureHex: string;
+  notes: string;
+}
+
+export interface InstalledOtaPlugin {
+  id: string;
+  version: string;
+  entryPath: string;
+  installedAt: number;
+  sizeBytes: number;
+}
+
+export interface PluginSystemSnapshot {
+  isStorePackaged: boolean;
+  otaPluginsAllowed: boolean;
+  enabled: string[];
+  installedOta: Record<string, InstalledOtaPlugin>;
+  faulted: Record<string, string>;
+  remoteCatalog: PluginCatalogItem[];
+  catalogVersion?: string | null;
 }
 
 export interface HotUpdateReadyEvent {

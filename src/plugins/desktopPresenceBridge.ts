@@ -1,0 +1,153 @@
+import { emit, listen } from '@tauri-apps/api/event';
+import type { CatHostPresence } from './types';
+
+export const PET_PRESENCE_EVENT = 'momoyu-pet-presence';
+export const PET_PRESENCE_STORAGE_KEY = 'momoyu_pet_presence_v1';
+export const PLUGIN_DESKTOP_NOTICE_EVENT = 'momoyu-plugin-desktop-notice';
+export const PLUGIN_OPEN_PANEL_EVENT = 'momoyu-open-plugin-view';
+
+export function loadSavedPresence(): CatHostPresence | null {
+  try {
+    const raw = window.localStorage.getItem(PET_PRESENCE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CatHostPresence;
+    if (!parsed || typeof parsed !== 'object' || parsed.mode !== 'away') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function publishCatPresence(presence: CatHostPresence | null): Promise<void> {
+  const normalized: CatHostPresence | null =
+    presence && presence.mode === 'away'
+      ? { ...presence, updatedAt: Date.now() }
+      : null;
+  try {
+    if (normalized) {
+      window.localStorage.setItem(PET_PRESENCE_STORAGE_KEY, JSON.stringify(normalized));
+    } else {
+      window.localStorage.removeItem(PET_PRESENCE_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    await emit(PET_PRESENCE_EVENT, normalized);
+  } catch {
+    // browser preview mode
+  }
+}
+
+function formatShortRemaining(returnAt?: number): string {
+  if (!returnAt) return '随缘返程中';
+  const leftSec = Math.max(0, Math.ceil((returnAt - Date.now()) / 1000));
+  if (leftSec <= 0) return '快到家啦 · 点我收明信片';
+  const h = Math.floor(leftSec / 3600);
+  const m = Math.floor((leftSec % 3600) / 60);
+  const s = leftSec % 60;
+  if (h > 0) return `约 ${h} 小时 ${m} 分后带手信回家`;
+  if (m > 0) return `约 ${m} 分 ${String(s).padStart(2, '0')} 秒后回家`;
+  return `还有 ${s} 秒就到家啦`;
+}
+
+export interface DesktopPresenceController {
+  isAway: () => boolean;
+  getPresence: () => CatHostPresence | null;
+}
+
+/**
+ * Generic Desktop Cat Presence Host (used by `src/main.ts`).
+ * Any plugin can temporarily send the cat away (e.g. Travel Frog, Nap, Errand)
+ * and leave a Warm Editorial Atelier sticky note on the desk without adding
+ * plugin-specific code to the core desktop engine.
+ */
+export async function initDesktopPresenceHost(opts: {
+  onOpenPlugin: (pluginId: string) => void;
+  onPluginNotice?: (text: string, durationMs?: number) => void;
+}): Promise<DesktopPresenceController> {
+  const stageEl = document.getElementById('pet-stage');
+  const cardEl = document.getElementById('momoyu-away-note') as HTMLDivElement | null;
+  const badgeEl = document.getElementById('momoyu-away-badge');
+  const titleEl = document.getElementById('momoyu-away-title');
+  const bodyEl = document.getElementById('momoyu-away-body');
+  const timerEl = document.getElementById('momoyu-away-timer');
+
+  let current: CatHostPresence | null = loadSavedPresence();
+  let tickId: number | null = null;
+
+  const renderNote = () => {
+    const away = Boolean(current && current.mode === 'away');
+    if (stageEl) {
+      stageEl.classList.toggle('pet-is-away', away);
+    }
+    if (!cardEl) return;
+    if (!away || !current) {
+      cardEl.classList.add('hidden');
+      if (tickId !== null) {
+        window.clearInterval(tickId);
+        tickId = null;
+      }
+      return;
+    }
+
+    if (badgeEl && current.badge && !badgeEl.querySelector('svg')) {
+      badgeEl.textContent = current.badge;
+    }
+    if (titleEl) titleEl.textContent = current.title || '小猫背着行囊出门摸鱼啦';
+    if (bodyEl) bodyEl.textContent = current.note || '工位先留张暖纸小便签，带回明信片立刻拍桌喊你～';
+    if (timerEl) timerEl.textContent = formatShortRemaining(current.returnAt);
+    cardEl.classList.remove('hidden');
+
+    if (tickId === null) {
+      tickId = window.setInterval(() => {
+        if (!current || current.mode !== 'away') {
+          if (tickId !== null) {
+            window.clearInterval(tickId);
+            tickId = null;
+          }
+          return;
+        }
+        if (timerEl) timerEl.textContent = formatShortRemaining(current.returnAt);
+      }, 1000);
+    }
+  };
+
+  if (cardEl) {
+    cardEl.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const pid = current?.pluginId || 'travel-frog';
+      opts.onOpenPlugin(pid);
+    });
+  }
+
+  renderNote();
+
+  window.addEventListener('storage', (ev) => {
+    if (ev.key === PET_PRESENCE_STORAGE_KEY) {
+      current = loadSavedPresence();
+      renderNote();
+    }
+  });
+
+  try {
+    await listen<CatHostPresence | null>(PET_PRESENCE_EVENT, (ev) => {
+      const next = ev.payload;
+      current = next && next.mode === 'away' ? next : null;
+      renderNote();
+    });
+    await listen<{ text?: string; durationMs?: number }>(PLUGIN_DESKTOP_NOTICE_EVENT, (ev) => {
+      const text = ev.payload?.text;
+      if (text && opts.onPluginNotice) {
+        opts.onPluginNotice(text, ev.payload?.durationMs);
+      }
+    });
+  } catch {
+    // browser preview
+  }
+
+  return {
+    isAway: () => Boolean(current && current.mode === 'away'),
+    getPresence: () => current,
+  };
+}

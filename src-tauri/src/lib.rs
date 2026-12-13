@@ -3247,6 +3247,68 @@ fn hot_update_reset_builtin(app: AppHandle) -> hot_update::HotUpdateStatus {
 }
 
 #[tauri::command]
+fn plugin_list_state() -> hot_update::PluginSystemSnapshot {
+    hot_update::runtime().plugin_snapshot()
+}
+
+#[tauri::command]
+async fn plugin_sync_catalog(app: AppHandle) -> Result<hot_update::PluginSystemSnapshot, String> {
+    let rt = hot_update::runtime();
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || rt.sync_plugin_catalog(Some(&app_clone)))
+        .await
+        .map_err(|e| format!("刷新百宝箱目录异常: {e}"))?
+}
+
+#[tauri::command]
+async fn plugin_enable(
+    app: AppHandle,
+    plugin_id: String,
+) -> Result<hot_update::PluginSystemSnapshot, String> {
+    let rt = hot_update::runtime();
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || rt.enable_plugin(&plugin_id, Some(&app_clone)))
+        .await
+        .map_err(|e| format!("启用道具失败: {e}"))?
+}
+
+#[tauri::command]
+fn plugin_disable(
+    app: AppHandle,
+    plugin_id: String,
+    purge_files: Option<bool>,
+) -> Result<hot_update::PluginSystemSnapshot, String> {
+    hot_update::runtime().disable_plugin(&plugin_id, purge_files.unwrap_or(true), Some(&app))
+}
+
+#[tauri::command]
+fn plugin_report_fault(
+    app: AppHandle,
+    plugin_id: String,
+    reason: String,
+) -> Result<hot_update::PluginSystemSnapshot, String> {
+    hot_update::runtime().report_plugin_fault(&plugin_id, &reason, Some(&app))
+}
+
+#[tauri::command]
+fn plugin_clear_fault(
+    app: AppHandle,
+    plugin_id: String,
+) -> Result<hot_update::PluginSystemSnapshot, String> {
+    hot_update::runtime().clear_plugin_fault(&plugin_id, Some(&app))
+}
+
+#[tauri::command]
+fn plugin_kv_get(plugin_id: String) -> Result<Option<serde_json::Value>, String> {
+    hot_update::runtime().plugin_kv_get(&plugin_id)
+}
+
+#[tauri::command]
+fn plugin_kv_set(plugin_id: String, value: serde_json::Value) -> Result<(), String> {
+    hot_update::runtime().plugin_kv_set(&plugin_id, value)
+}
+
+#[tauri::command]
 async fn open_wardrobe_window(
     app: AppHandle,
     visual_bounds: Option<VisualHorizontalBounds>,
@@ -11890,6 +11952,14 @@ pub fn run() {
             hot_update_check_now,
             hot_update_apply_now,
             hot_update_reset_builtin,
+            plugin_list_state,
+            plugin_sync_catalog,
+            plugin_enable,
+            plugin_disable,
+            plugin_report_fault,
+            plugin_clear_fault,
+            plugin_kv_get,
+            plugin_kv_set,
             emit_friends_typing_tap,
             open_wardrobe_window,
             close_wardrobe_window,

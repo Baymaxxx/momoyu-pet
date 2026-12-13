@@ -1,0 +1,331 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import type { PluginSystemSnapshot } from '../hotUpdateClient';
+import type { MomoyuPluginHost, MomoyuPluginModule, ToolboxPluginMeta } from './types';
+
+const BROWSER_FALLBACK_STATE_KEY = 'momoyu_plugins_preview_state_v1';
+const BROWSER_FALLBACK_KV_PREFIX = 'momoyu_plugin_kv_v1_';
+
+/**
+ * Built-in official plugins use Vite dynamic `import()` so they emit separate lazy chunks.
+ * Until a user equips a tool in「摸鱼百宝箱」, zero plugin JS is downloaded, parsed, or held in RAM.
+ */
+const BUILTIN_LAZY_LOADERS: Record<string, () => Promise<{ default: MomoyuPluginModule }>> = {
+  'travel-frog': () => import('./travelFrogPlugin'),
+  'focus-timer': () => import('./focusTimerPlugin'),
+};
+
+export const BUILTIN_TOOLBOX_CATALOG: ToolboxPluginMeta[] = [
+  {
+    id: 'travel-frog',
+    version: '1.0.0',
+    name: '旅行小背包',
+    subtitle: '给猫收拾行囊出门采风，留张工位便利贴并随机寄回暖纸明信片与手信',
+    badge: '新玩法',
+    iconKey: 'backpack',
+    delivery: 'builtin-lazy',
+    sizeHint: '按需加载 · 约 18 KB',
+    hasBuiltinChunk: true,
+  },
+  {
+    id: 'focus-timer',
+    version: '1.0.0',
+    name: '番茄喝水钟',
+    subtitle: '25 分钟戴耳机陪敲专注 + 45 分钟久坐喝水轻提醒与今日饮水计杯',
+    badge: '轻工具',
+    iconKey: 'timer',
+    delivery: 'builtin-lazy',
+    sizeHint: '按需加载 · 约 6 KB',
+    hasBuiltinChunk: true,
+  },
+];
+
+function isTauriEnv(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+function loadBrowserFallbackSnapshot(): PluginSystemSnapshot {
+  try {
+    const raw = window.localStorage.getItem(BROWSER_FALLBACK_STATE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<PluginSystemSnapshot>;
+      return {
+        isStorePackaged: false,
+        otaPluginsAllowed: true,
+        enabled: Array.isArray(parsed.enabled) ? parsed.enabled : [],
+        installedOta: parsed.installedOta || {},
+        faulted: parsed.faulted || {},
+        remoteCatalog: Array.isArray(parsed.remoteCatalog) ? parsed.remoteCatalog : [],
+        catalogVersion: parsed.catalogVersion ?? null,
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return {
+    isStorePackaged: false,
+    otaPluginsAllowed: true,
+    enabled: [],
+    installedOta: {},
+    faulted: {},
+    remoteCatalog: [],
+    catalogVersion: null,
+  };
+}
+
+function saveBrowserFallbackSnapshot(snap: PluginSystemSnapshot): void {
+  try {
+    window.localStorage.setItem(BROWSER_FALLBACK_STATE_KEY, JSON.stringify(snap));
+  } catch {
+    // ignore
+  }
+}
+
+export async function getPluginSystemSnapshot(): Promise<PluginSystemSnapshot> {
+  if (!isTauriEnv()) return loadBrowserFallbackSnapshot();
+  try {
+    return await invoke<PluginSystemSnapshot>('plugin_list_state');
+  } catch {
+    return loadBrowserFallbackSnapshot();
+  }
+}
+
+export async function syncPluginCatalog(): Promise<PluginSystemSnapshot> {
+  if (!isTauriEnv()) return loadBrowserFallbackSnapshot();
+  return invoke<PluginSystemSnapshot>('plugin_sync_catalog');
+}
+
+export async function enableToolboxPlugin(pluginId: string): Promise<PluginSystemSnapshot> {
+  if (!isTauriEnv()) {
+    const snap = loadBrowserFallbackSnapshot();
+    if (!snap.enabled.includes(pluginId)) snap.enabled.push(pluginId);
+    delete snap.faulted[pluginId];
+    saveBrowserFallbackSnapshot(snap);
+    return snap;
+  }
+  return invoke<PluginSystemSnapshot>('plugin_enable', { pluginId });
+}
+
+export async function disableToolboxPlugin(
+  pluginId: string,
+  purgeFiles = true,
+): Promise<PluginSystemSnapshot> {
+  if (!isTauriEnv()) {
+    const snap = loadBrowserFallbackSnapshot();
+    snap.enabled = snap.enabled.filter((x) => x !== pluginId);
+    delete snap.faulted[pluginId];
+    if (purgeFiles) delete snap.installedOta[pluginId];
+    saveBrowserFallbackSnapshot(snap);
+    return snap;
+  }
+  return invoke<PluginSystemSnapshot>('plugin_disable', { pluginId, purgeFiles });
+}
+
+export async function reportToolboxPluginFault(
+  pluginId: string,
+  reason: string,
+): Promise<PluginSystemSnapshot> {
+  if (!isTauriEnv()) {
+    const snap = loadBrowserFallbackSnapshot();
+    snap.faulted[pluginId] = reason;
+    saveBrowserFallbackSnapshot(snap);
+    return snap;
+  }
+  return invoke<PluginSystemSnapshot>('plugin_report_fault', { pluginId, reason });
+}
+
+export async function clearToolboxPluginFault(pluginId: string): Promise<PluginSystemSnapshot> {
+  if (!isTauriEnv()) {
+    const snap = loadBrowserFallbackSnapshot();
+    delete snap.faulted[pluginId];
+    saveBrowserFallbackSnapshot(snap);
+    return snap;
+  }
+  return invoke<PluginSystemSnapshot>('plugin_clear_fault', { pluginId });
+}
+
+export async function loadPluginKv<T>(pluginId: string, fallback: T): Promise<T> {
+  if (!isTauriEnv()) {
+    try {
+      const raw = window.localStorage.getItem(`${BROWSER_FALLBACK_KV_PREFIX}${pluginId}`);
+      if (!raw) return fallback;
+      return JSON.parse(raw) as T;
+    } catch {
+      return fallback;
+    }
+  }
+  try {
+    const val = await invoke<T | null>('plugin_kv_get', { pluginId });
+    return val === null || val === undefined ? fallback : val;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function savePluginKv<T>(pluginId: string, value: T): Promise<void> {
+  if (!isTauriEnv()) {
+    try {
+      window.localStorage.setItem(`${BROWSER_FALLBACK_KV_PREFIX}${pluginId}`, JSON.stringify(value));
+    } catch {
+      // ignore
+    }
+    return;
+  }
+  await invoke('plugin_kv_set', { pluginId, value });
+}
+
+export async function onPluginsUpdated(
+  handler: (snap: PluginSystemSnapshot) => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauriEnv()) return null;
+  try {
+    return await listen<PluginSystemSnapshot>('momoyu-plugins-updated', (ev) => {
+      if (ev.payload) handler(ev.payload);
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** Merge built-in lazy catalog with signed remote catalog without duplicates. */
+export function buildMergedToolboxCatalog(snap: PluginSystemSnapshot): ToolboxPluginMeta[] {
+  const byId = new Map<string, ToolboxPluginMeta>();
+  for (const item of BUILTIN_TOOLBOX_CATALOG) {
+    byId.set(item.id, { ...item });
+  }
+  for (const remote of snap.remoteCatalog || []) {
+    const hasBuiltin = Boolean(BUILTIN_LAZY_LOADERS[remote.id]);
+    // In MSIX Store mode, hide remote-only signed-ota plugins that have no built-in chunk
+    if (!snap.otaPluginsAllowed && remote.delivery === 'signed-ota' && !hasBuiltin) {
+      continue;
+    }
+    const existing = byId.get(remote.id);
+    const useOta = snap.otaPluginsAllowed && remote.delivery === 'signed-ota' && Boolean(remote.tarGzUrl);
+    byId.set(remote.id, {
+      id: remote.id,
+      version: remote.version || existing?.version || '1.0.0',
+      name: remote.name || existing?.name || remote.id,
+      subtitle: remote.subtitle || existing?.subtitle || '按需扩展道具',
+      badge: remote.badge || existing?.badge || '扩展',
+      iconKey: remote.iconKey || existing?.iconKey || 'spark',
+      delivery: useOta ? 'signed-ota' : 'builtin-lazy',
+      sizeHint:
+        remote.sizeBytes > 0
+          ? `签名热装 · ${Math.max(1, Math.round(remote.sizeBytes / 1024))} KB`
+          : existing?.sizeHint || '按需加载',
+      hasBuiltinChunk: hasBuiltin,
+      remoteEntryPath: remote.entryPath || existing?.remoteEntryPath,
+    });
+  }
+  return Array.from(byId.values());
+}
+
+/**
+ * Manages lazy module cache + single-plugin fault isolation.
+ * A misbehaving plugin can never crash the companion panel or desktop cat.
+ */
+export class PluginModuleRuntime {
+  private readonly loaded = new Map<string, MomoyuPluginModule>();
+  private readonly loading = new Map<string, Promise<MomoyuPluginModule | null>>();
+
+  getLoaded(pluginId: string): MomoyuPluginModule | null {
+    return this.loaded.get(pluginId) ?? null;
+  }
+
+  unload(pluginId: string): void {
+    this.loaded.delete(pluginId);
+    this.loading.delete(pluginId);
+  }
+
+  async ensureLoaded(
+    pluginId: string,
+    snap: PluginSystemSnapshot,
+    onFault: (pluginId: string, reason: string) => Promise<void>,
+  ): Promise<MomoyuPluginModule | null> {
+    if (snap.faulted[pluginId]) return null;
+    const cached = this.loaded.get(pluginId);
+    if (cached) return cached;
+
+    const inflight = this.loading.get(pluginId);
+    if (inflight) return inflight;
+
+    const task = (async (): Promise<MomoyuPluginModule | null> => {
+      try {
+        const installedOta = snap.otaPluginsAllowed ? snap.installedOta[pluginId] : undefined;
+        let mod: { default?: MomoyuPluginModule } | null = null;
+
+        if (installedOta?.entryPath) {
+          const url = `${installedOta.entryPath}?v=${encodeURIComponent(installedOta.version)}`;
+          mod = (await import(/* @vite-ignore */ url)) as { default?: MomoyuPluginModule };
+        } else {
+          const loader = BUILTIN_LAZY_LOADERS[pluginId];
+          if (!loader) {
+            throw new Error(`未找到插件模块「${pluginId}」`);
+          }
+          mod = await loader();
+        }
+
+        const plugin = mod?.default;
+        if (!plugin || typeof plugin.renderView !== 'function') {
+          throw new Error('插件入口格式无效（缺少 renderView）');
+        }
+        this.loaded.set(pluginId, plugin);
+        return plugin;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        await onFault(pluginId, `加载失败：${msg}`);
+        return null;
+      } finally {
+        this.loading.delete(pluginId);
+      }
+    })();
+
+    this.loading.set(pluginId, task);
+    return task;
+  }
+
+  safeRenderView(
+    plugin: MomoyuPluginModule,
+    container: HTMLElement,
+    host: MomoyuPluginHost,
+    onFault: (pluginId: string, reason: string) => void,
+  ): boolean {
+    try {
+      plugin.renderView(container, host);
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onFault(plugin.id, `渲染异常：${msg}`);
+      return false;
+    }
+  }
+
+  safeRenderStrip(
+    plugin: MomoyuPluginModule,
+    host: MomoyuPluginHost,
+    onFault: (pluginId: string, reason: string) => void,
+  ): string | null {
+    if (!plugin.renderStatusStrip) return null;
+    try {
+      return plugin.renderStatusStrip(host);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onFault(plugin.id, `状态条异常：${msg}`);
+      return null;
+    }
+  }
+
+  safeTick(
+    plugin: MomoyuPluginModule,
+    host: MomoyuPluginHost,
+    onFault: (pluginId: string, reason: string) => void,
+  ): void {
+    if (!plugin.onTick) return;
+    try {
+      plugin.onTick(host);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onFault(plugin.id, `心跳异常：${msg}`);
+    }
+  }
+}

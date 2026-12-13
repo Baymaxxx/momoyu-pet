@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 /**
- * 摸摸鱼 Momoyu 双层安全热更新签名发布脚本
+ * 摸摸鱼 Momoyu 三层安全热更新与按需插件签名发布脚本
  *
  * 用法：
+ *   # Layer A（纯数据内容包 + 百宝箱签名目录）
  *   node scripts/publish-hot-update.mjs --content-only
- *   node scripts/publish-hot-update.mjs --bundle-version 0.4.1-hot.1 --min-native 0.4.1 --notes "新增旅行明信片"
+ *   # Layer B（核心前端热修整包）
+ *   node scripts/publish-hot-update.mjs --bundle-version 0.4.1-hot.1 --min-native 0.4.1 --notes "核心细节优化"
+ *   # Layer C（按需签名 OTA 插件包，如新增热更新玩法）
+ *   node scripts/publish-hot-update.mjs --content-only --plugin-id travel-frog --plugin-dir dist-plugin-travel --plugin-version 1.1.0 --plugin-name "旅行小背包" --plugin-subtitle "给猫收拾行囊出门寄明信片"
  *
  * 签名私钥固定存放在本机仓库外：~/.config/momoyu-hot-update/ed25519-private.pem
  * 绝不提交到 Git 仓库。
@@ -25,10 +29,17 @@ function parseArgs(argv) {
     contentOnly: false,
     bundleVersion: '',
     minNative: '0.4.1',
-    maxNative: '0.4.99',
+    maxNative: '0.5.99',
     notes: '界面细节与互动体验优化',
     packVersion: '',
     storeProductId: null,
+    pluginId: '',
+    pluginDir: '',
+    pluginVersion: '1.0.0',
+    pluginName: '',
+    pluginSubtitle: '',
+    pluginBadge: '热更玩法',
+    pluginIcon: 'spark',
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
@@ -39,6 +50,13 @@ function parseArgs(argv) {
     else if (a === '--notes') opts.notes = argv[++i] || opts.notes;
     else if (a === '--pack-version') opts.packVersion = argv[++i] || '';
     else if (a === '--store-product-id') opts.storeProductId = argv[++i] || null;
+    else if (a === '--plugin-id') opts.pluginId = argv[++i] || '';
+    else if (a === '--plugin-dir') opts.pluginDir = argv[++i] || '';
+    else if (a === '--plugin-version') opts.pluginVersion = argv[++i] || opts.pluginVersion;
+    else if (a === '--plugin-name') opts.pluginName = argv[++i] || '';
+    else if (a === '--plugin-subtitle') opts.pluginSubtitle = argv[++i] || '';
+    else if (a === '--plugin-badge') opts.pluginBadge = argv[++i] || opts.pluginBadge;
+    else if (a === '--plugin-icon') opts.pluginIcon = argv[++i] || opts.pluginIcon;
   }
   return opts;
 }
@@ -66,37 +84,63 @@ const privateKey = loadPrivateKey();
 fs.mkdirSync(outDir, { recursive: true });
 
 const nowIso = new Date().toISOString();
-const packVersion = opts.packVersion || `${nowIso.slice(0, 10).replace(/-/g, '.')}.1`;
+const packVersion = opts.packVersion || `${nowIso.slice(0, 10).replace(/-/g, '.')}.2`;
 
-// Layer A: 100% Store-Compliant Pure-Data Content Pack
+const travelDestinations = [
+  {
+    id: 'kyoto-bamboo',
+    city: '岚山竹径',
+    title: '小猫在竹林茶寮歇脚',
+    caption: '帮你带回一片带露水的青竹书签，贴在工位屏边提神。',
+    souvenir: '青竹书签',
+    palette: ['#e9f0e4', '#5c7c58'],
+  },
+  {
+    id: 'shanghai-wukang',
+    city: '梧桐街角',
+    title: '秋日暖阳咖啡馆晒太阳',
+    caption: '在窗台偷闻了一口肉桂拿铁，顺便给搭子寄了一张暖纸明信片。',
+    souvenir: '肉桂邮票',
+    palette: ['#f8eadc', '#d5743c'],
+  },
+  {
+    id: 'dali-erhai',
+    city: '洱海风岸',
+    title: '吹着海风发呆看云',
+    caption: '提醒你：忙完这阵记得站起来喝口水、远眺 20 秒！',
+    souvenir: '海风贝壳',
+    palette: ['#e4eff5', '#3d7999'],
+  },
+  {
+    id: 'kamakura-tram',
+    city: '海街电车站',
+    title: '等一班叮叮当当的绿皮电车',
+    caption: '阳光把海面晒成碎金子，我蹲在栏杆上帮你拍了一卷胶片。',
+    souvenir: '叮当车票',
+    palette: ['#f6ede0', '#cc6b3d'],
+  },
+  {
+    id: 'altay-cabin',
+    city: '阿勒泰木屋',
+    title: '在松林壁炉旁烤小鱼干',
+    caption: '山谷里没有钉钉和会议，只有柴火噼啪响和绵软云朵。',
+    souvenir: '松果徽章',
+    palette: ['#efe8dc', '#8a5a36'],
+  },
+];
+
+// Layer A: 100% Store-Compliant Pure-Data Content Pack (generic pluginData + legacy travelDestinations)
 const contentPack = {
   packVersion,
   updatedAt: nowIso,
   banner: null,
   extraQuickReplies: ['喝杯冰美式?', '今天下班早!', '摸鱼接力中'],
-  travelDestinations: [
-    {
-      id: 'kyoto-bamboo',
-      city: '岚山竹径',
-      title: '小猫在竹林茶寮歇脚',
-      caption: '帮你带回一片带露水的青竹书签，贴在工位屏边提神。',
-      souvenir: '青竹书签',
+  travelDestinations,
+  pluginData: {
+    'travel-frog': {
+      destinations: travelDestinations,
     },
-    {
-      id: 'shanghai-wukang',
-      city: '梧桐街角',
-      title: '秋日暖阳咖啡馆晒太阳',
-      caption: '在窗台偷闻了一口肉桂拿铁，顺便给搭子寄了一张暖纸明信片。',
-      souvenir: '肉桂邮票',
-    },
-    {
-      id: 'dali-erhai',
-      city: '洱海风岸',
-      title: '吹着海风发呆看云',
-      caption: '提醒你：忙完这阵记得站起来喝口水、远眺 20 秒！',
-      souvenir: '海风贝壳',
-    },
-  ],
+  },
   storeProductId: opts.storeProductId,
 };
 
@@ -107,7 +151,7 @@ fs.writeFileSync(
 );
 console.log(`[OK] 已生成签名内容包 content-pack.json (packVersion=${packVersion})`);
 
-// Layer B: Full Signed Web Bundle OTA (for Direct Download Mac / Win; ignored on MSIX Store)
+// Layer B: Core Frontend Signed Web Bundle OTA (Direct Download Mac / Win only)
 let manifestPayload;
 if (opts.contentOnly || !opts.bundleVersion) {
   manifestPayload = {
@@ -119,7 +163,7 @@ if (opts.contentOnly || !opts.bundleVersion) {
     sha256: '',
     sizeBytes: 0,
     signatureHex: '',
-    notes: '当前为基线版本，暂无增量前端热更包',
+    notes: '当前为基线版本，暂无增量核心热修包',
     requiredFiles: ['index.html', 'menu.html'],
   };
   console.log(`[OK] 已生成基线清单 manifest.json (minNative=${opts.minNative})`);
@@ -160,4 +204,96 @@ fs.writeFileSync(
   path.join(outDir, 'manifest.json'),
   JSON.stringify(manifestEnvelope, null, 2) + '\n',
 );
+
+// Layer C: On-Demand Signed Toolbox Catalog (`plugins-catalog.json`)
+const catalogPlugins = [
+  {
+    id: 'travel-frog',
+    version: '1.0.0',
+    name: '旅行小背包',
+    subtitle: '给猫收拾行囊出门采风，留张工位便利贴并随机寄回暖纸明信片与手信',
+    badge: '新玩法',
+    iconKey: 'backpack',
+    minNativeVersion: '0.4.1',
+    maxNativeVersion: null,
+    delivery: 'builtin-lazy',
+    entryPath: '',
+    tarGzUrl: '',
+    fallbackUrls: [],
+    sha256: '',
+    sizeBytes: 0,
+    signatureHex: '',
+    notes: '默认不开启，按需领取零负担',
+  },
+  {
+    id: 'focus-timer',
+    version: '1.0.0',
+    name: '番茄喝水钟',
+    subtitle: '25 分钟戴耳机陪敲专注 + 45 分钟久坐喝水轻提醒与今日饮水计杯',
+    badge: '轻工具',
+    iconKey: 'timer',
+    minNativeVersion: '0.4.1',
+    maxNativeVersion: null,
+    delivery: 'builtin-lazy',
+    entryPath: '',
+    tarGzUrl: '',
+    fallbackUrls: [],
+    sha256: '',
+    sizeBytes: 0,
+    signatureHex: '',
+    notes: '从默认首页收敛至百宝箱按需领取',
+  },
+];
+
+if (opts.pluginId && opts.pluginDir) {
+  const absPluginDir = path.resolve(repoRoot, opts.pluginDir);
+  if (!fs.existsSync(path.join(absPluginDir, 'index.js'))) {
+    throw new Error(`插件目录缺少 index.js：${absPluginDir}`);
+  }
+  const tarName = `plugin-${opts.pluginId}-${opts.pluginVersion}.tar.gz`;
+  const tarPath = path.join(outDir, tarName);
+  execFileSync('tar', ['--format=ustar', '-czf', tarPath, '-C', absPluginDir, '.'], {
+    env: { ...process.env, COPYFILE_DISABLE: '1' },
+    stdio: 'inherit',
+  });
+  const tarBytes = fs.readFileSync(tarPath);
+  const sha256 = crypto.createHash('sha256').update(tarBytes).digest('hex');
+  const tarSigHex = crypto.sign(null, tarBytes, privateKey).toString('hex');
+
+  const otaEntry = {
+    id: opts.pluginId,
+    version: opts.pluginVersion,
+    name: opts.pluginName || opts.pluginId,
+    subtitle: opts.pluginSubtitle || '按需签名热更新扩展玩法',
+    badge: opts.pluginBadge,
+    iconKey: opts.pluginIcon,
+    minNativeVersion: opts.minNative,
+    maxNativeVersion: null,
+    delivery: 'signed-ota',
+    entryPath: `/plugins/${opts.pluginId}/index.js`,
+    tarGzUrl: `https://www.dianmm.site/momoyu/hot-update/${tarName}`,
+    fallbackUrls: [`https://lingjidan.cn/hot-update/${tarName}`],
+    sha256,
+    sizeBytes: tarBytes.length,
+    signatureHex: tarSigHex,
+    notes: opts.notes,
+  };
+  const existingIdx = catalogPlugins.findIndex((p) => p.id === opts.pluginId);
+  if (existingIdx >= 0) catalogPlugins[existingIdx] = otaEntry;
+  else catalogPlugins.push(otaEntry);
+  console.log(
+    `[OK] 已打包并签名独立插件 ${tarName} (${(tarBytes.length / 1024).toFixed(1)} KiB, sha256=${sha256.slice(0, 12)}…)`,
+  );
+}
+
+const catalogEnvelope = signEnvelope(privateKey, {
+  catalogVersion: packVersion,
+  updatedAt: nowIso,
+  plugins: catalogPlugins,
+});
+fs.writeFileSync(
+  path.join(outDir, 'plugins-catalog.json'),
+  JSON.stringify(catalogEnvelope, null, 2) + '\n',
+);
+console.log(`[OK] 已生成签名插件目录 plugins-catalog.json (${catalogPlugins.length} 项)`);
 console.log(`[DONE] 产物已输出至 ${outDir}`);
