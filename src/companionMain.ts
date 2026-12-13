@@ -293,7 +293,7 @@ function renderChrome(): void {
     headerStatus.textContent = '免打扰 · 猫耳已亮淡金弯月';
   } else if (home?.profile.id || summary?.petId) {
     const id = home?.profile.id || summary?.petId || '';
-    headerStatus.textContent = `ID ${id} · 顶栏可拖拽`;
+    headerStatus.textContent = `ID ${id} · 可拖拽`;
   } else {
     headerStatus.textContent = '单机陪伴中 · 联网即串门';
   }
@@ -2175,7 +2175,15 @@ async function boot(): Promise<void> {
         }
       } catch {}
       const tab = ev.payload?.tab;
-      if (tab === 'cats') activeView = 'cats';
+      if (tab && tab.startsWith('plugin:')) {
+        const pid = tab.slice('plugin:'.length);
+        if (pid && pluginSnapshot.enabled.includes(pid)) {
+          activePluginId = pid;
+          activeView = 'plugin';
+        } else {
+          activeView = 'toolbox';
+        }
+      } else if (tab === 'cats') activeView = 'cats';
       else if (tab === 'settings') activeView = 'settings';
       else if (tab === 'room' && ev.payload?.peerId) {
         selectedPeerId = ev.payload.peerId;

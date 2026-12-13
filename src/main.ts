@@ -6205,7 +6205,7 @@ async function bootstrap(): Promise<void> {
       try {
         window.localStorage.setItem(PLUGIN_PENDING_OPEN_KEY, pluginId);
       } catch {}
-      void invoke('open_companion_panel', { tab: 'friends', peerId: null }).catch(() => {});
+      void invoke('open_companion_panel', { tab: `plugin:${pluginId}`, peerId: null }).catch(() => {});
       window.setTimeout(() => {
         void emit(PLUGIN_OPEN_PANEL_EVENT, { pluginId }).catch(() => {});
       }, 160);
