@@ -26,6 +26,13 @@ import {
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
 import { initDesktopDock, type DesktopDockController } from './social/desktopDock';
+import { confirmHotUpdateHealthy } from './hotUpdateClient';
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.requestAnimationFrame(() => {
+    void confirmHotUpdateHealthy();
+  });
+});
 import {
   loadProgression,
   playWarmAtelierSound,

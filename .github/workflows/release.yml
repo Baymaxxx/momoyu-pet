@@ -23,7 +23,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - working-directory: src-tauri
-        run: cargo test --lib social
+        run: cargo test --lib social && cargo test --lib hot_update
 
   build-desktop:
     name: Build (${{ matrix.label }})

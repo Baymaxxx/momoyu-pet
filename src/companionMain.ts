@@ -36,6 +36,17 @@ import {
   generateInvitePostcardBlob,
   generateWeeklyReportBlob,
 } from './social/posterGenerator';
+import {
+  applyHotUpdateNow,
+  checkHotUpdateNow,
+  confirmHotUpdateHealthy,
+  getHotContentPack,
+  getHotUpdateStatus,
+  onHotContentPackUpdated,
+  onHotUpdateReady,
+  type HotContentPack,
+  type HotUpdateStatus,
+} from './hotUpdateClient';
 
 interface AppSettings {
   catBreed: string;
@@ -56,6 +67,7 @@ interface SocialSummary {
   petName?: string | null;
   breed?: string | null;
   mood?: string | null;
+  pendingInvite?: string | null;
   dnd: boolean;
   unreadCount: number;
   incomingRequests: number;
@@ -94,6 +106,14 @@ interface UpdateInfo {
   has_update?: boolean;
   latest_version?: string;
   release_url?: string;
+  install_kind?: string;
+}
+
+interface PendingInvitePreview {
+  token: string;
+  inviterName: string;
+  inviterBreed: string;
+  inviterId?: string;
 }
 
 const SLIM_PRESET: CatAgilityTuning = { slimFactor: 0.78, eyeLiveliness: 1.35, bodyAgility: 1.32, catchlightAlways: true };
@@ -140,6 +160,11 @@ let moodMode: 'auto' | '🐟 摸鱼中' | '🔥 写代码' | '☕ 喝奶茶' = (
   return 'auto';
 })();
 let pendingUpdate: UpdateInfo | null = null;
+let hotStatus: HotUpdateStatus | null = null;
+let hotContentPack: HotContentPack | null = null;
+let pendingInvitePreview: PendingInvitePreview | null = null;
+let previewingInviteToken = '';
+let hotBannerDismissedId = '';
 
 // Single-flight & throttle guards (prevents 429 refresh loops)
 let refreshingHome = false;
@@ -262,9 +287,18 @@ function renderChrome(): void {
   tabsNav.classList.toggle('hidden', !isTopTab);
   bodyEl.classList.toggle('room-mode', activeView === 'room');
 
-  if (pendingUpdate?.has_update && pendingUpdate.latest_version) {
+  if (hotStatus?.stagedWebVersion) {
+    btnUpdate.textContent = `热更就绪 v${hotStatus.stagedWebVersion} · 点此生效`;
+    btnUpdate.classList.add('has-update');
+  } else if (hotStatus?.isStorePackaged || pendingUpdate?.install_kind === 'windows-msix-store') {
+    btnUpdate.textContent = '微软商店自动更新 ✓';
+    btnUpdate.classList.remove('has-update');
+  } else if (pendingUpdate?.has_update && pendingUpdate.latest_version) {
     btnUpdate.textContent = `有新版 v${pendingUpdate.latest_version} →`;
     btnUpdate.classList.add('has-update');
+  } else if (hotStatus?.activeWebVersion) {
+    btnUpdate.textContent = `热更版 ${hotStatus.activeWebVersion}`;
+    btnUpdate.classList.remove('has-update');
   } else {
     btnUpdate.textContent = '检查更新';
     btnUpdate.classList.remove('has-update');
@@ -587,7 +621,80 @@ function renderFriendsHub(): void {
   const unlockedCount = getUnlockedCount(prog);
   const pomoRemaining = prog.pomodoro.mode !== 'idle' ? Math.max(0, Math.floor((prog.pomodoro.endsAt - Date.now()) / 1000)) : 0;
 
+  const pendingTok = summary?.pendingInvite || '';
+  if (pendingTok && pendingTok !== previewingInviteToken && pendingInvitePreview?.token !== pendingTok) {
+    previewingInviteToken = pendingTok;
+    void invoke<{ inviter?: { id?: string; name?: string; breed?: string }; name?: string; breed?: string; petId?: string }>(
+      'social_rpc',
+      { operation: 'preview', payload: { token: pendingTok } },
+    )
+      .then((res) => {
+        const inviterId = res?.inviter?.id || res?.petId || '';
+        if (inviterId && home?.profile?.id && inviterId === home.profile.id) {
+          void invoke('social_dismiss_invite').catch(() => {});
+          pendingInvitePreview = null;
+          return;
+        }
+        pendingInvitePreview = {
+          token: pendingTok,
+          inviterName: res?.inviter?.name || res?.name || '工位搭子',
+          inviterBreed: res?.inviter?.breed || res?.breed || 'calico',
+          inviterId,
+        };
+        if (activeView === 'friends') renderView();
+      })
+      .catch(() => {
+        pendingInvitePreview = {
+          token: pendingTok,
+          inviterName: '工位搭子',
+          inviterBreed: 'calico',
+        };
+        if (activeView === 'friends') renderView();
+      });
+  } else if (!pendingTok) {
+    pendingInvitePreview = null;
+    previewingInviteToken = '';
+  }
+
+  const hotBanner =
+    hotContentPack?.banner && hotContentPack.banner.id !== hotBannerDismissedId
+      ? hotContentPack.banner
+      : null;
+
   bodyEl.innerHTML = `
+    ${
+      pendingTok
+        ? `<div class="cp-card" style="border:1.5px solid var(--cp-accent);background:linear-gradient(135deg, rgba(228,104,53,0.10), var(--cp-card));gap:8px;">
+             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+               <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                 ${renderCatPortraitSvg(pendingInvitePreview?.inviterBreed || 'calico', 34, 'red')}
+                 <div style="min-width:0;">
+                   <strong style="display:block;font-size:12.5px;color:var(--cp-accent);">收到工位搭子邀请明信片！</strong>
+                   <small style="display:block;font-size:11px;color:var(--cp-ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">「${esc(pendingInvitePreview?.inviterName || '工位搭子')}」喊你串门 · 牵手立解降噪耳机</small>
+                 </div>
+               </div>
+             </div>
+             <div style="display:flex;gap:6px;">
+               <button type="button" class="cp-btn primary" id="btn-accept-pending-invite" style="flex:1;padding:6px 10px;font-size:11.5px;">一键牵手领耳机</button>
+               <button type="button" class="cp-btn" id="btn-dismiss-pending-invite" style="padding:6px 10px;font-size:11.5px;">忽略</button>
+             </div>
+           </div>`
+        : ''
+    }
+
+    ${
+      hotBanner
+        ? `<div class="cp-card" style="gap:5px;padding:10px 12px;border-style:dashed;border-color:var(--cp-accent);">
+             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+               <span style="font-size:10.5px;font-weight:750;color:var(--cp-accent);">${esc(hotBanner.badge || '热更新快讯')}</span>
+               <button type="button" class="cp-link-btn" id="btn-dismiss-hot-banner" style="font-size:10.5px;">知道了</button>
+             </div>
+             <strong style="font-size:12px;">${esc(hotBanner.title)}</strong>
+             <small style="font-size:11px;color:var(--cp-ink-2);line-height:1.45;">${esc(hotBanner.body)}</small>
+           </div>`
+        : ''
+    }
+
     ${
       requests.length > 0
         ? `<div class="cp-card" style="border-color:var(--cp-accent);gap:7px;">
@@ -741,6 +848,33 @@ function renderFriendsHub(): void {
         await refreshHome(true);
       } catch {}
     });
+  });
+
+  document.getElementById('btn-accept-pending-invite')?.addEventListener('click', async () => {
+    const tok = summary?.pendingInvite;
+    if (!tok) return;
+    try {
+      await invoke('social_rpc', { operation: 'redeem', payload: { token: tok } });
+      pendingInvitePreview = null;
+      previewingInviteToken = '';
+      playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
+      showToast('牵手成功！已互加搭子并解锁「工位降噪头戴耳机」');
+      await refreshHome(true);
+    } catch (err) {
+      showToast(String(err || '接受邀请失败'));
+    }
+  });
+  document.getElementById('btn-dismiss-pending-invite')?.addEventListener('click', async () => {
+    pendingInvitePreview = null;
+    previewingInviteToken = '';
+    try {
+      await invoke('social_dismiss_invite');
+    } catch {}
+    renderView();
+  });
+  document.getElementById('btn-dismiss-hot-banner')?.addEventListener('click', () => {
+    if (hotContentPack?.banner?.id) hotBannerDismissedId = hotContentPack.banner.id;
+    renderView();
   });
 
   document.getElementById('btn-open-add')?.addEventListener('click', () => {
@@ -942,6 +1076,10 @@ function renderFriendRoom(): void {
       <button type="button" class="cp-chip" data-quick-msg="喝杯冰拿铁歇五分钟？">喝咖啡?</button>
       <button type="button" class="cp-chip" data-quick-msg="干饭时间到，楼下集合！">干饭了</button>
       <button type="button" class="cp-chip" data-quick-msg="摸会儿鱼，保护发际线">摸会儿鱼</button>
+      ${(hotContentPack?.extraQuickReplies || [])
+        .slice(0, 2)
+        .map((q) => `<button type="button" class="cp-chip" data-quick-msg="${esc(q)}">${esc(q)}</button>`)
+        .join('')}
     </div>
 
     <form class="cp-composer" id="cp-whisper-form">
@@ -1561,18 +1699,38 @@ btnClose.addEventListener('click', () => {
   void getCurrentWindow().hide().catch(() => {});
 });
 btnUpdate.addEventListener('click', async () => {
-  if (pendingUpdate?.has_update && pendingUpdate.release_url) {
+  if (hotStatus?.stagedWebVersion) {
+    btnUpdate.textContent = '热更新生效中…';
+    const applied = await applyHotUpdateNow();
+    if (applied) {
+      hotStatus = applied;
+      showToast(`热更新 ${applied.activeWebVersion || ''} 已无缝生效！`);
+    }
+    renderChrome();
+    return;
+  }
+  if (pendingUpdate?.has_update && pendingUpdate.release_url && !hotStatus?.isStorePackaged) {
     void invoke('open_release_page', { url: pendingUpdate.release_url }).catch(() => {});
     return;
   }
   btnUpdate.textContent = '检查中…';
   try {
-    const info = await invoke<UpdateInfo>('check_for_update');
-    pendingUpdate = info;
-    if (info?.has_update && info.latest_version) {
+    const [hot, info] = await Promise.all([
+      checkHotUpdateNow(),
+      invoke<UpdateInfo>('check_for_update').catch(() => null),
+    ]);
+    if (hot) hotStatus = hot;
+    if (info) pendingUpdate = info;
+    const pack = await getHotContentPack();
+    if (pack) hotContentPack = pack;
+    if (hot?.stagedWebVersion) {
+      showToast(`新功能热更包 ${hot.stagedWebVersion} 已就绪，点底栏 1 秒生效！`);
+    } else if (hot?.isStorePackaged) {
+      showToast(pack ? `商店版已是最新（内容包 ${pack.packVersion}）✓` : '当前为微软商店版，自动静默更新 ✓');
+    } else if (info?.has_update && info.latest_version) {
       showToast(`发现新版本 v${info.latest_version}，点击底栏即可下载！`);
     } else {
-      showToast('当前已是最新版本 ✓');
+      showToast(pack ? `已是最新（内容包 ${pack.packVersion}）✓` : '当前已是最新版本 ✓');
     }
   } catch {
     showToast('当前已是最新版本 ✓');
@@ -1606,9 +1764,42 @@ async function boot(): Promise<void> {
   try {
     pendingUpdate = await invoke<UpdateInfo | null>('get_cached_update_info');
   } catch {}
+  hotStatus = (await confirmHotUpdateHealthy()) || (await getHotUpdateStatus());
+  hotContentPack = await getHotContentPack();
 
   renderView();
-  void connectIfNeeded();
+  void connectIfNeeded().then(() => {
+    void invoke<string | null>('social_check_clipboard_invite').catch(() => null);
+  });
+
+  window.addEventListener('focus', () => {
+    void invoke<string | null>('social_check_clipboard_invite').catch(() => null);
+  });
+
+  try {
+    await listen<string>('momoyu-invite-received', () => {
+      activeView = 'friends';
+      void invoke<SocialSummary>('social_status')
+        .then((s) => {
+          summary = s;
+          renderView();
+        })
+        .catch(() => renderView());
+    });
+  } catch {}
+
+  void onHotUpdateReady((ev) => {
+    void getHotUpdateStatus().then((st) => {
+      if (st) hotStatus = st;
+      renderChrome();
+      showToast(`新功能热更 ${ev.bundleVersion} 已就绪，点底栏免重装生效！`);
+    });
+  });
+
+  void onHotContentPackUpdated((pack) => {
+    hotContentPack = pack;
+    renderView();
+  });
 
   try {
     await listen<{ tab?: string; peerId?: string | null; pinned?: boolean }>('momoyu-companion-navigate', (ev) => {

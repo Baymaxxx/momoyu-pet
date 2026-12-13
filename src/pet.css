@@ -1838,6 +1838,22 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   text-align: left;
 }
 
+@media (max-width: 240px) {
+  .friend-interaction-bubble {
+    padding: 4.5px 7px;
+    border-radius: 12px;
+    max-width: calc(100vw - 6px);
+  }
+  .friend-bubble-main {
+    gap: 4px;
+  }
+  .friend-bubble-text {
+    font-size: 10px;
+    line-height: 1.25;
+    -webkit-line-clamp: 3;
+  }
+}
+
 .friend-bubble-close {
   appearance: none;
   border: none;

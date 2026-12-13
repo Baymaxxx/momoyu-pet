@@ -12,29 +12,49 @@ const bubble = document.getElementById('friend-interaction-bubble') as HTMLDivEl
 const bubbleIcon = document.getElementById('friend-bubble-icon') as HTMLSpanElement;
 const bubbleText = document.getElementById('friend-bubble-text') as HTMLSpanElement;
 
-// Smart OS highlight + Mobile handoff card
+// Optional Microsoft Store Product ID (12-char ID, e.g. '9N...').
+// Once filled in after Store certification, Windows primary CTA automatically upgrades to 1-click Store install (0 yellow shield, 0 blue box).
+const MICROSOFT_STORE_PRODUCT_ID: string | null = null;
+
+// Smart OS highlight + Mobile handoff card + Store 1-click readiness
 (function setupPlatformCta() {
   const ua = navigator.userAgent || '';
   const isMobile = /iPhone|iPad|Android|Mobile/i.test(ua);
   const mobileCard = document.getElementById('mobile-handoff');
-  const macBtn = document.getElementById('btn-dl-mac');
-  const winBtn = document.getElementById('btn-dl-win');
+  const macBtn = document.getElementById('btn-dl-mac') as HTMLAnchorElement | null;
+  const winBtn = document.getElementById('btn-dl-win') as HTMLAnchorElement | null;
+  const winChannelNote = document.getElementById('win-channel-note');
   const osHint = document.getElementById('os-hint');
   const drawer = document.getElementById('install-drawer');
   const drawerTitle = document.getElementById('install-drawer-title');
   const stepsMac = document.getElementById('install-steps-mac');
   const stepsWin = document.getElementById('install-steps-win');
 
+  if (MICROSOFT_STORE_PRODUCT_ID && winBtn) {
+    winBtn.href = `https://apps.microsoft.com/detail/${MICROSOFT_STORE_PRODUCT_ID}?mode=mini`;
+    winBtn.removeAttribute('download');
+    winBtn.target = '_blank';
+    winBtn.rel = 'noreferrer';
+    winBtn.textContent = '微软商店一键安装（0 拦截）';
+    if (winChannelNote) {
+      winChannelNote.textContent = '微软官方数字签名 · 0 拦截一键直装 · 自动静默更新';
+    }
+  }
+
   const showStepsFor = (os: 'mac' | 'win') => {
     drawer?.classList.remove('hidden');
     if (os === 'win') {
       stepsWin?.classList.remove('hidden');
       stepsMac?.classList.add('hidden');
-      if (drawerTitle) drawerTitle.textContent = 'Windows 安装包已开始下载 · 30 秒极简上手贴纸';
+      if (drawerTitle) {
+        drawerTitle.textContent = MICROSOFT_STORE_PRODUCT_ID
+          ? '正在唤起微软商店 · 点「获取」一步装好'
+          : 'Windows 安装包已开始高速下载 · 30 秒极简上手';
+      }
     } else {
       stepsMac?.classList.remove('hidden');
       stepsWin?.classList.add('hidden');
-      if (drawerTitle) drawerTitle.textContent = 'macOS 安装包已开始下载 · 30 秒极简上手贴纸';
+      if (drawerTitle) drawerTitle.textContent = 'macOS 安装包已开始高速下载 · 30 秒极简上手';
     }
   };
 
@@ -43,9 +63,13 @@ const bubbleText = document.getElementById('friend-bubble-text') as HTMLSpanElem
   } else if (/Win/i.test(ua)) {
     winBtn?.classList.add('btn-primary');
     macBtn?.classList.remove('btn-primary');
-    if (osHint) osHint.textContent = '已为你优先推荐 Windows 10/11 压缩安装版（约 4.5 MB · 避开浏览器误拦 · 无需注册）';
+    if (osHint) {
+      osHint.textContent = MICROSOFT_STORE_PRODUCT_ID
+        ? '已为你优先推荐微软商店一键安装（微软官方签名 · 0 黄盾 0 蓝框 · 无需注册）'
+        : '已为你优先推荐 Windows 高速直连版（约 4.5 MB 半秒下完 · 免管理员权限 · 装一次支持热更新）';
+    }
   } else if (/Mac/i.test(ua)) {
-    if (osHint) osHint.textContent = '已为你优先推荐 macOS 安装包（约 6.8 MB · 无需注册）';
+    if (osHint) osHint.textContent = '已为你优先推荐 macOS 高速直连版（约 6.8 MB · 装一次支持热更新 · 无需注册）';
   }
 
   macBtn?.addEventListener('click', () => showStepsFor('mac'));

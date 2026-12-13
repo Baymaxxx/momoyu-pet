@@ -8,6 +8,7 @@ mod config;
 mod game_detect;
 mod gamepad;
 mod handover_stage;
+mod hot_update;
 mod i18n;
 mod input_hook;
 mod linux_webview;
@@ -2961,10 +2962,12 @@ async fn open_companion_panel(
         "pinned": app.state::<AppState>().menu_pinned.load(Ordering::Acquire),
     });
     let _ = app.emit_to("menu", "momoyu-companion-nav", &nav_payload);
+    let _ = app.emit_to("menu", "momoyu-companion-navigate", &nav_payload);
     let app_late = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(260));
         let _ = app_late.emit_to("menu", "momoyu-companion-nav", &nav_payload);
+        let _ = app_late.emit_to("menu", "momoyu-companion-navigate", &nav_payload);
     });
     Ok(())
 }
@@ -3142,6 +3145,105 @@ async fn social_delete_account(app: AppHandle) -> Result<serde_json::Value, Stri
 fn social_dismiss_invite(app: AppHandle, manager: State<social::SocialManager>) {
     manager.dismiss_invite();
     let _ = app.emit("momoyu-social-summary", manager.summary());
+}
+
+fn read_system_clipboard_text_private() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("/usr/bin/pbpaste").output().ok()?;
+        if !out.status.success() || out.stdout.len() > 8192 {
+            return None;
+        }
+        String::from_utf8(out.stdout).ok()
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::DataExchange::{
+            CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+        };
+        use windows_sys::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+        const CF_UNICODETEXT: u32 = 13;
+        unsafe {
+            if IsClipboardFormatAvailable(CF_UNICODETEXT) == 0 {
+                return None;
+            }
+            if OpenClipboard(std::ptr::null_mut()) == 0 {
+                return None;
+            }
+            let mut result: Option<String> = None;
+            let handle = GetClipboardData(CF_UNICODETEXT);
+            if !handle.is_null() {
+                let ptr = GlobalLock(handle as *mut core::ffi::c_void) as *const u16;
+                if !ptr.is_null() {
+                    let mut len = 0usize;
+                    while len < 4096 && *ptr.add(len) != 0 {
+                        len += 1;
+                    }
+                    let slice = std::slice::from_raw_parts(ptr, len);
+                    result = Some(String::from_utf16_lossy(slice));
+                    let _ = GlobalUnlock(handle as *mut core::ffi::c_void);
+                }
+            }
+            let _ = CloseClipboard();
+            result
+        }
+    }
+    #[cfg(all(not(target_os = "macos"), not(windows)))]
+    {
+        None
+    }
+}
+
+/// Checks system clipboard strictly inside Rust for an explicit Momoyu invite URL
+/// (never exposes raw clipboard text to JS; ignores self-generated and dismissed invites).
+#[tauri::command]
+fn social_check_clipboard_invite(
+    app: AppHandle,
+    manager: State<social::SocialManager>,
+) -> Option<String> {
+    let raw = read_system_clipboard_text_private()?;
+    let tok = manager.try_accept_clipboard_invite(&raw)?;
+    let _ = app.emit("momoyu-invite-received", &tok);
+    let _ = app.emit("momoyu-social-summary", manager.summary());
+    Some(tok)
+}
+
+#[tauri::command]
+fn hot_update_status() -> hot_update::HotUpdateStatus {
+    hot_update::runtime().status()
+}
+
+#[tauri::command]
+fn hot_update_confirm_healthy() -> hot_update::HotUpdateStatus {
+    hot_update::runtime().confirm_healthy()
+}
+
+#[tauri::command]
+fn hot_update_get_content_pack() -> Option<hot_update::HotContentPack> {
+    hot_update::runtime().content_pack()
+}
+
+#[tauri::command]
+async fn hot_update_check_now(app: AppHandle) -> Result<hot_update::HotUpdateStatus, String> {
+    let rt = hot_update::runtime();
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || rt.check_and_stage_sync(Some(&app_clone)))
+        .await
+        .map_err(|e| format!("热更新检查异常: {e}"))
+}
+
+#[tauri::command]
+fn hot_update_apply_now(app: AppHandle) -> Result<hot_update::HotUpdateStatus, String> {
+    let status = hot_update::runtime().activate_staged()?;
+    hot_update::reload_webviews_after_hot_apply(&app);
+    Ok(status)
+}
+
+#[tauri::command]
+fn hot_update_reset_builtin(app: AppHandle) -> hot_update::HotUpdateStatus {
+    let status = hot_update::runtime().reset_to_builtin();
+    hot_update::reload_webviews_after_hot_apply(&app);
+    status
 }
 
 #[tauri::command]
@@ -10626,9 +10728,29 @@ fn win_try_acquire_named_mutex(name: &str) -> Result<usize, bool> {
 }
 
 #[cfg(windows)]
+fn win_write_pending_invite_wake_if_present() {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(tok) = social::extract_invite_from_args(&args) {
+        let dir = config::app_data_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join("pending-invite.wake"), tok.as_bytes());
+    }
+}
+
+#[cfg(windows)]
+fn win_consume_pending_invite_wake() -> Option<String> {
+    let path = config::app_data_dir().join("pending-invite.wake");
+    let raw = std::fs::read_to_string(&path).ok()?;
+    let _ = std::fs::remove_file(&path);
+    social::parse_invite_token(&raw)
+}
+
+#[cfg(windows)]
 fn win_signal_existing_instance() {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{OpenEventW, SetEvent};
+
+    win_write_pending_invite_wake_if_present();
 
     const EVENT_MODIFY_STATE: u32 = 0x0002;
     let wide: Vec<u16> = WIN_SINGLE_INSTANCE_WAKE_EVENT
@@ -10661,6 +10783,16 @@ fn win_start_single_instance_wake_listener(app: AppHandle) {
             let wait_res = unsafe { WaitForSingleObject(ev, INFINITE) };
             if wait_res != WAIT_OBJECT_0 {
                 break;
+            }
+            if let Some(tok) = win_consume_pending_invite_wake() {
+                let manager = app.state::<social::SocialManager>();
+                manager.set_pending_invite(&tok);
+                let _ = app.emit("momoyu-invite-received", &tok);
+                let _ = app.emit("momoyu-social-summary", manager.summary());
+                let fh = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = open_friends_window_internal(fh).await;
+                });
             }
             let handle = app.clone();
             let _ = app.run_on_main_thread(move || {
@@ -11588,7 +11720,12 @@ pub fn run() {
             #[cfg(windows)]
             win_start_single_instance_wake_listener(handle.clone());
             let launch_args: Vec<String> = std::env::args().collect();
-            let initial_invite = social::extract_invite_from_args(&launch_args);
+            let mut initial_invite = social::extract_invite_from_args(&launch_args);
+            if initial_invite.is_none() && is_first_run {
+                if let Some(clip) = read_system_clipboard_text_private() {
+                    initial_invite = social::parse_invite_token_strict_url(&clip);
+                }
+            }
             let open_friends_on_boot =
                 initial_invite.is_some() || launch_args.iter().any(|a| a == "--friends");
             app.manage(social::SocialManager::new(initial_invite));
@@ -11604,6 +11741,7 @@ pub fn run() {
             }
 
             updater::start_background_update_checker(handle.clone());
+            hot_update::start_background_hot_update_sync(handle.clone());
 
             let mcp_port = if s.mcp_port == 0 { 27520 } else { s.mcp_port };
             if s.mcp_enabled {
@@ -11745,6 +11883,13 @@ pub fn run() {
             social_rpc,
             social_delete_account,
             social_dismiss_invite,
+            social_check_clipboard_invite,
+            hot_update_status,
+            hot_update_confirm_healthy,
+            hot_update_get_content_pack,
+            hot_update_check_now,
+            hot_update_apply_now,
+            hot_update_reset_builtin,
             emit_friends_typing_tap,
             open_wardrobe_window,
             close_wardrobe_window,
@@ -11827,7 +11972,15 @@ pub fn run() {
             get_pause_hotkey_status,
             quit_app,
         ])
-        .build(tauri::generate_context!());
+        .build({
+            let mut context = tauri::generate_context!();
+            let hot_rt = hot_update::init_runtime();
+            let embedded = context.set_assets(Box::new(hot_update::NullAssets));
+            let _ = context.set_assets(Box::new(hot_update::HotOverlayAssets::new(
+                embedded, &hot_rt,
+            )));
+            context
+        });
 
     match run_result {
         #[allow(unused_mut)]

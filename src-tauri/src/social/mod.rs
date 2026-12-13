@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
 pub const DEFAULT_SOCIAL_URL: &str = "https://www.dianmm.site/black-cat";
-pub const DEFAULT_INVITE_URL: &str = "https://www.dianmm.site/momoyu/invite/";
+pub const DEFAULT_INVITE_URL: &str = "https://lingjidan.cn/invite/";
 #[cfg(target_os = "macos")]
 const KEYCHAIN_SERVICE: &str = "site.dianmm.momoyu.social";
 #[cfg(target_os = "macos")]
@@ -104,6 +104,7 @@ struct SocialInner {
     pending_invite: Option<String>,
     summary: SocialSummary,
     synced_breed: Option<String>,
+    ignored_clipboard_tokens: HashSet<String>,
 }
 
 pub fn normalize_social_breed(raw: &str) -> &'static str {
@@ -236,6 +237,32 @@ pub fn parse_invite_token(raw: &str) -> Option<String> {
                 || path_no_query.ends_with("invite.html");
             if valid_path && is_hex_64(hash) {
                 return Some(hash.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Strictly matches explicit Momoyu invite URLs (never bare 64-char git/sha256 hashes)
+/// so safe clipboard auto-detection on first launch never false-positives on developer data.
+pub fn parse_invite_token_strict_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 2048 {
+        return None;
+    }
+    for token_word in trimmed.split_whitespace() {
+        let candidate = token_word
+            .trim_matches(|c: char| matches!(c, '<' | '>' | '"' | '\'' | '(' | ')' | '（' | '）' | '【' | '】' | '`' | ',' | '。' | ';'));
+        let lower = candidate.to_ascii_lowercase();
+        let is_momoyu_url = lower.starts_with("momoyu://invite")
+            || lower.starts_with("blackcatpet://invite")
+            || lower.starts_with("https://lingjidan.cn/invite")
+            || lower.starts_with("https://pet.lingjidan.cn/invite")
+            || lower.starts_with("https://www.dianmm.site/momoyu/invite")
+            || lower.starts_with("https://dianmm.site/momoyu/invite");
+        if is_momoyu_url {
+            if let Some(tok) = parse_invite_token(&lower) {
+                return Some(tok);
             }
         }
     }
@@ -955,6 +982,7 @@ impl SocialManager {
                 pending_invite: initial_invite,
                 summary,
                 synced_breed: None,
+                ignored_clipboard_tokens: HashSet::new(),
             })),
         }
     }
@@ -967,9 +995,27 @@ impl SocialManager {
         Some(token)
     }
 
+    /// Safely detects a Momoyu invite URL from system clipboard (e.g. copied by invite page on download)
+    /// while skipping self-generated invites and previously dismissed/redeemed tokens.
+    pub fn try_accept_clipboard_invite(&self, raw_clipboard: &str) -> Option<String> {
+        let token = parse_invite_token_strict_url(raw_clipboard)?;
+        let mut g = self.inner.lock().unwrap();
+        if g.ignored_clipboard_tokens.contains(&token) {
+            return None;
+        }
+        if g.pending_invite.as_deref() == Some(token.as_str()) {
+            return Some(token);
+        }
+        g.pending_invite = Some(token.clone());
+        g.summary.pending_invite = Some(token.clone());
+        Some(token)
+    }
+
     pub fn dismiss_invite(&self) {
         let mut g = self.inner.lock().unwrap();
-        g.pending_invite = None;
+        if let Some(tok) = g.pending_invite.take() {
+            g.ignored_clipboard_tokens.insert(tok);
+        }
         g.summary.pending_invite = None;
     }
 
@@ -1086,6 +1132,9 @@ impl SocialManager {
         if operation == "invite" {
             let invite_url = self.inner.lock().unwrap().config.invite_url.clone();
             if let Some(token) = result.get("token").and_then(|v| v.as_str()).map(str::to_string) {
+                if let Ok(mut g) = self.inner.lock() {
+                    g.ignored_clipboard_tokens.insert(token.clone());
+                }
                 if let Some(obj) = result.as_object_mut() {
                     obj.insert("link".to_string(), Value::String(format!("{invite_url}#{token}")));
                 }
@@ -1660,5 +1709,23 @@ mod tests {
         .expect("whisper payload");
         assert_eq!(parsed.kind, "whisper");
         assert_eq!(parsed.body.as_deref(), Some("走喝奶茶去！"));
+    }
+
+    #[test]
+    fn strict_clipboard_invite_ignores_bare_hashes_and_dismissed_tokens() {
+        let tok = "a".repeat(64);
+        // Bare 64-hex hash (e.g. git/sha256) MUST NOT trigger clipboard invite prompt
+        assert!(parse_invite_token_strict_url(&tok).is_none());
+        // Explicit lingjidan.cn / momoyu:// invite URL MUST match
+        let url = format!("https://lingjidan.cn/invite/#{}", tok);
+        assert_eq!(parse_invite_token_strict_url(&url).as_deref(), Some(tok.as_str()));
+        let deep = format!("momoyu://invite?token={}", tok);
+        assert_eq!(parse_invite_token_strict_url(&deep).as_deref(), Some(tok.as_str()));
+
+        let mgr = SocialManager::new(None);
+        assert_eq!(mgr.try_accept_clipboard_invite(&url).as_deref(), Some(tok.as_str()));
+        // Dismissing adds token to ignored set so clipboard won't re-prompt endlessly
+        mgr.dismiss_invite();
+        assert!(mgr.try_accept_clipboard_invite(&url).is_none());
     }
 }

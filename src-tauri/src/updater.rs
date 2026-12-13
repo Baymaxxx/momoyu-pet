@@ -159,6 +159,48 @@ fn extract_sha256(digest: &Option<String>) -> Option<String> {
     }
 }
 
+pub(crate) fn is_newer_version_pub(latest: &str, current: &str) -> bool {
+    is_newer_version(latest, current)
+}
+
+/// Detect whether this process is running inside a Microsoft Store / MSIX package.
+/// Uses dynamic lookup of `GetCurrentPackageFullName` in `kernel32.dll` so Win7/10/11 all work.
+/// Microsoft Store Policy 10.2.2 forbids packaged apps from downloading/executing external binary updates.
+pub fn is_msix_packaged() -> bool {
+    #[cfg(windows)]
+    {
+        use std::sync::OnceLock;
+        static CACHED: OnceLock<bool> = OnceLock::new();
+        *CACHED.get_or_init(|| {
+            use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+            type GetCurrentPackageFullNameFn =
+                unsafe extern "system" fn(*mut u32, *mut u16) -> i32;
+            const ERROR_INSUFFICIENT_BUFFER: i32 = 122;
+            const ERROR_SUCCESS: i32 = 0;
+
+            let k32: Vec<u16> = "kernel32.dll\0".encode_utf16().collect();
+            unsafe {
+                let hmod = GetModuleHandleW(k32.as_ptr());
+                if hmod.is_null() {
+                    return false;
+                }
+                let proc = GetProcAddress(hmod, b"GetCurrentPackageFullName\0".as_ptr());
+                let Some(proc_fn) = proc else {
+                    return false;
+                };
+                let func: GetCurrentPackageFullNameFn = std::mem::transmute(proc_fn);
+                let mut len: u32 = 0;
+                let rc = func(&mut len, std::ptr::null_mut());
+                rc == ERROR_INSUFFICIENT_BUFFER || rc == ERROR_SUCCESS
+            }
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 fn detect_install_kind() -> &'static str {
     #[cfg(all(windows, feature = "win7", target_arch = "x86"))]
     {
@@ -170,6 +212,9 @@ fn detect_install_kind() -> &'static str {
     }
     #[cfg(all(windows, not(feature = "win7")))]
     {
+        if is_msix_packaged() {
+            return "windows-msix-store";
+        }
         if let Ok(exe) = std::env::current_exe() {
             if let Some(dir) = exe.parent() {
                 if dir.join("uninstall.exe").exists() {
@@ -1527,6 +1572,36 @@ fn fetch_json_from_url(
 }
 
 #[cfg(windows)]
+pub(crate) fn fetch_bytes_from_url(
+    url: &str,
+    max_bytes: usize,
+    connect_timeout_ms: u32,
+    receive_timeout_ms: u32,
+) -> Result<Vec<u8>, String> {
+    let ua = user_agent_value();
+    let mut body = Vec::with_capacity(16384);
+    winhttp_client::get_stream(
+        url,
+        &ua,
+        Some("Accept: application/octet-stream, application/json, */*\r\nCache-Control: no-cache\r\n"),
+        winhttp_client::Timeouts {
+            resolve_ms: connect_timeout_ms as i32,
+            connect_ms: connect_timeout_ms as i32,
+            send_ms: 8_000,
+            receive_ms: receive_timeout_ms as i32,
+        },
+        |chunk| {
+            if body.len() + chunk.len() > max_bytes {
+                return Err(format!("下载内容超过 {} 字节安全上限", max_bytes));
+            }
+            body.extend_from_slice(chunk);
+            Ok(())
+        },
+    )?;
+    Ok(body)
+}
+
+#[cfg(windows)]
 pub(crate) fn fetch_text_from_url(
     url: &str,
     connect_timeout_ms: u32,
@@ -1732,6 +1807,57 @@ fn fetch_json_from_url(
 }
 
 #[cfg(not(windows))]
+pub(crate) fn fetch_bytes_from_url(
+    url: &str,
+    max_bytes: usize,
+    connect_timeout_ms: u32,
+    receive_timeout_ms: u32,
+) -> Result<Vec<u8>, String> {
+    use std::process::Command;
+
+    let curl_bin = if cfg!(target_os = "macos") {
+        "/usr/bin/curl"
+    } else {
+        "curl"
+    };
+    let conn_secs = ((connect_timeout_ms as u64 + 999) / 1000).max(2).to_string();
+    let max_secs = (((connect_timeout_ms as u64 + receive_timeout_ms as u64) + 999) / 1000)
+        .max(6)
+        .to_string();
+    let ua_hdr = format!("User-Agent: {}", user_agent_value());
+    let output = Command::new(curl_bin)
+        .args([
+            "-fsSL",
+            "--connect-timeout",
+            &conn_secs,
+            "--max-time",
+            &max_secs,
+            "-H",
+            &ua_hdr,
+            "-H",
+            "Accept: application/octet-stream, application/json, */*",
+            "-H",
+            "Cache-Control: no-cache",
+            url,
+        ])
+        .output()
+        .map_err(|e| format!("无法调用 curl 下载: {}", e))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if stderr.is_empty() {
+            "下载失败，请检查网络或代理".to_string()
+        } else {
+            format!("下载失败: {}", stderr)
+        });
+    }
+    if output.stdout.len() > max_bytes {
+        return Err(format!("下载内容超过 {} 字节安全上限", max_bytes));
+    }
+    Ok(output.stdout)
+}
+
+#[cfg(not(windows))]
 pub(crate) fn fetch_text_from_url(
     url: &str,
     connect_timeout_ms: u32,
@@ -1881,6 +2007,27 @@ fn fetch_latest_release_json(background: bool) -> Result<String, String> {
 }
 
 fn check_latest_update_inner(background: bool) -> Result<UpdateInfo, String> {
+    // Microsoft Store Policy 10.2.2: Store-packaged MSIX apps defer binary updates to Store.
+    if is_msix_packaged() {
+        let info = UpdateInfo {
+            current_version: CURRENT_VERSION.to_string(),
+            latest_version: CURRENT_VERSION.to_string(),
+            has_update: false,
+            release_url: REPO_RELEASES_PAGE.to_string(),
+            changelog_url: REPO_RELEASES_PAGE.to_string(),
+            asset_name: None,
+            download_url: None,
+            download_urls: Vec::new(),
+            asset_sha256: None,
+            asset_size: None,
+            install_kind: "windows-msix-store".to_string(),
+            notes_summary: "当前为微软商店版，由 Microsoft Store 自动静默更新".to_string(),
+            release_notes: Vec::new(),
+        };
+        store_cached_update_info(&info);
+        return Ok(info);
+    }
+
     let raw_json = fetch_latest_release_json(background)?;
     let rel: GhRelease = serde_json::from_str(&raw_json)
         .map_err(|e| format!("解析最新版本信息失败: {}", e))?;
@@ -2403,6 +2550,16 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
 }
 
 pub fn perform_update_install(app: &AppHandle, info: UpdateInfo) -> Result<(), String> {
+    if is_msix_packaged() || info.install_kind == "windows-msix-store" {
+        emit_progress(
+            app,
+            "up_to_date",
+            "当前为微软商店版，将由 Microsoft Store 自动静默更新",
+            Some(info),
+        );
+        return Ok(());
+    }
+
     if !info.has_update {
         emit_progress(
             app,

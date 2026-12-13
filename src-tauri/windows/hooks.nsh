@@ -50,4 +50,13 @@
   Delete "$INSTDIR\${MAINBINARYNAME}.exe.old"
   ; Remove legacy <=v4.2 autostart registry value if present
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "KuroCatPet"
+  ; Register momoyu:// deep-link protocol in HKCU (no admin / UAC required)
+  WriteRegStr HKCU "Software\Classes\momoyu" "" "URL:Momoyu Invite Protocol"
+  WriteRegStr HKCU "Software\Classes\momoyu" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\momoyu\DefaultIcon" "" "$INSTDIR\${MAINBINARYNAME}.exe,0"
+  WriteRegStr HKCU "Software\Classes\momoyu\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
+!macroend
+
+!macro NSIS_HOOK_POSTUNINSTALL
+  DeleteRegKey HKCU "Software\Classes\momoyu"
 !macroend

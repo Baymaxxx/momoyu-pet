@@ -9,20 +9,10 @@ pub const SUPPORTED_SKILL_API_VERSION: u32 = 1;
 const MAX_SKILL_PACK_BYTES: usize = 512 * 1024;
 const MAX_SKILL_STORAGE_BYTES: usize = 64 * 1024;
 
-/// Multi-source skill registry & package mirrors:
-/// 1. Official kurocat.org (Cloudflare edge cached)
-/// 2. Tencent Cloud CNB China mainland mirror (`skills-mirror` branch on `cnb.cool/kurocat/KuroCat`)
-/// 3. GitHub raw fallback (`qianyiai/KuroCat-Skills`)
+/// Multi-source skill registry & package mirrors (Momoyu self-hosted only):
 const SKILL_MIRRORS: &[(&str, &str)] = &[
-    ("kurocat.org", "https://kurocat.org/skills-cdn"),
-    (
-        "cnb.cool",
-        "https://cnb.cool/kurocat/KuroCat/-/git/raw/skills-mirror/dist",
-    ),
-    (
-        "github",
-        "https://raw.githubusercontent.com/qianyiai/KuroCat-Skills/main/dist",
-    ),
+    ("dianmm.site", "https://www.dianmm.site/momoyu/skills"),
+    ("lingjidan.cn", "https://lingjidan.cn/skills"),
 ];
 
 const ALLOWED_PERMISSIONS: &[&str] = &[
