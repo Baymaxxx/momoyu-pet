@@ -65,10 +65,10 @@ input {
 }
 
 .tw-topbar-inner {
-  max-width: 1120px;
-  min-height: 60px;
+  max-width: 1180px;
+  min-height: 56px;
   margin: 0 auto;
-  padding: 8px 20px;
+  padding: 6px 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -212,7 +212,7 @@ input {
 }
 
 .tw-canvas-col.tw-canvas-wide {
-  max-width: 1060px;
+  max-width: 1180px;
 }
 
 .tw-head {
@@ -1367,5 +1367,975 @@ input {
   }
   .tw-studio-grid2 {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ─── Wave 2: 4→8 Two-Tier Light Navigation (56px + 36px Desktop / 3-Row Mobile) ─── */
+.tw-nowrap {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+.tw-seg-lbl-m {
+  display: none;
+}
+
+.tw-subnav {
+  background: #f5efe6;
+  border-top: 1px solid rgba(114, 86, 56, 0.08);
+  border-bottom: 1px solid rgba(114, 86, 56, 0.14);
+  position: relative;
+}
+
+.tw-subnav-inner {
+  max-width: 1180px;
+  min-height: 36px;
+  margin: 0 auto;
+  padding: 4px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  gap: 12px;
+}
+
+.tw-subnav-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tw-subtool-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 140ms ease;
+}
+
+.tw-subtool-btn:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.tw-subtool-btn.active {
+  background: var(--card);
+  color: var(--ink);
+  border-color: rgba(114, 86, 56, 0.16);
+  box-shadow: 0 2px 7px rgba(62, 40, 18, 0.08);
+}
+
+.tw-all-tools-btn {
+  position: absolute;
+  right: 20px;
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tw-all-tools-btn:hover {
+  color: var(--accent-ink);
+  background: rgba(228, 104, 53, 0.09);
+}
+
+/* Quick 4×2 All-Tools Switcher Drawer */
+.tw-all-drawer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 40;
+  padding: 12px 20px 18px;
+  background: rgba(250, 246, 239, 0.98);
+  border-bottom: 1px solid var(--border-strong);
+  box-shadow: 0 18px 44px rgba(62, 40, 18, 0.14);
+}
+
+.tw-drawer-inner {
+  max-width: 1140px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tw-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.tw-drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tw-drawer-group {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tw-drawer-gtitle {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink-2);
+  padding: 0 4px 2px;
+}
+
+.tw-drawer-item {
+  appearance: none;
+  border: 1px solid transparent;
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 8px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  transition: all 140ms ease;
+}
+
+.tw-drawer-item:hover,
+.tw-drawer-item.active {
+  border-color: rgba(228, 104, 53, 0.45);
+  background: #fff9f4;
+}
+
+.tw-drawer-ico {
+  color: var(--accent-ink);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  margin-top: 1px;
+}
+
+.tw-drawer-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tw-drawer-meta strong {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.tw-drawer-meta span {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+/* ─── /tools/ 8-Tool 4×2 Overview Hub Wall ────────────────────────────────── */
+.tw-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.tw-hub-group-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 16px 18px 18px;
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tw-hub-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tw-hub-group-head h2 {
+  font-size: 16px;
+  font-weight: 850;
+  color: var(--ink);
+}
+
+.tw-hub-group-head span {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+
+.tw-hub-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tw-hub-tool-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 13px 14px;
+  border-radius: 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
+}
+
+.tw-hub-tool-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(228, 104, 53, 0.5);
+  background: #fffaf4;
+  box-shadow: 0 8px 20px rgba(62, 40, 18, 0.08);
+}
+
+.tw-hub-tool-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tw-hub-tool-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--card);
+  border: 1px solid var(--border-strong);
+  color: var(--accent-ink);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.tw-hub-tool-badge {
+  font-size: 11px;
+  font-weight: 750;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.tw-hub-tool-name {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.tw-hub-tool-desc {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.tw-hub-quickdrop {
+  background: var(--bg-soft);
+  border: 1px dashed var(--border-strong);
+  border-radius: 20px;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.tw-hub-qd-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tw-hub-qd-left img {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.tw-hub-qd-left strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+
+.tw-hub-qd-left span {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+/* ─── Wave 2 Studio Layouts (Salary / Room / Copybook / Resume) ───────────── */
+.tw-studio-split.tw-studio-split-room {
+  grid-template-columns: 380px minmax(0, 1fr);
+}
+
+.tw-studio-split.tw-studio-split-copybook {
+  grid-template-columns: 430px minmax(0, 1fr);
+}
+
+.tw-studio-split.tw-studio-split-resume {
+  grid-template-columns: 470px minmax(0, 1fr);
+}
+
+/* #6 Salary Web Panel */
+.tw-sl-subseg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+}
+
+.tw-sl-hero-card {
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  padding: 14px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tw-sl-hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--ink-2);
+}
+
+.tw-sl-hero-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tw-sl-big-money {
+  font-size: 36px;
+  font-weight: 900;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+}
+
+.tw-sl-cat-badge {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 1.5px solid var(--border-strong);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.tw-sl-cat-badge img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.tw-sl-paw-veil {
+  position: absolute;
+  inset: 0;
+  background: rgba(39, 32, 27, 0.72);
+  color: #f5a26b;
+  font-size: 11px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+.tw-sl-prog-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  overflow: hidden;
+}
+
+.tw-sl-prog-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 240ms ease;
+}
+
+.tw-sl-prog-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.tw-sl-humor {
+  padding: 8px 11px;
+  border-radius: 11px;
+  background: rgba(228, 104, 53, 0.1);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.tw-w52-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.tw-w52-cell {
+  appearance: none;
+  border: 1px dashed var(--border-strong);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 7px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.tw-w52-cell.stamped {
+  border-style: solid;
+  border-color: rgba(201, 75, 30, 0.45);
+  background: rgba(228, 104, 53, 0.12);
+}
+
+.tw-w52-w {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.tw-w52-a {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.tw-sl-calc-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.tw-sl-calc-box {
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tw-sl-calc-box.is-win {
+  border-color: rgba(44, 143, 93, 0.48);
+  background: rgba(44, 143, 93, 0.06);
+}
+
+.tw-sl-calc-tag {
+  align-self: flex-start;
+  font-size: 11.5px;
+  font-weight: 750;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  color: var(--ink-2);
+}
+
+.tw-sl-calc-tag.is-green {
+  background: var(--green-soft);
+  color: var(--green-ink);
+}
+
+.tw-sl-calc-box h3 {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.tw-sl-calc-big {
+  font-size: 28px;
+  font-weight: 900;
+  color: var(--ink);
+  line-height: 1.15;
+}
+
+.tw-sl-calc-big span {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+
+.tw-sl-calc-dl {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.tw-sl-calc-dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tw-sl-calc-dl dt {
+  color: var(--ink-2);
+}
+
+.tw-sl-calc-dl dd {
+  font-weight: 750;
+  color: var(--ink);
+}
+
+.tw-sl-win-strip {
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: var(--green-soft);
+  border: 1px solid rgba(44, 143, 93, 0.32);
+  color: var(--green-ink);
+  font-size: 14px;
+  font-weight: 750;
+}
+
+/* #4 Room Layout Simulator */
+.tw-rm-furn-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.tw-rm-furn-btn {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 11px;
+  padding: 7px 9px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.tw-rm-furn-btn:hover {
+  border-color: var(--accent);
+  background: #fff9f4;
+}
+
+.tw-rm-furn-btn strong {
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.tw-rm-furn-btn span {
+  font-size: 11px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.tw-rm-sel-card {
+  background: var(--bg);
+  border: 1px solid rgba(228, 104, 53, 0.35);
+  border-radius: 14px;
+  padding: 11px;
+}
+
+.tw-rm-health {
+  padding: 9px 13px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.tw-rm-health.is-ok {
+  background: var(--green-soft);
+  border: 1px solid rgba(44, 143, 93, 0.3);
+  color: var(--green-ink);
+}
+
+.tw-rm-health.is-warn {
+  background: rgba(201, 75, 30, 0.12);
+  border: 1px solid rgba(201, 75, 30, 0.35);
+  color: #a83310;
+}
+
+.tw-rm-canvas-wrap {
+  width: 100%;
+  border-radius: 16px;
+  background: #f2ebe0;
+  border: 1px solid var(--border);
+  padding: 10px;
+}
+
+.tw-rm-canvas {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 960 / 680;
+  display: block;
+  border-radius: 12px;
+  touch-action: none;
+  cursor: grab;
+  background: #faf6ef;
+}
+
+.tw-rm-canvas:active {
+  cursor: grabbing;
+}
+
+.tw-rm-touch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.tw-rm-touch-name {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-right: auto;
+}
+
+/* #14 Copybook & #15 Resume True A4 Stage */
+.tw-check-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.tw-check-line input[type='checkbox'] {
+  accent-color: #e46835;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tw-a4-stage {
+  gap: 12px;
+}
+
+.tw-a4-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.tw-a4-paper-tray {
+  width: 100%;
+  border-radius: 18px;
+  background: #eae3d8;
+  border: 1px solid rgba(114, 86, 56, 0.18);
+  padding: 18px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.tw-a4-sheet {
+  width: 100%;
+  max-width: 560px;
+  aspect-ratio: 210 / 297;
+  display: block;
+  background: #ffffff;
+  border-radius: 4px;
+  box-shadow: 0 14px 36px rgba(45, 32, 18, 0.18);
+}
+
+/* #15 Resume Controls */
+.tw-rs-mobile-tip {
+  display: none;
+  padding: 8px 12px;
+  border-radius: 11px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.tw-rs-tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tw-rs-tpl-card {
+  appearance: none;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 14px;
+  padding: 10px 11px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: all 140ms ease;
+}
+
+.tw-rs-tpl-card strong {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.tw-rs-tpl-card span {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+.tw-rs-tpl-card.active {
+  border-color: var(--accent);
+  background: #fff9f4;
+  box-shadow: 0 4px 12px rgba(228, 104, 53, 0.12);
+}
+
+.tw-rs-privacy-pill {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--green-ink);
+}
+
+.tw-rs-accordion {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tw-rs-acc-item {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.tw-rs-acc-head {
+  width: 100%;
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tw-rs-acc-meta {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+
+.tw-rs-acc-body {
+  padding: 0 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tw-rs-item-box {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 9px;
+}
+
+.tw-rs-item-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.tw-rs-fit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tw-rs-fill-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.tw-rs-fill-pill.is-ok {
+  background: var(--green-soft);
+  color: var(--green-ink);
+}
+
+.tw-rs-fill-pill.is-over {
+  background: rgba(228, 104, 53, 0.14);
+  color: var(--accent-ink);
+}
+
+/* ─── Responsive Breakpoints for 4→8 Nav & Wave 2 Studios ─────────────────── */
+@media (max-width: 1023px) {
+  .tw-topbar-inner {
+    min-height: auto;
+    padding: 6px 14px 8px;
+    gap: 6px;
+  }
+  .tw-brand-row {
+    min-height: 44px;
+  }
+  .tw-seg-lbl-d {
+    display: none;
+  }
+  .tw-seg-lbl-m {
+    display: inline;
+  }
+  .tw-subnav-inner {
+    min-height: 34px;
+    padding: 4px 14px;
+    justify-content: stretch;
+  }
+  .tw-subnav-tools {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .tw-subtool-btn {
+    width: 100%;
+    text-align: center;
+    padding: 0 8px;
+    font-size: 12.5px;
+  }
+  .tw-all-tools-btn {
+    display: none;
+  }
+  .tw-drawer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tw-hub-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .tw-hub-quickdrop {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (max-width: 900px) {
+  .tw-studio-split.tw-studio-split-room,
+  .tw-studio-split.tw-studio-split-copybook,
+  .tw-studio-split.tw-studio-split-resume {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tw-sl-calc-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tw-a4-paper-tray {
+    padding: 10px;
+  }
+  .tw-rs-mobile-tip {
+    display: block;
+  }
+}
+
+@media (max-width: 480px) {
+  .tw-hub-group-card {
+    padding: 13px;
+  }
+  .tw-hub-pair {
+    gap: 8px;
+  }
+  .tw-hub-tool-card {
+    padding: 10px;
+  }
+  .tw-hub-tool-name {
+    font-size: 13.5px;
+  }
+  .tw-hub-tool-desc {
+    font-size: 11.5px;
   }
 }

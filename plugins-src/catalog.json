@@ -1,5 +1,27 @@
 [
   {
+    "id": "workday-money-drawer",
+    "dir": "plugins-src/workday-money-drawer",
+    "version": "1.0.0",
+    "name": "工位算账小抽屉",
+    "subtitle": "每秒带薪入账与小猫遮眼防窥、52周猫爪存钱喂猫，含房贷与年终奖个税速算",
+    "badge": "新上架",
+    "iconKey": "money-drawer",
+    "minNativeVersion": "0.6.0",
+    "notes": "纯本机每秒摸鱼赚（老板防窥小猫遮眼）、52周猫爪盖章喂猫、房贷与年终奖个税精确对比与 900x1200 脱敏财报晒图"
+  },
+  {
+    "id": "room-layout-sim",
+    "dir": "plugins-src/room-layout-sim",
+    "version": "1.0.0",
+    "name": "租房速测放不放得下",
+    "subtitle": "输房型宽高与常用家具，秒测入户门 90° 开门防撞与过道净距，含 45cm 比例小猫",
+    "badge": "轻彩蛋",
+    "iconKey": "room-plan",
+    "minNativeVersion": "0.6.0",
+    "notes": "344px 轻量租房尺寸速测彩蛋，支持保存高清建筑平面图与一键跳转网页精细拖拽"
+  },
+  {
     "id": "cat-habit-rpg",
     "dir": "plugins-src/cat-habit-rpg",
     "version": "1.0.0",

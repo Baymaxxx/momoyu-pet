@@ -3,22 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>摸摸鱼小作坊 — 离线压图 · 暖纸 PDF · 创意小票机 · 无水印知识卡片</title>
-    <meta
-      name="description"
-      content="摸摸鱼免费离线小作坊：200KB 压图、不遮字证件水印、发票 4合1 PDF、暖纸锯齿创意小票机与 3:4 无水印小红书知识卡片排版。纯本机处理，0 字节上传，断网照常可用。"
-    />
+    <title>摸摸鱼免费小作坊 — 8 款纯离线零水印工具合集</title>
+    <meta name="description" content="摸摸鱼免费离线小作坊：压图、暖纸 PDF、创意小票机、无水印知识卡片、工位算账小抽屉、租房摆家具模拟器、自定义 A4 字帖与零水印暖纸简历。纯本机处理，0 字节上传，断网照常可用。" />
     <link
       rel="icon"
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23faf6ef'/><circle cx='16' cy='16' r='9' fill='%23e46835'/></svg>"
     />
     <link rel="stylesheet" href="../../src/toolsWeb.css" />
   </head>
-  <body data-initial-workshop="image" data-site-root="../">
+  <body data-initial-workshop="hub" data-site-root="../">
     <header class="tw-topbar">
       <div class="tw-topbar-inner">
         <div class="tw-brand-row">
-          <a class="tw-brand" href="../" title="返回摸摸鱼官网首页">
+          <a class="tw-brand" id="tw-brand-link" href="./" title="查看全部 8 款免费离线小作坊">
             <span class="tw-brand-mark" aria-hidden="true">
               <img id="tw-brand-img" alt="" width="26" height="26" />
             </span>
@@ -35,11 +32,11 @@
           </button>
         </div>
 
-        <nav class="tw-seg" role="tablist" aria-label="切换离线小作坊">
-          <button type="button" class="tw-seg-btn active" id="tw-tab-image" role="tab" aria-selected="true" data-workshop="image">压图</button>
-          <button type="button" class="tw-seg-btn" id="tw-tab-pdf" role="tab" aria-selected="false" data-workshop="pdf">PDF</button>
-          <button type="button" class="tw-seg-btn" id="tw-tab-receipt" role="tab" aria-selected="false" data-workshop="receipt">小票机</button>
-          <button type="button" class="tw-seg-btn" id="tw-tab-card" role="tab" aria-selected="false" data-workshop="card">知识卡</button>
+        <nav class="tw-seg" role="tablist" aria-label="切换工具分组">
+          <button type="button" class="tw-seg-btn " data-group="office" role="tab" aria-selected="false"><span class="tw-seg-lbl-d">办公文件</span><span class="tw-seg-lbl-m">办公</span></button>
+          <button type="button" class="tw-seg-btn " data-group="share" role="tab" aria-selected="false"><span class="tw-seg-lbl-d">晒图排版</span><span class="tw-seg-lbl-m">晒图</span></button>
+          <button type="button" class="tw-seg-btn " data-group="life" role="tab" aria-selected="false"><span class="tw-seg-lbl-d">摸鱼算账</span><span class="tw-seg-lbl-m">算账</span></button>
+          <button type="button" class="tw-seg-btn " data-group="print" role="tab" aria-selected="false"><span class="tw-seg-lbl-d">打印求职</span><span class="tw-seg-lbl-m">打印</span></button>
         </nav>
 
         <div class="tw-top-right">
@@ -50,29 +47,34 @@
           <a class="tw-desktop-link" id="tw-top-desktop-link" href="../#desktop-cta-row">领桌面小猫</a>
         </div>
       </div>
+
+      <div class="tw-subnav">
+        <div class="tw-subnav-inner">
+          <div class="tw-subnav-tools" id="tw-subnav-tools" role="tablist" aria-label="当前分组工具"></div>
+          <button type="button" class="tw-all-tools-btn" id="tw-all-tools-btn" aria-expanded="false">全部 8 款工具 ›</button>
+        </div>
+        <div class="tw-all-drawer hidden" id="tw-all-drawer" role="region" aria-label="全部 8 款免费工具速切"></div>
+      </div>
     </header>
 
     <main class="tw-main">
-      <div class="tw-canvas-col" id="tw-canvas-col">
+      <div class="tw-canvas-col tw-canvas-wide" id="tw-canvas-col">
         <div class="tw-mobile-bubble hidden" id="tw-mobile-bubble" role="status" aria-live="polite"></div>
 
         <section class="tw-head">
           <div class="tw-head-text">
-            <h1 id="tw-title"><span class="tw-title-seg">图片压进 200KB</span><span class="tw-title-dot" aria-hidden="true"> · </span><span class="tw-title-seg">证件防盗水印</span></h1>
-            <p id="tw-subtitle">不上传服务器，关闭网页即清零</p>
+            <h1 id="tw-title"><span class="tw-title-seg">摸摸鱼免费小作坊</span><span class="tw-title-dot" aria-hidden="true"> · </span><span class="tw-title-seg">8 款离线工具合集</span></h1>
+            <p id="tw-subtitle">办公文件、晒图排版、摸鱼算账、打印求职 4 组全覆盖，0 字节上传、真零水印</p>
           </div>
         </section>
 
-        <div class="tw-mode-strip" id="tw-mode-strip" role="tablist" aria-label="处理模式"></div>
-
+        <div class="tw-mode-strip hidden" id="tw-mode-strip" role="tablist" aria-label="处理模式"></div>
         <div class="tw-options-bar hidden" id="tw-options-bar"></div>
 
-        <!-- Hidden file inputs -->
         <input type="file" id="tw-file-input-image" class="hidden" accept="image/*" multiple />
         <input type="file" id="tw-file-input-pdf" class="hidden" accept="application/pdf,.pdf" multiple />
 
-        <!-- Empty Dropzone Tray (image / pdf) -->
-        <section class="tw-dropzone" id="tw-dropzone" tabindex="0" role="region" aria-label="文件拖拽托盘">
+        <section class="tw-dropzone hidden" id="tw-dropzone" tabindex="0" role="region" aria-label="文件拖拽托盘">
           <div class="tw-drop-art" aria-hidden="true">
             <svg width="56" height="56" viewBox="0 0 56 56" fill="none">
               <rect x="11" y="7" width="28" height="36" rx="6" fill="#FAF6EF" stroke="#725638" stroke-width="1.75" stroke-linejoin="round" />
@@ -84,12 +86,11 @@
               <circle cx="42.5" cy="34.2" r="1.7" fill="#E46835" />
             </svg>
           </div>
-          <p class="tw-drop-title" id="tw-drop-title">拖入图片或点击选择（支持多选）</p>
-          <p class="tw-drop-hint" id="tw-drop-hint">支持 JPG / PNG / WebP<span class="tw-desktop-only">，也支持直接 Ctrl+V 粘贴截图</span></p>
+          <p class="tw-drop-title" id="tw-drop-title">拖入文件或点击选择（支持多选）</p>
+          <p class="tw-drop-hint" id="tw-drop-hint">全流程纯本机处理，0 字节上传云端，断网照常可用</p>
           <button type="button" class="tw-btn-primary" id="tw-btn-pick">选择文件</button>
         </section>
 
-        <!-- Busy Progress Strip -->
         <section class="tw-progress-card hidden" id="tw-progress-card" role="status" aria-live="polite">
           <div class="tw-progress-head">
             <span id="tw-progress-text">正在本机处理…</span>
@@ -100,16 +101,10 @@
           </div>
         </section>
 
-        <!-- Error Banner -->
         <div class="tw-error-banner hidden" id="tw-error-banner" role="alert"></div>
-
-        <!-- In-place Result Workbench (image / pdf) -->
         <section class="tw-workbench hidden" id="tw-workbench"></section>
+        <section class="tw-studio-host " id="tw-studio-host"></section>
 
-        <!-- Wave 1 Creative Studio Host (receipt / card) -->
-        <section class="tw-studio-host hidden" id="tw-studio-host"></section>
-
-        <!-- Post-result Restraint Desktop Cat Nudge Bar (NO modal backdrop!) -->
         <aside class="tw-desktop-nudge hidden" id="tw-desktop-nudge" aria-label="桌面端小猫推荐">
           <div class="tw-nudge-left">
             <img id="tw-nudge-cat-img" class="tw-nudge-avatar" alt="" width="36" height="36" />
@@ -127,6 +122,8 @@
         <footer class="tw-footer">
           <span>摸摸鱼 Momoyu · 免费开源 · 全部处理在本机完成，关闭网页即清零</span>
           <span class="tw-footer-links">
+            <a href="./">8 款工具总览</a>
+            ·
             <a href="../">返回官网</a>
             ·
             <a href="../privacy/">隐私说明</a>
@@ -135,9 +132,8 @@
       </div>
     </main>
 
-    <!-- Desktop-only Fixed Bottom-Right Live Companion Cat (>= 1024px) -->
     <div class="tw-live-cat-dock" id="tw-live-cat-dock" aria-label="试玩陪伴小猫">
-      <div class="tw-cat-bubble hidden" id="tw-cat-bubble" role="status" aria-live="polite">断网也能帮你干活哦</div>
+      <div class="tw-cat-bubble hidden" id="tw-cat-bubble" role="status" aria-live="polite">8 款免费工具断网可用</div>
       <canvas id="tw-live-cat-canvas" width="296" height="312" title="点点我或敲键盘试试！"></canvas>
     </div>
 

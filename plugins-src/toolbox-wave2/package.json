@@ -1,0 +1,12 @@
+{
+  "name": "momoyu-toolbox-wave2",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "摸摸鱼免费工具第 2 波（工位算账小抽屉 / 租房小猫房间模拟器 / 自定义字帖打印工坊 / 零水印暖纸简历）零新增依赖纯离线构建与单测工作区",
+  "scripts": {
+    "build:plugins": "node scripts/build-plugins.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

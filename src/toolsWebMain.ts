@@ -10,10 +10,153 @@ import { DEFAULT_BUILTIN_CATS } from './catSkins';
 import { ATELIER_CAT_ART } from './social/catIcons';
 import { playWarmAtelierSound } from './social/progression';
 import { createWave1StudioController } from './toolsWave1Panels';
+import { createWave2StudioController } from './toolsWave2Panels';
 
-type WorkshopId = 'image' | 'pdf' | 'receipt' | 'card';
+type WorkshopId = 'hub' | 'image' | 'pdf' | 'receipt' | 'card' | 'salary' | 'room' | 'copybook' | 'resume';
+type GroupId = 'office' | 'share' | 'life' | 'print';
 type ImageModeId = '200k' | 'watermark' | 'idcardA4';
 type PdfModeId = 'invoice' | 'merge' | 'split';
+
+// 品牌猫种硬锁：仅允许【小黑猫、布偶猫、三花猫】，严禁大橘/奶牛/暹罗
+const APPROVED_CAT_ART: Record<'black' | 'ragdoll' | 'calico', string> = {
+  black: ATELIER_CAT_ART.black,
+  ragdoll: ATELIER_CAT_ART.ragdoll,
+  calico: ATELIER_CAT_ART.calico,
+};
+
+interface ToolCatalogItem {
+  id: Exclude<WorkshopId, 'hub'>;
+  groupId: GroupId;
+  name: string;
+  shortName: string;
+  desc: string;
+  badge: string;
+  relHref: string;
+  iconSvg: string;
+}
+
+interface ToolGroupDef {
+  id: GroupId;
+  desktopLabel: string;
+  mobileLabel: string;
+  tools: [ToolCatalogItem, ToolCatalogItem];
+}
+
+const TOOL_GROUPS: ToolGroupDef[] = [
+  {
+    id: 'office',
+    desktopLabel: '办公文件',
+    mobileLabel: '办公',
+    tools: [
+      {
+        id: 'image',
+        groupId: 'office',
+        name: '猫爪压图工坊',
+        shortName: '压图',
+        desc: '图片压进 200KB、不遮字证件防盗水印与正反面排 A4',
+        badge: '双端免费',
+        relHref: 'tools/?tool=image',
+        iconSvg: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="3"/><path d="M3 14l4.5-4.5 3.5 3.5 3-2.5L21 15"/><circle cx="8.5" cy="8.5" r="1.3"/></svg>`,
+      },
+      {
+        id: 'pdf',
+        groupId: 'office',
+        name: '暖纸 PDF 小作坊',
+        shortName: 'PDF',
+        desc: '电子发票 4合1 / 2合1 虚线裁切、多份合并与按页拆分',
+        badge: 'A4 打印版',
+        relHref: 'tools/pdf/',
+        iconSvg: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6V3Z"/><path d="M14 3v4h4M9 12h6M9 16h4"/></svg>`,
+      },
+    ],
+  },
+  {
+    id: 'share',
+    desktopLabel: '晒图排版',
+    mobileLabel: '晒图',
+    tools: [
+      {
+        id: 'receipt',
+        groupId: 'share',
+        name: '暖纸创意小票机',
+        shortName: '小票机',
+        desc: '摸鱼小票、宠物领养证、约稿结单，出 3:4 锯齿热敏纸晒图',
+        badge: '双端免费',
+        relHref: 'tools/receipt/',
+        iconSvg: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4l2-1.5L9 4l3-1.5L15 4l2-1.5L19 4v16l-2 1.5-2-1.5-3 1.5-3-1.5-2 1.5L5 20V4Z"/><path d="M8.5 9h7M8.5 13h5M8.5 16.5h7"/></svg>`,
+      },
+      {
+        id: 'card',
+        groupId: 'share',
+        name: '暖纸知识卡片',
+        shortName: '知识卡',
+        desc: '粘贴笔记 1 秒排成 3:4 无水印杂志多页干货卡片一键打包',
+        badge: '零水印',
+        relHref: 'tools/card/',
+        iconSvg: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="13" height="16" rx="2.5"/><path d="M17 7h1.5A1.5 1.5 0 0 1 20 8.5v10A1.5 1.5 0 0 1 18.5 20H9"/><path d="M7.5 9h6M7.5 13h6M7.5 16h4"/></svg>`,
+      },
+    ],
+  },
+  {
+    id: 'life',
+    desktopLabel: '摸鱼算账',
+    mobileLabel: '算账',
+    tools: [
+      {
+        id: 'salary',
+        groupId: 'life',
+        name: '工位算账小抽屉',
+        shortName: '工位算账',
+        desc: '每秒入账与小猫遮眼防窥、52周存钱盖章、房贷与年终奖对比',
+        badge: '双端新上架',
+        relHref: 'tools/salary/',
+        iconSvg: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10.5h18M9.5 7.8h5M12 13v4M10 15h4"/></svg>`,
+      },
+      {
+        id: 'room',
+        groupId: 'life',
+        name: '租房摆家具模拟器',
+        shortName: '摆家具',
+        desc: '米制方格拖拽、入户门 90° 防撞弧线与 45cm 比例小猫参考',
+        badge: '租房避坑',
+        relHref: 'tools/room/',
+        iconSvg: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="12" y="6.5" width="5.5" height="7" rx="1"/><path d="M4 20v-6a6 6 0 0 1 6 6"/></svg>`,
+      },
+    ],
+  },
+  {
+    id: 'print',
+    desktopLabel: '打印求职',
+    mobileLabel: '打印',
+    tools: [
+      {
+        id: 'copybook',
+        groupId: 'print',
+        name: '自定义字帖打印工坊',
+        shortName: '自定义字帖',
+        desc: '田字格 / 米字格 / 古诗带拼音 / 英文四线三格，高清 A4 零水印',
+        badge: 'A4 零水印',
+        relHref: 'tools/copybook/',
+        iconSvg: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 4v16M4 12h16" stroke-dasharray="2.2 2.2"/></svg>`,
+      },
+      {
+        id: 'resume',
+        groupId: 'print',
+        name: '零水印暖纸简历',
+        shortName: '零水印简历',
+        desc: '商务墨黑与极简暖纸两套克制模板，一页纸自动收紧导出可检索 PDF',
+        badge: '春招零水印',
+        relHref: 'tools/resume/',
+        iconSvg: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4.5"/></svg>`,
+      },
+    ],
+  },
+];
+
+function getGroupForWorkshop(w: WorkshopId): ToolGroupDef {
+  if (w === 'hub') return TOOL_GROUPS[0];
+  return TOOL_GROUPS.find((g) => g.tools.some((t) => t.id === w)) || TOOL_GROUPS[0];
+}
 
 const NUDGE_DISMISS_KEY = 'momoyu_web_tools_nudge_dismissed_at_v1';
 const NUDGE_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -167,11 +310,15 @@ const offlinePillEl = document.getElementById('tw-offline-pill')!;
 const offlineTextEl = document.getElementById('tw-offline-text')!;
 const catBubbleEl = document.getElementById('tw-cat-bubble')!;
 const mobileBubbleEl = document.getElementById('tw-mobile-bubble')!;
+const subnavToolsEl = document.getElementById('tw-subnav-tools');
+const allToolsBtnEl = document.getElementById('tw-all-tools-btn');
+const allToolsDrawerEl = document.getElementById('tw-all-drawer');
+const brandLinkEl = document.getElementById('tw-brand-link') as HTMLAnchorElement | null;
 
-// Populate brand & cat images
-if (brandImgEl) brandImgEl.src = ATELIER_CAT_ART.ragdoll;
-if (mobileCatImgEl) mobileCatImgEl.src = ATELIER_CAT_ART.ragdoll;
-if (nudgeCatImgEl) nudgeCatImgEl.src = ATELIER_CAT_ART.ragdoll;
+// Populate brand & cat images (strictly locked to ragdoll / calico / black)
+if (brandImgEl) brandImgEl.src = APPROVED_CAT_ART.ragdoll;
+if (mobileCatImgEl) mobileCatImgEl.src = APPROVED_CAT_ART.calico;
+if (nudgeCatImgEl) nudgeCatImgEl.src = APPROVED_CAT_ART.black;
 
 // Platform-smart desktop download link (auto macOS vs Windows / Microsoft Store)
 function setupDesktopLinks(): void {
@@ -261,10 +408,15 @@ function initLiveCompanionCat(): void {
 
     window.setTimeout(() => {
       const greetMap: Record<WorkshopId, string> = {
+        hub: '8 款离线免费工具任选',
         image: '断网也能帮你压图哦',
         pdf: '断网也能拼发票哦',
         receipt: '打张暖纸摸鱼小票吧',
         card: '贴笔记 1 秒出杂志卡',
+        salary: '算账绝不上传薪资哦',
+        room: '拖家具测测开门撞不撞',
+        copybook: '打印 A4 字帖真零水印',
+        resume: '春招加油，简历零水印',
       };
       showCatSpeech(greetMap[state.workshop]);
     }, 3000);
@@ -272,10 +424,15 @@ function initLiveCompanionCat(): void {
     canvas.addEventListener('mouseenter', () => {
       catEngine?.triggerCuriousDemo(1800);
       const hoverMap: Record<WorkshopId, string> = {
+        hub: '全部本机处理 0 上传',
         image: '断网也能帮你压图哦',
         pdf: '把发票拖进来我来拼',
         receipt: '右下角二维码可藏彩蛋',
         card: '4 套无水印杂志配色任选',
+        salary: '老板来了点小猫遮眼',
+        room: '放只 45cm 小猫看比例',
+        copybook: '护眼淡绿纸格超耐看',
+        resume: '一页纸一键自动收紧',
       };
       showCatSpeech(hoverMap[state.workshop]);
     });
@@ -307,10 +464,15 @@ function initLiveCompanionCat(): void {
   document.getElementById('tw-mobile-cat-btn')?.addEventListener('click', () => {
     playWarmAtelierSound('bell');
     const mobileMap: Record<WorkshopId, string> = {
+      hub: '8 款免费工具纯本地可用',
       image: '断网也能帮你压图哦',
       pdf: '断网也能拼发票哦',
       receipt: '打张暖纸小票晒朋友圈',
       card: '贴笔记出无水印干货卡',
+      salary: '老板路过点小猫遮眼',
+      room: '先测尺寸租房不踩雷',
+      copybook: '导出高清 A4 零水印字帖',
+      resume: '手机改稿电脑精排更顺手',
     };
     showCatSpeech(mobileMap[state.workshop]);
   });
@@ -318,9 +480,26 @@ function initLiveCompanionCat(): void {
 initLiveCompanionCat();
 
 const wave1Studio = createWave1StudioController({
-  catImageSrc: ATELIER_CAT_ART.ragdoll,
+  catImageSrc: APPROVED_CAT_ART.ragdoll,
   onExportSuccess: (speech) => {
     state.hasCompletedOnce = true;
+    playWarmAtelierSound('bell');
+    catEngine?.triggerHappyDemo(2600);
+    showCatSpeech(speech);
+    revealDesktopNudgeIfReady();
+  },
+  onSoftInteract: (speech) => {
+    playWarmAtelierSound('boop');
+    catEngine?.triggerCuriousDemo(1400);
+    if (speech) showCatSpeech(speech);
+  },
+});
+
+const wave2Studio = createWave2StudioController({
+  approvedCatArt: APPROVED_CAT_ART,
+  onExportSuccess: (speech, nudgeCopy) => {
+    state.hasCompletedOnce = true;
+    if (nudgeCopy) nudgeSubEl.textContent = nudgeCopy;
     playWarmAtelierSound('bell');
     catEngine?.triggerHappyDemo(2600);
     showCatSpeech(speech);
@@ -788,17 +967,180 @@ async function runCurrentPdfTask(): Promise<void> {
   }
 }
 
-// ─── Render Functions ────────────────────────────────────────────────────────
-function renderHeaderAndModes(): void {
-  document.querySelectorAll<HTMLButtonElement>('[data-workshop]').forEach((btn) => {
-    const active = btn.dataset.workshop === state.workshop;
+// ─── 4→8 Two-Tier Navigation & All-Tools Hub Wall ────────────────────────────
+let drawerOpen = false;
+
+function setDrawerOpen(open: boolean): void {
+  drawerOpen = open;
+  if (allToolsDrawerEl) {
+    allToolsDrawerEl.classList.toggle('hidden', !open);
+  }
+  if (allToolsBtnEl) {
+    allToolsBtnEl.setAttribute('aria-expanded', String(open));
+  }
+}
+
+function switchWorkshop(next: WorkshopId, announce = true): void {
+  setDrawerOpen(false);
+  if (next === state.workshop && next !== 'hub') return;
+  wave2Studio.cleanup();
+  state.workshop = next;
+  setError('');
+  renderAll();
+  if (announce) {
+    const msgMap: Record<WorkshopId, string> = {
+      hub: '8 款离线免费工具任你挑',
+      image: '已切到猫爪压图工坊',
+      pdf: '已切到暖纸 PDF 小作坊',
+      receipt: '已切到暖纸创意小票机',
+      card: '已切到暖纸知识卡片排版',
+      salary: '已切到工位算账小抽屉',
+      room: '已切到租房摆家具模拟器',
+      copybook: '已切到自定义字帖打印工坊',
+      resume: '已切到零水印暖纸简历',
+    };
+    showCatSpeech(msgMap[next]);
+  }
+}
+
+function renderTwoTierNav(): void {
+  const activeGroup = getGroupForWorkshop(state.workshop);
+  document.querySelectorAll<HTMLButtonElement>('[data-group]').forEach((btn) => {
+    const active = state.workshop !== 'hub' && btn.dataset.group === activeGroup.id;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', String(active));
   });
 
-  const isStudio = state.workshop === 'receipt' || state.workshop === 'card';
+  if (subnavToolsEl) {
+    subnavToolsEl.innerHTML = activeGroup.tools
+      .map((t) => {
+        const isActive = state.workshop === t.id;
+        return `<button type="button" class="tw-subtool-btn ${isActive ? 'active' : ''}" data-sub-tool="${t.id}" role="tab" aria-selected="${isActive}">${esc(t.shortName)}</button>`;
+      })
+      .join('');
+    subnavToolsEl.querySelectorAll<HTMLButtonElement>('[data-sub-tool]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.subTool as WorkshopId;
+        if (id) switchWorkshop(id);
+      });
+    });
+  }
+
+  if (allToolsDrawerEl) {
+    allToolsDrawerEl.innerHTML = `
+      <div class="tw-drawer-inner">
+        <div class="tw-drawer-head">
+          <strong>全部 8 款免费离线小作坊</strong>
+          <button type="button" class="tw-btn-mini" id="tw-drawer-hub-btn">查看 8 款总览卡墙 ›</button>
+        </div>
+        <div class="tw-drawer-grid">
+          ${TOOL_GROUPS.map(
+            (g) => `
+            <div class="tw-drawer-group">
+              <span class="tw-drawer-gtitle">${esc(g.desktopLabel)}</span>
+              ${g.tools
+                .map(
+                  (t) => `
+                <button type="button" class="tw-drawer-item ${state.workshop === t.id ? 'active' : ''}" data-drawer-tool="${t.id}">
+                  <span class="tw-drawer-ico">${t.iconSvg}</span>
+                  <span class="tw-drawer-meta">
+                    <strong>${esc(t.name)}</strong>
+                    <span>${esc(t.desc)}</span>
+                  </span>
+                </button>`,
+                )
+                .join('')}
+            </div>`,
+          ).join('')}
+        </div>
+      </div>
+    `;
+    allToolsDrawerEl.querySelector('#tw-drawer-hub-btn')?.addEventListener('click', () => {
+      switchWorkshop('hub');
+    });
+    allToolsDrawerEl.querySelectorAll<HTMLButtonElement>('[data-drawer-tool]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.drawerTool as WorkshopId;
+        if (id) switchWorkshop(id);
+      });
+    });
+  }
+}
+
+function renderHubWall(container: HTMLElement): void {
+  const siteRoot = document.body?.dataset?.siteRoot || '../';
+  container.innerHTML = `
+    <div class="tw-hub-grid">
+      ${TOOL_GROUPS.map(
+        (g) => `
+        <section class="tw-hub-group-card">
+          <div class="tw-hub-group-head">
+            <h2>${esc(g.desktopLabel)}</h2>
+            <span>2 款离线工具</span>
+          </div>
+          <div class="tw-hub-pair">
+            ${g.tools
+              .map(
+                (t) => `
+              <a class="tw-hub-tool-card" href="${esc(siteRoot + t.relHref)}" data-hub-tool="${t.id}">
+                <div class="tw-hub-tool-top">
+                  <span class="tw-hub-tool-ico">${t.iconSvg}</span>
+                  <span class="tw-hub-tool-badge">${esc(t.badge)}</span>
+                </div>
+                <strong class="tw-hub-tool-name">${esc(t.name)}</strong>
+                <p class="tw-hub-tool-desc">${esc(t.desc)}</p>
+              </a>`,
+              )
+              .join('')}
+          </div>
+        </section>`,
+      ).join('')}
+    </div>
+
+    <div class="tw-hub-quickdrop">
+      <div class="tw-hub-qd-left">
+        <img src="${APPROVED_CAT_ART.calico}" alt="" width="38" height="38" />
+        <div>
+          <strong>全站 8 款工具 100% 免费、零水印、断网照常可用</strong>
+          <span>文件与薪资简历均留在你的本机浏览器里，也可直接把图片或 PDF 拖到页面秒速处理</span>
+        </div>
+      </div>
+      <a class="tw-btn-primary tw-nowrap" href="${esc(siteRoot)}#desktop-cta-row">免费领桌面小猫</a>
+    </div>
+  `;
+
+  container.querySelectorAll<HTMLAnchorElement>('[data-hub-tool]').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      const id = a.dataset.hubTool as WorkshopId;
+      if (id) switchWorkshop(id);
+    });
+  });
+}
+
+// ─── Render Functions ────────────────────────────────────────────────────────
+function renderHeaderAndModes(): void {
+  renderTwoTierNav();
+
+  const isStudio =
+    state.workshop === 'hub' ||
+    state.workshop === 'receipt' ||
+    state.workshop === 'card' ||
+    state.workshop === 'salary' ||
+    state.workshop === 'room' ||
+    state.workshop === 'copybook' ||
+    state.workshop === 'resume';
   canvasColEl?.classList.toggle('tw-canvas-wide', isStudio);
   modeStripEl.classList.toggle('hidden', isStudio);
+
+  if (state.workshop === 'hub') {
+    titleEl.innerHTML =
+      '<span class="tw-title-seg">摸摸鱼免费小作坊</span><span class="tw-title-dot" aria-hidden="true"> · </span><span class="tw-title-seg">8 款离线工具合集</span>';
+    subtitleEl.textContent = '办公文件、晒图排版、摸鱼算账、打印求职 4 组全覆盖，0 字节上传、真零水印';
+    modeStripEl.innerHTML = '';
+    return;
+  }
 
   if (state.workshop === 'receipt') {
     titleEl.innerHTML =
@@ -812,6 +1154,38 @@ function renderHeaderAndModes(): void {
     titleEl.innerHTML =
       '<span class="tw-title-seg">暖纸知识卡片</span><span class="tw-title-dot" aria-hidden="true"> · </span><span class="tw-title-seg">干货图文排版</span>';
     subtitleEl.textContent = '贴笔记 1 秒出 3:4 无水印暖纸杂志多页卡片，4 套配色一键批量打包';
+    modeStripEl.innerHTML = '';
+    return;
+  }
+
+  if (state.workshop === 'salary') {
+    titleEl.innerHTML =
+      '<span class="tw-title-seg">工位算账小抽屉</span><span class="tw-title-dot" aria-hidden="true"> · </span><span class="tw-title-seg">52周存钱与个税对比</span>';
+    subtitleEl.textContent = '每秒入账与老板防窥遮眼、52 周猫爪手账、房贷/年终奖精准对比，薪资数据 0 上传';
+    modeStripEl.innerHTML = '';
+    return;
+  }
+
+  if (state.workshop === 'room') {
+    titleEl.innerHTML =
+      '<span class="tw-title-seg">租房摆家具模拟器</span><span class="tw-title-dot" aria-hidden="true"> · </span><span class="tw-title-seg">开门防撞与过道体检</span>';
+    subtitleEl.textContent = '等比例米制网格拖拽、入户门 90° 开门弧线防撞预警与 45cm 小猫比例参考';
+    modeStripEl.innerHTML = '';
+    return;
+  }
+
+  if (state.workshop === 'copybook') {
+    titleEl.innerHTML =
+      '<span class="tw-title-seg">自定义字帖工坊</span><span class="tw-title-dot" aria-hidden="true"> · </span><span class="tw-title-seg">高清 A4 真零水印打印</span>';
+    subtitleEl.textContent = '田字格 / 米字格 / 古诗带拼音 / 英文四线三格，贴任意文字 1 秒导出标准 A4 印刷版';
+    modeStripEl.innerHTML = '';
+    return;
+  }
+
+  if (state.workshop === 'resume') {
+    titleEl.innerHTML =
+      '<span class="tw-title-seg">零水印暖纸简历</span><span class="tw-title-dot" aria-hidden="true"> · </span><span class="tw-title-seg">一页纸克制高级排版</span>';
+    subtitleEl.textContent = '商务墨黑与极简暖纸两套克制模板，一页纸自动收紧，文字可复制检索且 100% 零水印';
     modeStripEl.innerHTML = '';
     return;
   }
@@ -1014,17 +1388,34 @@ function renderOptionsBar(): void {
 }
 
 function renderWorkbench(): void {
-  const isStudio = state.workshop === 'receipt' || state.workshop === 'card';
+  const isStudio =
+    state.workshop === 'hub' ||
+    state.workshop === 'receipt' ||
+    state.workshop === 'card' ||
+    state.workshop === 'salary' ||
+    state.workshop === 'room' ||
+    state.workshop === 'copybook' ||
+    state.workshop === 'resume';
   if (isStudio) {
     dropzoneEl.classList.add('hidden');
     workbenchEl.classList.add('hidden');
     workbenchEl.innerHTML = '';
     if (studioHostEl) {
       studioHostEl.classList.remove('hidden');
-      if (state.workshop === 'receipt') {
+      if (state.workshop === 'hub') {
+        renderHubWall(studioHostEl);
+      } else if (state.workshop === 'receipt') {
         void wave1Studio.mountReceipt(studioHostEl);
-      } else {
+      } else if (state.workshop === 'card') {
         void wave1Studio.mountCard(studioHostEl);
+      } else if (state.workshop === 'salary') {
+        void wave2Studio.mountSalary(studioHostEl);
+      } else if (state.workshop === 'room') {
+        void wave2Studio.mountRoom(studioHostEl);
+      } else if (state.workshop === 'copybook') {
+        void wave2Studio.mountCopybook(studioHostEl);
+      } else {
+        void wave2Studio.mountResume(studioHostEl);
       }
     }
     return;
@@ -1236,24 +1627,35 @@ function renderAll(): void {
   renderWorkbench();
 }
 
-// ─── Wire Top Tabs, Dropzone, File Pickers, Clipboard Paste ──────────────────
-document.querySelectorAll<HTMLButtonElement>('[data-workshop]').forEach((btn) => {
+// ─── Wire 4×2 Top Group Tabs, All-Tools Drawer, Brand Hub Link & Dropzone ────
+document.querySelectorAll<HTMLButtonElement>('[data-group]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    const raw = btn.dataset.workshop || 'image';
-    const next: WorkshopId =
-      raw === 'pdf' || raw === 'receipt' || raw === 'card' ? raw : 'image';
-    if (next === state.workshop) return;
-    state.workshop = next;
-    setError('');
-    renderAll();
-    const msgMap: Record<WorkshopId, string> = {
-      image: '已切到猫爪压图工坊',
-      pdf: '已切到暖纸 PDF 小作坊',
-      receipt: '已切到暖纸创意小票机',
-      card: '已切到暖纸知识卡片排版',
-    };
-    showCatSpeech(msgMap[next]);
+    const gid = btn.dataset.group as GroupId;
+    const grp = TOOL_GROUPS.find((g) => g.id === gid);
+    if (!grp) return;
+    // If already inside this group, stay or toggle to first tool if on hub
+    const alreadyIn = grp.tools.some((t) => t.id === state.workshop);
+    switchWorkshop(alreadyIn ? state.workshop : grp.tools[0].id);
   });
+});
+
+allToolsBtnEl?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setDrawerOpen(!drawerOpen);
+});
+
+brandLinkEl?.addEventListener('click', (e) => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  switchWorkshop('hub');
+});
+
+document.addEventListener('click', (e) => {
+  if (!drawerOpen || !allToolsDrawerEl) return;
+  const target = e.target as Node | null;
+  if (target && !allToolsDrawerEl.contains(target) && target !== allToolsBtnEl) {
+    setDrawerOpen(false);
+  }
 });
 
 function triggerPick(): void {
@@ -1314,7 +1716,16 @@ document.addEventListener('dragleave', () => {
   if (dragDepth === 0) dropzoneEl.classList.remove('is-dragover');
 });
 document.addEventListener('drop', (e) => {
-  if (state.workshop === 'receipt' || state.workshop === 'card') return;
+  if (
+    state.workshop === 'receipt' ||
+    state.workshop === 'card' ||
+    state.workshop === 'salary' ||
+    state.workshop === 'room' ||
+    state.workshop === 'copybook' ||
+    state.workshop === 'resume'
+  ) {
+    return;
+  }
   e.preventDefault();
   dragDepth = 0;
   dropzoneEl.classList.remove('is-dragover');
@@ -1352,21 +1763,30 @@ window.addEventListener('paste', (e) => {
   }
 });
 
-// Deep-link support (data-initial-workshop + ?tool=/tab=receipt|card|pdf|image)
+// Deep-link support (data-initial-workshop + path + ?tool=/tab=)
 (function applyInitialQuery() {
+  const validIds: WorkshopId[] = ['hub', 'image', 'pdf', 'receipt', 'card', 'salary', 'room', 'copybook', 'resume'];
+  const isWorkshop = (v: string | null | undefined): v is WorkshopId =>
+    Boolean(v && validIds.includes(v as WorkshopId));
+
   try {
     const initialAttr = document.body?.dataset?.initialWorkshop;
-    if (initialAttr === 'pdf' || initialAttr === 'receipt' || initialAttr === 'card' || initialAttr === 'image') {
+    if (isWorkshop(initialAttr)) {
       state.workshop = initialAttr;
     }
     const pathLower = window.location.pathname.toLowerCase();
-    if (/\/receipt\/?$/.test(pathLower)) state.workshop = 'receipt';
+    if (/\/pdf\/?$/.test(pathLower)) state.workshop = 'pdf';
+    else if (/\/receipt\/?$/.test(pathLower)) state.workshop = 'receipt';
     else if (/\/card\/?$/.test(pathLower)) state.workshop = 'card';
+    else if (/\/salary\/?$/.test(pathLower)) state.workshop = 'salary';
+    else if (/\/room\/?$/.test(pathLower)) state.workshop = 'room';
+    else if (/\/copybook\/?$/.test(pathLower)) state.workshop = 'copybook';
+    else if (/\/resume\/?$/.test(pathLower)) state.workshop = 'resume';
 
     const params = new URLSearchParams(window.location.search);
     const tool = params.get('tool') || params.get('tab');
     const mode = params.get('mode');
-    if (tool === 'pdf' || tool === 'receipt' || tool === 'card' || tool === 'image') {
+    if (isWorkshop(tool)) {
       state.workshop = tool;
     }
     if (mode === '200k' || mode === 'watermark' || mode === 'idcardA4') {

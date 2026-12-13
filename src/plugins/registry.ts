@@ -11,6 +11,8 @@ const BROWSER_FALLBACK_KV_PREFIX = 'momoyu_plugin_kv_v1_';
  * Until a user equips a tool in「摸鱼百宝箱」, zero plugin JS is downloaded, parsed, or held in RAM.
  */
 const BUILTIN_LAZY_LOADERS: Record<string, () => Promise<{ default: MomoyuPluginModule }>> = {
+  'workday-money-drawer': () => import('./workdayMoneyDrawerPlugin'),
+  'room-layout-sim': () => import('./roomLayoutSimPlugin'),
   'cat-habit-rpg': () => import('./catHabitRpgPlugin'),
   'warm-receipt-maker': () => import('./warmReceiptMakerPlugin'),
   'warm-card-studio': () => import('./warmCardStudioPlugin'),
@@ -22,6 +24,28 @@ const BUILTIN_LAZY_LOADERS: Record<string, () => Promise<{ default: MomoyuPlugin
 };
 
 export const BUILTIN_TOOLBOX_CATALOG: ToolboxPluginMeta[] = [
+  {
+    id: 'workday-money-drawer',
+    version: '1.0.0',
+    name: '工位算账小抽屉',
+    subtitle: '每秒带薪入账与小猫遮眼防窥、52周猫爪存钱喂猫，含房贷与年终奖个税速算',
+    badge: '新上架',
+    iconKey: 'money-drawer',
+    delivery: 'builtin-lazy',
+    sizeHint: '纯本地 · 零上传',
+    hasBuiltinChunk: true,
+  },
+  {
+    id: 'room-layout-sim',
+    version: '1.0.0',
+    name: '租房速测放不放得下',
+    subtitle: '输房型宽高与常用家具，秒测入户门 90° 开门防撞与过道净距，含 45cm 比例小猫',
+    badge: '轻彩蛋',
+    iconKey: 'room-plan',
+    delivery: 'builtin-lazy',
+    sizeHint: '纯本地 · 零上传',
+    hasBuiltinChunk: true,
+  },
   {
     id: 'cat-habit-rpg',
     version: '1.0.0',

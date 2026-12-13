@@ -762,6 +762,12 @@ async function hydrateEnabledPlugins(): Promise<void> {
 }
 
 function getToolIconSvg(iconKey: string): string {
+  if (iconKey === 'money-drawer') {
+    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="8" y="10" width="32" height="28" rx="6" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.3"/><path d="M8 21h32" stroke="var(--cp-ink-2)" stroke-width="2"/><path d="M19 15.5h10" stroke="var(--cp-accent)" stroke-width="2.5" stroke-linecap="round"/><circle cx="24" cy="29.5" r="6" fill="var(--cp-accent-soft)" stroke="var(--cp-accent)" stroke-width="2"/><path d="M21.5 27.5L24 30l2.5-2.5M24 30v3.2M21.5 31h5" stroke="var(--cp-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+  if (iconKey === 'room-plan') {
+    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="9" y="9" width="30" height="30" rx="4" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.3"/><rect x="23" y="13" width="12" height="16" rx="2" fill="var(--cp-soft-hover)" stroke="var(--cp-ink-2)" stroke-width="1.8"/><path d="M9 39V28M9 28a11 11 0 0 1 11 11" stroke="var(--cp-accent)" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 2.5"/></svg>`;
+  }
   if (iconKey === 'habit-rpg') {
     return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="10" y="7" width="28" height="34" rx="6" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.3"/><path d="M16 7v4M24 7v4M32 7v4" stroke="var(--cp-ink-2)" stroke-width="2.2" stroke-linecap="round"/><path d="M16 18.5h16" stroke="var(--cp-ink-2)" stroke-width="2" stroke-linecap="round"/><circle cx="24" cy="29.5" r="7.5" fill="var(--cp-accent-soft)" stroke="var(--cp-accent)" stroke-width="2" stroke-dasharray="3 2.2"/><ellipse cx="24" cy="31.2" rx="3.2" ry="2.4" fill="var(--cp-accent)"/><circle cx="21" cy="27.5" r="1.2" fill="var(--cp-accent)"/><circle cx="24" cy="26.3" r="1.2" fill="var(--cp-accent)"/><circle cx="27" cy="27.5" r="1.2" fill="var(--cp-accent)"/></svg>`;
   }
@@ -2525,7 +2531,9 @@ function renderSettingsView(): void {
 }
 
 const TOOLBOX_CURATED_HOT_ORDER: Record<string, number> = {
+  'workday-money-drawer': 138,
   'cat-habit-rpg': 132,
+  'room-layout-sim': 130,
   'warm-receipt-maker': 128,
   'warm-card-studio': 124,
   'cat-image-studio': 120,
@@ -2539,6 +2547,8 @@ const TOOLBOX_CURATED_HOT_ORDER: Record<string, number> = {
 };
 
 const TOOLBOX_CURATED_NEW_ORDER: Record<string, number> = {
+  'workday-money-drawer': 148,
+  'room-layout-sim': 144,
   'cat-habit-rpg': 140,
   'warm-receipt-maker': 136,
   'warm-card-studio': 132,
@@ -2553,6 +2563,8 @@ const TOOLBOX_CURATED_NEW_ORDER: Record<string, number> = {
 };
 
 const TOOLBOX_FUZZY_ALIASES: Record<string, string> = {
+  'workday-money-drawer': '工位算账小抽屉 算账 摸鱼赚 薪资 时薪 秒薪 52周 存钱 攒钱 房贷 等额本息 等额本金 年终奖 个税 防窥 遮眼 财报 suanzhang cunqian fangdai geshui',
+  'room-layout-sim': '租房速测放不放得下 租房 摆家具 房间 尺寸 平面图 户型 开门 过道 猫爬架 小猫比例 zufang jiaju huxing fangjian',
   'cat-habit-rpg': '小猫自律打卡本 打卡 自律 习惯 养成 RPG 36个10天 倒计时 倒数 考研 考公 战报 专注 印章 daka zilv',
   'warm-receipt-maker': '暖纸创意小票机 小票 热敏小票 摸鱼小票 宠物领养证 约稿结单 纪念存根 晒图 二维码 xiaopiao lingyang yuegao',
   'warm-card-studio': '暖纸知识卡片 知识卡片 小红书排版 干货图文 无水印 多页 杂志卡片 笔记排版 kapian paiban ganhuo',
