@@ -26,7 +26,6 @@ import {
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
 import { trackEvent } from './analytics/telemetry';
-import { initDesktopDock, type DesktopDockController } from './social/desktopDock';
 import { confirmHotUpdateHealthy } from './hotUpdateClient';
 import {
   initDesktopPresenceHost,
@@ -6321,8 +6320,6 @@ async function bootstrap(): Promise<void> {
   });
 
   initAppleTheme();
-  let desktopDockCtrl: DesktopDockController | null = null;
-  desktopDockCtrl = await initDesktopDock();
 
   let desktopPresenceCtrl: DesktopPresenceController | null = null;
   desktopPresenceCtrl = await initDesktopPresenceHost({
@@ -6743,9 +6740,6 @@ async function bootstrap(): Promise<void> {
       canvas.classList.toggle('pet-hover', petHover);
       canvas3d.classList.toggle('pet-hover', petHover);
     }
-    if (petHover && !nativeDragActive && !dragInFlight && !privacyActive && !settings.clickThroughLocked) {
-      desktopDockCtrl?.notifyPointerInside();
-    }
   };
   (window as KuroWindowDispatchBridge).__kuroDispatchCursor = handleKuroCursor;
   (window as KuroWindowDispatchBridge).__kuroDispatchDragVel = (vel) => {
@@ -6809,9 +6803,6 @@ async function bootstrap(): Promise<void> {
   const handleCanvasMouseMove = (e: MouseEvent) => {
     lastPointerClientX = e.clientX;
     lastPointerClientY = e.clientY;
-    if (!nativeDragActive && !dragInFlight && !privacyActive && !settings.clickThroughLocked) {
-      desktopDockCtrl?.notifyPointerInside();
-    }
     if (tailPickerOpen) {
       const hit = engine?.hitTestKeyAtClientPoint(e.clientX, e.clientY) ?? null;
       engine?.setTailPickerHover(hit ? hit.id : null);
@@ -6836,7 +6827,6 @@ async function bootstrap(): Promise<void> {
   const handleCanvasMouseLeave = () => {
     lastPointerClientX = -1;
     lastPointerClientY = -1;
-    desktopDockCtrl?.notifyPointerLeave();
     syncKeyboardHoverCursor(false);
     engine3d?.onNameTagPointerMove(-9999, -9999);
     if (tailPickerOpen) {

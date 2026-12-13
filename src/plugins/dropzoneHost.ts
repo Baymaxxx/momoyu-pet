@@ -314,7 +314,8 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
       )
       .join('');
     dropPopoverEl.classList.remove('hidden');
-    opts.onCatHappy?.();
+    // Keep wide-open sparkling expectant eyes while waiting for user's drop action click
+    opts.onDropHoverChange?.(true);
     playWarmAtelierSound('boop', opts.isMuted?.());
 
     dropActionsEl.querySelectorAll<HTMLButtonElement>('[data-dz-act]').forEach((btn) => {
@@ -352,6 +353,7 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
         try {
           window.localStorage.setItem(PLUGIN_PENDING_DROP_KEY, JSON.stringify(job));
         } catch {}
+        opts.onCatHappy?.();
         opts.onOpenPluginWithDrop(job);
       });
     });

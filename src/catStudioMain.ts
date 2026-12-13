@@ -1358,11 +1358,14 @@ async function exportIdentityCard(): Promise<void> {
     ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
     ctx.fillText('猫猫配方码 · 1 秒领养同款', tx + 28, ty + 36);
 
-    ctx.fillStyle = '#27201B';
+    ctx.fillStyle = '#F2EBE0';
     ctx.beginPath();
     ctx.roundRect(tx + 28, ty + 48, 558, 44, 10);
     ctx.fill();
-    ctx.fillStyle = '#FAF6EF';
+    ctx.strokeStyle = 'rgba(114, 86, 56, 0.20)';
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+    ctx.fillStyle = '#27201B';
     ctx.font = '700 20px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
     ctx.fillText(shortRecipePreview, tx + 42, ty + 77);
 

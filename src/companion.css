@@ -2607,6 +2607,25 @@ body {
   display: none !important;
 }
 
+body.has-autostart-nudge .cp-autostart-nudge {
+  margin: 4px 12px 2px;
+  height: 38px;
+}
+
+body.has-autostart-nudge .cp-body {
+  gap: 6px;
+  padding: 2px 12px 16px;
+}
+
+body.has-autostart-nudge .cp-card {
+  padding: 9px 11px;
+}
+
+body.has-autostart-nudge .cp-mycat-studio-cta {
+  margin-top: 6px;
+  min-height: 34px;
+}
+
 .cp-as-left {
   display: inline-flex;
   align-items: center;

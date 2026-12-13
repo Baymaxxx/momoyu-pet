@@ -114,20 +114,111 @@ print(results.joined(separator: "\\n"))
   return out ? out.split('\n').map((s) => s.trim()).filter(Boolean) : [];
 }
 
-async function createSampleInvoicePdf(index) {
+async function createSampleInvoicePdf(page, index) {
+  const amounts = ['48.50', '96.00', '132.80', '64.20'];
+  const items = ['办公文具与工位耗材', '市域差旅交通费', '团队会议茶歇费', '打印装订与纸张费'];
+  const pngB64 = await page.evaluate(
+    ({ idx, amount, itemName }) => {
+      const c = document.createElement('canvas');
+      c.width = 1240;
+      c.height = 792;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fffdf8';
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      // Authentic warm terracotta invoice outer frame
+      ctx.strokeStyle = '#b9482a';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(32, 32, c.width - 64, c.height - 64);
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(42, 42, c.width - 84, c.height - 84);
+
+      // Header title & red oval demo stamp
+      ctx.fillStyle = '#b9482a';
+      ctx.textAlign = 'center';
+      ctx.font = '800 42px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif';
+      ctx.fillText('增值税电子普通发票（示例）', c.width / 2, 118);
+
+      ctx.strokeStyle = '#c45334';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(310, 140);
+      ctx.lineTo(930, 140);
+      ctx.moveTo(310, 148);
+      ctx.lineTo(930, 148);
+      ctx.stroke();
+
+      // Top-right invoice metadata
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#5c4b3f';
+      ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText(`发票号码：261200000000000${idx}`, 1168, 92);
+      ctx.fillText('开票日期：2026年12月13日', 1168, 128);
+
+      // Table body
+      ctx.strokeStyle = '#c9977f';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(68, 184, c.width - 136, 444);
+      ctx.beginPath();
+      ctx.moveTo(68, 256);
+      ctx.lineTo(c.width - 68, 256);
+      ctx.moveTo(68, 344);
+      ctx.lineTo(c.width - 68, 344);
+      ctx.moveTo(68, 520);
+      ctx.lineTo(c.width - 68, 520);
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#685549';
+      ctx.font = '600 26px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText('购买方名称：摸摸鱼工位体验社（脱敏示例）', 96, 228);
+
+      ctx.fillStyle = '#9a4326';
+      ctx.font = '700 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText('项目名称', 96, 308);
+      ctx.fillText('数量', 680, 308);
+      ctx.fillText('税率', 820, 308);
+      ctx.fillText('金额（元）', 980, 308);
+
+      ctx.fillStyle = '#27201b';
+      ctx.font = '600 28px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText(`*日常办公* ${itemName}`, 96, 424);
+      ctx.fillText('1 批', 680, 424);
+      ctx.fillText('6%', 820, 424);
+      ctx.fillText(`¥ ${amount}`, 980, 424);
+
+      ctx.fillStyle = '#2c8f5d';
+      ctx.font = '800 32px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText(`价税合计（小写）：¥ ${amount}`, 96, 584);
+
+      // Subtle red oval demo seal
+      ctx.save();
+      ctx.translate(1010, 566);
+      ctx.rotate(-0.08);
+      ctx.strokeStyle = 'rgba(201, 75, 30, 0.72)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 118, 46, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(201, 75, 30, 0.85)';
+      ctx.textAlign = 'center';
+      ctx.font = '800 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText('脱敏示例样张', 0, 9);
+      ctx.restore();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#76695e';
+      ctx.font = '500 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText('备注：本机离线排版演示，不含真实个人信息', 68, 692);
+      return c.toDataURL('image/png').split(',')[1];
+    },
+    { idx: index, amount: amounts[(index - 1) % amounts.length], itemName: items[(index - 1) % items.length] },
+  );
+
   const doc = await PDFDocument.create();
-  const page = doc.addPage([620, 396]); // Standard Chinese electronic invoice ratio
-  const font = await doc.embedFont(StandardFonts.HelveticaBold);
-  const reg = await doc.embedFont(StandardFonts.Helvetica);
-  page.drawRectangle({ x: 18, y: 18, width: 584, height: 360, borderColor: rgb(0.72, 0.28, 0.16), borderWidth: 1.5, color: rgb(0.995, 0.988, 0.975) });
-  page.drawText(`E-INVOICE SAMPLE #0${index} (ANONYMIZED DEMO)`, { x: 42, y: 332, size: 17, font, color: rgb(0.72, 0.25, 0.12) });
-  page.drawLine({ start: { x: 42, y: 312 }, end: { x: 578, y: 312 }, thickness: 1, color: rgb(0.75, 0.65, 0.56) });
-  page.drawText(`Invoice No: 261200000000000${index}`, { x: 42, y: 274, size: 12, font: reg, color: rgb(0.18, 0.14, 0.11) });
-  page.drawText(`Date: 2026-12-13   Buyer: Momoyu Test Lab (Demo)`, { x: 42, y: 246, size: 12, font: reg, color: rgb(0.18, 0.14, 0.11) });
-  page.drawText(`Item: Office Stationery & Coffee Beans`, { x: 42, y: 204, size: 12, font: reg, color: rgb(0.28, 0.24, 0.20) });
-  page.drawText(`Amount: CNY ${(48.5 * index).toFixed(2)}`, { x: 42, y: 162, size: 16, font, color: rgb(0.16, 0.45, 0.30) });
-  page.drawRectangle({ x: 440, y: 66, width: 118, height: 48, borderColor: rgb(0.84, 0.38, 0.20), borderWidth: 1.2 });
-  page.drawText('VERIFIED DEMO', { x: 454, y: 86, size: 11, font, color: rgb(0.84, 0.38, 0.20) });
+  const pagePdf = doc.addPage([620, 396]);
+  const pngImg = await doc.embedPng(Buffer.from(pngB64, 'base64'));
+  pagePdf.drawImage(pngImg, { x: 0, y: 0, width: 620, height: 396 });
   return Buffer.from(await doc.save());
 }
 
@@ -138,33 +229,83 @@ async function generateLargeTestJpeg(page, width = 1600, height = 1200) {
     c.height = h;
     const ctx = c.getContext('2d');
     const grad = ctx.createLinearGradient(0, 0, w, h);
-    grad.addColorStop(0, '#f5dec2');
-    grad.addColorStop(0.5, '#e8a87c');
-    grad.addColorStop(1, '#c38d9e');
+    grad.addColorStop(0, '#f4dfc4');
+    grad.addColorStop(0.5, '#e8b087');
+    grad.addColorStop(1, '#d29c8e');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
-    // Add rich high-frequency noise & mock card graphics so raw JPEG is > 450KB
-    for (let i = 0; i < 4200; i += 1) {
+    // High-frequency fine linen grain so source JPEG exceeds 350KB for realistic 200KB binary search
+    for (let i = 0; i < 4600; i += 1) {
       const x = (i * 97) % w;
       const y = (i * 193) % h;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(60,40,24,0.22)';
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.26)' : 'rgba(64,44,28,0.20)';
       ctx.fillRect(x, y, 11, 7);
     }
-    ctx.fillStyle = '#fffdf9';
-    ctx.fillRect(240, 220, 1120, 720);
+    // Clean Chinese anonymized ID card mockup (rounded card)
+    ctx.fillStyle = '#fffdf8';
+    ctx.beginPath();
+    ctx.roundRect(210, 210, 1180, 760, 38);
+    ctx.fill();
     ctx.strokeStyle = '#725638';
     ctx.lineWidth = 6;
-    ctx.strokeRect(240, 220, 1120, 720);
+    ctx.stroke();
+
+    // Subtle light cyan-warm top band
+    ctx.fillStyle = '#f2ebe0';
+    ctx.beginPath();
+    ctx.roundRect(214, 214, 1172, 116, [34, 34, 0, 0]);
+    ctx.fill();
+
     ctx.fillStyle = '#27201b';
-    ctx.font = 'bold 56px sans-serif';
-    ctx.fillText('SAMPLE ID CARD (ANONYMIZED DEMO)', 300, 340);
-    ctx.font = '40px sans-serif';
-    ctx.fillStyle = '#685c52';
-    ctx.fillText('NAME: MOMOYU TEST CAT   NO: 0000-0000-0000', 300, 440);
+    ctx.font = '800 46px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText('居民身份证示例（脱敏样张）', 274, 290);
+
+    ctx.fillStyle = '#76695e';
+    ctx.font = '600 34px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('姓  名：摸小鱼', 274, 412);
+    ctx.fillText('性  别：女     民  族：布偶喵', 274, 488);
+    ctx.fillText('出  生：2026 年 12 月 13 日', 274, 564);
+    ctx.fillText('住  址：奶油暖纸工位桌宠体验室 101 号', 274, 640);
+    ctx.fillStyle = '#27201b';
+    ctx.font = '700 34px ui-monospace, "SF Mono", Menlo, monospace';
+    ctx.fillText('证号示例：110101 20261213 000X', 274, 836);
+
+    // Cute warm portrait placeholder on right side of ID card
+    ctx.fillStyle = '#f6efe4';
+    ctx.beginPath();
+    ctx.roundRect(1020, 376, 290, 360, 24);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(114, 86, 56, 0.24)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    // Stylized cute cat silhouette icon inside portrait frame
     ctx.fillStyle = '#e46835';
     ctx.beginPath();
-    ctx.arc(1180, 580, 110, 0, Math.PI * 2);
+    ctx.arc(1165, 558, 76, 0, Math.PI * 2);
     ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(1102, 514);
+    ctx.lineTo(1118, 452);
+    ctx.lineTo(1152, 492);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(1228, 514);
+    ctx.lineTo(1212, 452);
+    ctx.lineTo(1178, 492);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fffdf8';
+    ctx.beginPath();
+    ctx.arc(1138, 548, 12, 0, Math.PI * 2);
+    ctx.arc(1192, 548, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#76695e';
+    ctx.textAlign = 'center';
+    ctx.font = '600 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('脱敏示意头像', 1165, 694);
+    ctx.textAlign = 'left';
+
     return c.toDataURL('image/jpeg', 0.98).split(',')[1];
   }, { w: width, h: height });
   return Buffer.from(b64, 'base64');
@@ -187,7 +328,7 @@ try {
   await pageTools.waitForTimeout(450);
 
   const sampleJpgBuf = await generateLargeTestJpeg(pageTools, 1600, 1200);
-  const sampleJpgPath = path.join(outDir, '_sample-photo.jpg');
+  const sampleJpgPath = path.join(outDir, '证件防盗水印.jpg');
   fs.writeFileSync(sampleJpgPath, sampleJpgBuf);
   assert.ok(sampleJpgBuf.length > 220 * 1024, `sample photo should exceed 220KB, got ${sampleJpgBuf.length}`);
 
@@ -215,8 +356,8 @@ try {
   await pageTools.waitForTimeout(350);
   const invPaths = [];
   for (let i = 1; i <= 4; i += 1) {
-    const p = path.join(outDir, `_sample-invoice-${i}.pdf`);
-    fs.writeFileSync(p, await createSampleInvoicePdf(i));
+    const p = path.join(outDir, `差旅发票_0${i}.pdf`);
+    fs.writeFileSync(p, await createSampleInvoicePdf(pageTools, i));
     invPaths.push(p);
   }
   // Load first once to warm offline worker assets, then reset and run 100% OFFLINE!
@@ -245,7 +386,9 @@ try {
   await pageMob.goto(toolUrl, { waitUntil: 'networkidle' });
   await pageMob.waitForTimeout(350);
   const mobEmptyOverflow = await pageMob.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const mobDesktopHintVisible = await pageMob.locator('.tw-desktop-only').isVisible();
   assert.ok(mobEmptyOverflow <= 1, `mobile empty overflow ${mobEmptyOverflow}`);
+  assert.equal(mobDesktopHintVisible, false, 'desktop-only Ctrl+V hint must be hidden on 390px mobile');
   await pageMob.screenshot({ path: path.join(outDir, 'tools-390-empty.png') });
 
   await pageMob.locator('#tw-file-input-image').setInputFiles(sampleJpgPath);
@@ -307,12 +450,29 @@ try {
         months: {
           [ym]: {
             monthKey: ym,
-            imageOps: 31,
-            pdfOps: 21,
+            imageOps: 28,
+            pdfOps: 19,
             filesProcessed: 47,
             bytesSaved: 82_000_000,
             nudgeDismissed: false,
           },
+        },
+      }),
+    );
+    localStorage.setItem(
+      'momoyu_social_home_cache_v1',
+      JSON.stringify({
+        cachedAt: Date.now(),
+        home: {
+          profile: { id: 'MYCAT001', name: '橘子汽水', breed: 'ragdoll', mood: '认真摸鱼中', dnd: false },
+          contacts: [
+            { id: 'PEER01', name: '软糯小云', breed: 'calico', mood: '刚刚来拍了你键盘', friend: true, unread: 1, todayInteractions: 12 },
+            { id: 'PEER02', name: '阿橘搭子', breed: 'orange-tabby', mood: '一起摸鱼喝冰美式', friend: true, unread: 0, todayInteractions: 8 },
+            { id: 'PEER03', name: '炭球工位猫', breed: 'black', mood: '键盘连击中', friend: true, unread: 0, todayInteractions: 5 },
+          ],
+          requests: [],
+          blocked: [],
+          invites: [],
         },
       }),
     );
@@ -356,18 +516,33 @@ try {
   const cardAPath = path.join(outDir, 'card-a-savings-900x1200.png');
   fs.writeFileSync(cardAPath, Buffer.from(cardADataUrl.split(',')[1], 'base64'));
 
-  // Open Settings view & screenshot OBS + boss key + meeting auto-hide + clipboard compress
+  // Open Settings view & assert autostart nudge auto-hides so < 返回 header is completely unobstructed!
   await pagePanel.locator('#btn-header-settings').click();
+  await pagePanel.evaluate(() => {
+    const t = document.getElementById('cp-toast');
+    if (t) t.classList.add('hidden');
+  });
   await pagePanel.waitForTimeout(300);
+  assert.equal(
+    await pagePanel.locator('#cp-autostart-nudge').isVisible(),
+    false,
+    'autostart nudge must be hidden inside Settings view',
+  );
+  assert.equal(
+    await pagePanel.locator('#btn-set-back').isVisible(),
+    true,
+    'Settings < 返回 button must be clearly visible',
+  );
   await pagePanel.screenshot({ path: path.join(outDir, 'menu-settings-344x576.png') });
 
-  // Open Friends tab screenshot for ASO card 04
+  // Open Friends tab (single-row compact warm-paper friend list) for ASO card 04 inset
   await pagePanel.locator('#btn-set-back').click();
+  await pagePanel.locator('#tab-btn-friends').click();
   await pagePanel.waitForTimeout(300);
   await pagePanel.screenshot({ path: path.join(outDir, 'menu-friends-344x576.png') });
   await ctxPanel.close();
 
-  // Open cat-studio.html (780x560) and export Card B (900x1200)
+  // Open cat-studio.html (780x560), style an adorable warm apricot-orange「橘子汽水」cat with hat, and export Card B (900x1200)
   const ctxStudio = await browser.newContext({ viewport: { width: 780, height: 560 }, deviceScaleFactor: 2 });
   const pageStudio = await ctxStudio.newPage();
   await pageStudio.addInitScript(() => {
@@ -397,9 +572,24 @@ try {
     }
   });
   await pageStudio.goto(`http://127.0.0.1:${appSrv.port}/cat-studio.html`, { waitUntil: 'networkidle' });
-  await pageStudio.waitForTimeout(600);
+  await pageStudio.waitForTimeout(500);
+  // Pick warm apricot-orange tabby coat + caramel stripe + cute headwear matching「橘子汽水」
+  await pageStudio.locator('[data-pattern="tabby"]').click();
+  await pageStudio.waitForTimeout(120);
+  await pageStudio.locator('[data-coat-hex]').nth(2).click();
+  await pageStudio.waitForTimeout(120);
+  await pageStudio.locator('[data-coat-target="secondary"]').click();
+  await pageStudio.waitForTimeout(100);
+  await pageStudio.locator('[data-coat-hex]').nth(3).click();
+  await pageStudio.waitForTimeout(120);
+  await pageStudio.locator('[data-part="wear"]').click();
+  await pageStudio.waitForTimeout(150);
+  await pageStudio.locator('[data-wear-head]').nth(1).click();
+  await pageStudio.waitForTimeout(150);
+  await pageStudio.locator('[data-part="coat"]').click();
+  await pageStudio.waitForTimeout(150);
   await pageStudio.locator('#st-cat-name').fill('橘子汽水');
-  await pageStudio.waitForTimeout(200);
+  await pageStudio.waitForTimeout(350);
   await pageStudio.screenshot({ path: path.join(outDir, 'cat-studio-780x560.png') });
   await pageStudio.locator('#st-btn-export-card').click();
   await pageStudio.waitForFunction(() => (window.__CAPTURED_BLOBS__ || []).length > 0, null, { timeout: 10000 });
@@ -479,6 +669,9 @@ try {
   const pagePet = await ctxPet.newPage();
   await pagePet.goto(`http://127.0.0.1:${appSrv.port}/index.html`, { waitUntil: 'networkidle' });
   await pagePet.waitForTimeout(700);
+  // Assert desktop hover dock (#momoyu-desktop-dock) is thoroughly removed while postcard envelope remains intact
+  assert.equal(await pagePet.locator('#momoyu-desktop-dock').count(), 0, '#momoyu-desktop-dock must be removed');
+  assert.equal(await pagePet.locator('#momoyu-mail-envelope').count(), 1, 'independent postcard envelope must remain intact');
   // Add soft warm desk backdrop ONLY for screenshot readability (real window is transparent)
   await pagePet.evaluate(() => {
     document.body.style.background = 'linear-gradient(155deg, #efe7da 0%, #faf6ef 100%)';
@@ -574,14 +767,19 @@ try {
   // ═══════════════════════════════════════════════════════════════════════════
   // 4. 微软商店 4 张 1920x1080 ASO 预览图 + 320x180 4-up 拼图（Spec 第 4 节）
   // ═══════════════════════════════════════════════════════════════════════════
-  // Capture dual-cat landing stage screenshot for Card 04
-  const ctxDual = await browser.newContext({ viewport: { width: 520, height: 420 }, deviceScaleFactor: 2 });
+  // Capture PURE desktop dual-cat raid stage (centered framing, NO landing "零下载先玩" banner!) for Card 04
+  const ctxDual = await browser.newContext({ viewport: { width: 500, height: 420 }, deviceScaleFactor: 2 });
   const pageDual = await ctxDual.newPage();
   await pageDual.goto(`http://127.0.0.1:${landingSrv.port}/`, { waitUntil: 'networkidle' });
   await pageDual.waitForTimeout(450);
   await pageDual.locator('#btn-demo-visit').click();
   await pageDual.waitForTimeout(650);
-  await pageDual.locator('.stage-card').screenshot({ path: path.join(outDir, '_aso-dual-stage.png') });
+  await pageDual.evaluate(() => {
+    const bubbleText = document.querySelector('#friend-interaction-bubble .fib-text');
+    if (bubbleText) bubbleText.textContent = '软糯小云的三花猫钻上来抢拍键盘啦！';
+  });
+  await pageDual.waitForTimeout(100);
+  await pageDual.locator('#web-pet-stage').screenshot({ path: path.join(outDir, '_aso-dual-stage.png') });
   await ctxDual.close();
 
   const imgToDataUrl = (fp) => `data:image/png;base64,${fs.readFileSync(fp).toString('base64')}`;
@@ -627,8 +825,8 @@ try {
       sub: '工位搭子跨电脑互访，敲键盘掉限定装扮',
       badges: ['跨端联机', '免打扰模式', '百变配饰'],
       primaryShot: imgToDataUrl(path.join(outDir, '_aso-dual-stage.png')),
-      insetShot: imgToDataUrl(path.join(outDir, 'menu-cats-nudge-344x576.png')),
-      insetLabel: '暖纸伴侣面板 · 0 上传',
+      insetShot: imgToDataUrl(path.join(outDir, 'menu-friends-344x576.png')),
+      insetLabel: '工位搭子单行列表 · 随时互访',
     },
   ];
 

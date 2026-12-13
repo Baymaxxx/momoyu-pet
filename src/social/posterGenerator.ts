@@ -585,11 +585,15 @@ export async function generateSavingsReportBlob(opts: SavingsReportOptions): Pro
     ctx.restore();
   }
 
+  const safeImageOps = Math.max(0, Math.round(opts.imageOps || 0));
+  const safePdfOps = Math.max(0, Math.round(opts.pdfOps || 0));
+  const safeFiles = Math.max(Math.round(opts.filesProcessed || 0), safeImageOps + safePdfOps);
+
   const statX = cardX + 324;
   ctx.textAlign = 'left';
   ctx.fillStyle = '#27201B';
   ctx.font = '800 54px -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif';
-  ctx.fillText(`${Math.max(0, Math.round(opts.filesProcessed))} 个`, statX, cardY + 98);
+  ctx.fillText(`${safeFiles} 个`, statX, cardY + 98);
   ctx.fillStyle = '#76695E';
   ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   ctx.fillText('本地离线处理文件', statX, cardY + 132);
@@ -614,8 +618,8 @@ export async function generateSavingsReportBlob(opts: SavingsReportOptions): Pro
 
   // Lower half: 3 clean receipt detail rows
   const rows = [
-    { label: '证件 / 报销压图', val: `${Math.max(0, Math.round(opts.imageOps))} 次` },
-    { label: '发票 4合1 / PDF 合并', val: `${Math.max(0, Math.round(opts.pdfOps))} 次` },
+    { label: '证件 / 报销压图', val: `${safeImageOps} 次` },
+    { label: '发票 4合1 / PDF 合并', val: `${safePdfOps} 次` },
     { label: '反会员税对象', val: '压图 VIP / PDF 会员' },
   ];
   rows.forEach((row, idx) => {

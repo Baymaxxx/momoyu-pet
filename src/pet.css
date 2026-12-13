@@ -1940,110 +1940,6 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   50% { transform: translateY(-2.5px); }
 }
 
-/* v0.4.0 Warm Editorial Atelier Desktop Hover Dock */
-.momoyu-desktop-dock {
-  position: fixed;
-  left: 50%;
-  bottom: 2px;
-  transform: translate(-50%, 6px) scale(0.95);
-  z-index: 62;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px 5px;
-  max-width: calc(100vw - 8px);
-  border-radius: 999px;
-  background: rgba(250, 246, 239, 0.96);
-  backdrop-filter: blur(20px) saturate(165%);
-  -webkit-backdrop-filter: blur(20px) saturate(165%);
-  border: 1px solid rgba(114, 86, 56, 0.22);
-  box-shadow: 0 8px 22px rgba(62, 40, 18, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.92);
-  color: #27201b;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1.2, 0.36, 1);
-  user-select: none;
-}
-
-:root[data-momoyu-theme="dark"] .momoyu-desktop-dock {
-  background: rgba(29, 25, 22, 0.95);
-  border-color: rgba(255, 228, 198, 0.16);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52), inset 0 0.5px 0 rgba(255, 232, 206, 0.12);
-  color: #f6efe7;
-}
-
-.momoyu-desktop-dock.is-visible {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translate(-50%, 0) scale(1);
-}
-
-.dock-pill-btn {
-  appearance: none;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 10.5px;
-  font-weight: 650;
-  padding: 3.5px 7px;
-  border-radius: 999px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-  transition: background 0.14s ease, color 0.14s ease;
-}
-
-.dock-pill-btn:hover {
-  background: rgba(114, 86, 56, 0.12);
-}
-
-:root[data-momoyu-theme="dark"] .dock-pill-btn:hover {
-  background: rgba(255, 228, 198, 0.12);
-}
-
-.dock-friend-btn {
-  background: #e46835;
-  color: #ffffff;
-  padding: 3px 8px 3px 4px;
-}
-
-:root[data-momoyu-theme="dark"] .dock-friend-btn {
-  background: #f07e4c;
-  color: #ffffff;
-}
-
-.dock-friend-btn:hover {
-  background: #d15827 !important;
-  color: #ffffff !important;
-}
-
-.dock-friend-dot {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.22);
-}
-
-.dock-sep {
-  width: 1px;
-  height: 12px;
-  background: rgba(114, 86, 56, 0.20);
-  flex-shrink: 0;
-}
-
-:root[data-momoyu-theme="dark"] .dock-sep {
-  background: rgba(255, 228, 198, 0.16);
-}
-
 .pet-canvas-chanke {
   position: absolute;
   left: 50%;
@@ -2262,21 +2158,6 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   84% { transform: translateY(-2px) rotate(4.5deg); }
   90% { transform: translateY(-3px) rotate(-2.5deg); }
   95% { transform: translateY(0) rotate(1.5deg); }
-}
-
-.dock-pill-btn.dock-mail-btn {
-  background: rgba(228, 104, 53, 0.16);
-  color: #c84f22;
-  font-weight: 750;
-}
-
-.dock-pill-btn.dock-mail-btn.hidden {
-  display: none !important;
-}
-
-:root[data-momoyu-theme="dark"] .dock-pill-btn.dock-mail-btn {
-  background: rgba(240, 126, 76, 0.24);
-  color: #f8ab80;
 }
 
 .away-note-cta {

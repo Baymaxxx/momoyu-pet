@@ -350,7 +350,9 @@ function formatShortcutDisplay(spec: string | undefined, fallback: string): stri
 
 function renderAutostartNudge(): void {
   if (!autostartNudgeEl) return;
-  const visible = shouldShowAutostartNudge(Boolean(settings.autoStart));
+  const isMainTabView = activeView === 'friends' || activeView === 'toolbox' || activeView === 'cats';
+  const visible = isMainTabView && shouldShowAutostartNudge(Boolean(settings.autoStart));
+  document.body.classList.toggle('has-autostart-nudge', visible);
   if (!visible) {
     autostartNudgeEl.classList.add('hidden');
     autostartNudgeEl.innerHTML = '';
@@ -2963,9 +2965,14 @@ function renderPluginView(): void {
   });
 }
 
+let lastRenderedView: string | null = null;
+
 function renderView(): void {
   prog = loadProgression();
+  const switchedView = lastRenderedView !== activeView;
+  lastRenderedView = activeView;
   renderChrome();
+  renderAutostartNudge();
   if (activeView === 'friends') renderFriendsHub();
   else if (activeView === 'room') renderFriendRoom();
   else if (activeView === 'cats') renderCatsGallery();
@@ -2974,6 +2981,9 @@ function renderView(): void {
   else if (activeView === 'toolbox') renderToolboxView();
   else if (activeView === 'plugin') renderPluginView();
   else renderSettingsView();
+  if (switchedView) {
+    bodyEl.scrollTop = 0;
+  }
 }
 
 // Header & Tab Controls

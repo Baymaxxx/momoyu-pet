@@ -758,7 +758,8 @@ function renderHeaderAndModes(): void {
   });
 
   if (state.workshop === 'image') {
-    titleEl.textContent = '图片压进 200KB · 证件防盗水印';
+    titleEl.innerHTML =
+      '<span class="tw-title-seg">图片压进 200KB</span><span class="tw-title-dot" aria-hidden="true"> · </span><span class="tw-title-seg">证件防盗水印</span>';
     subtitleEl.textContent = '不上传服务器，关闭网页即清零';
     const modes: Array<{ id: ImageModeId; label: string }> = [
       { id: '200k', label: '200KB 过审' },
@@ -775,9 +776,11 @@ function renderHeaderAndModes(): void {
       state.imageMode === 'idcardA4'
         ? '拖入证件正面与反面 2 张照片（自动排成标准 A4）'
         : '拖入图片或点击选择（支持多选）';
-    dropHintEl.textContent = '支持 JPG / PNG / WebP，也支持直接 Ctrl+V 粘贴截图';
+    dropHintEl.innerHTML =
+      '支持 JPG / PNG / WebP<span class="tw-desktop-only">，也支持直接 Ctrl+V 粘贴截图</span>';
   } else {
-    titleEl.textContent = 'PDF 合并拆分 · 发票 2合1 / 4合1';
+    titleEl.innerHTML =
+      '<span class="tw-title-seg">PDF 合并拆分</span><span class="tw-title-dot" aria-hidden="true"> · </span><span class="tw-title-seg">发票 2合1 / 4合1</span>';
     subtitleEl.textContent = '直接出标准 A4 打印版，零会员费';
     const modes: Array<{ id: PdfModeId; label: string }> = [
       { id: 'invoice', label: '发票 4合1 / 2合1' },
