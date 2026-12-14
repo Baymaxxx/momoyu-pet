@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { chromium } from 'playwright';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 import {
   parseArgs, publishWeb, verifyManifest, verifyArchive, validateBundleClosure,
 } from './publish-hot-update.mjs';
@@ -81,7 +81,8 @@ async function visit(browser, base, entry) {
   await page.addInitScript(mockNative, main ? 'main' : 'menu');
   try {
     await page.goto(base + '/' + entry, { waitUntil: 'networkidle' });
-    await page.waitForFunction(() => window.calls.includes('hot_update_confirm_healthy'));
+    const ready = main ? 'hot_update_confirm_healthy' : 'companion_menu_ready';
+    await page.waitForFunction(cmd => window.calls.includes(cmd), ready);
     if (main) {
       await page.waitForFunction(() => window.calls.includes('get_cached_update_info'));
       const canvas = page.locator('#pet-stage #pet-canvas');
@@ -90,13 +91,36 @@ async function visit(browser, base, entry) {
       await page.locator('#context-menu [data-action="quit"]').click();
     } else {
       await page.locator('#companion-shell #cp-body > *').first().waitFor({ state: 'visible' });
+      // Actually execute the shared image worker from the verified archive.
+      const engine = [...files.keys()].find(f => f.startsWith('/assets/imageEngine.bundle-'));
+      assert.ok(engine);
+      const output = await page.evaluate(async url => {
+        const mod = await import(url);
+        const worker = mod.createToolboxImageWorkerClient();
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.getContext('2d').fillRect(0, 0, 200, 100);
+          const blob = await new Promise(resolve => canvas.toBlob(resolve));
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          const result = await worker.run('batchCompress', {
+            inputs: [{ id:'clip-1', name:'clipboard.png', mime:blob.type, bytes }],
+            wasmUrl: '/plugins/cat-image-studio/webp_enc.wasm',
+            options: {preset:'target200k', maxBytes:200 * 1024},
+          });
+          return result.results[0].bytes.byteLength;
+        } finally {
+          worker.dispose();
+        }
+      }, engine);
+      assert.ok(output > 0 && output <= 200 * 1024);
+      console.log('[OK] shared clipboard worker', output, 'B');
       await page.locator('#btn-quit-app').click();
     }
     await page.waitForFunction(() => window.calls.includes('quit_app'));
     await page.waitForLoadState('networkidle');
     assert.equal(await page.evaluate(() => window.calls.filter(c => c === 'quit_app').length), 1);
     assert.deepEqual(failures, []);
-    console.log('[OK]', entry, 'DOM / healthy / quit_app ×1，console.error=0，HTTP 错误=0');
+    console.log('[OK]', entry, 'DOM /', ready, '/ quit_app ×1，console.error=0，HTTP 错误=0');
   } catch (err) {
     console.error(entry, failures, await page.evaluate(() => [...new Set(window.calls)]));
     throw err;
@@ -110,7 +134,7 @@ try {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const version = process.env.MOMOYU_HOT_BUNDLE_VERSION || '0.6.3-hot.1';
   publishWeb(parseArgs(['--bundle-version', version, '--min-native', '0.6.2', '--max-native', '0.6.3',
-    '--disable-versions', '0.6.2-hot.1']), privateKey, root);
+    '--primary', 'edgeone', '--disable-versions', '0.6.2-hot.1']), privateKey, root);
   for (const name of fs.readdirSync(root)) files.set('/hot-update/' + name, path.join(root, name));
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -130,7 +154,7 @@ try {
   const closure = validateBundleClosure(slot, payload.requiredFiles);
   for (const file of closure.files) files.set('/' + file, path.join(slot, file));
   console.log('[OK] HTTP 200 ×2 / Ed25519 ×2 / SHA-256 / tar.gz 解包闭合', closure.fileCount, '文件');
-  browser = await chromium.launch();
+  browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
   for (const entry of ['index.html', 'menu.html']) await visit(browser, base, entry);
   assert.deepEqual(failures, []);
   console.log('[PASS]', process.platform, 'Chromium', browser.version(), '离线前端烟雾通过，未启动原生壳');

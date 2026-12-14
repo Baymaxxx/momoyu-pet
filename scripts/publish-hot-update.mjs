@@ -40,7 +40,7 @@ export const FORBIDDEN_DELTA_CODE_EXTS = new Set(['.html', '.htm', '.js', '.mjs'
 export function parseArgs(argv) {
   const opts = {
     channel: 'canary',
-    primary: 'edgeone',
+    primary: process.env.MOMOYU_UPDATE_PRIMARY || 'edgeone',
     promoteCanary: false,
     disabledVersions: [],
     contentOnly: false,

@@ -202,7 +202,7 @@ fn local_source(bytes: Vec<u8>, delay: Duration) -> String {
 }
 
 #[test]
-fn manifest_paths_prefer_edgeone_and_honor_explicit_override() {
+fn manifest_paths_preserve_both_sources_and_honor_explicit_override() {
     for (channel, filename) in [
         ("stable", "manifest.json"),
         ("canary", "manifest-canary.json"),
@@ -345,6 +345,18 @@ fn signed_loopback_bad_bundle_rejected_after_download_before_pending() {
     let rollback = rx.try_recv().unwrap();
     assert_eq!(rollback["props"]["reason"], "premount_missing_asset");
     eprintln!("loopback archive={} bytes, missing.js rejected, staging=false slot=false pending=null, event={rollback}",tar.len());
+}
+
+#[test]
+fn release_checks_have_distinct_sources_and_keep_first_run_off_the_legacy_mirror() {
+    let sources = crate::updater::release_sources(true);
+    assert!(sources[0].1 && sources[1].1 && !sources[2].1);
+    assert_ne!(sources[0].0, sources[1].0);
+    assert!(sources[0].0.contains(if crate::updater::prefer_edgeone() {
+        "lingjidan.cn"
+    } else {
+        "www.dianmm.site"
+    }));
 }
 
 #[test]

@@ -1,3 +1,4 @@
+import { newClientId } from './social/clientId';
 import { DEFAULT_PET_SCALE, scaleToSliderPct, sliderPctToScale } from './petScale';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
@@ -614,7 +615,7 @@ function createPluginHost(pluginId: string): MomoyuPluginHost {
               peerBreed: peer?.breed || payload.toBreed || 'calico',
               kind,
               body: JSON.stringify(payload),
-              clientId: crypto.randomUUID(),
+              clientId: newClientId(),
             },
           });
           return res ?? null;
@@ -933,7 +934,7 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
         peerBreed: peer.breed || 'calico',
         kind,
         body,
-        clientId: crypto.randomUUID(),
+        clientId: newClientId(),
       },
     });
     if (activeView === 'room' && selectedPeerId === peer.id) {

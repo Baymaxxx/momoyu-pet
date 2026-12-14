@@ -12,13 +12,10 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const execFileAsync = promisify(execFile);
+import { spawn } from 'node:child_process';
 
 const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const outBase = '/tmp/momoyu-wave2-qa-web-pages';
+const outBase = path.join(repoRoot, '.cache', 'wave2-qa-web');
 fs.rmSync(outBase, { recursive: true, force: true });
 fs.mkdirSync(outBase, { recursive: true });
 
@@ -58,6 +55,9 @@ const landing = await serve(path.join(repoRoot, 'dist-landing'));
 const app = await serve(path.join(repoRoot, 'dist'));
 
 const targets = [
+  { name: 'home', url: `http://127.0.0.1:${landing.port}/` },
+  { name: 'invite', url: `http://127.0.0.1:${landing.port}/invite/` },
+  { name: 'privacy', url: `http://127.0.0.1:${landing.port}/privacy/` },
   { name: 'tools-hub', url: `http://127.0.0.1:${landing.port}/tools/` },
   { name: 'tools-pdf', url: `http://127.0.0.1:${landing.port}/tools/pdf/` },
   { name: 'tools-receipt', url: `http://127.0.0.1:${landing.port}/tools/receipt/` },
@@ -69,28 +69,31 @@ const targets = [
   { name: 'companion-menu', url: `http://127.0.0.1:${app.port}/menu.html` },
 ];
 
-const QA_WEB_BIN = '/Users/zhongshuai/.local/bin/qa-web';
+const QA_WEB_BIN = process.env.QA_WEB_BIN || 'qa-web';
 const summary = [];
 let allOk = true;
 try {
   for (const t of targets) {
     const dir = path.join(outBase, t.name);
     fs.mkdirSync(dir, { recursive: true });
-    let stdout = '';
+    // Some qa-web versions exit before a large piped stdout has drained.
+    const report = path.join(dir, 'report.json');
+    const fd = fs.openSync(report, 'w');
+    let exitCode;
     let stderr = '';
-    let exitCode = 0;
     try {
-      const res = await execFileAsync(QA_WEB_BIN, [t.url, '--out-dir', dir, '--json'], {
-        encoding: 'utf8',
-        maxBuffer: 8 * 1024 * 1024,
+      exitCode = await new Promise((resolve, reject) => {
+        const child = spawn(QA_WEB_BIN, [t.url, '--out-dir', dir, '--json'], {
+          stdio: ['ignore', fd, 'pipe'], timeout: 90000,
+        });
+        child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+        child.once('error', reject);
+        child.once('close', resolve);
       });
-      stdout = String(res.stdout || '');
-      stderr = String(res.stderr || '');
-    } catch (err) {
-      exitCode = err.code || 1;
-      stdout = String(err.stdout || '');
-      stderr = String(err.stderr || '');
+    } finally {
+      fs.closeSync(fd);
     }
+    const stdout = fs.readFileSync(report, 'utf8');
     const jsonIdx = stdout.indexOf('{');
     if (jsonIdx < 0) {
       console.error(`[FAIL] qa-web ${t.name} 无 JSON 输出 (code=${exitCode}): stderr=${stderr}`);

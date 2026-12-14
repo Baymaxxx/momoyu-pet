@@ -6,8 +6,25 @@ use tauri::{AppHandle, Emitter};
 
 const OFFICIAL_API_LATEST: &str = "https://lingjidan.cn/releases/latest.json";
 const CNB_API_LATEST: &str = "https://pet.lingjidan.cn/releases/latest.json";
-const QIANYI_API_LATEST: &str = "https://www.dianmm.site/momoyu/releases/latest.json";
-const REPO_API_LATEST: &str = "https://www.dianmm.site/momoyu/releases/latest.json";
+const SHANGHAI_LATEST: &str = "https://www.dianmm.site/momoyu/releases/latest.json";
+
+// Only reorder known endpoints. Never accept arbitrary hosts for telemetry.
+pub(crate) fn prefer_edgeone() -> bool {
+    std::env::var("MOMOYU_UPDATE_PRIMARY")
+        .ok()
+        .as_deref()
+        .or(option_env!("MOMOYU_UPDATE_PRIMARY"))
+        == Some("edgeone")
+}
+
+pub(crate) fn release_sources(first: bool) -> [(&'static str, bool); 3] {
+    let mut sources = [(SHANGHAI_LATEST, first), (OFFICIAL_API_LATEST, first), (CNB_API_LATEST, false)];
+    if prefer_edgeone() {
+        sources.swap(0, 1);
+    }
+    sources
+}
+
 const REPO_RELEASES_PAGE: &str = "https://lingjidan.cn/";
 const OFFICIAL_RELEASES_BASE: &str = "https://lingjidan.cn/releases";
 const CNB_RELEASES_BASE: &str = "https://www.dianmm.site/momoyu/releases";
@@ -1649,107 +1666,35 @@ pub(crate) fn post_json_fire_and_forget(url: &str, json_body: &str) {
 
 #[cfg(windows)]
 fn fetch_latest_release_json(background: bool) -> Result<String, String> {
-    // 1. Official kurocat.org (Cloudflare free + exact DAU + ?first=1 tracking)
-    // 2. CNB China mainland mirror (Tencent Cloud direct, zero-auth raw latest.json)
-    // 3. Legacy qianyi.one mirror
-    // 4. GitHub Releases API fallback
     let is_first = has_pending_first_run();
-    let mirror_hdrs = if is_first {
-        Some("Accept: application/json\r\nCache-Control: no-cache\r\nX-KuroCat-First-Run: 1\r\n")
-    } else {
-        Some("Accept: application/json\r\nCache-Control: no-cache\r\n")
-    };
-    let plain_json_hdrs = Some("Accept: application/json\r\nCache-Control: no-cache\r\n");
-
-    let (primary_conn, primary_recv, cnb_conn, cnb_recv, gh_conn, gh_recv) = if background {
-        (5_000, 7_000, 4_000, 6_000, 5_000, 10_000)
-    } else {
-        (3_500, 5_000, 3_000, 5_000, 4_500, 8_000)
-    };
-
-    let mut errors: Vec<String> = Vec::new();
-
-    // Hop 1: kurocat.org
-    let official_url = build_mirror_latest_url(OFFICIAL_API_LATEST, is_first);
-    match fetch_json_from_url(
-        &official_url,
-        mirror_hdrs,
-        winhttp_client::Timeouts {
-            resolve_ms: primary_conn,
-            connect_ms: primary_conn,
-            send_ms: 5_000,
-            receive_ms: primary_recv,
-        },
-    ) {
-        Ok(text) if serde_json::from_str::<GhRelease>(&text).is_ok() => {
-            if is_first {
-                consume_first_run_flag();
+    let mut errors = Vec::new();
+    for (base, first) in release_sources(is_first) {
+        let headers = if first {
+            "Accept: application/json\r\nCache-Control: no-cache\r\nX-KuroCat-First-Run: 1\r\n"
+        } else {
+            "Accept: application/json\r\nCache-Control: no-cache\r\n"
+        };
+        match fetch_json_from_url(
+            &build_mirror_latest_url(base, first),
+            Some(headers),
+            winhttp_client::Timeouts {
+                resolve_ms: 2_000,
+                connect_ms: 2_000,
+                send_ms: 3_000,
+                receive_ms: if background { 6_000 } else { 5_000 },
+            },
+        ) {
+            Ok(text) if serde_json::from_str::<GhRelease>(&text).is_ok() => {
+                if first {
+                    consume_first_run_flag();
+                }
+                return Ok(text);
             }
-            return Ok(text);
-        }
-        Ok(_) => errors.push("官方镜像返回格式异常".to_string()),
-        Err(e) => errors.push(format!("官方: {}", e)),
-    }
-
-    // Hop 2: CNB domestic Tencent Cloud mirror (no ?first=1 so DAU first-run retries next time kurocat.org is reachable)
-    match fetch_json_from_url(
-        CNB_API_LATEST,
-        plain_json_hdrs,
-        winhttp_client::Timeouts {
-            resolve_ms: cnb_conn,
-            connect_ms: cnb_conn,
-            send_ms: 5_000,
-            receive_ms: cnb_recv,
-        },
-    ) {
-        Ok(text) if serde_json::from_str::<GhRelease>(&text).is_ok() => return Ok(text),
-        Ok(_) => errors.push("CNB 国内镜像返回格式异常".to_string()),
-        Err(e) => errors.push(format!("CNB: {}", e)),
-    }
-
-    // Hop 3: qianyi.one mirror
-    let qianyi_url = build_mirror_latest_url(QIANYI_API_LATEST, is_first);
-    match fetch_json_from_url(
-        &qianyi_url,
-        mirror_hdrs,
-        winhttp_client::Timeouts {
-            resolve_ms: primary_conn,
-            connect_ms: primary_conn,
-            send_ms: 5_000,
-            receive_ms: primary_recv,
-        },
-    ) {
-        Ok(text) if serde_json::from_str::<GhRelease>(&text).is_ok() => {
-            if is_first {
-                consume_first_run_flag();
-            }
-            return Ok(text);
-        }
-        Ok(_) => errors.push("备用镜像返回格式异常".to_string()),
-        Err(e) => errors.push(format!("备用: {}", e)),
-    }
-
-    // Hop 4: GitHub Releases API
-    match fetch_json_from_url(
-        REPO_API_LATEST,
-        Some("Accept: application/vnd.github+json\r\n"),
-        winhttp_client::Timeouts {
-            resolve_ms: gh_conn,
-            connect_ms: gh_conn,
-            send_ms: 6_000,
-            receive_ms: gh_recv,
-        },
-    ) {
-        Ok(text) if serde_json::from_str::<GhRelease>(&text).is_ok() => Ok(text),
-        Ok(_) => Err("GitHub 更新接口返回格式异常".to_string()),
-        Err(e) => {
-            errors.push(format!("GitHub: {}", e));
-            Err(format!(
-                "连接更新服务器失败（{}），请检查网络或代理设置",
-                errors.join("；")
-            ))
+            Ok(_) => errors.push("更新镜像返回格式异常".to_string()),
+            Err(e) => errors.push(e),
         }
     }
+    Err(format!("连接更新服务器失败（{}），请检查网络或代理设置", errors.join("；")))
 }
 
 #[cfg(not(windows))]
@@ -1942,68 +1887,26 @@ pub(crate) fn post_json_fire_and_forget(url: &str, json_body: &str) {
 
 #[cfg(not(windows))]
 fn fetch_latest_release_json(background: bool) -> Result<String, String> {
-    // 1. Official kurocat.org (Cloudflare free + exact DAU + ?first=1 tracking)
-    // 2. CNB China mainland mirror (Tencent Cloud direct)
-    // 3. Legacy qianyi.one mirror
-    // 4. GitHub Releases API fallback
-    let is_first = has_pending_first_run();
-    let (primary_conn, primary_max, cnb_conn, cnb_max, gh_conn, gh_max) = if background {
-        ("5", "8", "4", "6", "5", "10")
-    } else {
-        ("4", "6", "3", "5", "5", "9")
-    };
-
-    let official_url = build_mirror_latest_url(OFFICIAL_API_LATEST, is_first);
-    if let Ok(text) = fetch_json_from_url(
-        &official_url,
-        "Accept: application/json",
-        primary_conn,
-        primary_max,
-        is_first,
-    ) {
-        if serde_json::from_str::<GhRelease>(&text).is_ok() {
-            if is_first {
-                consume_first_run_flag();
+    let mut error = String::new();
+    for (base, first) in release_sources(has_pending_first_run()) {
+        match fetch_json_from_url(
+            &build_mirror_latest_url(base, first),
+            "Accept: application/json",
+            "2",
+            if background { "6" } else { "5" },
+            first,
+        ) {
+            Ok(text) if serde_json::from_str::<GhRelease>(&text).is_ok() => {
+                if first {
+                    consume_first_run_flag();
+                }
+                return Ok(text);
             }
-            return Ok(text);
+            Ok(_) => error = "更新镜像返回格式异常".into(),
+            Err(e) => error = e,
         }
     }
-
-    if let Ok(text) = fetch_json_from_url(
-        CNB_API_LATEST,
-        "Accept: application/json",
-        cnb_conn,
-        cnb_max,
-        false,
-    ) {
-        if serde_json::from_str::<GhRelease>(&text).is_ok() {
-            return Ok(text);
-        }
-    }
-
-    let qianyi_url = build_mirror_latest_url(QIANYI_API_LATEST, is_first);
-    if let Ok(text) = fetch_json_from_url(
-        &qianyi_url,
-        "Accept: application/json",
-        primary_conn,
-        primary_max,
-        is_first,
-    ) {
-        if serde_json::from_str::<GhRelease>(&text).is_ok() {
-            if is_first {
-                consume_first_run_flag();
-            }
-            return Ok(text);
-        }
-    }
-
-    fetch_json_from_url(
-        REPO_API_LATEST,
-        "Accept: application/vnd.github+json",
-        gh_conn,
-        gh_max,
-        false,
-    )
+    Err(error)
 }
 
 fn check_latest_update_inner(background: bool) -> Result<UpdateInfo, String> {

@@ -228,6 +228,7 @@ function sanitizeProps(props: WebProps): Record<string, WebScalarValue> {
 function sendPayload(events: Array<{ name: WebAnalyticsEventName; props: Record<string, WebScalarValue> }>): void {
   try {
     if (typeof window === 'undefined' || events.length === 0) return;
+    if (['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     const attr = getOrUpdateAttribution();
     const payload = JSON.stringify({
@@ -260,6 +261,17 @@ function sendPayload(events: Array<{ name: WebAnalyticsEventName; props: Record<
   }
 }
 
+// Batch nearby events and flush on backgrounding, including bfcache entry.
+type PendingEvent = Parameters<typeof sendPayload>[0][number];
+const pending: PendingEvent[] = [];
+function flush() {
+  if (pending.length) sendPayload(pending.splice(0, 20));
+}
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+}
+
 export function trackWebEvent(name: WebAnalyticsEventName, extraProps: WebProps = {}): void {
   try {
     const attr = getOrUpdateAttribution();
@@ -275,7 +287,12 @@ export function trackWebEvent(name: WebAnalyticsEventName, extraProps: WebProps 
       ...(attr.ref_host ? { ref_host: attr.ref_host } : {}),
       ...extraProps,
     };
-    sendPayload([{ name, props: sanitizeProps(merged) }]);
+    pending.push({ name, props: sanitizeProps(merged) });
+    if (pending.length >= 20 || document.hidden || name === 'web_download_click') flush();
+    else if (pending.length === 1) {
+      if (window.requestIdleCallback) window.requestIdleCallback(flush, {timeout: 1000});
+      else window.setTimeout(flush, 200);
+    }
   } catch {}
 }
 

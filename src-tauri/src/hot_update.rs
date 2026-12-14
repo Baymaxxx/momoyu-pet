@@ -889,8 +889,12 @@ impl HotUpdateRuntime {
 
     fn fetch_first_text(urls: &[&str]) -> Result<String, String> {
         let mut last_err = "没有可用的热更新地址".to_string();
-        for url in urls {
-            match crate::updater::fetch_text_from_url(url, 3_500, 6_000) {
+        let mut sources = urls.to_vec();
+        if crate::updater::prefer_edgeone() {
+            sources.reverse();
+        }
+        for url in sources {
+            match crate::updater::fetch_text_from_url(url, 2_000, 6_000) {
                 Ok(text) if !text.trim().is_empty() => return Ok(text),
                 Ok(_) => last_err = format!("{} 返回空内容", url),
                 Err(e) => last_err = e,

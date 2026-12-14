@@ -866,6 +866,12 @@ input {
   pointer-events: auto;
 }
 
+@media (min-width: 1024px) {
+  #tw-live-cat-canvas:not(.live) {
+    background: center / contain no-repeat url('./landing-v2/idle/tools.webp');
+  }
+}
+
 #tw-live-cat-canvas {
   width: 148px;
   height: 156px;

@@ -5,10 +5,12 @@
  * - 右下角活猫试玩陪伴（>=1024px）/ 标题旁 44px 水彩头像（<1024px）
  * - 出结果后仅在结果卡下方温和展开 68px 暖纸引导条（绝不做遮罩弹窗）
  */
-import { KuroCatEngine, DEFAULT_AGILITY_TUNING } from './catEngine';
-import { DEFAULT_BUILTIN_CATS } from './catSkins';
+import type { KuroCatEngine } from './catEngine';
+import ragdollThumb from './landing-v2/thumb/ragdoll.webp';
+import calicoThumb from './landing-v2/thumb/calico.webp';
+import blackThumb from './landing-v2/thumb/black.webp';
 import { ATELIER_CAT_ART } from './social/catIcons';
-import { playWarmAtelierSound } from './social/progression';
+import { playWarmAtelierSound } from './social/warmSound';
 import { createWave1StudioController } from './toolsWave1Panels';
 import { createWave2StudioController } from './toolsWave2Panels';
 import {
@@ -335,9 +337,9 @@ const allToolsDrawerEl = document.getElementById('tw-all-drawer');
 const brandLinkEl = document.getElementById('tw-brand-link') as HTMLAnchorElement | null;
 
 // Populate brand & cat images (strictly locked to ragdoll / calico / black)
-if (brandImgEl) brandImgEl.src = APPROVED_CAT_ART.ragdoll;
-if (mobileCatImgEl) mobileCatImgEl.src = APPROVED_CAT_ART.calico;
-if (nudgeCatImgEl) nudgeCatImgEl.src = APPROVED_CAT_ART.black;
+if (brandImgEl) brandImgEl.src = ragdollThumb;
+if (mobileCatImgEl) mobileCatImgEl.src = calicoThumb;
+if (nudgeCatImgEl) nudgeCatImgEl.src = blackThumb;
 
 // Platform-smart desktop download link (auto macOS vs Windows / Microsoft Store)
 function setupDesktopLinks(): void {
@@ -352,12 +354,12 @@ function setupDesktopLinks(): void {
       href = `https://apps.microsoft.com/detail/${MICROSOFT_STORE_PRODUCT_ID}?mode=mini`;
       ctaLabel = '微软商店领回桌面';
     } else {
-      href = 'https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.4_windows_x64.zip';
+      href = __MOMOYU_DOWNLOAD_BASE__ + 'Momoyu_0.6.4_windows_x64.zip';
       ctaLabel = '领 Windows 桌面猫';
     }
     nudgeSubEl.textContent = '领回桌面常驻（4.5MB · 拖文件直接喂猫 · Windows 免费版）';
   } else if (isMac) {
-    href = 'https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.4_macos.dmg';
+    href = __MOMOYU_DOWNLOAD_BASE__ + 'Momoyu_0.6.4_macos.dmg';
     ctaLabel = '领 Mac 桌面猫';
     nudgeSubEl.textContent = '领回桌面常驻（4.5MB · 拖文件直接喂猫 · macOS 永久免费）';
   }
@@ -429,13 +431,27 @@ function initLiveCompanionCat(): void {
   const canvas = document.getElementById('tw-live-cat-canvas') as HTMLCanvasElement | null;
   if (!canvas) return;
   if (window.innerWidth >= 1024) {
-    catEngine = new KuroCatEngine(canvas, { embedded: false });
-    catEngine.setAgilityTuning({ ...DEFAULT_AGILITY_TUNING });
-    catEngine.setKeyboardConfig('65', 'cat', true);
-    catEngine.showKeyBubbles = false;
-    catEngine.setCatAppearance('ragdoll', DEFAULT_BUILTIN_CATS.find((c) => c.id === 'ragdoll') ?? null);
-    catEngine.setRenderScale(0.95);
-    catEngine.start();
+    let visible = false;
+    let loading: Promise<KuroCatEngine> | undefined;
+    const sync = () => {
+      if (visible && !document.hidden) catEngine?.start();
+      else catEngine?.stop();
+    };
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    }).observe(canvas);
+    document.addEventListener('visibilitychange', sync);
+    // Import only for an actual cat interaction, never for mobile or a hub visit.
+    const interact = (run: (engine: KuroCatEngine) => void) => {
+      if (catEngine) return run(catEngine);
+      loading ??= import('./landing-v2/liveCat').then(({createCat}) => {
+        catEngine = createCat(canvas, 'cat');
+        sync();
+        return catEngine;
+      });
+      void loading.then(run, () => { loading = undefined; });
+    };
 
     window.setTimeout(() => {
       const greetMap: Record<WorkshopId, string> = {
@@ -453,7 +469,7 @@ function initLiveCompanionCat(): void {
     }, 3000);
 
     canvas.addEventListener('mouseenter', () => {
-      catEngine?.triggerCuriousDemo(1800);
+      interact(cat => cat.triggerCuriousDemo(1800));
       const hoverMap: Record<WorkshopId, string> = {
         hub: '全部本机处理 0 上传',
         image: '断网也能帮你压图哦',
@@ -468,8 +484,10 @@ function initLiveCompanionCat(): void {
       showCatSpeech(hoverMap[state.workshop]);
     });
     canvas.addEventListener('click', (ev) => {
-      catEngine?.onCatTapAtClientPoint(ev.clientX, ev.clientY);
-      catEngine?.triggerHappyDemo(2000);
+      interact(cat => {
+        cat.onCatTapAtClientPoint(ev.clientX, ev.clientY);
+        cat.triggerHappyDemo(2000);
+      });
       playWarmAtelierSound('bell');
       showCatSpeech('本机离线处理超安心');
     });
@@ -479,8 +497,10 @@ function initLiveCompanionCat(): void {
       const ch = e.key.toUpperCase();
       const vk = ch.length === 1 ? ch.charCodeAt(0) : e.keyCode || 0;
       if (vk) {
-        catEngine?.onKeyDown(vk, e.repeat, false);
-        window.setTimeout(() => catEngine?.onKeyUp(vk), 90);
+        interact(cat => {
+          cat.onKeyDown(vk, e.repeat, false);
+          window.setTimeout(() => cat.onKeyUp(vk), 90);
+        });
       }
     });
 
@@ -1149,7 +1169,7 @@ function renderHubWall(container: HTMLElement): void {
 
     <div class="tw-hub-quickdrop">
       <div class="tw-hub-qd-left">
-        <img src="${APPROVED_CAT_ART.calico}" alt="" width="38" height="38" />
+        <img decoding="async" src="${calicoThumb}" alt="" width="38" height="38" />
         <div>
           <strong>全站 8 款工具 100% 免费、零水印、断网照常可用</strong>
           <span>文件与薪资简历均留在你的本机浏览器里，也可直接把图片或 PDF 拖到页面秒速处理</span>
