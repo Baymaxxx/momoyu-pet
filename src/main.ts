@@ -31,7 +31,7 @@ import {
 } from './topOverlayLayout';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
-import { trackEvent } from './analytics/telemetry';
+import { syncNativeAnalyticsPreference, trackEvent } from './analytics/telemetry';
 import { confirmHotUpdateHealthy } from './hotUpdateClient';
 import {
   initDesktopPresenceHost,
@@ -51,7 +51,7 @@ import {
 
 window.addEventListener('DOMContentLoaded', () => {
   window.requestAnimationFrame(() => {
-    void confirmHotUpdateHealthy();
+    syncNativeAnalyticsPreference();
     trackEvent('app_boot', { platform: /Mac/i.test(navigator.platform || navigator.userAgent) ? 'macos' : 'windows' });
   });
 });
@@ -3445,6 +3445,21 @@ function ensureEngine2D(): Promise<KuroCatEngine | null> {
   return loading2dPromise;
 }
 
+let firstRenderScheduled = false;
+function confirmAfterEngineStart(): void {
+  if (firstRenderScheduled) return;
+  firstRenderScheduled = true;
+  // Hidden windows may suspend animation frames. The engine has already started.
+  const frame = window.requestAnimationFrame(() => {
+    window.clearTimeout(fallback);
+    void confirmHotUpdateHealthy();
+  });
+  const fallback = window.setTimeout(() => {
+    window.cancelAnimationFrame(frame);
+    void confirmHotUpdateHealthy();
+  }, 1500);
+}
+
 function activateRenderEngine(): void {
   if (isChankeActive() && chankeEngine) {
     if (active3d) {
@@ -3458,6 +3473,7 @@ function activateRenderEngine(): void {
     canvas.classList.remove('hidden');
     canvas.classList.add('chanke-underlay');
     chankeEngine.start();
+    confirmAfterEngineStart();
     return;
   }
   chankeEngine?.stop();
@@ -3487,6 +3503,7 @@ function activateRenderEngine(): void {
     if (engine) {
       syncEngine2DState();
       engine.start();
+      confirmAfterEngineStart();
       agentCompanion.syncExternalActivityState();
       scheduleAgentBubbleLayout();
       if (treatModeActive) {
@@ -3511,6 +3528,7 @@ function activateRenderEngine(): void {
         canvas.classList.remove('hidden');
         syncEngine2DState();
         loaded.start();
+        confirmAfterEngineStart();
         agentCompanion.syncExternalActivityState();
         scheduleAgentBubbleLayout();
         if (treatModeActive) {
@@ -3567,6 +3585,7 @@ function activateRenderEngine(): void {
         engine3d.start();
       }
       active3d = true;
+      confirmAfterEngineStart();
       agentCompanion.syncExternalActivityState();
       scheduleAgentBubbleLayout();
       if (treatModeActive) {

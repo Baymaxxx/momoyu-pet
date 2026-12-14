@@ -1409,6 +1409,14 @@ pub fn refresh_tray_menu(app: &AppHandle) {
         }
         return;
     }
+    #[cfg(windows)]
+    if crate::hot_update::runtime().needs_native_menu() {
+        if let (Some(tray), Ok(menu)) = (app.tray_by_id("kuro-tray"), recovery_menu(app)) {
+            let _ = tray.set_menu(Some(menu));
+            let _ = tray.set_tooltip(Some(tip));
+        }
+        return;
+    }
     if let Ok((new_menu, new_handles)) = build_tray_menu(app, &settings, paused) {
         if let Ok(mut guard) = active_handles().lock() {
             *guard = Some(new_handles);
@@ -1516,6 +1524,70 @@ fn apply_obs_eye_anchor_and_save(app: &AppHandle, anchor: &str) {
     let _ = app.emit("kuro-settings", updated);
 }
 
+fn handle_recovery_action(app: &AppHandle, id: &str) {
+    match id {
+        "recovery_exit" => app.exit(0),
+        "recovery_reset" => {
+            let _ = crate::reset_hot_update_cache(app.clone());
+        }
+        "recovery_copy" => {
+            let _ = crate::copy_diagnostics_summary(app.clone());
+        }
+        "recovery_open" => {
+            set_pet_visible(app, true);
+            let handle = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = crate::open_context_menu_from_tray(handle).await;
+            });
+        }
+        _ => {}
+    }
+}
+
+fn recovery_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let menu = Menu::new(app)?;
+    for (id, title) in [
+        ("recovery_open", "打开摸摸鱼"),
+        ("recovery_reset", "一键重置界面缓存（修复白屏）"),
+        ("recovery_copy", "复制诊断信息"),
+        ("recovery_exit", "退出摸摸鱼"),
+    ] {
+        menu.append(&MenuItem::with_id(app, id, title, true, None::<&str>)?)?;
+    }
+    Ok(menu)
+}
+
+pub(crate) fn sync_recovery_menu(app: &AppHandle) {
+    // Older Windows uses a native menu in both modes.
+    #[cfg(windows)]
+    if !use_custom_webview_tray_menu() {
+        refresh_tray_menu(app);
+        return;
+    }
+    if use_custom_webview_tray_menu() {
+        if let Some(tray) = app.tray_by_id("kuro-tray") {
+            let _ = tray.with_inner_tray_icon(|icon| {
+                icon.set_show_menu_on_right_click(crate::hot_update::runtime().needs_native_menu());
+            });
+        }
+    }
+}
+
+/// A second right click always opens the native escape menu, even if a
+/// previously healthy companion has stopped processing JS altogether.
+fn route_native_click(tray: &tauri::tray::TrayIcon) -> bool {
+    if crate::hot_update::runtime().needs_native_menu() {
+        return true;
+    }
+    static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    let quick = LAST.lock().unwrap().replace(std::time::Instant::now())
+        .is_some_and(|last| last.elapsed() < std::time::Duration::from_millis(1500));
+    if quick {
+        let _ = tray.with_inner_tray_icon(|icon| icon.show_menu());
+    }
+    quick
+}
+
 pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     let custom_tray_menu = use_custom_webview_tray_menu();
     let native_menu = if custom_tray_menu {
@@ -1523,7 +1595,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         crate::windows_display::ensure_topology_watcher(app);
         #[cfg(target_os = "macos")]
         crate::macos_window::ensure_display_watcher(app);
-        None
+        Some(recovery_menu(app)?)
     } else {
         let (menu, handles) = build_tray_menu(app, initial, false)?;
         if let Ok(mut guard) = active_handles().lock() {
@@ -1568,6 +1640,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     ..
                 } if custom_tray_menu => {
                     if button == MouseButton::Right {
+                        if route_native_click(tray) { return; }
                         crate::macos_window::clear_status_item_highlight();
                     }
                     let anchor = extract_tray_click_anchor(position, &rect);
@@ -1619,6 +1692,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     rect,
                     ..
                 } if custom_tray_menu => {
+                    if route_native_click(tray) { return; }
                     let anchor = extract_tray_click_anchor(position, &rect);
                     let handle = tray.app_handle().clone();
                     tauri::async_runtime::spawn(async move {
@@ -1636,6 +1710,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                 return;
             }
             match id {
+                id if id.starts_with("recovery_") => handle_recovery_action(app, id),
                 "open_friends" => {
                     let handle = app.clone();
                     tauri::async_runtime::spawn(async move {
@@ -2112,6 +2187,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
             }
         })
         .build(app)?;
+    sync_recovery_menu(app);
 
     Ok(())
 }

@@ -171,9 +171,16 @@ export function isAnalyticsEnabled(): boolean {
   }
 }
 
+export function syncNativeAnalyticsPreference(): void {
+  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
+  const anonId = isAnalyticsEnabled() ? getOrCreateAnonId() : null;
+  void invoke('sync_analytics_preference', { anonId }).catch(() => {});
+}
+
 export function setAnalyticsEnabled(enabled: boolean): void {
   try {
     window.localStorage.setItem(ENABLED_KEY, enabled ? '1' : '0');
+    syncNativeAnalyticsPreference();
     if (!enabled) {
       window.localStorage.removeItem(QUEUE_KEY);
     }

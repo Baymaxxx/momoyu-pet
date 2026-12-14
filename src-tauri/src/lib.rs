@@ -2781,6 +2781,7 @@ async fn open_context_menu_with_anchor(
 
             let app_ev = app.clone();
             created.on_window_event(move |event| match event {
+                tauri::WindowEvent::Destroyed => hot_update::runtime().set_menu_ready(&app_ev, false),
                 tauri::WindowEvent::Focused(true) => {
                     app_ev
                         .state::<AppState>()
@@ -3421,8 +3422,36 @@ fn hot_update_status() -> hot_update::HotUpdateStatus {
 }
 
 #[tauri::command]
-fn hot_update_confirm_healthy() -> hot_update::HotUpdateStatus {
-    hot_update::runtime().confirm_healthy()
+fn hot_update_confirm_healthy(window: tauri::WebviewWindow) -> hot_update::HotUpdateStatus {
+    let rt = hot_update::runtime();
+    if window.label() != "main" { return rt.status(); }
+    let status = rt.confirm_healthy();
+    tray::sync_recovery_menu(window.app_handle());
+    status
+}
+
+#[tauri::command]
+fn companion_menu_ready(window: tauri::WebviewWindow) {
+    if window.label() == "menu" {
+        hot_update::runtime().set_menu_ready(window.app_handle(), true);
+    }
+}
+
+#[tauri::command]
+fn sync_analytics_preference(anon_id: Option<String>) -> Result<(), String> {
+    hot_update::diagnostics::set_preference(anon_id)
+}
+
+#[tauri::command]
+fn reset_hot_update_cache(app: AppHandle) -> Result<(), String> {
+    let result = hot_update::runtime().reset_cache();
+    hot_update::reload_webviews_after_hot_apply(&app);
+    result
+}
+
+#[tauri::command]
+fn copy_diagnostics_summary(app: AppHandle) -> Result<(), String> {
+    hot_update::runtime().copy_diagnostics(&app)
 }
 
 #[tauri::command]
@@ -11601,6 +11630,11 @@ pub fn run() {
     let paused_for_setup = paused_guard.clone();
 
     let run_result = tauri::Builder::default()
+        .on_page_load(|webview, payload| {
+            if webview.label() == "menu" && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                hot_update::runtime().set_menu_ready(webview.app_handle(), false);
+            }
+        })
         .manage(handover_stage::HandoverStage::default())
         .manage(bubble_headroom::BubbleHeadroom::default())
         .manage(AppState {
@@ -11640,6 +11674,7 @@ pub fn run() {
             bubble_headroom::init_main_thread();
             let handle = app.handle().clone();
             let _ = APP_HANDLE_FOR_SHUTDOWN.set(handle.clone());
+            hot_update::runtime().arm_watchdog(&handle);
             let s = settings_for_setup.lock().unwrap().clone();
 
             // macOS `ActivationPolicy::Accessory` is applied on the built `App` BEFORE `app.run()`
@@ -12047,6 +12082,7 @@ pub fn run() {
             let open_friends_on_boot =
                 initial_invite.is_some() || launch_args.iter().any(|a| a == "--friends");
             app.manage(social::SocialManager::new(initial_invite));
+            hot_update::runtime().start_events(app.state::<social::SocialManager>().inner().clone());
             social::start_social_watcher(handle.clone());
             if open_friends_on_boot {
                 let fh = handle.clone();
@@ -12218,6 +12254,10 @@ pub fn run() {
             get_runtime_trust_metrics,
             hot_update_status,
             hot_update_confirm_healthy,
+            companion_menu_ready,
+            sync_analytics_preference,
+            reset_hot_update_cache,
+            copy_diagnostics_summary,
             hot_update_get_content_pack,
             hot_update_check_now,
             hot_update_apply_now,

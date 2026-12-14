@@ -1,3 +1,8 @@
+pub(crate) mod diagnostics;
+mod gate;
+mod recovery;
+mod sources;
+use std::time::Instant;
 use base64::Engine as _;
 use ed25519_dalek::{Signature, VerifyingKey};
 use flate2::read::GzDecoder;
@@ -38,7 +43,7 @@ const MAX_PLUGIN_TAR_GZ_BYTES: usize = 4 * 1024 * 1024;
 const MAX_PLUGIN_EXTRACTED_BYTES: usize = 8 * 1024 * 1024;
 const MAX_PLUGIN_KV_BYTES: usize = 128 * 1024;
 const MAX_EXTRACTED_FILES: usize = 512;
-const MAX_BOOT_ATTEMPTS_BEFORE_ROLLBACK: u32 = 2;
+const MAX_BOOT_ATTEMPTS_BEFORE_ROLLBACK: u32 = 1;
 
 fn now_unix_secs() -> u64 {
     SystemTime::now()
@@ -274,6 +279,10 @@ pub struct WebBundleManifest {
     pub notes: String,
     #[serde(default)]
     pub required_files: Vec<String>,
+    #[serde(default)]
+    pub disabled_versions: Vec<String>,
+    #[serde(default)]
+    pub channel: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -286,6 +295,10 @@ pub struct HotUpdateState {
     pub pending_boot_attempts: u32,
     #[serde(default)]
     pub blacklisted_versions: Vec<String>,
+    #[serde(default)]
+    incidents: Vec<diagnostics::Incident>,
+    #[serde(default)]
+    web_channel: Option<String>,
     #[serde(default)]
     pub content_pack_version: Option<String>,
 }
@@ -553,7 +566,6 @@ fn save_state_to(root: &Path, state: &HotUpdateState) -> Result<(), String> {
     let final_path = state_file_path(root);
     let json = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
     fs::write(&tmp, json).map_err(|e| format!("写入热更新状态失败: {}", e))?;
-    let _ = fs::remove_file(&final_path);
     fs::rename(&tmp, &final_path).map_err(|e| format!("原子提交热更新状态失败: {}", e))
 }
 
@@ -633,7 +645,7 @@ pub fn is_native_compatible(
 }
 
 /// Boot-time resolution: checks native version upgrade invalidation, Store policy,
-/// and 2-strike crash/white-screen auto-rollback.
+/// and the unconfirmed marker from the previous launch.
 pub fn resolve_boot_slot(
     root: &Path,
     native_version: &str,
@@ -644,8 +656,9 @@ pub fn resolve_boot_slot(
         return (state, None, None);
     }
 
-    // If user upgraded native binary (e.g. 0.4.1 -> 0.5.0), never let an older hot bundle shadow it!
-    if state.active_native_version.as_deref() != Some(native_version)
+    // Do not carry an overlay across a native upgrade or out of its channel.
+    if (state.active_native_version.as_deref() != Some(native_version)
+        || state.web_channel.as_deref().unwrap_or("stable") != sources::channel())
         && (state.active_version.is_some() || state.pending_version.is_some())
     {
         state.active_version = None;
@@ -657,45 +670,33 @@ pub fn resolve_boot_slot(
         return (state, None, None);
     }
 
-    let mut rolled_back_from: Option<String> = None;
-
-    if let Some(pending_ver) = state.pending_version.clone() {
-        if state.pending_boot_attempts >= MAX_BOOT_ATTEMPTS_BEFORE_ROLLBACK {
-            // Auto rollback: previous attempts failed to confirm health!
-            if !state.blacklisted_versions.contains(&pending_ver) {
-                state.blacklisted_versions.push(pending_ver.clone());
-            }
-            rolled_back_from = Some(pending_ver);
-            state.pending_version = None;
-            state.pending_boot_attempts = 0;
-            state.active_version = state.previous_good_version.clone();
-            let _ = save_state_to(root, &state);
-        } else {
-            let pending_dir = slot_dir_for(root, &pending_ver);
-            if pending_dir.join("index.html").is_file() {
-                state.pending_boot_attempts = state.pending_boot_attempts.saturating_add(1);
-                state.active_version = Some(pending_ver);
-                let _ = save_state_to(root, &state);
-                return (state, Some(pending_dir), None);
-            } else {
-                state.pending_version = None;
-                state.pending_boot_attempts = 0;
-                let _ = save_state_to(root, &state);
-            }
+    let Some(version) = state.pending_version.clone().or_else(|| state.active_version.clone()) else {
+        return (state, None, None);
+    };
+    let dir = slot_dir_for(root, &version);
+    let reason = if state.pending_boot_attempts >= MAX_BOOT_ATTEMPTS_BEFORE_ROLLBACK {
+        "boot_crash"
+    } else if state.blacklisted_versions.contains(&version) {
+        "disabled_version"
+    } else if version != sanitize_version_dir(&version) || root.join("slots").is_symlink()
+        || gate::validate(&dir, &[]).is_err() {
+        "premount_missing_asset"
+    } else {
+        // Re-arm even previously healthy slots. Only this launch's main view may confirm.
+        state.active_version = Some(version.clone());
+        state.pending_version = Some(version.clone());
+        state.pending_boot_attempts = 1;
+        if save_state_to(root, &state).is_ok() {
+            return (state, Some(dir), None);
         }
+        "persist"
+    };
+    state.rollback(&version, reason);
+    let _ = save_state_to(root, &state);
+    if !root.join("slots").is_symlink() {
+        let _ = fs::remove_dir_all(dir);
     }
-
-    if let Some(active_ver) = state.active_version.clone() {
-        let dir = slot_dir_for(root, &active_ver);
-        if dir.join("index.html").is_file() {
-            return (state, Some(dir), rolled_back_from);
-        }
-        // Missing files on disk -> clean fallback to embedded binary assets
-        state.active_version = None;
-        let _ = save_state_to(root, &state);
-    }
-
-    (state, None, rolled_back_from)
+    (state, None, Some(version))
 }
 
 /// Shared runtime registry holding the active hot-update asset slot + Layer C plugin dirs + status.
@@ -706,9 +707,14 @@ pub struct HotUpdateRuntime {
     active_dir: Arc<RwLock<Option<PathBuf>>>,
     active_plugin_dirs: Arc<RwLock<HashMap<String, PathBuf>>>,
     inner: Mutex<HotRuntimeInner>,
+    events: OnceLock<std::sync::mpsc::SyncSender<serde_json::Value>>,
+    checking: Mutex<()>,
 }
 
 struct HotRuntimeInner {
+    boot: Option<Instant>,
+    menu_ready: bool,
+    epoch: u64,
     state: HotUpdateState,
     staged_version: Option<String>,
     last_checked_at: Option<u64>,
@@ -741,9 +747,14 @@ pub fn init_runtime() -> Arc<HotUpdateRuntime> {
                 root,
                 is_store_packaged: is_store,
                 web_ota_allowed,
-                active_dir: Arc::new(RwLock::new(active_path)),
+                events: OnceLock::new(),
+                checking: Mutex::new(()),
+                active_dir: Arc::new(RwLock::new(active_path.clone())),
                 active_plugin_dirs: Arc::new(RwLock::new(plugin_dirs)),
                 inner: Mutex::new(HotRuntimeInner {
+                    boot: active_path.map(|_| Instant::now()),
+                    menu_ready: false,
+                    epoch: 0,
                     state,
                     staged_version: None,
                     last_checked_at: None,
@@ -865,7 +876,7 @@ impl HotUpdateRuntime {
             native_version: crate::updater::CURRENT_VERSION.to_string(),
             active_web_version: g.state.active_version.clone(),
             staged_web_version: g.staged_version.clone(),
-            pending_verification: g.state.pending_version.is_some(),
+            pending_verification: g.boot.is_some(),
             content_pack_version: g
                 .content_pack
                 .as_ref()
@@ -879,73 +890,6 @@ impl HotUpdateRuntime {
 
     pub fn content_pack(&self) -> Option<HotContentPack> {
         self.inner.lock().unwrap().content_pack.clone()
-    }
-
-    /// Called by frontend after first paint succeeds: promotes pending hot bundle to confirmed-good
-    /// so the 2-strike rollback watchdog stands down.
-    pub fn confirm_healthy(&self) -> HotUpdateStatus {
-        let mut g = self.inner.lock().unwrap();
-        if let Some(pending) = g.state.pending_version.take() {
-            g.state.active_version = Some(pending.clone());
-            g.state.previous_good_version = Some(pending);
-            g.state.active_native_version = Some(crate::updater::CURRENT_VERSION.to_string());
-            g.state.pending_boot_attempts = 0;
-            let _ = save_state_to(&self.root, &g.state);
-        }
-        drop(g);
-        self.status()
-    }
-
-    /// Live-activates a staged hot bundle immediately (updates overlay dir + marks pending verification).
-    pub fn activate_staged(&self) -> Result<HotUpdateStatus, String> {
-        if !self.web_ota_allowed {
-            return Err("当前为微软商店版，前端代码热更新已按商店规范关闭".to_string());
-        }
-        let target_ver = {
-            let g = self.inner.lock().unwrap();
-            g.staged_version
-                .clone()
-                .or_else(|| g.state.pending_version.clone())
-                .ok_or_else(|| "当前没有待生效的热更新包".to_string())?
-        };
-        let target_dir = slot_dir_for(&self.root, &target_ver);
-        if !target_dir.join("index.html").is_file() {
-            return Err("热更新槽位文件缺失，请重新检查更新".to_string());
-        }
-        {
-            let mut g = self.inner.lock().unwrap();
-            if g.state.active_version.as_deref() != Some(target_ver.as_str()) {
-                if g.state.pending_version.is_none() {
-                    g.state.previous_good_version = g.state.active_version.clone();
-                }
-            }
-            g.state.active_version = Some(target_ver.clone());
-            g.state.active_native_version = Some(crate::updater::CURRENT_VERSION.to_string());
-            g.state.pending_version = Some(target_ver);
-            g.state.pending_boot_attempts = 1;
-            g.staged_version = None;
-            save_state_to(&self.root, &g.state)?;
-        }
-        if let Ok(mut w) = self.active_dir.write() {
-            *w = Some(target_dir);
-        }
-        Ok(self.status())
-    }
-
-    /// Manually roll back to built-in embedded frontend bundle (emergency escape hatch).
-    pub fn reset_to_builtin(&self) -> HotUpdateStatus {
-        {
-            let mut g = self.inner.lock().unwrap();
-            g.state.active_version = None;
-            g.state.pending_version = None;
-            g.state.pending_boot_attempts = 0;
-            g.staged_version = None;
-            let _ = save_state_to(&self.root, &g.state);
-        }
-        if let Ok(mut w) = self.active_dir.write() {
-            *w = None;
-        }
-        self.status()
     }
 
     fn fetch_first_text(urls: &[&str]) -> Result<String, String> {
@@ -978,7 +922,24 @@ impl HotUpdateRuntime {
 
     /// Sync Layer A (Store-compliant pure-JSON content pack) + Layer B (Direct-Download web bundle).
     pub fn check_and_stage_sync(&self, app: Option<&AppHandle>) -> HotUpdateStatus {
+        let Ok(_checking) = self.checking.try_lock() else {
+            return self.status();
+        };
         let mut err_notes: Vec<String> = Vec::new();
+        // Check the signed kill switch before slower, unrelated content and plugin requests.
+        let epoch = self.inner.lock().unwrap().epoch;
+        if self.web_ota_allowed {
+            match sources::manifest(|url, reason| {
+                self.download_failed(epoch, "unknown", url, reason);
+            }) {
+                Ok(manifest) => {
+                    if let Err(e) = self.process_web_manifest(&manifest, app, epoch, HOT_UPDATE_PUBKEY_HEX) {
+                        err_notes.push(e);
+                    }
+                }
+                Err(e) => err_notes.push(e),
+            }
+        }
 
         // 1. Layer A: Store-compliant pure-data content pack (ALL channels)
         match Self::fetch_first_text(CONTENT_PACK_ENDPOINTS) {
@@ -1013,26 +974,12 @@ impl HotUpdateRuntime {
             Err(e) => err_notes.push(format!("内容包检查跳过: {}", e)),
         }
 
-        // 2. Layer B: Signed full frontend web bundle (Direct Download ONLY; disabled on MSIX Store)
-        if self.web_ota_allowed {
-            match Self::fetch_first_text(WEB_MANIFEST_ENDPOINTS) {
-                Ok(raw) => {
-                    match decode_and_verify_envelope::<WebBundleManifest>(&raw, HOT_UPDATE_PUBKEY_HEX)
-                    {
-                        Ok(manifest) => {
-                            if let Err(e) = self.process_web_manifest(&manifest, app) {
-                                err_notes.push(e);
-                            }
-                        }
-                        Err(e) => err_notes.push(format!("前端热更清单验签失败: {}", e)),
-                    }
-                }
-                Err(e) => err_notes.push(format!("前端热更检查跳过: {}", e)),
-            }
+        if err_notes.iter().any(|s| s.starts_with("内容包")) {
+            self.record_error("content");
         }
-
-        // 3. Layer C: Best-effort signed plugin catalog refresh (never installs anything automatically!)
-        let _ = self.sync_plugin_catalog(app);
+        if self.sync_plugin_catalog(app).is_err() {
+            self.record_error("catalog");
+        }
 
         {
             let mut g = self.inner.lock().unwrap();
@@ -1051,12 +998,34 @@ impl HotUpdateRuntime {
         status
     }
 
+    fn download_failed(&self, epoch: u64, bundle: &str, url: &str, reason: &str) {
+        let host = reqwest::Url::parse(url).ok()
+            .and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_default();
+        let mut g = self.inner.lock().unwrap();
+        if g.epoch == epoch {
+            self.send_event("hot_update_download_fail", bundle,
+                serde_json::json!({"source_host":host,"reason":reason}));
+            g.state.record(bundle, reason);
+            let _ = save_state_to(&self.root, &g.state);
+        }
+    }
+
     fn process_web_manifest(
         &self,
         manifest: &WebBundleManifest,
         app: Option<&AppHandle>,
+        epoch: u64,
+        key: &str,
     ) -> Result<(), String> {
         let native_ver = crate::updater::CURRENT_VERSION;
+        if self.disable_revoked(&manifest.disabled_versions) {
+            if let Some(app) = app { reload_webviews_after_hot_apply(app); }
+            return Ok(());
+        }
+        if manifest.disabled_versions.contains(&manifest.bundle_version) { return Ok(()); }
+        if diagnostics::version(&manifest.bundle_version) == "unknown" {
+            return Err("非法热更新版本".into());
+        }
         if !is_native_compatible(
             native_ver,
             &manifest.min_native_version,
@@ -1071,7 +1040,8 @@ impl HotUpdateRuntime {
 
         let (already_active, blacklisted) = {
             let g = self.inner.lock().unwrap();
-            let active = g.state.active_version.as_deref() == Some(manifest.bundle_version.as_str())
+            let active = g.epoch != epoch || g.boot.is_some()
+                || g.state.active_version.as_deref() == Some(manifest.bundle_version.as_str())
                 || g.staged_version.as_deref() == Some(manifest.bundle_version.as_str());
             let blocked = g.state.blacklisted_versions.contains(&manifest.bundle_version);
             (active, blocked)
@@ -1087,63 +1057,48 @@ impl HotUpdateRuntime {
             return Ok(());
         }
 
-        if manifest.size_bytes as usize > MAX_TAR_GZ_BYTES {
+        if manifest.size_bytes > MAX_TAR_GZ_BYTES as u64 {
             return Err("热更新包体积超过 12 MiB 安全限制".to_string());
         }
 
-        let mut urls = Vec::with_capacity(1 + manifest.fallback_urls.len());
-        urls.push(manifest.tar_gz_url.clone());
-        urls.extend(manifest.fallback_urls.clone());
-
-        let archive_bytes = Self::fetch_first_bytes(&urls, MAX_TAR_GZ_BYTES)?;
-        let actual_sha = crate::updater::sha256_hex(&archive_bytes);
-        if actual_sha != manifest.sha256.trim().to_ascii_lowercase() {
-            return Err("热更新包 SHA-256 校验不匹配".to_string());
-        }
-        verify_ed25519_strict(HOT_UPDATE_PUBKEY_HEX, &archive_bytes, &manifest.signature_hex)?;
-
-        let staging_dir = self
-            .root
-            .join("staging")
-            .join(sanitize_version_dir(&manifest.bundle_version));
-        extract_tar_gz_safely(&archive_bytes, &staging_dir)?;
-
-        let required = if manifest.required_files.is_empty() {
-            vec!["index.html".to_string(), "menu.html".to_string()]
-        } else {
-            manifest.required_files.clone()
-        };
-        for req in &required {
-            let rel = sanitize_archive_rel_path(req)?;
-            let p = staging_dir.join(rel);
-            let meta = fs::metadata(&p)
-                .map_err(|_| format!("热更新包缺少关键文件: {}", req))?;
-            if !meta.is_file() || meta.len() == 0 {
-                return Err(format!("热更新关键文件为空: {}", req));
-            }
-        }
-
-        let final_slot = slot_dir_for(&self.root, &manifest.bundle_version);
-        if let Some(parent) = final_slot.parent() {
-            fs::create_dir_all(parent).map_err(|e| format!("创建槽位目录失败: {}", e))?;
-        }
-        if final_slot.exists() {
-            let _ = fs::remove_dir_all(&final_slot);
-        }
-        fs::rename(&staging_dir, &final_slot)
-            .map_err(|e| format!("提交热更新槽位失败: {}", e))?;
-
-        // Mark pending so next boot uses it automatically (with 2-strike rollback guard)
+        let bundle = &manifest.bundle_version;
+        let archive_bytes = sources::archive(manifest, key, |url, reason| {
+            self.download_failed(epoch, bundle, url, reason);
+        })?;
         {
             let mut g = self.inner.lock().unwrap();
-            if g.state.pending_version.is_none() {
-                g.state.previous_good_version = g.state.active_version.clone();
+            if g.epoch != epoch || g.boot.is_some() { return Ok(()); }
+            let staging = self.root.join("staging");
+            let slots = self.root.join("slots");
+            if staging.is_symlink() || slots.is_symlink() { return Err("热更目录不能为链接".into()); }
+            let staging_dir = staging.join(bundle);
+            if let Err(e) = extract_tar_gz_safely(&archive_bytes, &staging_dir) {
+                let _ = fs::remove_dir_all(&staging_dir);
+                g.state.record(bundle, "unpack");
+                let _ = save_state_to(&self.root, &g.state);
+                return Err(e);
             }
-            g.state.pending_version = Some(manifest.bundle_version.clone());
-            g.state.active_native_version = Some(native_ver.to_string());
-            g.state.pending_boot_attempts = 0;
-            g.staged_version = Some(manifest.bundle_version.clone());
-            save_state_to(&self.root, &g.state)?;
+            let final_slot = slot_dir_for(&self.root, bundle);
+            if let Err(e) = gate::validate(&staging_dir, &manifest.required_files) {
+                let _ = fs::remove_dir_all(&staging_dir);
+                let _ = fs::remove_dir_all(&final_slot);
+                self.reject_candidate(&mut g, bundle);
+                return Err(e);
+            }
+            fs::create_dir_all(slots).map_err(|_| "创建槽位目录失败")?;
+            if final_slot.exists() {
+                fs::remove_dir_all(&final_slot).map_err(|_| "无法清理旧槽位")?;
+            }
+            fs::rename(&staging_dir, &final_slot).map_err(|_| "提交热更新槽位失败")?;
+            let mut next = g.state.clone();
+            next.web_channel = manifest.channel.clone();
+            next.previous_good_version = next.active_version.clone();
+            next.pending_version = Some(bundle.clone());
+            next.active_native_version = Some(native_ver.to_string());
+            next.pending_boot_attempts = 0;
+            save_state_to(&self.root, &next)?;
+            g.state = next;
+            g.staged_version = Some(bundle.clone());
             self.prune_old_slots(&g.state);
         }
 
@@ -1499,9 +1454,18 @@ pub fn start_background_hot_update_sync(app: AppHandle) {
 
 /// Reload main + companion webviews after live-activating a staged hot bundle.
 pub fn reload_webviews_after_hot_apply(app: &AppHandle) {
+    let rt = runtime();
+    rt.set_menu_ready(app, false);
+    rt.arm_watchdog(app);
     for label in ["main", "menu"] {
-        if let Some(win) = app.get_webview_window(label) {
-            let _ = win.eval("window.location.reload()");
+        match app.get_webview_window(label) {
+            Some(win) if win.reload().is_ok() => {}
+            None if label == "menu" => {}
+            _ => {
+                rt.record_error("reload");
+                app.request_restart();
+                return;
+            }
         }
     }
 }
@@ -1513,6 +1477,8 @@ mod tests {
     use flate2::write::GzEncoder;
     use flate2::Compression;
     use std::io::Write;
+
+    mod stability;
 
     fn make_test_keypair() -> (SigningKey, String) {
         let sk = SigningKey::from_bytes(&[7u8; 32]);
@@ -1618,7 +1584,7 @@ mod tests {
     }
 
     #[test]
-    fn boot_resolver_auto_rolls_back_after_two_unconfirmed_boots() {
+    fn boot_resolver_auto_rolls_back_after_one_unconfirmed_boot() {
         let root = std::env::temp_dir().join(format!("momoyu-rollback-test-{}", now_unix_secs()));
         let good_dir = slot_dir_for(&root, "0.4.1-hot.1");
         let bad_dir = slot_dir_for(&root, "0.4.1-hot.2");
@@ -1626,6 +1592,7 @@ mod tests {
         fs::create_dir_all(&bad_dir).unwrap();
         fs::write(good_dir.join("index.html"), b"good").unwrap();
         fs::write(bad_dir.join("index.html"), b"bad").unwrap();
+        fs::write(bad_dir.join("menu.html"), b"menu").unwrap();
 
         let init = HotUpdateState {
             active_version: Some("0.4.1-hot.1".to_string()),
@@ -1634,6 +1601,8 @@ mod tests {
             pending_version: Some("0.4.1-hot.2".to_string()),
             pending_boot_attempts: 0,
             blacklisted_versions: vec![],
+            incidents: vec![],
+            web_channel: Some(sources::channel()),
             content_pack_version: None,
         };
         save_state_to(&root, &init).unwrap();
@@ -1644,18 +1613,12 @@ mod tests {
         assert_eq!(p1.unwrap(), bad_dir);
         assert!(rb1.is_none());
 
-        // Boot 2: still unconfirmed, tries one last time (attempts -> 2)
         let (s2, p2, rb2) = resolve_boot_slot(&root, "0.4.1", true);
-        assert_eq!(s2.pending_boot_attempts, 2);
-        assert_eq!(p2.unwrap(), bad_dir);
-        assert!(rb2.is_none());
-
-        // Boot 3: hits MAX_BOOT_ATTEMPTS_BEFORE_ROLLBACK -> rolls back to good_dir and blacklists bad!
-        let (s3, p3, rb3) = resolve_boot_slot(&root, "0.4.1", true);
-        assert_eq!(rb3.as_deref(), Some("0.4.1-hot.2"));
-        assert_eq!(p3.unwrap(), good_dir);
-        assert!(s3.blacklisted_versions.contains(&"0.4.1-hot.2".to_string()));
-        assert_eq!(s3.active_version.as_deref(), Some("0.4.1-hot.1"));
+        assert_eq!(rb2.as_deref(), Some("0.4.1-hot.2"));
+        assert!(p2.is_none() && s2.active_version.is_none());
+        assert!(s2.blacklisted_versions.contains(&"0.4.1-hot.2".to_string()));
+        assert_eq!(s2.incidents.last().unwrap().reason, "boot_crash");
+        save_state_to(&root, &init).unwrap();
 
         // Native upgrade (0.4.1 -> 0.5.0) invalidates old hot slot automatically!
         let (s4, p4, _) = resolve_boot_slot(&root, "0.5.0", true);
@@ -1684,7 +1647,12 @@ mod tests {
             web_ota_allowed,
             active_dir: Arc::new(RwLock::new(None)),
             active_plugin_dirs: Arc::new(RwLock::new(HashMap::new())),
+            events: OnceLock::new(),
+            checking: Mutex::new(()),
             inner: Mutex::new(HotRuntimeInner {
+                boot: None,
+                menu_ready: false,
+                epoch: 0,
                 state: HotUpdateState::default(),
                 staged_version: None,
                 last_checked_at: None,
