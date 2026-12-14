@@ -304,8 +304,8 @@ body {
 
 .sq-float-heart {
   position: absolute;
-  right: 12px;
-  top: 14px;
+  right: 14px;
+  top: 26px;
   color: #ff8370;
   pointer-events: none;
   animation: sqHeartFloat 0.92s ease-out forwards;

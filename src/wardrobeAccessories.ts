@@ -1856,10 +1856,11 @@ export function drawAccessories2D(
 
   ctx.restore();
 
-  // 3) Desk-side seasonal prop (e.g. monday-coffee) — sits cleanly at right front corner without blocking paws
+  // 3) Desk-side seasonal prop (e.g. monday-coffee) — rests grounded on desk at right front beside keyboard, well below tail tip
   if (loadout.deskProp && peekP < 0.35) {
     ctx.save();
-    ctx.translate(head.x + 86 + purrShift * 0.25, neck.y + 40);
+    ctx.translate(head.x + 114 + purrShift * 0.2, neck.y + 122);
+    ctx.scale(1.22, 1.22);
     drawDeskProp2D(ctx, loadout.deskProp, timeSec);
     ctx.restore();
   }
@@ -2140,6 +2141,13 @@ function drawFace2D(ctx: CanvasRenderingContext2D, id: string, shiftX: number): 
       ctx.beginPath();
       traceRoundRectPath(ctx, lx, ly, lw, lh, 7.5);
       ctx.fill();
+      ctx.stroke();
+
+      // Ultra-fine warm gold rim accent so frames pop cleanly on black cats too
+      ctx.strokeStyle = 'rgba(232, 196, 108, 0.72)';
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      traceRoundRectPath(ctx, lx - 1, ly - 1, lw + 2, lh + 2, 8.2);
       ctx.stroke();
 
       // 45-degree cream diagonal highlight

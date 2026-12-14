@@ -475,7 +475,7 @@ export async function generateWeeklyReportBlob(opts: WeeklyReportOptions): Promi
   ctx.stroke();
   ctx.fillStyle = 'rgba(214, 78, 42, 0.88)';
   ctx.textAlign = 'center';
-  ctx.font = '800 10px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.font = '800 8.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   ctx.fillText('MOMOYU WEEKLY', 0, -18);
   ctx.font = '800 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   ctx.fillText((opts.stampText || '全勤陪敲').slice(0, 6), 0, 6);

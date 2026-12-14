@@ -333,7 +333,7 @@ export class CompanionSquareController {
             </div>
             <div class="cp-sq-drawer-foot">
               <button type="button" class="cp-btn" id="btn-sq-manage-close">关闭</button>
-              <button type="button" class="cp-btn danger" id="btn-sq-unpublish">从广场撤回（一键下架）</button>
+              <button type="button" class="cp-btn danger" id="btn-sq-unpublish">一键下架</button>
             </div>
           </div>
         </div>
