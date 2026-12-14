@@ -23,6 +23,11 @@ import {
   type AgentBubbleHeadwearTier,
   type AgentCompanionEvent,
 } from './agentCompanion';
+import {
+  DESKTOP_TOP_OVERLAY_SPECS,
+  computeDesktopTopOverlayNeeds,
+  type ActiveDesktopTopOverlay,
+} from './topOverlayLayout';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
 import { trackEvent } from './analytics/telemetry';
@@ -427,6 +432,7 @@ function advanceOnboardOnKey(): void {
   catsBtn?.classList.remove('hidden');
   friendsBtn?.classList.remove('hidden');
   if (dismissBtn) dismissBtn.textContent = '知道了';
+  onDesktopTopOverlayChange();
 }
 
 let atelierKeyBatchCount = 0;
@@ -563,6 +569,7 @@ function initFirstRunOnboarding(): void {
   const closeOnboard = (persist = true) => {
     onboardState = 'done';
     pill.classList.add('hidden');
+    onDesktopTopOverlayChange();
     if (onboardPermPollId !== null) {
       window.clearInterval(onboardPermPollId);
       onboardPermPollId = null;
@@ -602,6 +609,7 @@ function initFirstRunOnboarding(): void {
     friendsBtn?.classList.add('hidden');
     if (dismissBtn) dismissBtn.textContent = '稍后再说';
     pill.classList.remove('hidden');
+    onDesktopTopOverlayChange();
     if (onboardPermPollId === null) {
       onboardPermPollId = window.setInterval(async () => {
         try {
@@ -634,6 +642,7 @@ function initFirstRunOnboarding(): void {
     catsBtn?.classList.remove('hidden');
     friendsBtn?.classList.add('hidden');
     pill.classList.remove('hidden');
+    onDesktopTopOverlayChange();
   })();
 }
 try {
@@ -930,11 +939,45 @@ function persistKnittingState(force = false): void {
   }
 }
 
+function collectActiveDesktopTopOverlays(): ActiveDesktopTopOverlay[] {
+  const active: ActiveDesktopTopOverlay[] = [];
+  for (const spec of DESKTOP_TOP_OVERLAY_SPECS) {
+    const el = document.getElementById(spec.id);
+    if (!el || el.classList.contains('hidden')) continue;
+    const rawHeight = el.offsetHeight;
+    const rawTop = el.offsetTop;
+    active.push({
+      id: spec.id,
+      topPx: Math.max(spec.minTopPx, Number.isFinite(rawTop) && rawTop > 0 ? rawTop : 0),
+      heightPx: Math.max(spec.minHeightPx, Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 0),
+      minStageWidthLog: spec.minStageWidthLog,
+      interactive: spec.interactive,
+    });
+  }
+  return active;
+}
+
+function hasInteractiveDesktopTopOverlay(): boolean {
+  for (const spec of DESKTOP_TOP_OVERLAY_SPECS) {
+    if (!spec.interactive) continue;
+    const el = document.getElementById(spec.id);
+    if (el && !el.classList.contains('hidden')) return true;
+  }
+  return false;
+}
+
+function onDesktopTopOverlayChange(): void {
+  syncTopInteractiveBannerState();
+  scheduleAgentBubbleLayout();
+  requestAnimationFrame(() => syncWin7OverlayFn?.(false));
+}
+
 function syncTopInteractiveBannerState(): void {
   const toastOpen = Boolean(updateToastEl && !updateToastEl.classList.contains('hidden'));
   const santaBubbleOpen = Boolean(
     santaHatBubbleEl && !santaHatBubbleEl.classList.contains('hidden'),
   );
+  const topOverlayInteractive = hasInteractiveDesktopTopOverlay();
   if (toastOpen) {
     requestAnimationFrame(() => {
       const stillOpen = Boolean(updateToastEl && !updateToastEl.classList.contains('hidden'));
@@ -950,7 +993,9 @@ function syncTopInteractiveBannerState(): void {
   } else {
     void invoke('set_update_banner_open', { open: false, heightLog: 54 }).catch(() => {});
   }
-  void invoke('set_headroom_banner_open', { open: santaBubbleOpen }).catch(() => {});
+  void invoke('set_headroom_banner_open', {
+    open: santaBubbleOpen || topOverlayInteractive,
+  }).catch(() => {});
 }
 
 function shouldShowSantaHatBubble(): boolean {
@@ -2605,7 +2650,8 @@ function applyAgentBubbleStackPosition(): {
   neededHorizLog: number;
   visible: boolean;
 } {
-  if (!agentBubbleEl && !santaHatBubbleEl) {
+  const activeTopOverlays = collectActiveDesktopTopOverlays();
+  if (!agentBubbleEl && !santaHatBubbleEl && activeTopOverlays.length === 0) {
     return { neededHeadroomLog: 0, neededHorizLog: 0, visible: false };
   }
   const peek = currentPeekEdge;
@@ -2632,27 +2678,31 @@ function applyAgentBubbleStackPosition(): {
   const santaVisible = Boolean(
     santaHatBubbleEl && !santaHatBubbleEl.classList.contains('hidden'),
   );
-  const visible = agentVisible || santaVisible;
+  const agentOrSantaVisible = agentVisible || santaVisible;
   const agentH = agentVisible && agentBubbleEl ? agentBubbleEl.offsetHeight : 0;
   const santaH = santaVisible && santaHatBubbleEl ? santaHatBubbleEl.offsetHeight : 0;
   const santaTailPx = santaVisible && !agentVisible ? 6 : 0;
   const stackGap = agentVisible && santaVisible ? 6 : 0;
   const totalStackH = agentH + stackGap + santaH + santaTailPx;
   const topMargin = 6;
-  const neededHeadroomLog = visible
-    ? Math.max(0, Math.ceil(totalStackH - anchor.builtInHeadroomPx))
-    : 0;
   const handoverActive = Boolean(document.documentElement.style.getPropertyValue('--pet-stage-w'));
-  const neededHorizLog =
-    visible && !handoverActive
-      ? Math.max(0, Math.ceil(MIN_BUBBLE_STAGE_W_LOG - stageW))
-      : 0;
+
+  const overlayNeeds = computeDesktopTopOverlayNeeds({
+    stageWidth: stageW,
+    builtInHeadroomPx: anchor.builtInHeadroomPx,
+    agentStackHeightPx: totalStackH,
+    hasAgentOrSanta: agentOrSantaVisible,
+    santaInteractive: santaVisible,
+    handoverActive,
+    minAgentStageWidthLog: MIN_BUBBLE_STAGE_W_LOG,
+    activeTopOverlays,
+  });
 
   // Clamp bottom against the actual window height so even when parked at the top bezel of the
   // monitor (where native headroom expansion clamps to work_area.top), the top pill never clips.
   const effectiveWinH = Math.max(stageH, window.innerHeight, stageH + appliedBubbleHeadroomLog);
   const maxSafeBottom = Math.max(0, Math.floor(effectiveWinH - totalStackH - topMargin));
-  const baseBottom = visible
+  const baseBottom = agentOrSantaVisible
     ? Math.min(anchor.desiredBottomPx, maxSafeBottom)
     : anchor.desiredBottomPx;
   if (agentBubbleEl) {
@@ -2664,7 +2714,11 @@ function applyAgentBubbleStackPosition(): {
     santaHatBubbleEl.style.setProperty('--santa-bubble-bottom', `${santaBottom}px`);
   }
 
-  return { neededHeadroomLog, neededHorizLog, visible };
+  return {
+    neededHeadroomLog: overlayNeeds.neededHeadroomLog,
+    neededHorizLog: overlayNeeds.neededHorizLog,
+    visible: overlayNeeds.visible,
+  };
 }
 
 function flushBubbleHeadroomRequest(req: BubbleHeadroomRequest): void {
@@ -5026,7 +5080,7 @@ async function bootstrap(): Promise<void> {
         else engine?.onKeyUp(vk);
       });
         const isInsideOverlayUi = (target: EventTarget | null): boolean =>
-        Boolean(target instanceof HTMLElement && target.closest('#update-toast, #cafe-top-bar, #momoyu-dev-studio, #momoyu-onboard-pill, #momoyu-away-note, #momoyu-mail-envelope'));
+        Boolean(target instanceof HTMLElement && target.closest('#update-toast, #cafe-top-bar, #momoyu-dev-studio, #momoyu-onboard-pill, #momoyu-away-note, #momoyu-mail-envelope, #momoyu-gift-pill, #momoyu-drop-popover'));
       window.addEventListener('pointermove', (e) => {
         if (cafeModeActive || isInsideOverlayUi(e.target)) return;
         friendStageCtrl?.onPointerMove(e.clientX, e.clientY);
@@ -5287,6 +5341,9 @@ async function bootstrap(): Promise<void> {
         onDropHoverChange: (hovering) => {
           if (hovering) engine?.triggerCuriousDemo(2400);
         },
+        onOverlayVisibilityChange: () => {
+          onDesktopTopOverlayChange();
+        },
         onCatHappy: () => {
           engine?.triggerHappyDemo(2200);
         },
@@ -5347,6 +5404,9 @@ async function bootstrap(): Promise<void> {
         onOpenPluginWithDrop: () => {},
         onDropHoverChange: (hovering) => {
           if (hovering) engine?.triggerCuriousDemo(2400);
+        },
+        onOverlayVisibilityChange: () => {
+          onDesktopTopOverlayChange();
         },
         onCatHappy: () => {
           engine?.triggerHappyDemo(2200);
@@ -6362,6 +6422,9 @@ async function bootstrap(): Promise<void> {
       if (hovering) {
         engine?.triggerCuriousDemo(2400);
       }
+    },
+    onOverlayVisibilityChange: () => {
+      onDesktopTopOverlayChange();
     },
     onCatHappy: () => {
       engine?.triggerHappyDemo(2200);

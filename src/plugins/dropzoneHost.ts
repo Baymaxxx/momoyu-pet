@@ -248,6 +248,7 @@ export interface DesktopDropzoneGiftController {
 export async function initDesktopDropzoneAndGiftHost(opts: {
   onOpenPluginWithDrop: (job: PendingDropJob) => void;
   onDropHoverChange?: (hovering: boolean) => void;
+  onOverlayVisibilityChange?: () => void;
   onCatHappy?: () => void;
   onGiftOpened?: (label: string) => void;
   isMuted?: () => boolean;
@@ -286,8 +287,15 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
     }
   };
 
+  const notifyOverlayChange = () => {
+    opts.onOverlayVisibilityChange?.();
+  };
+
   const syncCornerPinVisibility = () => {
-    if (!cornerPinEl) return;
+    if (!cornerPinEl) {
+      notifyOverlayChange();
+      return;
+    }
     const yieldToOther =
       Boolean(activeBatch) ||
       Boolean(giftPillEl && !giftPillEl.classList.contains('hidden')) ||
@@ -295,10 +303,12 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
       Boolean(dropHoverHintEl && !dropHoverHintEl.classList.contains('hidden'));
     if (!cornerPinText || yieldToOther) {
       cornerPinEl.classList.add('hidden');
+      notifyOverlayChange();
       return;
     }
     cornerPinEl.textContent = cornerPinText;
     cornerPinEl.classList.remove('hidden');
+    notifyOverlayChange();
   };
 
   cornerPinText = readCornerPinText();
@@ -351,6 +361,7 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
       )
       .join('');
     dropPopoverEl.classList.remove('hidden');
+    notifyOverlayChange();
     // Keep wide-open sparkling expectant eyes while waiting for user's drop action click
     opts.onDropHoverChange?.(true);
     playWarmAtelierSound('boop', opts.isMuted?.());
@@ -366,6 +377,7 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
         activeBatch = null;
         dropPopoverEl.classList.add('hidden');
         dropActionsEl.innerHTML = '';
+        syncCornerPinVisibility();
 
         if (!batchSnapshot || actId === 'cancel') {
           if (batchSnapshot) {
@@ -477,6 +489,7 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
       if (giftTextEl) giftTextEl.textContent = label;
       giftOpenBtn.classList.add('hidden');
       giftPillEl?.classList.add('is-revealed');
+      notifyOverlayChange();
       opts.onGiftOpened?.(label);
 
       if (giftAutoHideTimer !== null) window.clearTimeout(giftAutoHideTimer);

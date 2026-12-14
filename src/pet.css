@@ -1984,7 +1984,8 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  max-width: calc(100vw - 14px);
+  box-sizing: border-box;
+  max-width: min(268px, calc(100vw - 12px));
   padding: 8px 12px;
   border-radius: 15px;
   background: rgba(250, 246, 239, 0.96);
@@ -2012,6 +2013,8 @@ html.win7-ulw-mode .santa-hat-bubble::after {
 
 .momoyu-onboard-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 6px;
 }
@@ -2024,6 +2027,8 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   padding: 3px 10px;
   font-size: 11px;
   font-weight: 650;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
@@ -2043,6 +2048,7 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   left: 50%;
   top: 4px;
   transform: translateX(-50%) translateY(-3px);
+  box-sizing: border-box;
   max-width: calc(100vw - 12px);
   appearance: none;
   display: inline-flex;
@@ -2059,6 +2065,8 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   z-index: 42;
   cursor: pointer;
   opacity: 0;
@@ -2171,9 +2179,10 @@ html.win7-ulw-mode .santa-hat-bubble::after {
 .momoyu-gift-pill {
   position: fixed;
   top: 10px;
-  left: calc(50% + 12px);
+  left: 50%;
   transform: translateX(-50%);
-  max-width: 248px;
+  box-sizing: border-box;
+  max-width: min(248px, calc(100vw - 8px));
   height: 38px;
   padding: 0 8px 0 10px;
   border-radius: 999px;
@@ -2206,6 +2215,8 @@ html.win7-ulw-mode .santa-hat-bubble::after {
 }
 
 .momoyu-gift-text {
+  min-width: 0;
+  flex: 0 1 auto;
   font-size: 12.5px;
   font-weight: 650;
   line-height: 1;
@@ -2217,6 +2228,54 @@ html.win7-ulw-mode .santa-hat-bubble::after {
 .momoyu-gift-pill.is-revealed .momoyu-gift-text {
   max-width: 186px;
   color: #b84417;
+}
+
+/* Fallback if the window cannot expand horizontally (e.g. clamped bezel or ultra-tiny preview) */
+@media (max-width: 230px) {
+  .momoyu-gift-pill {
+    top: 6px;
+    height: 32px;
+    padding: 0 6px 0 7px;
+    gap: 4px;
+    max-width: calc(100vw - 6px);
+  }
+
+  .momoyu-gift-ic {
+    width: 16px;
+    height: 16px;
+  }
+
+  .momoyu-gift-ic svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .momoyu-gift-text {
+    font-size: 11px;
+  }
+
+  .momoyu-gift-open-btn {
+    height: 22px;
+    padding: 0 8px;
+    font-size: 10.5px;
+  }
+
+  .momoyu-gift-close-btn {
+    width: 16px;
+    height: 16px;
+    font-size: 13px;
+  }
+
+  .momoyu-onboard-pill {
+    padding: 6px 8px;
+    font-size: 10.5px;
+    gap: 5px;
+  }
+
+  .momoyu-onboard-btn {
+    padding: 2.5px 8px;
+    font-size: 10.5px;
+  }
 }
 
 .momoyu-gift-open-btn {
@@ -2434,6 +2493,8 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   top: 10px;
   left: 50%;
   transform: translateX(-50%);
+  box-sizing: border-box;
+  max-width: calc(100vw - 12px);
   height: 30px;
   padding: 0 13px;
   border-radius: 999px;
@@ -2446,6 +2507,8 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   display: inline-flex;
   align-items: center;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   pointer-events: none;
   z-index: 9690;
 }
@@ -2459,7 +2522,8 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   top: 6px;
   left: 50%;
   transform: translateX(-50%);
-  width: 296px;
+  box-sizing: border-box;
+  width: min(296px, calc(100vw - 12px));
   max-width: calc(100vw - 12px);
   max-height: 76px;
   padding: 6px 10px 7px;
