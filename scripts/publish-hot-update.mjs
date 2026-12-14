@@ -6,7 +6,9 @@
  *   # Layer A（纯数据内容包 + 百宝箱签名目录）
  *   node scripts/publish-hot-update.mjs --content-only
  *   # Layer B（全量自包含核心前端热修整包 — 硬禁止 --delta-baseline 裁剪）
- *   node scripts/publish-hot-update.mjs --bundle-version 0.6.2-hot.2 --min-native 0.6.2 --max-native 0.6.2 --notes "全量修复包"
+ *   node scripts/publish-hot-update.mjs --bundle-version 0.6.3-hot.1 --min-native 0.6.2 --max-native 0.6.3 --primary edgeone
+ *   node scripts/publish-hot-update.mjs --promote-canary
+ *   node scripts/publish-hot-update.mjs --channel stable --disable-versions 0.6.3-hot.1
  *   # Layer C（按需签名 OTA 插件包，如新增热更新玩法）
  *   node scripts/publish-hot-update.mjs --content-only --plugin-id travel-frog --plugin-dir dist-plugin-travel --plugin-version 1.1.0 --plugin-name "旅行小背包" --plugin-subtitle "给猫收拾行囊出门寄明信片"
  *
@@ -19,11 +21,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { gzipSync, gunzipSync } from 'node:zlib';
+import { parseAst } from 'rollup/parseAst';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..');
-const outDir = path.join(repoRoot, 'dist-hot-update');
+const outDir = path.resolve(process.env.MOMOYU_HOT_OUTPUT_DIR || path.join(repoRoot, 'dist-hot-update'));
 const keyDir = path.join(os.homedir(), '.config', 'momoyu-hot-update');
 const privPath = process.env.MOMOYU_HOT_PRIVKEY || path.join(keyDir, 'ed25519-private.pem');
 
@@ -35,6 +39,10 @@ export const FORBIDDEN_DELTA_CODE_EXTS = new Set(['.html', '.htm', '.js', '.mjs'
 
 export function parseArgs(argv) {
   const opts = {
+    channel: 'canary',
+    primary: 'edgeone',
+    promoteCanary: false,
+    disabledVersions: [],
     contentOnly: false,
     bundleVersion: '',
     minNative: '0.4.1',
@@ -53,7 +61,16 @@ export function parseArgs(argv) {
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
-    if (a === '--content-only') opts.contentOnly = true;
+    if (!['--promote-canary', '--content-only', '--delta-baseline'].includes(a) &&
+        (!argv[i + 1]?.trim() || argv[i + 1].startsWith('--'))) {
+      throw new Error(`参数缺少值 ${a}`);
+    }
+    if (a === '--channel') opts.channel = argv[++i];
+    else if (a === '--primary') opts.primary = argv[++i];
+    else if (a === '--promote-canary') opts.promoteCanary = true;
+    else if (a === '--disable-versions') {
+      opts.disabledVersions = [...new Set((argv[++i] || '').split(',').map(v => v.trim()))];
+    } else if (a === '--content-only') opts.contentOnly = true;
     else if (a === '--bundle-version') opts.bundleVersion = argv[++i] || '';
     else if (a === '--min-native') opts.minNative = argv[++i] || opts.minNative;
     else if (a === '--max-native') opts.maxNative = argv[++i] || opts.maxNative;
@@ -68,8 +85,24 @@ export function parseArgs(argv) {
     else if (a === '--plugin-subtitle') opts.pluginSubtitle = argv[++i] || '';
     else if (a === '--plugin-badge') opts.pluginBadge = argv[++i] || opts.pluginBadge;
     else if (a === '--plugin-icon') opts.pluginIcon = argv[++i] || opts.pluginIcon;
+    else throw new Error(`未知参数 ${a}`);
+  }
+  if (!['canary', 'stable'].includes(opts.channel)) throw new Error('无效 --channel');
+  if (!['edgeone', 'shanghai'].includes(opts.primary)) throw new Error('无效 --primary');
+  if (opts.promoteCanary && argv.length !== 1) throw new Error('--promote-canary 必须单独使用');
+  if (opts.contentOnly && (opts.bundleVersion || opts.disabledVersions.length)) {
+    throw new Error('--content-only 不允许同时修改 Layer B');
+  }
+  for (const version of [...opts.disabledVersions, ...(opts.bundleVersion ? [opts.bundleVersion] : [])]) {
+    validateVersion(version);
   }
   return opts;
+}
+
+function validateVersion(version) {
+  if (typeof version !== 'string' || !/^[a-zA-Z0-9][\w.-]{0,47}$/.test(version) || version.endsWith('.')) {
+    throw new Error(`非法版本号 ${version}`);
+  }
 }
 
 /**
@@ -110,26 +143,51 @@ export function extractStaticReferences(relPath, content) {
   const refs = new Set();
 
   if (ext === '.html' || ext === '.htm') {
-    const attrRe = /(?:src|href)\s*=\s*["']([^"']+)["']/gi;
+    const attrRe = /\b(?:src|href)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi;
     let m;
     while ((m = attrRe.exec(content)) !== null) {
-      const target = normalizeRefPath(baseDir, m[1]);
+      const target = normalizeRefPath(baseDir, m[1] ?? m[2] ?? m[3]);
       if (target) refs.add(target);
+    }
+    for (const [, code] of content.matchAll(/<script\b[^>]*type=["']module["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+      if (code.trim()) for (const ref of extractStaticReferences(relPath + '.js', code)) refs.add(ref);
     }
   } else if (ext === '.js' || ext === '.mjs' || ext === '.cjs') {
-    // 1. Static/dynamic relative imports & re-exports (from "./x.js", import("./x.js"), import "./x.js")
-    const relImportRe =
-      /(?:from\s*|import\s*\(\s*|import\s*)["'](\.\.?\/[^"'`\s?#]+?\.(?:js|mjs|cjs|css|json|wasm|webp|png|jpg|jpeg|svg|mp3|wav|ogg|glb|bcmap)(?:[?#][^"'`\s]*)?)["']/g;
-    let m;
-    while ((m = relImportRe.exec(content)) !== null) {
-      const target = normalizeRefPath(baseDir, m[1]);
-      if (target) refs.add(target);
+    // Parse actual imports (including comments, re-exports and literal templates).
+    const stack = [parseAst(content)];
+    while (stack.length) {
+      const node = stack.pop();
+      if (['ImportDeclaration', 'ImportExpression', 'ExportNamedDeclaration', 'ExportAllDeclaration'].includes(node.type)) {
+        const source = node.source;
+        const value = source?.type === 'TemplateLiteral' && !source.expressions.length
+          ? source.quasis[0].value.cooked : source?.value;
+        if (typeof value === 'string') {
+          if (!/^\.{0,2}\/(?!\/)/.test(value)) throw new Error(`${relPath} 非包内模块引用 ${value}`);
+          const target = normalizeRefPath(baseDir, value);
+          if (target) refs.add(target);
+        }
+      }
+      if (node.type === 'NewExpression' && node.callee.name === 'URL' &&
+          node.arguments[1]?.object?.type === 'MetaProperty' &&
+          typeof node.arguments[0]?.value === 'string') {
+        const target = normalizeRefPath(baseDir, node.arguments[0].value);
+        if (target && !target.endsWith('/')) refs.add(target);
+      }
+      for (const child of Object.values(node)) {
+        if (Array.isArray(child)) {
+          for (const item of child) if (item?.type) stack.push(item);
+        } else if (child?.type) stack.push(child);
+      }
     }
 
-    // 2. Flat Vite assets/* string literals (covers __vite__mapDeps arrays, modulepreload & asset URLs)
+    // 2. Vite assets/* string literals (covers __vite__mapDeps arrays, modulepreload & asset URLs)
+    let m;
     const viteAssetRe =
-      /["'](\/?assets\/[^/"'`\s?#]+?\.(?:js|mjs|cjs|css|json|wasm|webp|png|jpg|jpeg|svg|mp3|wav|ogg|glb|bcmap)(?:[?#][^"'`\s]*)?)["']/g;
+      /["'](\/?assets\/[^"'`\s?#]+?\.(?:js|mjs|cjs|css|json|wasm|webp|png|jpg|jpeg|svg|mp3|wav|ogg|glb|bcmap)(?:[?#][^"'`\s]*)?)["']/g;
     while ((m = viteAssetRe.exec(content)) !== null) {
+      // The public Chanke renderer also lists upstream optional skins. Check
+      // those against the shipped catalogue below, including computed URLs.
+      if (relPath === 'chanke/renderer.js' && m[1] === 'assets/special/beagle-atlas.png') continue;
       const target = normalizeRefPath('', m[1].replace(/^\/+/, ''));
       if (target) refs.add(target);
     }
@@ -142,7 +200,7 @@ export function extractStaticReferences(relPath, content) {
       if (target) refs.add(target);
     }
   } else if (ext === '.css') {
-    const cssUrlRe = /url\(\s*["']?([^"')]+)["']?\s*\)/gi;
+    const cssUrlRe = /(?:url\(\s*["']?|@import\s*["'])([^"')]+)/gi;
     let m;
     while ((m = cssUrlRe.exec(content)) !== null) {
       const target = normalizeRefPath(baseDir, m[1]);
@@ -165,6 +223,7 @@ export function validateBundleClosure(bundleDir, requiredFiles = ['index.html', 
   }
 
   const fileMap = new Map();
+  const caseFolded = new Set();
   let totalBytes = 0;
 
   const walk = (rel = '') => {
@@ -175,16 +234,19 @@ export function validateBundleClosure(bundleDir, requiredFiles = ['index.html', 
       if (ent.isSymbolicLink()) {
         throw new Error(`安全阻断：热更新包包含符号链接 ${nextRel}`);
       }
-      if (nextRel.includes('\\') || nextRel.includes(':') || nextRel.split('/').includes('..')) {
+      if (/[\\:\x00-\x1f<>"|?*]/.test(ent.name) || /[. ]$/.test(ent.name) || ent.name.trim() !== ent.name ||
+          /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(ent.name) || caseFolded.has(nextRel.toLowerCase())) {
         throw new Error(`安全阻断：热更新包包含非法路径 ${nextRel}`);
       }
+      caseFolded.add(nextRel.toLowerCase());
       if (ent.isDirectory()) {
         walk(nextRel);
       } else if (ent.isFile()) {
         const st = fs.statSync(full);
+        if (st.nlink > 1) throw new Error(`安全阻断：热更新包包含硬链接 ${nextRel}`);
         fileMap.set(nextRel, { full, size: st.size });
         totalBytes += st.size;
-      }
+      } else throw new Error(`安全阻断：热更新包包含特殊文件 ${nextRel}`);
     }
   };
   walk();
@@ -215,9 +277,19 @@ export function validateBundleClosure(bundleDir, requiredFiles = ['index.html', 
   let checkedRefs = 0;
   for (const [rel, meta] of fileMap.entries()) {
     const ext = path.posix.extname(rel).toLowerCase();
-    if (!FORBIDDEN_DELTA_CODE_EXTS.has(ext)) continue;
+    if (!FORBIDDEN_DELTA_CODE_EXTS.has(ext) && rel !== 'chanke/skins.json') continue;
     const text = fs.readFileSync(meta.full, 'utf8');
     const refs = extractStaticReferences(rel, text);
+    if (rel === 'chanke/renderer.js') refs.push('chanke/skins.json');
+    if (rel === 'chanke/skins.json') {
+      for (const { skin } of JSON.parse(text)) {
+        const style = skin?.renderStyle;
+        if (style === 'beagle') refs.push('assets/special/beagle-atlas.png');
+        if (style === 'damiao' || style === 'naimi') {
+          refs.push(`assets/special/${style}.png`, `assets/special/${style}-body.png`);
+        }
+      }
+    }
     for (const target of refs) {
       checkedRefs += 1;
       if (!fileMap.has(target)) {
@@ -252,7 +324,9 @@ export function validateTarGzArchive(tarPath, expectedFiles) {
       `安全阻断：热更新压缩包 ${(tarBytes.length / (1024 * 1024)).toFixed(2)} MiB 超过 Rust 12 MiB 上限`,
     );
   }
-  const listing = execFileSync('tar', ['-tzf', tarPath], { encoding: 'utf8' });
+  // The native decoder caps the entire tar stream including headers and padding.
+  const raw = gunzipSync(tarBytes, { maxOutputLength: MAX_EXTRACTED_TOTAL_BYTES });
+  const listing = execFileSync('tar', ['-tf', '-'], { input: raw, encoding: 'utf8' });
   const archiveFiles = new Set(
     listing
       .split(/\r?\n/)
@@ -260,7 +334,7 @@ export function validateTarGzArchive(tarPath, expectedFiles) {
       .filter((line) => line && !line.endsWith('/')),
   );
   const missingInTar = expectedFiles.filter((f) => !archiveFiles.has(f));
-  if (missingInTar.length > 0) {
+  if (missingInTar.length > 0 || archiveFiles.size !== expectedFiles.length) {
     throw new Error(
       `归档完整性校验失败：tar.gz 缺失 ${missingInTar.length} 个文件（示例：${missingInTar.slice(0, 5).join(', ')}）`,
     );
@@ -286,11 +360,167 @@ function signEnvelope(privateKey, payloadObj) {
   };
 }
 
+const sources = {
+  edgeone: 'https://lingjidan.cn/hot-update/',
+  shanghai: 'https://www.dianmm.site/momoyu/hot-update/',
+};
+const requiredFiles = ['index.html', 'menu.html'];
+const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+
+function verifySignature(key, bytes, hex) {
+  if (key.asymmetricKeyType !== 'ed25519' || !/^[a-f0-9]{128}$/i.test(hex) ||
+      !crypto.verify(null, bytes, key, Buffer.from(hex, 'hex'))) {
+    throw new Error('Ed25519 验签失败');
+  }
+}
+
+export function verifyManifest(raw, publicKey) {
+  const envelope = JSON.parse(raw);
+  if (envelope.schemaVersion !== 1) throw new Error('清单 schemaVersion 不兼容');
+  const bytes = Buffer.from(envelope.payloadBase64, 'base64');
+  // Buffer.from silently accepts junk that the Rust STANDARD decoder rejects.
+  if (bytes.toString('base64') !== envelope.payloadBase64) throw new Error('清单 Base64 编码无效');
+  verifySignature(publicKey, bytes, envelope.signatureHex);
+  const payload = JSON.parse(bytes);
+  validateVersion(payload.bundleVersion);
+  if (typeof payload.minNativeVersion !== 'string' ||
+      (payload.maxNativeVersion != null && typeof payload.maxNativeVersion !== 'string') ||
+      !Array.isArray(payload.requiredFiles) || !requiredFiles.every(file => payload.requiredFiles.includes(file)) ||
+      !payload.requiredFiles.every(file => typeof file === 'string')) {
+    throw new Error('清单版本或入口不兼容');
+  }
+  if (payload.disabledVersions !== undefined) {
+    if (!Array.isArray(payload.disabledVersions)) throw new Error('无效 disabledVersions');
+    payload.disabledVersions.forEach(validateVersion);
+  }
+  if (payload.tarGzUrl) {
+    const name = archiveName(payload);
+    const urls = Object.values(sources).map(base => base + name);
+    if (!/^[a-f0-9]{128}$/i.test(payload.signatureHex) || !Array.isArray(payload.fallbackUrls) ||
+        JSON.stringify([payload.tarGzUrl, ...payload.fallbackUrls].sort()) !== JSON.stringify(urls.sort()) ||
+        !Number.isSafeInteger(payload.sizeBytes) || payload.sizeBytes < 1 || payload.sizeBytes > MAX_TAR_GZ_BYTES ||
+        !/^[a-f0-9]{64}$/.test(payload.sha256) || payload.disabledVersions?.includes(payload.bundleVersion)) {
+      throw new Error('清单下载信息不合法或已熔断');
+    }
+  } else if (payload.tarGzUrl !== '' || payload.sizeBytes !== 0 || payload.sha256 !== '' || payload.signatureHex !== '') {
+    throw new Error('无效空包清单');
+  }
+  return payload;
+}
+
+export function verifyArchive(bytes, payload, publicKey) {
+  if (bytes.length !== payload.sizeBytes || sha256(bytes) !== payload.sha256) {
+    throw new Error('归档长度或 SHA-256 不匹配');
+  }
+  verifySignature(publicKey, bytes, payload.signatureHex);
+}
+
+function archiveName(payload) {
+  // Also accept the existing v0.6.2/v0.6.3 filename for emergency disable.
+  const prefix = 'momoyu-web-' + payload.bundleVersion;
+  if (payload.tarGzUrl.endsWith('/' + prefix + '.tar.gz')) return prefix + '.tar.gz';
+  return prefix + '-' + payload.sha256.slice(0, 16) + '.tar.gz';
+}
+
+function atomicWrite(dest, data) {
+  const tmp = dest + '.' + crypto.randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(tmp, data, { flag: 'wx' });
+    fs.renameSync(tmp, dest);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+// Keep A/C untouched during a web rollout. Channels share immutable archives only.
+export function publishWeb(opts, privateKey, dir = outDir, dist = path.join(repoRoot, 'dist')) {
+  assertNoDeltaBaselineForWebBundle(opts);
+  if (privateKey.asymmetricKeyType !== 'ed25519') throw new Error('需要 Ed25519 密钥');
+  const publicKey = crypto.createPublicKey(privateKey);
+  fs.mkdirSync(dir, { recursive: true });
+  const canary = path.join(dir, 'manifest-canary.json');
+  const stable = path.join(dir, 'manifest.json');
+  const dest = opts.channel === 'stable' ? stable : canary;
+  const previousDisabled = file => fs.existsSync(file)
+    ? verifyManifest(fs.readFileSync(file), publicKey).disabledVersions || [] : [];
+  if (opts.promoteCanary) {
+    const raw = fs.readFileSync(canary);
+    const payload = verifyManifest(raw, publicKey);
+    if (!payload.tarGzUrl) throw new Error('禁止晋升空包清单');
+    if (previousDisabled(stable).some(v => !payload.disabledVersions?.includes(v))) {
+      throw new Error('禁止晋升遗漏 stable 熔断记录的清单');
+    }
+    const bytes = fs.readFileSync(path.join(dir, archiveName(payload)));
+    verifyArchive(bytes, payload, publicKey);
+    atomicWrite(stable, raw);
+    console.log('[OK] Canary 已复验签名及 SHA-256，原样晋升 manifest.json');
+    return;
+  }
+
+  let payload;
+  if (!opts.bundleVersion) {
+    if (!opts.disabledVersions.length) throw new Error('请指定 --bundle-version 或 --disable-versions');
+    payload = verifyManifest(fs.readFileSync(dest), publicKey);
+    payload.disabledVersions = [...new Set([...(payload.disabledVersions || []), ...opts.disabledVersions])];
+    // Old clients ignore the list. Stop offering a disabled download to them too.
+    if (payload.disabledVersions.includes(payload.bundleVersion)) {
+      Object.assign(payload, { tarGzUrl: '', fallbackUrls: [], signatureHex: '', sha256: '', sizeBytes: 0 });
+    }
+  } else {
+    const disabledVersions = [...new Set([
+      ...previousDisabled(stable), ...(dest === canary ? previousDisabled(canary) : []), ...opts.disabledVersions,
+    ])];
+    if (disabledVersions.includes(opts.bundleVersion)) throw new Error('禁止签发已熔断版本');
+    const closure = validateBundleClosure(dist, requiredFiles);
+    console.log('[OK] 全量闭合', closure.fileCount, '文件', closure.totalBytes, 'B', closure.checkedRefs, '引用，0 缺失');
+    const raw = execFileSync('tar', ['--format=ustar', '-cf', '-', '-C', dist, '.'], {
+      env: { ...process.env, COPYFILE_DISABLE: '1' },
+      maxBuffer: MAX_EXTRACTED_TOTAL_BYTES,
+    });
+    const bytes = gzipSync(raw, { level: 9 });
+    const digest = sha256(bytes);
+    const name = 'momoyu-web-' + opts.bundleVersion + '-' + digest.slice(0, 16) + '.tar.gz';
+    const tarPath = path.join(dir, name);
+    const tmp = tarPath + '.' + crypto.randomUUID() + '.tmp';
+    try {
+      fs.writeFileSync(tmp, bytes, { flag: 'wx' });
+      validateTarGzArchive(tmp, closure.files);
+      if (fs.existsSync(tarPath)) {
+        if (!fs.readFileSync(tarPath).equals(bytes)) throw new Error('归档文件名冲突');
+      } else {
+        fs.renameSync(tmp, tarPath);
+      }
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+    payload = {
+      bundleVersion: opts.bundleVersion,
+      minNativeVersion: opts.minNative,
+      maxNativeVersion: opts.maxNative,
+      tarGzUrl: sources[opts.primary] + name,
+      fallbackUrls: [sources[opts.primary === 'edgeone' ? 'shanghai' : 'edgeone'] + name],
+      sha256: digest,
+      sizeBytes: bytes.length,
+      signatureHex: crypto.sign(null, bytes, privateKey).toString('hex'),
+      notes: opts.notes,
+      requiredFiles,
+      ...(disabledVersions.length ? { disabledVersions } : {}),
+    };
+    console.log('[OK]', name, bytes.length, 'B');
+  }
+  const raw = JSON.stringify(signEnvelope(privateKey, payload), null, 2) + '\n';
+  verifyManifest(raw, publicKey);
+  atomicWrite(dest, raw);
+  console.log('[OK] 已签发', path.basename(dest));
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   assertNoDeltaBaselineForWebBundle(opts);
 
   const privateKey = loadPrivateKey();
+  if (!opts.contentOnly && !opts.pluginId) return publishWeb(opts, privateKey);
+  if (opts.bundleVersion || opts.disabledVersions.length) throw new Error('请分开签发 Layer B 和插件');
   fs.mkdirSync(outDir, { recursive: true });
 
   const nowIso = new Date().toISOString();
@@ -361,63 +591,6 @@ function main() {
   );
   console.log(`[OK] 已生成签名内容包 content-pack.json (packVersion=${packVersion})`);
 
-  // Layer B: Core Frontend Signed Web Bundle OTA (Direct Download Mac / Win only — ALWAYS full self-contained dist/)
-  let manifestPayload;
-  if (opts.contentOnly || !opts.bundleVersion) {
-    manifestPayload = {
-      bundleVersion: opts.minNative,
-      minNativeVersion: opts.minNative,
-      maxNativeVersion: opts.maxNative,
-      tarGzUrl: '',
-      fallbackUrls: [],
-      sha256: '',
-      sizeBytes: 0,
-      signatureHex: '',
-      notes: '当前为基线版本，暂无增量核心热修包',
-      requiredFiles: ['index.html', 'menu.html'],
-    };
-    console.log(`[OK] 已生成基线清单 manifest.json (minNative=${opts.minNative})`);
-  } else {
-    const distDir = path.join(repoRoot, 'dist');
-    const requiredFiles = ['index.html', 'menu.html'];
-    const closure = validateBundleClosure(distDir, requiredFiles);
-    console.log(
-      `[OK] 静态引用闭合校验通过：${closure.fileCount} 文件 / ${(closure.totalBytes / (1024 * 1024)).toFixed(2)} MiB / 核验 ${closure.checkedRefs} 条静态引用 (0 缺失)`,
-    );
-
-    const tarName = `momoyu-web-${opts.bundleVersion}.tar.gz`;
-    const tarPath = path.join(outDir, tarName);
-    execFileSync('tar', ['--format=ustar', '-czf', tarPath, '-C', distDir, '.'], {
-      env: { ...process.env, COPYFILE_DISABLE: '1' },
-      stdio: 'inherit',
-    });
-
-    const { tarBytes, archiveFileCount } = validateTarGzArchive(tarPath, closure.files);
-    const sha256 = crypto.createHash('sha256').update(tarBytes).digest('hex');
-    const tarSigHex = crypto.sign(null, tarBytes, privateKey).toString('hex');
-
-    manifestPayload = {
-      bundleVersion: opts.bundleVersion,
-      minNativeVersion: opts.minNative,
-      maxNativeVersion: opts.maxNative,
-      tarGzUrl: `https://www.dianmm.site/momoyu/hot-update/${tarName}`,
-      fallbackUrls: [`https://lingjidan.cn/hot-update/${tarName}`],
-      sha256,
-      sizeBytes: tarBytes.length,
-      signatureHex: tarSigHex,
-      notes: opts.notes,
-      requiredFiles,
-    };
-    console.log(
-      `[OK] 已打包并签名全量自包含 ${tarName} (${archiveFileCount} 文件, ${(tarBytes.length / (1024 * 1024)).toFixed(2)} MiB / ${tarBytes.length} B, sha256=${sha256.slice(0, 12)}…)`,
-    );
-  }
-
-  const manifestEnvelope = signEnvelope(privateKey, manifestPayload);
-  fs.writeFileSync(
-    path.join(outDir, 'manifest.json'),
-    JSON.stringify(manifestEnvelope, null, 2) + '\n',
-  );
 
   // Layer C: On-Demand Signed Toolbox Catalog (`plugins-catalog.json`)
   const catalogPlugins = [

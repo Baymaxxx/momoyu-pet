@@ -1,0 +1,58 @@
+name: Hot update smoke
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/hot-update-smoke.yml'
+      - 'scripts/*hot-update*.mjs'
+      - 'src-tauri/src/hot_update.rs'
+      - 'src-tauri/src/updater.rs'
+      - 'src-tauri/Cargo.lock'
+      - 'src/**'
+      - 'plugins-src/**'
+      - 'public/**'
+      - '*.html'
+      - 'vite.config.*'
+      - 'package*.json'
+      - 'tsconfig*.json'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Layer B / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      MOMOYU_HOT_BUNDLE_VERSION: 0.6.3-hot.1
+      COPYFILE_DISABLE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The smoke harness compiles the pinned v0.6.2/v0.6.3 Git blob.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Build the complete desktop web bundle
+        run: npm run build
+      - name: Check closure and archive limits
+        run: node scripts/test-hot-update-pack.mjs
+      - name: Check channels, promotion and fault injection
+        run: node --test scripts/test-hot-update-pipeline.mjs
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install test-only Chromium
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.65.2
+          npx --no-install playwright install chromium --only-shell
+      - name: Verify local HTTP download, released Rust decoder and both pages
+        run: node scripts/ci-hot-update-smoke.mjs

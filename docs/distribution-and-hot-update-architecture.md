@@ -45,21 +45,38 @@
 
 ---
 
-## 三、热更新日常发版命令
+## 三、热更新本地签发与验收
 
-1. **仅推送纯数据内容包（如新增「旅行青蛙」明信片故事、节日快捷语，商店版与直装版全量生效）**：
+以下命令只写本地产物。生产签发使用仓库外的 Ed25519 私钥。默认目录为 `dist-hot-update/`，也可用 `MOMOYU_HOT_OUTPUT_DIR` 指向独立目录。请保留现有清单，熔断记录从已验签的本地清单继承。
+
+1. 单独生成 Layer A 数据和 Layer C 目录。此命令保留现有 Layer B 清单。
+
    ```bash
    node scripts/publish-hot-update.mjs --content-only --pack-version 2026.12.14.1
    ```
-2. **推送完整前端新玩法热更（如新增整个「旅行青蛙」交互页，官网直装 Mac/Win 用户 2 秒无感升级）**：
+
+2. 全量构建并验证 Layer B。需要 Node 20、系统 tar、Cargo 和含发布历史的 Git 仓库。测试只用内存中的临时密钥。
+
    ```bash
+   npm ci
+   export MOMOYU_HOT_BUNDLE_VERSION=0.6.3-hot.1
    npm run build
-   node scripts/publish-hot-update.mjs \
-     --bundle-version 0.4.1-hot.1 \
-     --min-native 0.4.1 \
-     --notes "上线旅行青蛙明信片玩法"
+   node scripts/test-hot-update-pack.mjs
+   node --test scripts/test-hot-update-pipeline.mjs
+   npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.65.2
+   npx --no-install playwright install chromium --only-shell
+   node scripts/ci-hot-update-smoke.mjs
    ```
-3. **上传至上海主源与 EdgeOne 备用源**：
+
+   烟雾脚本从 Git 读取 v0.6.2 和 v0.6.3 共用的 Rust 源码对象，在临时目录编译验签、解包及槽位逻辑。Chromium 从解包目录加载两个页面，使用模拟 IPC 验证健康确认和退出操作。正式壳固定了清单地址和公钥，无法用本地 HTTP 源执行整机双启动。
+
+3. 签发核心热修。默认生成 `manifest-canary.json` 和带哈希的完整归档。可用 `--primary shanghai` 调换主备顺序。每次内容变动须使用新版本号，旧壳会跳过已激活或已暂存的相同版本。
+
    ```bash
-   scp -r dist-hot-update/* jiandian:/opt/jiandian-workspace/apps/merchant-studio-immersive/deploy/site/momoyu/hot-update/
+   node scripts/publish-hot-update.mjs --channel canary --primary edgeone \
+     --bundle-version "$MOMOYU_HOT_BUNDLE_VERSION" --min-native 0.6.2 --max-native 0.6.3
    ```
+
+4. 验收后执行 `node scripts/publish-hot-update.mjs --promote-canary`。脚本复验清单签名、包签名、长度和 SHA-256，原样替换 `manifest.json`。显式 `--channel stable` 可直接签发。发布时只同步目标归档和对应清单，先验证两源归档可用，最后更新清单。旧壳仅读取 `manifest.json`，Canary 需要支持该通道的测试客户端。
+
+5. 紧急停发可用 `node scripts/publish-hot-update.mjs --channel stable --disable-versions 0.6.3-hot.1`。多个版本用逗号分隔。若包含当前版本，脚本同时清空下载地址和包签名等字段。v0.6.2 和 v0.6.3 忽略 `disabledVersions`，只能阻止后续下载。已经挂载或暂存的坏包仍需发布新版本修复。

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { defineConfig } from 'vite';
+import { defineConfig, normalizePath } from 'vite';
 
 const pkgJson = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'),
@@ -10,6 +10,22 @@ const hotBundleVersion = String(process.env.MOMOYU_HOT_BUNDLE_VERSION || '').tri
 
 export default defineConfig({
   clearScreen: false,
+  plugins: [{
+    // The standalone OTA plugin still needs its sibling WASM. Only the bundled
+    // desktop module can share dropzoneHost's public copy, and only if identical.
+    name: 'momoyu-share-webp-encoder',
+    apply: 'build',
+    enforce: 'pre',
+    transform(code, id) {
+      const dir = path.resolve(__dirname, 'plugins-src/cat-image-studio');
+      if (normalizePath(id) !== normalizePath(path.join(dir, 'index.js'))) return;
+      const shared = '/plugins/cat-image-studio/webp_enc.wasm';
+      const asset = fs.readFileSync(path.join(__dirname, 'public', shared));
+      if (!asset.equals(fs.readFileSync(path.join(dir, 'webp_enc.wasm')))) return;
+      return code.replace(/new URL\((['"])\.\/webp_enc\.wasm\1,\s*import\.meta\.url\)/g,
+        `new URL("${shared}",import.meta.url)`);
+    },
+  }],
   define: {
     __MOMOYU_APP_VERSION__: JSON.stringify(appVersion),
     __MOMOYU_HOT_BUNDLE_VERSION__: JSON.stringify(hotBundleVersion),
