@@ -1,3 +1,4 @@
+import { DEFAULT_PET_SCALE, scaleToSliderPct, sliderPctToScale } from './petScale';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -253,7 +254,7 @@ let settings: AppSettings = {
   soundMuted: false,
   typingSoundEnabled: true,
   autoStart: false,
-  scale: 0.68,
+  scale: DEFAULT_PET_SCALE,
   collarColor: 'none',
   whiteKeyboard: true,
   keyboardLayout: '65',
@@ -316,18 +317,6 @@ let refreshingHome = false;
 let lastHomeFetchAt = 0;
 let lastSummarySig = '';
 let toastTimer: number | null = null;
-
-// Pet scale UI slider maps 0%–100% linearly to native 0.20–0.60
-const PET_SCALE_MIN = 0.2;
-const PET_SCALE_MAX = 0.6;
-function scaleToSliderPct(scale: number): number {
-  const clamped = Math.max(PET_SCALE_MIN, Math.min(PET_SCALE_MAX, scale));
-  return Math.round(((clamped - PET_SCALE_MIN) / (PET_SCALE_MAX - PET_SCALE_MIN)) * 100);
-}
-function sliderPctToScale(pct: number): number {
-  const clamped = Math.max(0, Math.min(100, pct));
-  return Number((PET_SCALE_MIN + (clamped / 100) * (PET_SCALE_MAX - PET_SCALE_MIN)).toFixed(3));
-}
 
 // 60s co-typing state
 let syncActive = false;
@@ -2255,7 +2244,7 @@ const SETTINGS_CHEVRON_ICON = `<svg class="cp-collapse-chevron-svg" width="14" h
 function renderSettingsView(): void {
   const prevScrollTop = bodyEl.scrollTop;
   const themeMode = loadAppleThemePreference();
-  const scalePct = scaleToSliderPct(settings.scale ?? 0.5);
+  const scalePct = scaleToSliderPct(settings.scale ?? DEFAULT_PET_SCALE);
   const passportMeta = buildSettingsCollapsibleMeta('passport');
   const obsMeta = buildSettingsCollapsibleMeta('obs', {
     obsEnabled: Boolean(settings.obsEnabled),
@@ -2322,7 +2311,8 @@ function renderSettingsView(): void {
 
       <div class="cp-ctrl-row">
         <span id="lbl-scale-pct">桌宠缩放 (${scalePct}%)</span>
-        <input type="range" id="rng-scale" min="0" max="100" value="${scalePct}" style="width:136px;accent-color:var(--cp-accent);" />
+        <input type="range" id="rng-scale" aria-labelledby="lbl-scale-pct" min="0" max="100" value="${scalePct}" style="width:136px;min-width:0;accent-color:var(--cp-accent);" />
+        <button type="button" class="cp-link-btn" id="btn-reset-scale" title="恢复默认缩放 60%">重置</button>
       </div>
     </div>
 
@@ -2547,14 +2537,19 @@ function renderSettingsView(): void {
       void applySettingsPatch({ scale: nextScale });
     }, 90);
   });
-  rngScale?.addEventListener('change', (e) => {
-    const pct = Number((e.target as HTMLInputElement).value);
+  const commitScale = (pct: number) => {
     if (scaleInputTimer !== null) {
       window.clearTimeout(scaleInputTimer);
       scaleInputTimer = null;
     }
     if (lblScale) lblScale.textContent = `桌宠缩放 (${Math.round(pct)}%)`;
     void applySettingsPatch({ scale: sliderPctToScale(pct) });
+  };
+  rngScale?.addEventListener('change', () => commitScale(Number(rngScale.value)));
+  document.getElementById('btn-reset-scale')?.addEventListener('click', () => {
+    const pct = scaleToSliderPct(DEFAULT_PET_SCALE);
+    if (rngScale) rngScale.value = String(pct);
+    commitScale(pct);
   });
 
   document.getElementById('btn-export-pass')?.addEventListener('click', async () => {

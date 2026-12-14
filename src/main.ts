@@ -1,4 +1,5 @@
 import './pet.css';
+import { DEFAULT_PET_SCALE } from './petScale';
 import { initAppleTheme } from './appleTheme';
 import type { PadPoint } from './trackpad';
 import { syncDeskOptions } from './deskOptions';
@@ -328,7 +329,7 @@ const ARROW_KEY_IDS = new Set(['up', 'down', 'left', 'right']);
 let settings: AppSettings = {
   x: null,
   y: null,
-  scale: 1,
+  scale: DEFAULT_PET_SCALE,
   opacity: 1,
   alwaysOnTop: true,
   yieldOnFullscreen: false,
@@ -5574,8 +5575,8 @@ async function bootstrap(): Promise<void> {
     scaleValueEl.addEventListener('click', (e) => {
       e.stopPropagation();
       sliderDragging = false;
-      updateScaleSliderVisual(1.0);
-      void applySettingsPatch({ scale: 1.0 });
+      updateScaleSliderVisual(DEFAULT_PET_SCALE);
+      void applySettingsPatch({ scale: DEFAULT_PET_SCALE });
     });
   }
 

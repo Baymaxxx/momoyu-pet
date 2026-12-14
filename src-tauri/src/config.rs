@@ -259,6 +259,11 @@ fn default_obs_hide_pet() -> bool {
     false
 }
 
+// Companion slider 60% maps to 0.20 + 0.60 * (0.60 - 0.20).
+fn default_pet_scale() -> f64 {
+    0.44
+}
+
 pub fn default_opacity() -> f64 {
     1.0
 }
@@ -642,6 +647,7 @@ pub struct AppSettings {
     #[cfg(windows)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub windows_display_id: Option<String>,
+    #[serde(default = "default_pet_scale")]
     pub scale: f64,
     #[serde(default = "default_opacity")]
     pub opacity: f64,
@@ -748,7 +754,7 @@ impl Default for AppSettings {
             display_id: None,
             #[cfg(windows)]
             windows_display_id: None,
-            scale: 1.0,
+            scale: default_pet_scale(),
             opacity: default_opacity(),
             always_on_top: true,
             yield_on_fullscreen: false,
@@ -1102,6 +1108,31 @@ pub fn create_desktop_shortcut() -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pet_scale_defaults_only_when_missing() {
+        let defaults = AppSettings::default();
+        assert_eq!(defaults.scale, 0.44);
+        let expected = (185.0, 194.0);
+        #[cfg(windows)]
+        let expected = if crate::win_needs_win7_ulw() {
+            (260.0, 410.0)
+        } else {
+            expected
+        };
+        assert_eq!(crate::window_dimensions("65", defaults.scale), expected);
+        let mut saved = serde_json::to_value(defaults).unwrap();
+        saved.as_object_mut().unwrap().remove("scale");
+        saved["soundEnabled"] = false.into();
+        let loaded: AppSettings = serde_json::from_value(saved.clone()).unwrap();
+        assert_eq!(loaded.scale, 0.44);
+        assert!(!loaded.sound_enabled);
+        for scale in [0.2, 0.54, 0.6, 0.85, 1.0, 1.5] {
+            saved["scale"] = scale.into();
+            let loaded: AppSettings = serde_json::from_value(saved.clone()).unwrap();
+            assert_eq!(loaded.scale, scale);
+        }
+    }
 
     #[test]
     fn tail_key_mode_normalizes_safely() {
