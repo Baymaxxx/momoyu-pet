@@ -480,7 +480,7 @@ export class MergeCatRenderer {
     this.drawContainerFront(ctx, engine);
     this.drawParticles(ctx, engine.particles);
     this.drawFloatingTexts(ctx, engine.floatingTexts);
-    this.drawBubbles(ctx, engine.bubbles, board.width);
+    this.drawBubbles(ctx, engine.bubbles, board);
 
     ctx.restore();
   }
@@ -760,7 +760,17 @@ export class MergeCatRenderer {
     }
   }
 
-  private drawBubbles(ctx: Canvas2DContextLike, bubbles: readonly BubbleNotice[], boardWidth: number): void {
+  private drawBubbles(
+    ctx: Canvas2DContextLike,
+    bubbles: readonly BubbleNotice[],
+    board: { readonly wallLeft: number; readonly wallRight: number },
+  ): void {
+    const innerPad = 8;
+    const maxBoxW = Math.max(120, board.wallRight - board.wallLeft - innerPad * 2);
+    const padLeft = 24;
+    const padRight = 14;
+    const maxTextW = maxBoxW - padLeft - padRight;
+
     for (let i = 0; i < bubbles.length; i++) {
       const b = bubbles[i];
       const enter = Math.min(1, b.life / 0.16);
@@ -772,11 +782,12 @@ export class MergeCatRenderer {
       ctx.globalAlpha = alpha;
       ctx.font = '700 13px "PingFang SC", "Hiragino Sans GB", sans-serif';
       const label = `${b.speaker}：${b.text}`;
-      const textWidth = ctx.measureText(label).width;
-      const padX = 14;
-      const boxW = Math.min(boardWidth - 28, textWidth + padX * 2);
+      const textWidth = Math.min(maxTextW, ctx.measureText(label).width);
+      const boxW = Math.min(maxBoxW, Math.ceil(textWidth) + padLeft + padRight);
       const boxH = 32;
-      const bx = Math.max(14, Math.min(boardWidth - boxW - 14, b.x - boxW * 0.5));
+      const minBx = board.wallLeft + innerPad;
+      const maxBx = board.wallRight - boxW - innerPad;
+      const bx = Math.max(minBx, Math.min(maxBx, b.x - boxW * 0.5));
       const by = Math.max(18, b.y - boxH + lift - i * 38);
 
       // 气泡投影
@@ -794,14 +805,14 @@ export class MergeCatRenderer {
 
       // 左侧角色色小圆点
       ctx.beginPath();
-      ctx.arc(bx + 12, by + boxH * 0.5, 4.5, 0, Math.PI * 2);
+      ctx.arc(bx + 13, by + boxH * 0.5, 4.5, 0, Math.PI * 2);
       ctx.fillStyle = b.accentColor;
       ctx.fill();
 
       ctx.fillStyle = SEASIDE_PALETTE.ink;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(label, bx + 22, by + boxH * 0.5 + 0.5, boxW - 30);
+      ctx.fillText(label, bx + padLeft, by + boxH * 0.5 + 0.5, boxW - padLeft - padRight);
       ctx.restore();
     }
   }

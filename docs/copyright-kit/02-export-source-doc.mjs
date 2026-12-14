@@ -28,7 +28,7 @@ const SCAN_ROOTS = [
 
 const INCLUDE_EXTS = new Set(['.ts', '.js', '.json']);
 const EXCLUDE_DIRS = new Set(['dist-core', 'assets', 'node_modules', '.git']);
-const EXCLUDE_FILES = new Set(['README.md', 'package.json']);
+const EXCLUDE_FILES = new Set(['README.md', 'package.json', 'project.config.json']);
 
 function collectFiles(dir, list = []) {
   if (!fs.existsSync(dir)) return list;
@@ -78,6 +78,15 @@ for (const root of SCAN_ROOTS) {
   collectFiles(root, files);
 }
 
+// 排序确保 wechat-game/game.js 位于最后，以真实主循环代码自然收尾
+files.sort((a, b) => {
+  const relA = path.relative(repoRoot, a).replace(/\\/g, '/');
+  const relB = path.relative(repoRoot, b).replace(/\\/g, '/');
+  if (relA === 'wechat-game/game.js') return 1;
+  if (relB === 'wechat-game/game.js') return -1;
+  return relA.localeCompare(relB);
+});
+
 const allLines = [];
 const fileStats = [];
 for (const file of files) {
@@ -86,7 +95,6 @@ for (const file of files) {
   const content = fs.readFileSync(file, 'utf8');
   const lines = stripCommentsAndEmptyLines(content, ext);
   fileStats.push({ file: rel, lines: lines.length });
-  allLines.push(`/* === ${rel} === */`);
   allLines.push(...lines);
 }
 

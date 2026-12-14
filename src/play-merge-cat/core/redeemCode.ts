@@ -13,13 +13,12 @@ export interface AccessorySpec {
   readonly id: AccessoryKind;
   readonly prefix: string;
   readonly name: string;
-  readonly emoji: string;
 }
 
 export const SEASIDE_ACCESSORIES: readonly AccessorySpec[] = [
-  { id: 'sunglasses', prefix: 'S', name: '海边小墨镜', emoji: '🕶️' },
-  { id: 'shell-clip', prefix: 'B', name: '贝壳发卡', emoji: '🐚' },
-  { id: 'mini-ring', prefix: 'R', name: '迷你泳圈', emoji: '🛟' },
+  { id: 'sunglasses', prefix: 'S', name: '海边小墨镜' },
+  { id: 'shell-clip', prefix: 'B', name: '贝壳发卡' },
+  { id: 'mini-ring', prefix: 'R', name: '迷你泳圈' },
 ] as const;
 
 const PREFIX_MAP = new Map<string, AccessorySpec>(
@@ -75,7 +74,6 @@ export function generateRedeemCode(options: GenerateRedeemOptions): RedeemCodeIn
     code,
     accessoryId: spec.id,
     accessoryName: spec.name,
-    accessoryEmoji: spec.emoji,
     triggerTier: options.triggerTier,
     triggerTierName: options.triggerTierName,
   };
@@ -86,7 +84,6 @@ export interface VerifyRedeemResult {
   readonly normalizedCode: string;
   readonly accessoryId?: AccessoryKind;
   readonly accessoryName?: string;
-  readonly accessoryEmoji?: string;
   readonly reason?: string;
 }
 
@@ -122,6 +119,5 @@ export function verifyRedeemCode(rawCode: string): VerifyRedeemResult {
     normalizedCode: normalized,
     accessoryId: spec.id,
     accessoryName: spec.name,
-    accessoryEmoji: spec.emoji,
   };
 }

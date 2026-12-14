@@ -197,8 +197,8 @@ const MERGE_TIERS = [
     outlineColor: "#242537",
     soundEffect: "fanfare",
     bubbles: [
-      "黑米×花卷×奶盖三猫合体！海边大猫皇驾到！",
-      "恭喜登顶！三猫软垫全家福送你海边限定礼！"
+      "三猫合体！海边大猫皇驾到！",
+      "海边大猫皇驾到！限定配饰掉落！"
     ]
   }
 ];
@@ -296,9 +296,9 @@ function evaluateRank(score, maxTier) {
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CHECK_SALT = 23155;
 const SEASIDE_ACCESSORIES = [
-  { id: "sunglasses", prefix: "S", name: "海边小墨镜", emoji: "🕶️" },
-  { id: "shell-clip", prefix: "B", name: "贝壳发卡", emoji: "🐚" },
-  { id: "mini-ring", prefix: "R", name: "迷你泳圈", emoji: "🛟" }
+  { id: "sunglasses", prefix: "S", name: "海边小墨镜" },
+  { id: "shell-clip", prefix: "B", name: "贝壳发卡" },
+  { id: "mini-ring", prefix: "R", name: "迷你泳圈" }
 ];
 const PREFIX_MAP = new Map(
   SEASIDE_ACCESSORIES.map((item) => [item.prefix, item])
@@ -332,7 +332,6 @@ function generateRedeemCode(options) {
     code,
     accessoryId: spec.id,
     accessoryName: spec.name,
-    accessoryEmoji: spec.emoji,
     triggerTier: options.triggerTier,
     triggerTierName: options.triggerTierName
   };
@@ -359,8 +358,7 @@ function verifyRedeemCode(rawCode) {
     valid: true,
     normalizedCode: normalized,
     accessoryId: spec.id,
-    accessoryName: spec.name,
-    accessoryEmoji: spec.emoji
+    accessoryName: spec.name
   };
 }
 function createNoopSoundAdapter() {
@@ -1329,7 +1327,7 @@ class MergeCatRenderer {
     this.drawContainerFront(ctx, engine);
     this.drawParticles(ctx, engine.particles);
     this.drawFloatingTexts(ctx, engine.floatingTexts);
-    this.drawBubbles(ctx, engine.bubbles, board.width);
+    this.drawBubbles(ctx, engine.bubbles, board);
     ctx.restore();
   }
   drawSeasideBackground(ctx, engine) {
@@ -1565,7 +1563,12 @@ class MergeCatRenderer {
       ctx.restore();
     }
   }
-  drawBubbles(ctx, bubbles, boardWidth) {
+  drawBubbles(ctx, bubbles, board) {
+    const innerPad = 8;
+    const maxBoxW = Math.max(120, board.wallRight - board.wallLeft - innerPad * 2);
+    const padLeft = 24;
+    const padRight = 14;
+    const maxTextW = maxBoxW - padLeft - padRight;
     for (let i = 0; i < bubbles.length; i++) {
       const b = bubbles[i];
       const enter = Math.min(1, b.life / 0.16);
@@ -1576,11 +1579,12 @@ class MergeCatRenderer {
       ctx.globalAlpha = alpha;
       ctx.font = '700 13px "PingFang SC", "Hiragino Sans GB", sans-serif';
       const label = `${b.speaker}：${b.text}`;
-      const textWidth = ctx.measureText(label).width;
-      const padX = 14;
-      const boxW = Math.min(boardWidth - 28, textWidth + padX * 2);
+      const textWidth = Math.min(maxTextW, ctx.measureText(label).width);
+      const boxW = Math.min(maxBoxW, Math.ceil(textWidth) + padLeft + padRight);
       const boxH = 32;
-      const bx = Math.max(14, Math.min(boardWidth - boxW - 14, b.x - boxW * 0.5));
+      const minBx = board.wallLeft + innerPad;
+      const maxBx = board.wallRight - boxW - innerPad;
+      const bx = Math.max(minBx, Math.min(maxBx, b.x - boxW * 0.5));
       const by = Math.max(18, b.y - boxH + lift - i * 38);
       drawRoundedRectPath(ctx, bx + 2, by + 3, boxW, boxH, 16);
       ctx.fillStyle = "rgba(36, 37, 55, 0.16)";
@@ -1592,19 +1596,378 @@ class MergeCatRenderer {
       ctx.strokeStyle = SEASIDE_PALETTE.ink;
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(bx + 12, by + boxH * 0.5, 4.5, 0, Math.PI * 2);
+      ctx.arc(bx + 13, by + boxH * 0.5, 4.5, 0, Math.PI * 2);
       ctx.fillStyle = b.accentColor;
       ctx.fill();
       ctx.fillStyle = SEASIDE_PALETTE.ink;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(label, bx + 22, by + boxH * 0.5 + 0.5, boxW - 30);
+      ctx.fillText(label, bx + padLeft, by + boxH * 0.5 + 0.5, boxW - padLeft - padRight);
       ctx.restore();
     }
   }
 }
+const VERSION_SPECS = [
+  { version: 1, totalData: 16, ecPerBlock: 10, groups: [{ count: 1, dataCodewords: 16 }], alignments: [] },
+  { version: 2, totalData: 28, ecPerBlock: 16, groups: [{ count: 1, dataCodewords: 28 }], alignments: [6, 18] },
+  { version: 3, totalData: 44, ecPerBlock: 26, groups: [{ count: 1, dataCodewords: 44 }], alignments: [6, 22] },
+  { version: 4, totalData: 64, ecPerBlock: 18, groups: [{ count: 2, dataCodewords: 32 }], alignments: [6, 26] },
+  { version: 5, totalData: 86, ecPerBlock: 24, groups: [{ count: 2, dataCodewords: 43 }], alignments: [6, 30] },
+  { version: 6, totalData: 108, ecPerBlock: 16, groups: [{ count: 4, dataCodewords: 27 }], alignments: [6, 34] },
+  { version: 7, totalData: 124, ecPerBlock: 18, groups: [{ count: 4, dataCodewords: 31 }], alignments: [6, 22, 38] },
+  {
+    version: 8,
+    totalData: 154,
+    ecPerBlock: 22,
+    groups: [
+      { count: 2, dataCodewords: 38 },
+      { count: 2, dataCodewords: 39 }
+    ],
+    alignments: [6, 24, 42]
+  },
+  {
+    version: 9,
+    totalData: 182,
+    ecPerBlock: 22,
+    groups: [
+      { count: 3, dataCodewords: 36 },
+      { count: 2, dataCodewords: 37 }
+    ],
+    alignments: [6, 26, 46]
+  },
+  {
+    version: 10,
+    totalData: 216,
+    ecPerBlock: 26,
+    groups: [
+      { count: 4, dataCodewords: 43 },
+      { count: 1, dataCodewords: 44 }
+    ],
+    alignments: [6, 28, 50]
+  }
+];
+const GF_EXP = new Uint8Array(512);
+const GF_LOG = new Uint8Array(256);
+(() => {
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    GF_EXP[i] = x;
+    GF_LOG[x] = i;
+    x <<= 1;
+    if (x & 256) x ^= 285;
+  }
+  for (let i = 255; i < 512; i++) {
+    GF_EXP[i] = GF_EXP[i - 255];
+  }
+})();
+function gfMul(a, b) {
+  if (a === 0 || b === 0) return 0;
+  return GF_EXP[GF_LOG[a] + GF_LOG[b]];
+}
+function rsGeneratorPoly(degree) {
+  let poly = new Uint8Array([1]);
+  for (let i = 0; i < degree; i++) {
+    const next = new Uint8Array(poly.length + 1);
+    const factor = GF_EXP[i];
+    for (let j = 0; j < poly.length; j++) {
+      next[j] ^= poly[j];
+      next[j + 1] ^= gfMul(poly[j], factor);
+    }
+    poly = next;
+  }
+  return poly;
+}
+function rsComputeEcc(data, ecLen) {
+  const gen = rsGeneratorPoly(ecLen);
+  const rem = new Uint8Array(ecLen);
+  for (let i = 0; i < data.length; i++) {
+    const factor = data[i] ^ rem[0];
+    rem.copyWithin(0, 1);
+    rem[ecLen - 1] = 0;
+    if (factor !== 0) {
+      for (let j = 0; j < ecLen; j++) {
+        rem[j] ^= gfMul(gen[j + 1], factor);
+      }
+    }
+  }
+  return rem;
+}
+function encodeFormatBits(mask) {
+  const data = 0 << 3 | mask & 7;
+  let rem = data << 10;
+  for (let bit = 14; bit >= 10; bit--) {
+    if (rem & 1 << bit) {
+      rem ^= 1335 << bit - 10;
+    }
+  }
+  return (data << 10 | rem) ^ 21522;
+}
+function encodeVersionBits(version) {
+  let rem = version << 12;
+  for (let bit = 17; bit >= 12; bit--) {
+    if (rem & 1 << bit) {
+      rem ^= 7973 << bit - 12;
+    }
+  }
+  return version << 12 | rem;
+}
+function chooseVersion(byteLen) {
+  for (const spec of VERSION_SPECS) {
+    const countBits = spec.version <= 9 ? 8 : 16;
+    const totalBits = 4 + countBits + byteLen * 8;
+    if (totalBits <= spec.totalData * 8) {
+      return spec;
+    }
+  }
+  return VERSION_SPECS[VERSION_SPECS.length - 1];
+}
+function buildCodewords(bytes, spec) {
+  const bits = [];
+  const pushBits = (val, len) => {
+    for (let i = len - 1; i >= 0; i--) {
+      bits.push(val >>> i & 1);
+    }
+  };
+  const countBits = spec.version <= 9 ? 8 : 16;
+  const maxBytes = Math.floor((spec.totalData * 8 - 4 - countBits) / 8);
+  const payload = bytes.length > maxBytes ? bytes.subarray(0, maxBytes) : bytes;
+  pushBits(4, 4);
+  pushBits(payload.length, countBits);
+  for (let i = 0; i < payload.length; i++) {
+    pushBits(payload[i], 8);
+  }
+  const capBits = spec.totalData * 8;
+  const term = Math.min(4, capBits - bits.length);
+  for (let i = 0; i < term; i++) bits.push(0);
+  while (bits.length % 8 !== 0) bits.push(0);
+  const dataCw = new Uint8Array(spec.totalData);
+  const nBytes = bits.length / 8;
+  for (let i = 0; i < nBytes; i++) {
+    let b = 0;
+    for (let k = 0; k < 8; k++) b = b << 1 | bits[i * 8 + k];
+    dataCw[i] = b;
+  }
+  const pads = [236, 17];
+  for (let i = nBytes, p = 0; i < spec.totalData; i++, p++) {
+    dataCw[i] = pads[p & 1];
+  }
+  const dataBlocks = [];
+  const ecBlocks = [];
+  let offset = 0;
+  for (const g of spec.groups) {
+    for (let i = 0; i < g.count; i++) {
+      const blk = dataCw.subarray(offset, offset + g.dataCodewords);
+      dataBlocks.push(blk);
+      ecBlocks.push(rsComputeEcc(blk, spec.ecPerBlock));
+      offset += g.dataCodewords;
+    }
+  }
+  const out = [];
+  const maxDataLen = Math.max(...dataBlocks.map((b) => b.length));
+  for (let i = 0; i < maxDataLen; i++) {
+    for (const blk of dataBlocks) {
+      if (i < blk.length) out.push(blk[i]);
+    }
+  }
+  for (let i = 0; i < spec.ecPerBlock; i++) {
+    for (const ec of ecBlocks) {
+      out.push(ec[i]);
+    }
+  }
+  return new Uint8Array(out);
+}
+function maskBit(mask, r, c) {
+  switch (mask) {
+    case 0:
+      return (r + c) % 2 === 0;
+    case 1:
+      return r % 2 === 0;
+    case 2:
+      return c % 3 === 0;
+    case 3:
+      return (r + c) % 3 === 0;
+    case 4:
+      return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+    case 5:
+      return r * c % 2 + r * c % 3 === 0;
+    case 6:
+      return (r * c % 2 + r * c % 3) % 2 === 0;
+    default:
+      return ((r + c) % 2 + r * c % 3) % 2 === 0;
+  }
+}
+function evaluatePenalty(m) {
+  const n = m.length;
+  let score = 0;
+  for (let r = 0; r < n; r++) {
+    let run = 1;
+    for (let c = 1; c < n; c++) {
+      if (m[r][c] === m[r][c - 1]) {
+        run++;
+        if (run === 5) score += 3;
+        else if (run > 5) score += 1;
+      } else {
+        run = 1;
+      }
+    }
+  }
+  for (let c = 0; c < n; c++) {
+    let run = 1;
+    for (let r = 1; r < n; r++) {
+      if (m[r][c] === m[r - 1][c]) {
+        run++;
+        if (run === 5) score += 3;
+        else if (run > 5) score += 1;
+      } else {
+        run = 1;
+      }
+    }
+  }
+  for (let r = 0; r < n - 1; r++) {
+    for (let c = 0; c < n - 1; c++) {
+      const v = m[r][c];
+      if (v === m[r][c + 1] && v === m[r + 1][c] && v === m[r + 1][c + 1]) {
+        score += 3;
+      }
+    }
+  }
+  const isPatA = (get, start) => get(start) && !get(start + 1) && get(start + 2) && get(start + 3) && get(start + 4) && !get(start + 5) && get(start + 6) && !get(start + 7) && !get(start + 8) && !get(start + 9) && !get(start + 10);
+  const isPatB = (get, start) => !get(start) && !get(start + 1) && !get(start + 2) && !get(start + 3) && get(start + 4) && !get(start + 5) && get(start + 6) && get(start + 7) && get(start + 8) && !get(start + 9) && get(start + 10);
+  for (let r = 0; r < n; r++) {
+    const row = (i) => m[r][i];
+    for (let c = 0; c <= n - 11; c++) {
+      if (isPatA(row, c) || isPatB(row, c)) score += 40;
+    }
+  }
+  for (let c = 0; c < n; c++) {
+    const col = (i) => m[i][c];
+    for (let r = 0; r <= n - 11; r++) {
+      if (isPatA(col, r) || isPatB(col, r)) score += 40;
+    }
+  }
+  let dark = 0;
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (m[r][c]) dark++;
+    }
+  }
+  const pct = dark * 100 / (n * n);
+  score += Math.floor(Math.abs(pct - 50) / 5) * 10;
+  return score;
+}
+function encodeQrMatrix(text) {
+  const utf8 = new TextEncoder().encode(text);
+  const spec = chooseVersion(utf8.length);
+  const size = 17 + spec.version * 4;
+  const codewords = buildCodewords(utf8, spec);
+  const isFunc = Array.from({ length: size }, () => Array(size).fill(false));
+  const base = Array.from({ length: size }, () => Array(size).fill(false));
+  const setFunc = (r, c, dark) => {
+    if (r < 0 || c < 0 || r >= size || c >= size) return;
+    isFunc[r][c] = true;
+    base[r][c] = dark;
+  };
+  const drawFinder = (tr, tc) => {
+    for (let dr = -1; dr <= 7; dr++) {
+      for (let dc = -1; dc <= 7; dc++) {
+        const r = tr + dr;
+        const c = tc + dc;
+        if (r < 0 || c < 0 || r >= size || c >= size) continue;
+        const inOuter = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+        const dark = inOuter && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4);
+        setFunc(r, c, dark);
+      }
+    }
+  };
+  drawFinder(0, 0);
+  drawFinder(0, size - 7);
+  drawFinder(size - 7, 0);
+  for (let i = 8; i < size - 8; i++) {
+    setFunc(6, i, i % 2 === 0);
+    setFunc(i, 6, i % 2 === 0);
+  }
+  const al = spec.alignments;
+  for (let i = 0; i < al.length; i++) {
+    for (let j = 0; j < al.length; j++) {
+      const cr = al[i];
+      const cc = al[j];
+      if (i === 0 && j === 0 || i === 0 && j === al.length - 1 || i === al.length - 1 && j === 0) {
+        continue;
+      }
+      for (let dr = -2; dr <= 2; dr++) {
+        for (let dc = -2; dc <= 2; dc++) {
+          const dist = Math.max(Math.abs(dr), Math.abs(dc));
+          setFunc(cr + dr, cc + dc, dist !== 1);
+        }
+      }
+    }
+  }
+  for (let i = 0; i < 9; i++) {
+    if (i !== 6) {
+      setFunc(8, i, false);
+      setFunc(i, 8, false);
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    setFunc(8, size - 1 - i, false);
+    setFunc(size - 1 - i, 8, false);
+  }
+  setFunc(size - 8, 8, true);
+  if (spec.version >= 7) {
+    const vBits = encodeVersionBits(spec.version);
+    for (let i = 0; i < 18; i++) {
+      const dark = (vBits >>> i & 1) === 1;
+      const a = Math.floor(i / 3);
+      const b = size - 11 + i % 3;
+      setFunc(a, b, dark);
+      setFunc(b, a, dark);
+    }
+  }
+  let bitIdx = 0;
+  const totalBits = codewords.length * 8;
+  let upward = true;
+  for (let right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let step = 0; step < size; step++) {
+      const r = upward ? size - 1 - step : step;
+      for (let dx = 0; dx < 2; dx++) {
+        const c = right - dx;
+        if (isFunc[r][c]) continue;
+        let dark = false;
+        if (bitIdx < totalBits) {
+          dark = (codewords[bitIdx >>> 3] >>> 7 - (bitIdx & 7) & 1) === 1;
+        }
+        base[r][c] = dark;
+        bitIdx++;
+      }
+    }
+    upward = !upward;
+  }
+  let bestModules = base;
+  let bestScore = Number.POSITIVE_INFINITY;
+  for (let mask = 0; mask < 8; mask++) {
+    const trial = base.map(
+      (row, r) => row.map((val, c) => isFunc[r][c] ? val : val !== maskBit(mask, r, c))
+    );
+    const fmt = encodeFormatBits(mask);
+    for (let i = 0; i <= 5; i++) trial[8][i] = (fmt >>> 14 - i & 1) === 1;
+    trial[8][7] = (fmt >>> 8 & 1) === 1;
+    trial[8][8] = (fmt >>> 7 & 1) === 1;
+    trial[7][8] = (fmt >>> 6 & 1) === 1;
+    for (let i = 0; i <= 5; i++) trial[5 - i][8] = (fmt >>> 5 - i & 1) === 1;
+    for (let i = 0; i < 7; i++) trial[size - 1 - i][8] = (fmt >>> 14 - i & 1) === 1;
+    for (let i = 0; i < 8; i++) trial[8][size - 8 + i] = (fmt >>> 7 - i & 1) === 1;
+    const score = evaluatePenalty(trial);
+    if (score < bestScore) {
+      bestScore = score;
+      bestModules = trial;
+    }
+  }
+  return { size, version: spec.version, modules: bestModules };
+}
 const POSTER_WIDTH = 900;
 const POSTER_HEIGHT = 1200;
+const POSTER_QR_URL = "https://momoyu.dianmm.site/play/";
 function roundRect(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w * 0.5, h * 0.5);
   ctx.beginPath();
@@ -1744,8 +2107,8 @@ function renderRankPoster(ctx, snapshot, sprites, options) {
     "#FFD8C9"
   );
   drawStamp(ctx, cardX + cardW - 118, rankY + 12, rank.stamp);
-  const codeBoxY = statY + statH + 28;
-  const codeBoxH = 148;
+  const codeBoxY = statY + statH + 22;
+  const codeBoxH = 140;
   roundRect(ctx, cardX + 38, codeBoxY, cardW - 76, codeBoxH, 24);
   if (snapshot.redeemCode) {
     ctx.fillStyle = "#FFF3CC";
@@ -1753,26 +2116,28 @@ function renderRankPoster(ctx, snapshot, sprites, options) {
     ctx.lineWidth = 4;
     ctx.strokeStyle = SEASIDE_PALETTE.coralOrange;
     ctx.stroke();
+    drawGiftVectorIcon(ctx, cardX + 68, codeBoxY + 32, 24);
     ctx.fillStyle = SEASIDE_PALETTE.coralOrange;
     ctx.font = '800 22px "PingFang SC", "Hiragino Sans GB", sans-serif';
     ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
     ctx.fillText(
-      `🎁 已掉落限定海边配饰 · ${snapshot.redeemCode.accessoryName}`,
-      cardX + 68,
-      codeBoxY + 46
+      `已掉落限定海边配饰 · ${snapshot.redeemCode.accessoryName}`,
+      cardX + 100,
+      codeBoxY + 44
     );
-    roundRect(ctx, cardX + 68, codeBoxY + 70, 268, 56, 16);
+    roundRect(ctx, cardX + 68, codeBoxY + 66, 268, 54, 16);
     ctx.fillStyle = SEASIDE_PALETTE.ink;
     ctx.fill();
     ctx.fillStyle = SEASIDE_PALETTE.arcadeGold;
     ctx.font = '900 34px "Menlo", "Monaco", monospace';
     ctx.textAlign = "center";
-    ctx.fillText(snapshot.redeemCode.code, cardX + 68 + 134, codeBoxY + 100);
+    ctx.fillText(snapshot.redeemCode.code, cardX + 68 + 134, codeBoxY + 95);
     ctx.fillStyle = SEASIDE_PALETTE.pineInk;
     ctx.font = '600 20px "PingFang SC", "Hiragino Sans GB", sans-serif';
     ctx.textAlign = "left";
-    ctx.fillText("回桌面端伴侣面板即可佩戴", cardX + 356, codeBoxY + 90);
-    ctx.fillText("给你的黑米 / 花卷 / 奶盖戴上", cardX + 356, codeBoxY + 118);
+    ctx.fillText("回桌面端伴侣面板即可佩戴", cardX + 356, codeBoxY + 84);
+    ctx.fillText("给你的黑米 / 花卷 / 奶盖戴上", cardX + 356, codeBoxY + 112);
   } else {
     ctx.fillStyle = "#F6F1E5";
     ctx.fill();
@@ -1784,22 +2149,34 @@ function renderRankPoster(ctx, snapshot, sprites, options) {
     ctx.fillStyle = SEASIDE_PALETTE.pineInk;
     ctx.font = '800 24px "PingFang SC", "Hiragino Sans GB", sans-serif';
     ctx.textAlign = "center";
-    ctx.fillText("再合成一步「奶盖」或「海边大猫皇」", W * 0.5, codeBoxY + 56);
+    ctx.fillText("再合成一步「奶盖」或「海边大猫皇」", W * 0.5, codeBoxY + 52);
     ctx.font = '600 20px "PingFang SC", "Hiragino Sans GB", sans-serif';
     ctx.fillStyle = "#82634F";
-    ctx.fillText("即可掉落 6 位限定海边配饰兑换码（小墨镜 / 贝壳发卡 / 迷你泳圈）", W * 0.5, codeBoxY + 98);
+    ctx.fillText("即可掉落 6 位限定海边配饰兑换码（小墨镜 / 贝壳发卡 / 迷你泳圈）", W * 0.5, codeBoxY + 94);
   }
-  const footY = cardY + cardH - 134;
-  roundRect(ctx, cardX + 38, footY, cardW - 76, 102, 22);
+  const footH = 128;
+  const footY = cardY + cardH - footH - 28;
+  const footX = cardX + 38;
+  const footW = cardW - 76;
+  roundRect(ctx, footX, footY, footW, footH, 22);
   ctx.fillStyle = SEASIDE_PALETTE.ink;
   ctx.fill();
+  const textLeft = footX + 32;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
   ctx.fillStyle = SEASIDE_PALETTE.warmPaperBright;
-  ctx.font = '800 26px "PingFang SC", "Hiragino Sans GB", sans-serif';
-  ctx.textAlign = "center";
-  ctx.fillText("想把它养在电脑桌角？去官网领同款活猫", W * 0.5, footY + 38);
+  ctx.font = '800 24px "PingFang SC", "Hiragino Sans GB", sans-serif';
+  ctx.fillText("想把它养在电脑桌角？去官网领同款活猫", textLeft, footY + 38);
   ctx.fillStyle = SEASIDE_PALETTE.arcadeGold;
-  ctx.font = '800 24px "Menlo", "PingFang SC", sans-serif';
-  ctx.fillText("momoyu.dianmm.site", W * 0.5, footY + 76);
+  ctx.font = '800 23px "Menlo", "PingFang SC", sans-serif';
+  ctx.fillText("momoyu.dianmm.site", textLeft, footY + 74);
+  ctx.fillStyle = "#BDEAFA";
+  ctx.font = '600 17px "PingFang SC", "Hiragino Sans GB", sans-serif';
+  ctx.fillText("扫码直接来玩《合成大摸鱼》· 0 下载秒开", textLeft, footY + 104);
+  const qrBoxSize = 108;
+  const qrBoxX = footX + footW - qrBoxSize - 16;
+  const qrBoxY = footY + Math.round((footH - qrBoxSize) * 0.5);
+  drawPosterQrCode(ctx, POSTER_QR_URL, qrBoxX, qrBoxY, qrBoxSize);
   ctx.restore();
 }
 function drawPosterCat(ctx, sprite, cx, cy, size, name, haloColor) {
@@ -1857,22 +2234,70 @@ function drawStamp(ctx, cx, cy, text) {
   ctx.translate(cx, cy);
   ctx.rotate(0.18);
   ctx.beginPath();
-  ctx.arc(0, 0, 52, 0, Math.PI * 2);
+  ctx.arc(0, 0, 54, 0, Math.PI * 2);
   ctx.fillStyle = "rgba(255, 94, 52, 0.12)";
   ctx.fill();
   ctx.lineWidth = 4;
   ctx.strokeStyle = SEASIDE_PALETTE.coralOrange;
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(0, 0, 44, 0, Math.PI * 2);
+  ctx.arc(0, 0, 46, 0, Math.PI * 2);
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.fillStyle = SEASIDE_PALETTE.coralOrange;
-  ctx.font = '900 20px "PingFang SC", "Hiragino Sans GB", sans-serif';
+  ctx.font = '900 17px "PingFang SC", "Hiragino Sans GB", sans-serif';
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, 0, 2);
+  ctx.fillText(text, 0, 1);
   ctx.restore();
+}
+function drawGiftVectorIcon(ctx, x, y, size) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineWidth = 2.4;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = SEASIDE_PALETTE.ink;
+  roundRect(ctx, 2, size * 0.36, size - 4, size * 0.6, 4);
+  ctx.fillStyle = SEASIDE_PALETTE.arcadeGold;
+  ctx.fill();
+  ctx.stroke();
+  roundRect(ctx, 0, size * 0.2, size, size * 0.22, 3);
+  ctx.fillStyle = SEASIDE_PALETTE.coralOrange;
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(size * 0.5, size * 0.2);
+  ctx.lineTo(size * 0.5, size * 0.96);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(size * 0.34, size * 0.12, size * 0.16, size * 0.1, -0.35, 0, Math.PI * 2);
+  ctx.ellipse(size * 0.66, size * 0.12, size * 0.16, size * 0.1, 0.35, 0, Math.PI * 2);
+  ctx.fillStyle = SEASIDE_PALETTE.coralOrange;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+function drawPosterQrCode(ctx, url, x, y, boxSize) {
+  const qr = encodeQrMatrix(url);
+  roundRect(ctx, x, y, boxSize, boxSize, 12);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fill();
+  const quietModules = 2;
+  const totalModules = qr.size + quietModules * 2;
+  const cell = Math.floor(boxSize / totalModules);
+  const drawSize = cell * qr.size;
+  const startX = Math.round(x + (boxSize - drawSize) * 0.5);
+  const startY = Math.round(y + (boxSize - drawSize) * 0.5);
+  ctx.fillStyle = "#111111";
+  for (let r = 0; r < qr.size; r++) {
+    const row = qr.modules[r];
+    for (let c = 0; c < qr.size; c++) {
+      if (row[c]) {
+        ctx.fillRect(startX + c * cell, startY + r * cell, cell, cell);
+      }
+    }
+  }
 }
 function drawCloud(ctx, cx, cy, s) {
   ctx.beginPath();
@@ -1895,6 +2320,7 @@ exports.MERGE_TIERS = MERGE_TIERS;
 exports.MergeCatEngine = MergeCatEngine;
 exports.MergeCatRenderer = MergeCatRenderer;
 exports.POSTER_HEIGHT = POSTER_HEIGHT;
+exports.POSTER_QR_URL = POSTER_QR_URL;
 exports.POSTER_WIDTH = POSTER_WIDTH;
 exports.SEASIDE_ACCESSORIES = SEASIDE_ACCESSORIES;
 exports.SEASIDE_PALETTE = SEASIDE_PALETTE;

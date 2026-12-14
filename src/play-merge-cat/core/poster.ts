@@ -4,12 +4,14 @@
  * - 100% 纯爱猫情绪价值
  * - 底部自然引导语：「想把它养在电脑桌角？去官网领同款活猫」+ momoyu.dianmm.site
  */
+import { encodeQrMatrix } from '../../social/qrMatrix.ts';
 import { drawTierToken } from './renderer.ts';
 import { getTierSpec, SEASIDE_PALETTE } from './tiers.ts';
 import type { Canvas2DContextLike, GameSnapshot, SpriteAtlas, SpriteImageLike } from './types.ts';
 
 export const POSTER_WIDTH = 900;
 export const POSTER_HEIGHT = 1200;
+export const POSTER_QR_URL = 'https://momoyu.dianmm.site/play/';
 
 function roundRect(
   ctx: Canvas2DContextLike,
@@ -201,8 +203,8 @@ export function renderRankPoster(
   drawStamp(ctx, cardX + cardW - 118, rankY + 12, rank.stamp);
 
   // 6. 限定海边配饰兑换码区（或鼓励解锁提示）
-  const codeBoxY = statY + statH + 28;
-  const codeBoxH = 148;
+  const codeBoxY = statY + statH + 22;
+  const codeBoxH = 140;
   roundRect(ctx, cardX + 38, codeBoxY, cardW - 76, codeBoxH, 24);
   if (snapshot.redeemCode) {
     ctx.fillStyle = '#FFF3CC';
@@ -211,29 +213,33 @@ export function renderRankPoster(
     ctx.strokeStyle = SEASIDE_PALETTE.coralOrange;
     ctx.stroke();
 
+    // 纯 Canvas 矢量小礼盒图标（0 系统 Emoji）
+    drawGiftVectorIcon(ctx, cardX + 68, codeBoxY + 32, 24);
+
     ctx.fillStyle = SEASIDE_PALETTE.coralOrange;
     ctx.font = '800 22px "PingFang SC", "Hiragino Sans GB", sans-serif';
     ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
     ctx.fillText(
-      `🎁 已掉落限定海边配饰 · ${snapshot.redeemCode.accessoryName}`,
-      cardX + 68,
-      codeBoxY + 46,
+      `已掉落限定海边配饰 · ${snapshot.redeemCode.accessoryName}`,
+      cardX + 100,
+      codeBoxY + 44,
     );
 
     // 6 位兑换码大胶囊
-    roundRect(ctx, cardX + 68, codeBoxY + 70, 268, 56, 16);
+    roundRect(ctx, cardX + 68, codeBoxY + 66, 268, 54, 16);
     ctx.fillStyle = SEASIDE_PALETTE.ink;
     ctx.fill();
     ctx.fillStyle = SEASIDE_PALETTE.arcadeGold;
     ctx.font = '900 34px "Menlo", "Monaco", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(snapshot.redeemCode.code, cardX + 68 + 134, codeBoxY + 100);
+    ctx.fillText(snapshot.redeemCode.code, cardX + 68 + 134, codeBoxY + 95);
 
     ctx.fillStyle = SEASIDE_PALETTE.pineInk;
     ctx.font = '600 20px "PingFang SC", "Hiragino Sans GB", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('回桌面端伴侣面板即可佩戴', cardX + 356, codeBoxY + 90);
-    ctx.fillText('给你的黑米 / 花卷 / 奶盖戴上', cardX + 356, codeBoxY + 118);
+    ctx.fillText('回桌面端伴侣面板即可佩戴', cardX + 356, codeBoxY + 84);
+    ctx.fillText('给你的黑米 / 花卷 / 奶盖戴上', cardX + 356, codeBoxY + 112);
   } else {
     ctx.fillStyle = '#F6F1E5';
     ctx.fill();
@@ -246,26 +252,41 @@ export function renderRankPoster(
     ctx.fillStyle = SEASIDE_PALETTE.pineInk;
     ctx.font = '800 24px "PingFang SC", "Hiragino Sans GB", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('再合成一步「奶盖」或「海边大猫皇」', W * 0.5, codeBoxY + 56);
+    ctx.fillText('再合成一步「奶盖」或「海边大猫皇」', W * 0.5, codeBoxY + 52);
     ctx.font = '600 20px "PingFang SC", "Hiragino Sans GB", sans-serif';
     ctx.fillStyle = '#82634F';
-    ctx.fillText('即可掉落 6 位限定海边配饰兑换码（小墨镜 / 贝壳发卡 / 迷你泳圈）', W * 0.5, codeBoxY + 98);
+    ctx.fillText('即可掉落 6 位限定海边配饰兑换码（小墨镜 / 贝壳发卡 / 迷你泳圈）', W * 0.5, codeBoxY + 94);
   }
 
-  // 7. 底部自然导流条
-  const footY = cardY + cardH - 134;
-  roundRect(ctx, cardX + 38, footY, cardW - 76, 102, 22);
+  // 7. 底部自然导流条 + 右侧可扫真二维码（https://momoyu.dianmm.site/play/）
+  const footH = 128;
+  const footY = cardY + cardH - footH - 28;
+  const footX = cardX + 38;
+  const footW = cardW - 76;
+  roundRect(ctx, footX, footY, footW, footH, 22);
   ctx.fillStyle = SEASIDE_PALETTE.ink;
   ctx.fill();
 
+  const textLeft = footX + 32;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
   ctx.fillStyle = SEASIDE_PALETTE.warmPaperBright;
-  ctx.font = '800 26px "PingFang SC", "Hiragino Sans GB", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('想把它养在电脑桌角？去官网领同款活猫', W * 0.5, footY + 38);
+  ctx.font = '800 24px "PingFang SC", "Hiragino Sans GB", sans-serif';
+  ctx.fillText('想把它养在电脑桌角？去官网领同款活猫', textLeft, footY + 38);
 
   ctx.fillStyle = SEASIDE_PALETTE.arcadeGold;
-  ctx.font = '800 24px "Menlo", "PingFang SC", sans-serif';
-  ctx.fillText('momoyu.dianmm.site', W * 0.5, footY + 76);
+  ctx.font = '800 23px "Menlo", "PingFang SC", sans-serif';
+  ctx.fillText('momoyu.dianmm.site', textLeft, footY + 74);
+
+  ctx.fillStyle = '#BDEAFA';
+  ctx.font = '600 17px "PingFang SC", "Hiragino Sans GB", sans-serif';
+  ctx.fillText('扫码直接来玩《合成大摸鱼》· 0 下载秒开', textLeft, footY + 104);
+
+  // 右侧清晰可扫真二维码（含充足白底静区）
+  const qrBoxSize = 108;
+  const qrBoxX = footX + footW - qrBoxSize - 16;
+  const qrBoxY = footY + Math.round((footH - qrBoxSize) * 0.5);
+  drawPosterQrCode(ctx, POSTER_QR_URL, qrBoxX, qrBoxY, qrBoxSize);
 
   ctx.restore();
 }
@@ -351,7 +372,7 @@ function drawStamp(ctx: Canvas2DContextLike, cx: number, cy: number, text: strin
   ctx.translate(cx, cy);
   ctx.rotate(0.18);
   ctx.beginPath();
-  ctx.arc(0, 0, 52, 0, Math.PI * 2);
+  ctx.arc(0, 0, 54, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(255, 94, 52, 0.12)';
   ctx.fill();
   ctx.lineWidth = 4;
@@ -359,16 +380,84 @@ function drawStamp(ctx: Canvas2DContextLike, cx: number, cy: number, text: strin
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.arc(0, 0, 44, 0, Math.PI * 2);
+  ctx.arc(0, 0, 46, 0, Math.PI * 2);
   ctx.lineWidth = 2;
   ctx.stroke();
 
   ctx.fillStyle = SEASIDE_PALETTE.coralOrange;
-  ctx.font = '900 20px "PingFang SC", "Hiragino Sans GB", sans-serif';
+  ctx.font = '900 17px "PingFang SC", "Hiragino Sans GB", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 0, 2);
+  ctx.fillText(text, 0, 1);
   ctx.restore();
+}
+
+/** 纯 Canvas 2D 粗墨小礼盒矢量图标（替代系统彩色 Emoji） */
+function drawGiftVectorIcon(ctx: Canvas2DContextLike, x: number, y: number, size: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineWidth = 2.4;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = SEASIDE_PALETTE.ink;
+
+  // 礼盒下半身
+  roundRect(ctx, 2, size * 0.36, size - 4, size * 0.6, 4);
+  ctx.fillStyle = SEASIDE_PALETTE.arcadeGold;
+  ctx.fill();
+  ctx.stroke();
+
+  // 礼盒盖
+  roundRect(ctx, 0, size * 0.2, size, size * 0.22, 3);
+  ctx.fillStyle = SEASIDE_PALETTE.coralOrange;
+  ctx.fill();
+  ctx.stroke();
+
+  // 中间丝带
+  ctx.beginPath();
+  ctx.moveTo(size * 0.5, size * 0.2);
+  ctx.lineTo(size * 0.5, size * 0.96);
+  ctx.stroke();
+
+  // 蝴蝶结双耳
+  ctx.beginPath();
+  ctx.ellipse(size * 0.34, size * 0.12, size * 0.16, size * 0.1, -0.35, 0, Math.PI * 2);
+  ctx.ellipse(size * 0.66, size * 0.12, size * 0.16, size * 0.1, 0.35, 0, Math.PI * 2);
+  ctx.fillStyle = SEASIDE_PALETTE.coralOrange;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** 在纯白静区卡片内绘制清晰可扫的 ISO/IEC 18004 真二维码 */
+function drawPosterQrCode(
+  ctx: Canvas2DContextLike,
+  url: string,
+  x: number,
+  y: number,
+  boxSize: number,
+): void {
+  const qr = encodeQrMatrix(url);
+  roundRect(ctx, x, y, boxSize, boxSize, 12);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+
+  const quietModules = 2;
+  const totalModules = qr.size + quietModules * 2;
+  const cell = Math.floor(boxSize / totalModules);
+  const drawSize = cell * qr.size;
+  const startX = Math.round(x + (boxSize - drawSize) * 0.5);
+  const startY = Math.round(y + (boxSize - drawSize) * 0.5);
+
+  ctx.fillStyle = '#111111';
+  for (let r = 0; r < qr.size; r++) {
+    const row = qr.modules[r];
+    for (let c = 0; c < qr.size; c++) {
+      if (row[c]) {
+        ctx.fillRect(startX + c * cell, startY + r * cell, cell, cell);
+      }
+    }
+  }
 }
 
 function drawCloud(ctx: Canvas2DContextLike, cx: number, cy: number, s: number): void {

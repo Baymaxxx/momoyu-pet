@@ -17,6 +17,7 @@
     />
     <link rel="canonical" href="https://momoyu.dianmm.site/play/" />
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="zh_CN" />
     <meta property="og:site_name" content="摸摸鱼 Momoyu" />
     <meta property="og:url" content="https://momoyu.dianmm.site/play/" />
     <meta property="og:title" content="合成大摸鱼 · 黑米×花卷×奶盖海边合成小游戏" />
@@ -24,6 +25,16 @@
       property="og:description"
       content="在晴空海边松木桌上合出黑米、花卷、奶盖与海边大猫皇，生成今日摸鱼段位证发群晒搭子！"
     />
+    <meta property="og:image" content="https://momoyu.dianmm.site/og-cat-desk.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="合成大摸鱼 · 黑米×花卷×奶盖海边合成小游戏" />
+    <meta
+      name="twitter:description"
+      content="在晴空海边松木桌上合出黑米、花卷、奶盖与海边大猫皇，生成今日摸鱼段位证！"
+    />
+    <meta name="twitter:image" content="https://momoyu.dianmm.site/og-cat-desk.png" />
     <title>合成大摸鱼 · 摸摸鱼 Momoyu</title>
     <link rel="icon" href="../../src/landing-v2/thumb/ragdoll.webp" />
     <script type="module" src="../../src/play-merge-cat/web/main.ts"></script>
@@ -36,11 +47,42 @@
         <span class="brand-sub">黑米 · 花卷 · 奶盖</span>
       </a>
       <div class="topbar-actions">
-        <button id="soundBtn" class="pill-btn" type="button" aria-pressed="true" aria-label="切换游戏音效">
-          <span aria-hidden="true">🔊</span>
+        <button id="soundBtn" class="pill-btn sound-btn" type="button" aria-pressed="true" aria-label="切换游戏音效">
+          <svg
+            class="line-icon icon-sound-on"
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="#242537"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M11 5L6 9H3v6h3l5 4V5z"></path>
+            <path d="M15.5 8.5a5 5 0 0 1 0 7"></path>
+            <path d="M18.8 5.8a9 9 0 0 1 0 12.4"></path>
+          </svg>
+          <svg
+            class="line-icon icon-sound-off"
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="#242537"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M11 5L6 9H3v6h3l5 4V5z"></path>
+            <line x1="22" y1="9" x2="16" y2="15"></line>
+            <line x1="16" y1="9" x2="22" y2="15"></line>
+          </svg>
           <span id="soundBtnText">音效开</span>
         </button>
-        <button id="topRestartBtn" class="pill-btn primary" type="button">重开</button>
+        <button id="topRestartBtn" class="pill-btn primary mobile-only" type="button">重开</button>
         <a class="pill-btn" href="../">领桌角活猫</a>
       </div>
     </header>
@@ -79,6 +121,33 @@
       <!-- 手机底部细长 8 阶进化条 -->
       <section id="mobileChainBar" class="mobile-chain-bar" aria-label="8 阶合成进化链"></section>
 
+      <!-- 手机底部紧凑操作条：生成段位证 + 常驻配饰兑换码胶囊 -->
+      <section class="mobile-bottom-bar" aria-label="段位证与配饰码快捷操作">
+        <button id="mobileFinishBtn" class="action-btn mint m-bar-btn" type="button">生成段位证</button>
+        <button id="mobileRedeemBtn" class="m-redeem-chip" type="button" disabled>
+          <svg
+            class="line-icon"
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="#242537"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="8" width="18" height="4" rx="1"></rect>
+            <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"></path>
+            <path d="M12 8v13"></path>
+            <path d="M12 8H8.5a2.5 2.5 0 1 1 0-5C11 3 12 8 12 8z"></path>
+            <path d="M12 8h3.5a2.5 2.5 0 1 0 0-5C13 3 12 8 12 8z"></path>
+          </svg>
+          <span id="mobileRedeemLabel">合出奶盖掉海边配饰码</span>
+          <code id="mobileRedeemCode" class="m-redeem-code"></code>
+        </button>
+      </section>
+
       <!-- 桌面侧边信息与图鉴面板 -->
       <aside class="side-panel" aria-label="得分与 8 阶合成图鉴">
         <div class="panel-card">
@@ -104,7 +173,27 @@
           </div>
 
           <div id="redeemMini" class="redeem-mini">
-            <span>🎁 已解锁海边配饰码</span>
+            <span class="redeem-mini-title">
+              <svg
+                class="line-icon"
+                viewBox="0 0 24 24"
+                width="15"
+                height="15"
+                fill="none"
+                stroke="#242537"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="8" width="18" height="4" rx="1"></rect>
+                <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"></path>
+                <path d="M12 8v13"></path>
+                <path d="M12 8H8.5a2.5 2.5 0 1 1 0-5C11 3 12 8 12 8z"></path>
+                <path d="M12 8h3.5a2.5 2.5 0 1 0 0-5C13 3 12 8 12 8z"></path>
+              </svg>
+              <span>已解锁海边配饰码</span>
+            </span>
             <code id="redeemMiniCode">------</code>
           </div>
 
@@ -136,26 +225,26 @@
       </aside>
     </main>
 
-    <!-- 结算「今日摸鱼段位证」弹层 -->
+    <!-- 结算「今日摸鱼段位证」弹层（一屏零滚动瘦身版） -->
     <div id="settlementModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settlementTitle">
-      <div class="modal-card">
+      <div id="settlementCard" class="modal-card">
         <div class="modal-head">
           <h3 id="settlementTitle">今日摸鱼段位证已签发</h3>
           <button id="modalClose" class="modal-close" type="button" aria-label="关闭弹层">×</button>
         </div>
 
         <div id="posterPreviewWrap" class="poster-preview-wrap"></div>
-        <p class="poster-hint">手机可长按上方段位证保存发群，桌面点击下方一键下载高清 PNG</p>
+        <p class="poster-hint">长按上方段位证保存发群，或点下方下载 900×1200 高清图</p>
 
-        <div id="redeemCard" class="redeem-card">
-          <div class="redeem-card-top">
-            <span id="redeemAccessoryTitle" class="redeem-badge-title">🎁 掉落限定海边配饰</span>
+        <div id="redeemCard" class="redeem-bar">
+          <div class="redeem-bar-left">
+            <span id="redeemAccessoryIcon" class="redeem-icon-slot" aria-hidden="true"></span>
+            <span id="redeemAccessoryTitle" class="redeem-bar-name">限定海边配饰</span>
           </div>
-          <div class="redeem-code-row">
-            <div id="redeemCodeText" class="redeem-code-pill">------</div>
-            <button id="copyRedeemBtn" class="action-btn primary" type="button">复制兑换码</button>
+          <div class="redeem-bar-right">
+            <code id="redeemCodeText" class="redeem-code-inline">------</code>
+            <button id="copyRedeemBtn" class="copy-pill-btn" type="button">复制</button>
           </div>
-          <p class="redeem-sub">回摸摸鱼桌面端伴侣面板输入兑换码，给你的桌角活猫戴上限定海边配饰～</p>
         </div>
 
         <div class="modal-actions">

@@ -20,11 +20,46 @@ import {
   POSTER_HEIGHT,
   POSTER_WIDTH,
   renderRankPoster,
+  type AccessoryKind,
   type Canvas2DContextLike,
   type GameSnapshot,
   type SpriteAtlas,
 } from '../core/index.ts';
 import { createWebSoundAdapter } from './webAudio.ts';
+
+const ACCESSORY_SVG_MAP: Record<AccessoryKind, string> = {
+  sunglasses:
+    '<svg class="line-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#242537" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h20"/><rect x="3" y="10" width="7" height="5" rx="2" fill="#FFCF45"/><rect x="14" y="10" width="7" height="5" rx="2" fill="#FFCF45"/><path d="M10 12h4"/></svg>',
+  'shell-clip':
+    '<svg class="line-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#242537" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16a8 8 0 0 1 16 0Z" fill="#FFE6B3"/><path d="M12 8v8M8.5 9.5L11 16M15.5 9.5L13 16"/><path d="M8 16h8v2.5a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 18.5Z" fill="#FFCF45"/></svg>',
+  'mini-ring':
+    '<svg class="line-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#242537" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8" fill="#FF8D78"/><circle cx="12" cy="12" r="3.5" fill="#FFFDF5"/><path d="M12 4v4.5M12 15.5V20M4 12h4.5M15.5 12H20"/></svg>',
+};
+
+function installZoomGuard(): void {
+  const preventGesture = (e: Event) => {
+    e.preventDefault();
+  };
+  document.addEventListener('gesturestart', preventGesture, { passive: false });
+  document.addEventListener('gesturechange', preventGesture, { passive: false });
+
+  // 300ms 快速双击防缩放保护（不阻断单指拖拽与正常交互）
+  let lastTouchEndAt = 0;
+  document.addEventListener(
+    'touchend',
+    (e: TouchEvent) => {
+      const now = Date.now();
+      if (now - lastTouchEndAt <= 300 && e.touches.length === 0) {
+        const target = e.target as HTMLElement | null;
+        if (target && !target.closest('button, a, input, textarea')) {
+          e.preventDefault();
+        }
+      }
+      lastTouchEndAt = now;
+    },
+    { passive: false },
+  );
+}
 
 const BEST_SCORE_KEY = 'momoyu_merge_cat_best_v1';
 
@@ -72,6 +107,7 @@ function drawMiniToken(canvas: HTMLCanvasElement, tier: number, sprites: SpriteA
 async function bootstrap(): Promise<void> {
   // 匿名访问埋点（零外部依赖，离线自动静默）
   initWebAnalytics({ pagePath: '/play/', toolId: 'play-merge-cat' });
+  installZoomGuard();
 
   const canvas = document.getElementById('gameCanvas') as HTMLCanvasElement | null;
   if (!canvas) return;
@@ -95,6 +131,10 @@ async function bootstrap(): Promise<void> {
   const restartBtn = document.getElementById('restartBtn');
   const finishNowBtn = document.getElementById('finishNowBtn');
   const topRestartBtn = document.getElementById('topRestartBtn');
+  const mobileFinishBtn = document.getElementById('mobileFinishBtn');
+  const mobileRedeemBtn = document.getElementById('mobileRedeemBtn') as HTMLButtonElement | null;
+  const mobileRedeemLabel = document.getElementById('mobileRedeemLabel');
+  const mobileRedeemCode = document.getElementById('mobileRedeemCode');
   const stageToast = document.getElementById('stageToast');
   const redeemMini = document.getElementById('redeemMini');
   const redeemMiniCode = document.getElementById('redeemMiniCode');
@@ -106,6 +146,7 @@ async function bootstrap(): Promise<void> {
   const downloadPosterBtn = document.getElementById('downloadPosterBtn') as HTMLAnchorElement | null;
   const playAgainBtn = document.getElementById('playAgainBtn');
   const redeemCard = document.getElementById('redeemCard');
+  const redeemAccessoryIcon = document.getElementById('redeemAccessoryIcon');
   const redeemAccessoryTitle = document.getElementById('redeemAccessoryTitle');
   const redeemCodeText = document.getElementById('redeemCodeText');
   const copyRedeemBtn = document.getElementById('copyRedeemBtn') as HTMLButtonElement | null;
@@ -207,8 +248,11 @@ async function bootstrap(): Promise<void> {
     }
     if (redeemCard && snapshot.redeemCode) {
       redeemCard.classList.add('show');
+      if (redeemAccessoryIcon) {
+        redeemAccessoryIcon.innerHTML = ACCESSORY_SVG_MAP[snapshot.redeemCode.accessoryId] || '';
+      }
       if (redeemAccessoryTitle) {
-        redeemAccessoryTitle.textContent = `${snapshot.redeemCode.accessoryEmoji} 掉落限定海边配饰：${snapshot.redeemCode.accessoryName}`;
+        redeemAccessoryTitle.textContent = `配饰·${snapshot.redeemCode.accessoryName}`;
       }
       if (redeemCodeText) {
         redeemCodeText.textContent = snapshot.redeemCode.code;
@@ -261,6 +305,20 @@ async function bootstrap(): Promise<void> {
         redeemMini.classList.remove('show');
       }
     }
+
+    if (mobileRedeemBtn && mobileRedeemLabel && mobileRedeemCode) {
+      if (snapshot.redeemCode) {
+        mobileRedeemBtn.disabled = false;
+        mobileRedeemBtn.classList.add('unlocked');
+        mobileRedeemLabel.textContent = snapshot.redeemCode.accessoryName;
+        mobileRedeemCode.textContent = snapshot.redeemCode.code;
+      } else {
+        mobileRedeemBtn.disabled = true;
+        mobileRedeemBtn.classList.remove('unlocked');
+        mobileRedeemLabel.textContent = '合出奶盖掉海边配饰码';
+        mobileRedeemCode.textContent = '';
+      }
+    }
   }
 
   let hasTrackedStart = false;
@@ -271,7 +329,7 @@ async function bootstrap(): Promise<void> {
     callbacks: {
       onSnapshotChange: (snap) => syncHud(snap),
       onRedeemUnlocked: (redeem) => {
-        showToast(`🎁 掉落限定配饰「${redeem.accessoryName}」兑换码 ${redeem.code}`);
+        showToast(`掉落限定配饰「${redeem.accessoryName}」兑换码 ${redeem.code}`);
       },
       onGameOver: (snap) => {
         openSettlementModal(snap);
@@ -394,24 +452,36 @@ async function bootstrap(): Promise<void> {
   finishNowBtn?.addEventListener('click', () => {
     engine.finishGame();
   });
+  mobileFinishBtn?.addEventListener('click', () => {
+    engine.finishGame();
+  });
   modalClose?.addEventListener('click', closeSettlementModal);
   modalBackdrop?.addEventListener('click', (e) => {
     if (e.target === modalBackdrop) closeSettlementModal();
   });
 
-  copyRedeemBtn?.addEventListener('click', async () => {
+  async function copyRedeemCode(button?: HTMLButtonElement | null): Promise<void> {
     const code = engine.redeemCode?.code;
     if (!code) return;
     try {
       await navigator.clipboard.writeText(code);
-      copyRedeemBtn.textContent = '已复制 ✓';
+      if (button) {
+        button.textContent = '已复制';
+        window.setTimeout(() => {
+          button.textContent = '复制';
+        }, 1800);
+      }
       showToast(`已复制兑换码 ${code}，回桌面端伴侣面板佩戴`);
-      window.setTimeout(() => {
-        copyRedeemBtn.textContent = '复制兑换码';
-      }, 1800);
     } catch {
       showToast(`请手动复制兑换码：${code}`);
     }
+  }
+
+  copyRedeemBtn?.addEventListener('click', () => {
+    copyRedeemCode(copyRedeemBtn);
+  });
+  mobileRedeemBtn?.addEventListener('click', () => {
+    copyRedeemCode(null);
   });
 
   // 暴露轻量调试与验证句柄（不影响正常交互，便于自动化验证）

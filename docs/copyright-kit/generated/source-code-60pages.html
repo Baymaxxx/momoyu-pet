@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <title>《合成大摸鱼小游戏》V1.0 鉴别源代码（共 57 页）</title>
+  <title>《合成大摸鱼小游戏》V1.0 鉴别源代码（共 60 页）</title>
   <style>
     @page { size: A4 portrait; margin: 14mm 14mm 14mm 14mm; }
     * { box-sizing: border-box; }
@@ -19,14 +19,13 @@
   </style>
 </head>
 <body>
-  <div class="meta-banner">源码总有效行数 2819 行（不足 3000 行），已按软著规范完整输出全部 2819 行代码，共 57 页（每页 50 行）。</div>
+  <div class="meta-banner">源码总有效行数 2972 行（不足 3000 行），已按软著规范完整输出全部 2972 行代码，共 60 页（每页 50 行）。</div>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 1 页 / 共 57 页</span>
+      <span>第 1 页 / 共 60 页</span>
     </header>
-    <pre class="code">/* === src/play-merge-cat/core/audio.ts === */
-import type { SoundAdapter, SoundEffectName } from './types.ts';
+    <pre class="code">import type { SoundAdapter, SoundEffectName } from './types.ts';
 export function createNoopSoundAdapter(): SoundAdapter {
   let muted = false;
   return {
@@ -40,7 +39,6 @@ export function createNoopSoundAdapter(): SoundAdapter {
     },
   };
 }
-/* === src/play-merge-cat/core/engine.ts === */
 import { createNoopSoundAdapter } from './audio.ts';
 import { createPhysicsBody, stepPhysicsWorld } from './physics.ts';
 import { generateRedeemCode } from './redeemCode.ts';
@@ -74,16 +72,16 @@ export interface EngineOptions {
   readonly board?: BoardDimensions;
   readonly sound?: SoundAdapter;
   readonly rng?: () =&gt; number;
-  readonly initialBestScore?: number;</pre>
+  readonly initialBestScore?: number;
+  readonly callbacks?: EngineCallbacks;
+}</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 2 页 / 共 57 页</span>
+      <span>第 2 页 / 共 60 页</span>
     </header>
-    <pre class="code">  readonly callbacks?: EngineCallbacks;
-}
-const DROP_COOLDOWN_SECONDS = 0.36;
+    <pre class="code">const DROP_COOLDOWN_SECONDS = 0.36;
 const COMBO_WINDOW_SECONDS = 1.6;
 const REDEEM_TRIGGER_TIER = 7; // 首次合成 7 阶「奶盖」或 8 阶「海边大猫皇」触发掉落
 export class MergeCatEngine {
@@ -130,16 +128,16 @@ export class MergeCatEngine {
     this.sound = adapter;
   }
   reset(): void {
-    this.bodies = [];</pre>
+    this.bodies = [];
+    this.particles = [];
+    this.floatingTexts = [];</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 3 页 / 共 57 页</span>
+      <span>第 3 页 / 共 60 页</span>
     </header>
-    <pre class="code">    this.particles = [];
-    this.floatingTexts = [];
-    this.bubbles = [];
+    <pre class="code">    this.bubbles = [];
     this.phase = 'playing';
     this.score = 0;
     this.maxTier = 1;
@@ -186,16 +184,16 @@ export class MergeCatEngine {
     this.bodies.push(body);
     this.dropCount += 1;
     this.dropCooldown = DROP_COOLDOWN_SECONDS;
-    this.unlockedSet.add(tier);</pre>
+    this.unlockedSet.add(tier);
+    if (tier &gt; this.maxTier) this.maxTier = tier;
+    this.currentTier = this.nextTier;</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 4 页 / 共 57 页</span>
+      <span>第 4 页 / 共 60 页</span>
     </header>
-    <pre class="code">    if (tier &gt; this.maxTier) this.maxTier = tier;
-    this.currentTier = this.nextTier;
-    this.nextTier = pickSpawnTier(this.rng);
+    <pre class="code">    this.nextTier = pickSpawnTier(this.rng);
     this.setAimX(this.aimX);
     this.sound.play('drop', 0.8);
     this.emitSnapshot();
@@ -242,16 +240,16 @@ export class MergeCatEngine {
     const mergeEvents: MergeEvent[] = [];
     if (result.merges.length &gt; 0) {
       this.bodies = this.bodies.filter((b) =&gt; !b.mergedFlag);
-      for (const pair of result.merges) {</pre>
+      for (const pair of result.merges) {
+        const nextSpec = getTierSpec(pair.nextTier);
+        const safeX = Math.max(</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 5 页 / 共 57 页</span>
+      <span>第 5 页 / 共 60 页</span>
     </header>
-    <pre class="code">        const nextSpec = getTierSpec(pair.nextTier);
-        const safeX = Math.max(
-          this.board.wallLeft + nextSpec.radius + 1,
+    <pre class="code">          this.board.wallLeft + nextSpec.radius + 1,
           Math.min(this.board.wallRight - nextSpec.radius - 1, pair.midX),
         );
         const safeY = Math.min(this.board.floorY - nextSpec.radius, pair.midY);
@@ -298,16 +296,16 @@ export class MergeCatEngine {
           y: safeY,
           scoreGain,
           combo: this.combo,
-          firstUnlockRedeem,</pre>
+          firstUnlockRedeem,
+        };
+        mergeEvents.push(evt);</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 6 页 / 共 57 页</span>
+      <span>第 6 页 / 共 60 页</span>
     </header>
-    <pre class="code">        };
-        mergeEvents.push(evt);
-        const snap = this.getSnapshot();
+    <pre class="code">        const snap = this.getSnapshot();
         this.callbacks.onMerge?.(evt, snap);
         if (firstUnlockRedeem &amp;&amp; this.redeemCode) {
           this.callbacks.onRedeemUnlocked?.(this.redeemCode, snap);
@@ -354,16 +352,16 @@ export class MergeCatEngine {
     };
   }
   private emitSnapshot(): void {
-    this.callbacks.onSnapshotChange?.(this.getSnapshot());</pre>
+    this.callbacks.onSnapshotChange?.(this.getSnapshot());
+  }
+  private triggerShake(magnitude: number, duration: number): void {</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 7 页 / 共 57 页</span>
+      <span>第 7 页 / 共 60 页</span>
     </header>
-    <pre class="code">  }
-  private triggerShake(magnitude: number, duration: number): void {
-    if (magnitude &gt;= this.shakeMagnitude) {
+    <pre class="code">    if (magnitude &gt;= this.shakeMagnitude) {
       this.shakeMagnitude = magnitude;
       this.shakeTimer = Math.max(this.shakeTimer, duration);
     }
@@ -410,16 +408,16 @@ export class MergeCatEngine {
       vy: -56,
       color: tier &gt;= 7 ? SEASIDE_PALETTE.arcadeGold : SEASIDE_PALETTE.warmPaperBright,
       strokeColor: SEASIDE_PALETTE.ink,
-      fontSize: tier &gt;= 7 ? 24 : tier &gt;= 5 ? 20 : 16,</pre>
+      fontSize: tier &gt;= 7 ? 24 : tier &gt;= 5 ? 20 : 16,
+      life: 0,
+      maxLife: 0.95,</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 8 页 / 共 57 页</span>
+      <span>第 8 页 / 共 60 页</span>
     </header>
-    <pre class="code">      life: 0,
-      maxLife: 0.95,
-    });
+    <pre class="code">    });
     const count = tier === 8 ? 34 : tier === 7 ? 20 : tier &gt;= 5 ? 14 : 9;
     const palette =
       tier === 8
@@ -466,16 +464,16 @@ export class MergeCatEngine {
     }
   }
   private updateParticles(dt: number): void {
-    for (let i = this.particles.length - 1; i &gt;= 0; i--) {</pre>
+    for (let i = this.particles.length - 1; i &gt;= 0; i--) {
+      const p = this.particles[i];
+      p.life += dt;</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 9 页 / 共 57 页</span>
+      <span>第 9 页 / 共 60 页</span>
     </header>
-    <pre class="code">      const p = this.particles[i];
-      p.life += dt;
-      if (p.life &gt;= p.maxLife) {
+    <pre class="code">      if (p.life &gt;= p.maxLife) {
         this.particles.splice(i, 1);
         continue;
       }
@@ -515,25 +513,23 @@ export class MergeCatEngine {
     }
   }
 }
-/* === src/play-merge-cat/core/index.ts === */
 export * from './types.ts';
 export * from './tiers.ts';
 export * from './redeemCode.ts';
 export * from './audio.ts';
 export * from './physics.ts';
 export * from './engine.ts';
-export * from './renderer.ts';</pre>
+export * from './renderer.ts';
+export * from './poster.ts';
+import { DEFAULT_BOARD, getTierSpec, MAX_TIER_LEVEL } from './tiers.ts';
+import type { BoardDimensions, PhysicsBody } from './types.ts';</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 10 页 / 共 57 页</span>
+      <span>第 10 页 / 共 60 页</span>
     </header>
-    <pre class="code">export * from './poster.ts';
-/* === src/play-merge-cat/core/physics.ts === */
-import { DEFAULT_BOARD, getTierSpec, MAX_TIER_LEVEL } from './tiers.ts';
-import type { BoardDimensions, PhysicsBody } from './types.ts';
-export interface MergePair {
+    <pre class="code">export interface MergePair {
   readonly a: PhysicsBody;
   readonly b: PhysicsBody;
   readonly nextTier: number;
@@ -578,18 +574,18 @@ export function createPhysicsBody(
   options?: { vx?: number; vy?: number; spawnGrace?: number; popSquash?: boolean },
 ): PhysicsBody {
   const spec = getTierSpec(tier);
-  const pop = options?.popSquash ?? false;</pre>
+  const pop = options?.popSquash ?? false;
+  return {
+    id,
+    tier: spec.level,
+    x,</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 11 页 / 共 57 页</span>
+      <span>第 11 页 / 共 60 页</span>
     </header>
-    <pre class="code">  return {
-    id,
-    tier: spec.level,
-    x,
-    y,
+    <pre class="code">    y,
     vx: options?.vx ?? 0,
     vy: options?.vy ?? 0,
     radius: spec.radius,
@@ -634,18 +630,18 @@ export function stepPhysicsWorld(
   const dt = Math.min(0.05, Math.max(0.001, rawDt));
   const subDt = dt / config.subSteps;
   const merges: MergePair[] = [];
-  let wallImpactSpeed = 0;</pre>
+  let wallImpactSpeed = 0;
+  for (let s = 0; s &lt; config.subSteps; s++) {
+    for (let i = 0; i &lt; bodies.length; i++) {
+      const b = bodies[i];
+      if (b.mergedFlag) continue;</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 12 页 / 共 57 页</span>
+      <span>第 12 页 / 共 60 页</span>
     </header>
-    <pre class="code">  for (let s = 0; s &lt; config.subSteps; s++) {
-    for (let i = 0; i &lt; bodies.length; i++) {
-      const b = bodies[i];
-      if (b.mergedFlag) continue;
-      b.age += subDt;
+    <pre class="code">      b.age += subDt;
       if (b.spawnGrace &gt; 0) {
         b.spawnGrace = Math.max(0, b.spawnGrace - subDt);
       }
@@ -690,18 +686,18 @@ export function stepPhysicsWorld(
         }
         if (b.y &gt; maxY) {
           b.y = maxY;
-          if (b.vy &gt; 0) {</pre>
+          if (b.vy &gt; 0) {
+            const impact = Math.abs(b.vy);
+            if (impact &gt; wallImpactSpeed) wallImpactSpeed = impact;
+            if (iter === 0 &amp;&amp; impact &gt; 130) {
+              applySquashImpulse(b, impact / 1550);</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 13 页 / 共 57 页</span>
+      <span>第 13 页 / 共 60 页</span>
     </header>
-    <pre class="code">            const impact = Math.abs(b.vy);
-            if (impact &gt; wallImpactSpeed) wallImpactSpeed = impact;
-            if (iter === 0 &amp;&amp; impact &gt; 130) {
-              applySquashImpulse(b, impact / 1550);
-            }
+    <pre class="code">            }
             b.vy = -b.vy * config.restitution;
             if (Math.abs(b.vy) &lt; 28) b.vy = 0;
             b.vx *= config.floorFriction;
@@ -746,18 +742,18 @@ export function stepPhysicsWorld(
           b.x += nx * correction * invMassB;
           b.y += ny * correction * invMassB;
           const rvx = b.vx - a.vx;
-          const rvy = b.vy - a.vy;</pre>
+          const rvy = b.vy - a.vy;
+          const velAlongNormal = rvx * nx + rvy * ny;
+          if (velAlongNormal &lt; 0) {
+            const jImpulse = (-(1 + config.restitution) * velAlongNormal) / invMassSum;
+            const ix = jImpulse * nx;</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 14 页 / 共 57 页</span>
+      <span>第 14 页 / 共 60 页</span>
     </header>
-    <pre class="code">          const velAlongNormal = rvx * nx + rvy * ny;
-          if (velAlongNormal &lt; 0) {
-            const jImpulse = (-(1 + config.restitution) * velAlongNormal) / invMassSum;
-            const ix = jImpulse * nx;
-            const iy = jImpulse * ny;
+    <pre class="code">            const iy = jImpulse * ny;
             a.vx -= ix * invMassA;
             a.vy -= iy * invMassA;
             b.vx += ix * invMassB;
@@ -802,29 +798,30 @@ export function stepPhysicsWorld(
       }
     } else if (b.dangerTime &gt; 0) {
       b.dangerTime = Math.max(0, b.dangerTime - dt * 2.2);
-      const ratio = Math.min(1, b.dangerTime / config.dangerDuration);</pre>
+      const ratio = Math.min(1, b.dangerTime / config.dangerDuration);
+      if (ratio &gt; maxDangerRatio) maxDangerRatio = ratio;
+    }
+  }
+  return {</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 15 页 / 共 57 页</span>
+      <span>第 15 页 / 共 60 页</span>
     </header>
-    <pre class="code">      if (ratio &gt; maxDangerRatio) maxDangerRatio = ratio;
-    }
-  }
-  return {
-    merges,
+    <pre class="code">    merges,
     maxDangerRatio,
     overflowed,
     wallImpactSpeed,
   };
 }
-/* === src/play-merge-cat/core/poster.ts === */
+import { encodeQrMatrix } from '../../social/qrMatrix.ts';
 import { drawTierToken } from './renderer.ts';
 import { getTierSpec, SEASIDE_PALETTE } from './tiers.ts';
 import type { Canvas2DContextLike, GameSnapshot, SpriteAtlas, SpriteImageLike } from './types.ts';
 export const POSTER_WIDTH = 900;
 export const POSTER_HEIGHT = 1200;
+export const POSTER_QR_URL = 'https://momoyu.dianmm.site/play/';
 function roundRect(
   ctx: Canvas2DContextLike,
   x: number,
@@ -858,17 +855,17 @@ export function renderRankPoster(
   ctx: Canvas2DContextLike,
   snapshot: GameSnapshot,
   sprites: SpriteAtlas,
-  options?: PosterRenderOptions,</pre>
+  options?: PosterRenderOptions,
+): void {
+  const W = POSTER_WIDTH;
+  const H = POSTER_HEIGHT;</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 16 页 / 共 57 页</span>
+      <span>第 16 页 / 共 60 页</span>
     </header>
-    <pre class="code">): void {
-  const W = POSTER_WIDTH;
-  const H = POSTER_HEIGHT;
-  const rank = snapshot.rank;
+    <pre class="code">  const rank = snapshot.rank;
   const maxSpec = getTierSpec(snapshot.maxTier);
   const dateText = options?.dateLabel || formatTodayLabel();
   ctx.save();
@@ -914,17 +911,17 @@ export function renderRankPoster(
   ctx.lineTo(cardX, cardY + 230);
   ctx.closePath();
   ctx.fill();
-  ctx.restore();</pre>
+  ctx.restore();
+  roundRect(ctx, W * 0.5 - 156, cardY + 34, 312, 42, 21);
+  ctx.fillStyle = SEASIDE_PALETTE.arcadeGold;
+  ctx.fill();</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 17 页 / 共 57 页</span>
+      <span>第 17 页 / 共 60 页</span>
     </header>
-    <pre class="code">  roundRect(ctx, W * 0.5 - 156, cardY + 34, 312, 42, 21);
-  ctx.fillStyle = SEASIDE_PALETTE.arcadeGold;
-  ctx.fill();
-  ctx.lineWidth = 3.5;
+    <pre class="code">  ctx.lineWidth = 3.5;
   ctx.strokeStyle = SEASIDE_PALETTE.ink;
   ctx.stroke();
   ctx.fillStyle = SEASIDE_PALETTE.ink;
@@ -970,17 +967,17 @@ export function renderRankPoster(
   const statW = (cardW - 76 - statGap * 2) / 3;
   const statH = 128;
   drawStatCard(ctx, cardX + 38, statY, statW, statH, '本局得分', `${snapshot.score}`, SEASIDE_PALETTE.arcadeGold);
-  drawStatCard(</pre>
+  drawStatCard(
+    ctx,
+    cardX + 38 + statW + statGap,
+    statY,</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 18 页 / 共 57 页</span>
+      <span>第 18 页 / 共 60 页</span>
     </header>
-    <pre class="code">    ctx,
-    cardX + 38 + statW + statGap,
-    statY,
-    statW,
+    <pre class="code">    statW,
     statH,
     '最高合成',
     maxSpec.name,
@@ -997,8 +994,8 @@ export function renderRankPoster(
     '#FFD8C9',
   );
   drawStamp(ctx, cardX + cardW - 118, rankY + 12, rank.stamp);
-  const codeBoxY = statY + statH + 28;
-  const codeBoxH = 148;
+  const codeBoxY = statY + statH + 22;
+  const codeBoxH = 140;
   roundRect(ctx, cardX + 38, codeBoxY, cardW - 76, codeBoxH, 24);
   if (snapshot.redeemCode) {
     ctx.fillStyle = '#FFF3CC';
@@ -1006,35 +1003,37 @@ export function renderRankPoster(
     ctx.lineWidth = 4;
     ctx.strokeStyle = SEASIDE_PALETTE.coralOrange;
     ctx.stroke();
+    drawGiftVectorIcon(ctx, cardX + 68, codeBoxY + 32, 24);
     ctx.fillStyle = SEASIDE_PALETTE.coralOrange;
     ctx.font = '800 22px "PingFang SC", "Hiragino Sans GB", sans-serif';
     ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
     ctx.fillText(
-      `🎁 已掉落限定海边配饰 · ${snapshot.redeemCode.accessoryName}`,
-      cardX + 68,
-      codeBoxY + 46,
+      `已掉落限定海边配饰 · ${snapshot.redeemCode.accessoryName}`,
+      cardX + 100,
+      codeBoxY + 44,
     );
-    roundRect(ctx, cardX + 68, codeBoxY + 70, 268, 56, 16);
+    roundRect(ctx, cardX + 68, codeBoxY + 66, 268, 54, 16);
     ctx.fillStyle = SEASIDE_PALETTE.ink;
     ctx.fill();
     ctx.fillStyle = SEASIDE_PALETTE.arcadeGold;
     ctx.font = '900 34px "Menlo", "Monaco", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(snapshot.redeemCode.code, cardX + 68 + 134, codeBoxY + 100);
+    ctx.fillText(snapshot.redeemCode.code, cardX + 68 + 134, codeBoxY + 95);
     ctx.fillStyle = SEASIDE_PALETTE.pineInk;
     ctx.font = '600 20px "PingFang SC", "Hiragino Sans GB", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('回桌面端伴侣面板即可佩戴', cardX + 356, codeBoxY + 90);
-    ctx.fillText('给你的黑米 / 花卷 / 奶盖戴上', cardX + 356, codeBoxY + 118);
-  } else {</pre>
+    ctx.fillText('回桌面端伴侣面板即可佩戴', cardX + 356, codeBoxY + 84);
+    ctx.fillText('给你的黑米 / 花卷 / 奶盖戴上', cardX + 356, codeBoxY + 112);
+  } else {
+    ctx.fillStyle = '#F6F1E5';</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 19 页 / 共 57 页</span>
+      <span>第 19 页 / 共 60 页</span>
     </header>
-    <pre class="code">    ctx.fillStyle = '#F6F1E5';
-    ctx.fill();
+    <pre class="code">    ctx.fill();
     ctx.lineWidth = 3;
     ctx.setLineDash([8, 6]);
     ctx.strokeStyle = '#B89B7A';
@@ -1043,22 +1042,34 @@ export function renderRankPoster(
     ctx.fillStyle = SEASIDE_PALETTE.pineInk;
     ctx.font = '800 24px "PingFang SC", "Hiragino Sans GB", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('再合成一步「奶盖」或「海边大猫皇」', W * 0.5, codeBoxY + 56);
+    ctx.fillText('再合成一步「奶盖」或「海边大猫皇」', W * 0.5, codeBoxY + 52);
     ctx.font = '600 20px "PingFang SC", "Hiragino Sans GB", sans-serif';
     ctx.fillStyle = '#82634F';
-    ctx.fillText('即可掉落 6 位限定海边配饰兑换码（小墨镜 / 贝壳发卡 / 迷你泳圈）', W * 0.5, codeBoxY + 98);
+    ctx.fillText('即可掉落 6 位限定海边配饰兑换码（小墨镜 / 贝壳发卡 / 迷你泳圈）', W * 0.5, codeBoxY + 94);
   }
-  const footY = cardY + cardH - 134;
-  roundRect(ctx, cardX + 38, footY, cardW - 76, 102, 22);
+  const footH = 128;
+  const footY = cardY + cardH - footH - 28;
+  const footX = cardX + 38;
+  const footW = cardW - 76;
+  roundRect(ctx, footX, footY, footW, footH, 22);
   ctx.fillStyle = SEASIDE_PALETTE.ink;
   ctx.fill();
+  const textLeft = footX + 32;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
   ctx.fillStyle = SEASIDE_PALETTE.warmPaperBright;
-  ctx.font = '800 26px "PingFang SC", "Hiragino Sans GB", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('想把它养在电脑桌角？去官网领同款活猫', W * 0.5, footY + 38);
+  ctx.font = '800 24px "PingFang SC", "Hiragino Sans GB", sans-serif';
+  ctx.fillText('想把它养在电脑桌角？去官网领同款活猫', textLeft, footY + 38);
   ctx.fillStyle = SEASIDE_PALETTE.arcadeGold;
-  ctx.font = '800 24px "Menlo", "PingFang SC", sans-serif';
-  ctx.fillText('momoyu.dianmm.site', W * 0.5, footY + 76);
+  ctx.font = '800 23px "Menlo", "PingFang SC", sans-serif';
+  ctx.fillText('momoyu.dianmm.site', textLeft, footY + 74);
+  ctx.fillStyle = '#BDEAFA';
+  ctx.font = '600 17px "PingFang SC", "Hiragino Sans GB", sans-serif';
+  ctx.fillText('扫码直接来玩《合成大摸鱼》· 0 下载秒开', textLeft, footY + 104);
+  const qrBoxSize = 108;
+  const qrBoxX = footX + footW - qrBoxSize - 16;
+  const qrBoxY = footY + Math.round((footH - qrBoxSize) * 0.5);
+  drawPosterQrCode(ctx, POSTER_QR_URL, qrBoxX, qrBoxY, qrBoxSize);
   ctx.restore();
 }
 function drawPosterCat(
@@ -1071,8 +1082,14 @@ function drawPosterCat(
   haloColor: string,
 ): void {
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy - 6, size * 0.48, 0, Math.PI * 2);
+  ctx.beginPath();</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 20 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  ctx.arc(cx, cy - 6, size * 0.48, 0, Math.PI * 2);
   ctx.fillStyle = haloColor;
   ctx.fill();
   ctx.lineWidth = 4;
@@ -1082,14 +1099,8 @@ function drawPosterCat(
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy - 6, size * 0.45, 0, Math.PI * 2);
-    ctx.clip();</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 20 页 / 共 57 页</span>
-    </header>
-    <pre class="code">    ctx.drawImage(sprite, cx - size * 0.48, cy - size * 0.52, size * 0.96, size * 0.96);
+    ctx.clip();
+    ctx.drawImage(sprite, cx - size * 0.48, cy - size * 0.52, size * 0.96, size * 0.96);
     ctx.restore();
   }
   roundRect(ctx, cx - 44, cy + size * 0.34, 88, 30, 15);
@@ -1127,8 +1138,14 @@ function drawStatCard(
   ctx.fillStyle = SEASIDE_PALETTE.ink;
   ctx.font = '700 18px "PingFang SC", "Hiragino Sans GB", sans-serif';
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(label, x + w * 0.5, y + 31);
+  ctx.textBaseline = 'middle';</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 21 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  ctx.fillText(label, x + w * 0.5, y + 31);
   const fontSize = value.length &gt;= 5 ? 30 : 38;
   ctx.font = `900 ${fontSize}px "PingFang SC", "Hiragino Sans GB", sans-serif`;
   ctx.fillStyle = SEASIDE_PALETTE.ink;
@@ -1138,29 +1155,83 @@ function drawStamp(ctx: Canvas2DContextLike, cx: number, cy: number, text: strin
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(0.18);
-  ctx.beginPath();</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 21 页 / 共 57 页</span>
-    </header>
-    <pre class="code">  ctx.arc(0, 0, 52, 0, Math.PI * 2);
+  ctx.beginPath();
+  ctx.arc(0, 0, 54, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(255, 94, 52, 0.12)';
   ctx.fill();
   ctx.lineWidth = 4;
   ctx.strokeStyle = SEASIDE_PALETTE.coralOrange;
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(0, 0, 44, 0, Math.PI * 2);
+  ctx.arc(0, 0, 46, 0, Math.PI * 2);
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.fillStyle = SEASIDE_PALETTE.coralOrange;
-  ctx.font = '900 20px "PingFang SC", "Hiragino Sans GB", sans-serif';
+  ctx.font = '900 17px "PingFang SC", "Hiragino Sans GB", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 0, 2);
+  ctx.fillText(text, 0, 1);
   ctx.restore();
+}
+function drawGiftVectorIcon(ctx: Canvas2DContextLike, x: number, y: number, size: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineWidth = 2.4;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = SEASIDE_PALETTE.ink;
+  roundRect(ctx, 2, size * 0.36, size - 4, size * 0.6, 4);
+  ctx.fillStyle = SEASIDE_PALETTE.arcadeGold;
+  ctx.fill();
+  ctx.stroke();
+  roundRect(ctx, 0, size * 0.2, size, size * 0.22, 3);
+  ctx.fillStyle = SEASIDE_PALETTE.coralOrange;
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(size * 0.5, size * 0.2);
+  ctx.lineTo(size * 0.5, size * 0.96);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(size * 0.34, size * 0.12, size * 0.16, size * 0.1, -0.35, 0, Math.PI * 2);
+  ctx.ellipse(size * 0.66, size * 0.12, size * 0.16, size * 0.1, 0.35, 0, Math.PI * 2);</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 22 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  ctx.fillStyle = SEASIDE_PALETTE.coralOrange;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+function drawPosterQrCode(
+  ctx: Canvas2DContextLike,
+  url: string,
+  x: number,
+  y: number,
+  boxSize: number,
+): void {
+  const qr = encodeQrMatrix(url);
+  roundRect(ctx, x, y, boxSize, boxSize, 12);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  const quietModules = 2;
+  const totalModules = qr.size + quietModules * 2;
+  const cell = Math.floor(boxSize / totalModules);
+  const drawSize = cell * qr.size;
+  const startX = Math.round(x + (boxSize - drawSize) * 0.5);
+  const startY = Math.round(y + (boxSize - drawSize) * 0.5);
+  ctx.fillStyle = '#111111';
+  for (let r = 0; r &lt; qr.size; r++) {
+    const row = qr.modules[r];
+    for (let c = 0; c &lt; qr.size; c++) {
+      if (row[c]) {
+        ctx.fillRect(startX + c * cell, startY + r * cell, cell, cell);
+      }
+    }
+  }
 }
 function drawCloud(ctx: Canvas2DContextLike, cx: number, cy: number, s: number): void {
   ctx.beginPath();
@@ -1176,32 +1247,30 @@ function formatTodayLabel(): string {
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}.${m}.${d}`;
 }
-/* === src/play-merge-cat/core/redeemCode.ts === */
 import type { AccessoryKind, RedeemCodeInfo } from './types.ts';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CHECK_SALT = 0x5a73;
-export interface AccessorySpec {
-  readonly id: AccessoryKind;
-  readonly prefix: string;
-  readonly name: string;
-  readonly emoji: string;
-}
-export const SEASIDE_ACCESSORIES: readonly AccessorySpec[] = [
-  { id: 'sunglasses', prefix: 'S', name: '海边小墨镜', emoji: '🕶️' },
-  { id: 'shell-clip', prefix: 'B', name: '贝壳发卡', emoji: '🐚' },
-  { id: 'mini-ring', prefix: 'R', name: '迷你泳圈', emoji: '🛟' },
-] as const;
-const PREFIX_MAP = new Map&lt;string, AccessorySpec&gt;(
-  SEASIDE_ACCESSORIES.map((item) =&gt; [item.prefix, item]),
-);
-function charIndex(ch: string): number {</pre>
+export interface AccessorySpec {</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 22 页 / 共 57 页</span>
+      <span>第 23 页 / 共 60 页</span>
     </header>
-    <pre class="code">  return ALPHABET.indexOf(ch);
+    <pre class="code">  readonly id: AccessoryKind;
+  readonly prefix: string;
+  readonly name: string;
+}
+export const SEASIDE_ACCESSORIES: readonly AccessorySpec[] = [
+  { id: 'sunglasses', prefix: 'S', name: '海边小墨镜' },
+  { id: 'shell-clip', prefix: 'B', name: '贝壳发卡' },
+  { id: 'mini-ring', prefix: 'R', name: '迷你泳圈' },
+] as const;
+const PREFIX_MAP = new Map&lt;string, AccessorySpec&gt;(
+  SEASIDE_ACCESSORIES.map((item) =&gt; [item.prefix, item]),
+);
+function charIndex(ch: string): number {
+  return ALPHABET.indexOf(ch);
 }
 function computeCheckChars(payload4: string): string {
   let h1 = CHECK_SALT;
@@ -1237,9 +1306,14 @@ export function generateRedeemCode(options: GenerateRedeemOptions): RedeemCodeIn
   const code = payload4 + computeCheckChars(payload4);
   return {
     code,
-    accessoryId: spec.id,
-    accessoryName: spec.name,
-    accessoryEmoji: spec.emoji,
+    accessoryId: spec.id,</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 24 页 / 共 60 页</span>
+    </header>
+    <pre class="code">    accessoryName: spec.name,
     triggerTier: options.triggerTier,
     triggerTierName: options.triggerTierName,
   };
@@ -1249,15 +1323,8 @@ export interface VerifyRedeemResult {
   readonly normalizedCode: string;
   readonly accessoryId?: AccessoryKind;
   readonly accessoryName?: string;
-  readonly accessoryEmoji?: string;
-  readonly reason?: string;</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 23 页 / 共 57 页</span>
-    </header>
-    <pre class="code">}
+  readonly reason?: string;
+}
 export function verifyRedeemCode(rawCode: string): VerifyRedeemResult {
   const normalized = String(rawCode || '')
     .trim()
@@ -1284,10 +1351,8 @@ export function verifyRedeemCode(rawCode: string): VerifyRedeemResult {
     normalizedCode: normalized,
     accessoryId: spec.id,
     accessoryName: spec.name,
-    accessoryEmoji: spec.emoji,
   };
 }
-/* === src/play-merge-cat/core/renderer.ts === */
 import type { MergeCatEngine } from './engine.ts';
 import { getTierSpec, SEASIDE_PALETTE } from './tiers.ts';
 import type {
@@ -1297,8 +1362,14 @@ import type {
   Particle,
   PhysicsBody,
   SpriteAtlas,
-  SpriteImageLike,
-  TierSpec,
+  SpriteImageLike,</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 25 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  TierSpec,
 } from './types.ts';
 function drawRoundedRectPath(
   ctx: Canvas2DContextLike,
@@ -1306,14 +1377,8 @@ function drawRoundedRectPath(
   y: number,
   w: number,
   h: number,
-  r: number,</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 24 页 / 共 57 页</span>
-    </header>
-    <pre class="code">): void {
+  r: number,
+): void {
   const radius = Math.min(r, w * 0.5, h * 0.5);
   ctx.beginPath();
   ctx.moveTo(x + radius, y);
@@ -1353,8 +1418,14 @@ function drawHeartPath(ctx: Canvas2DContextLike, cx: number, cy: number, size: n
 }
 export function drawTierToken(
   ctx: Canvas2DContextLike,
-  tier: number,
-  radius: number,
+  tier: number,</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 26 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  radius: number,
   sprites: SpriteAtlas,
   options?: { flashAlpha?: number; time?: number },
 ): void {
@@ -1362,14 +1433,8 @@ export function drawTierToken(
   const strokeW = Math.max(2.2, Math.min(4.6, radius * 0.082));
   const time = options?.time ?? 0;
   const grad = ctx.createRadialGradient(
-    -radius * 0.3,</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 25 页 / 共 57 页</span>
-    </header>
-    <pre class="code">    -radius * 0.35,
+    -radius * 0.3,
+    -radius * 0.35,
     radius * 0.12,
     0,
     0,
@@ -1409,8 +1474,14 @@ export function drawTierToken(
   ctx.stroke();
   if (options?.flashAlpha &amp;&amp; options.flashAlpha &gt; 0.01) {
     ctx.save();
-    ctx.globalAlpha = Math.min(0.65, options.flashAlpha);
-    ctx.fillStyle = '#FFFDF5';
+    ctx.globalAlpha = Math.min(0.65, options.flashAlpha);</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 27 页 / 共 60 页</span>
+    </header>
+    <pre class="code">    ctx.fillStyle = '#FFFDF5';
     ctx.beginPath();
     ctx.arc(0, 0, radius - strokeW * 0.5, 0, Math.PI * 2);
     ctx.fill();
@@ -1418,14 +1489,8 @@ export function drawTierToken(
   }
 }
 function drawDriedFish(ctx: Canvas2DContextLike, r: number): void {
-  ctx.save();</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 26 页 / 共 57 页</span>
-    </header>
-    <pre class="code">  ctx.rotate(-0.32);
+  ctx.save();
+  ctx.rotate(-0.32);
   ctx.beginPath();
   ctx.moveTo(r * 0.26, 0);
   ctx.lineTo(r * 0.62, -r * 0.34);
@@ -1465,8 +1530,14 @@ function drawYarnBall(ctx: Canvas2DContextLike, r: number): void {
   ctx.arc(0, 0, coreR, 0, Math.PI * 2);
   ctx.fillStyle = '#FF8D78';
   ctx.fill();
-  ctx.lineWidth = Math.max(2, r * 0.085);
-  ctx.strokeStyle = '#5B3E2B';
+  ctx.lineWidth = Math.max(2, r * 0.085);</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 28 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  ctx.strokeStyle = '#5B3E2B';
   ctx.stroke();
   ctx.save();
   ctx.beginPath();
@@ -1474,14 +1545,8 @@ function drawYarnBall(ctx: Canvas2DContextLike, r: number): void {
   ctx.clip();
   ctx.strokeStyle = '#FFE0D4';
   ctx.lineWidth = Math.max(1.8, r * 0.08);
-  ctx.lineCap = 'round';</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 27 页 / 共 57 页</span>
-    </header>
-    <pre class="code">  for (let i = -2; i &lt;= 2; i++) {
+  ctx.lineCap = 'round';
+  for (let i = -2; i &lt;= 2; i++) {
     ctx.beginPath();
     ctx.arc(coreR * 0.55, i * coreR * 0.42, coreR * 0.92, Math.PI * 0.65, Math.PI * 1.38);
     ctx.stroke();
@@ -1521,8 +1586,14 @@ function drawKeycap(ctx: Canvas2DContextLike, r: number): void {
   ctx.strokeStyle = SEASIDE_PALETTE.warmPaperBright;
   ctx.lineWidth = Math.max(2.2, r * 0.085);
   ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
+  ctx.lineJoin = 'round';</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 29 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  ctx.beginPath();
   ctx.moveTo(w * 0.18, y + h * 0.24);
   ctx.lineTo(w * 0.18, y + h * 0.44);
   ctx.lineTo(-w * 0.16, y + h * 0.44);
@@ -1530,14 +1601,8 @@ function drawKeycap(ctx: Canvas2DContextLike, r: number): void {
   ctx.beginPath();
   ctx.moveTo(-w * 0.07, y + h * 0.34);
   ctx.lineTo(-w * 0.18, y + h * 0.44);
-  ctx.lineTo(-w * 0.07, y + h * 0.54);</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 28 页 / 共 57 页</span>
-    </header>
-    <pre class="code">  ctx.stroke();
+  ctx.lineTo(-w * 0.07, y + h * 0.54);
+  ctx.stroke();
   ctx.restore();
 }
 function drawCardboardBox(ctx: Canvas2DContextLike, r: number): void {
@@ -1577,8 +1642,14 @@ function drawCardboardBox(ctx: Canvas2DContextLike, r: number): void {
     ctx.arc(r * tx, y + h * ty, r * 0.048, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.restore();
-}
+  ctx.restore();</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 30 页 / 共 60 页</span>
+    </header>
+    <pre class="code">}
 function drawCatPortraitBall(
   ctx: Canvas2DContextLike,
   r: number,
@@ -1586,14 +1657,8 @@ function drawCatPortraitBall(
   sprite: SpriteImageLike | null | undefined,
 ): void {
   ctx.beginPath();
-  ctx.arc(0, 0, r * 0.86, 0, Math.PI * 2);</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 29 页 / 共 57 页</span>
-    </header>
-    <pre class="code">  ctx.fillStyle = SEASIDE_PALETTE.stickerWhite;
+  ctx.arc(0, 0, r * 0.86, 0, Math.PI * 2);
+  ctx.fillStyle = SEASIDE_PALETTE.stickerWhite;
   ctx.fill();
   if (isSpriteReady(sprite)) {
     ctx.save();
@@ -1633,8 +1698,14 @@ function drawSeasideEmperor(
   ctx.beginPath();
   ctx.arc(0, 0, r * 0.86, 0, Math.PI * 2);
   ctx.clip();
-  const sky = ctx.createLinearGradient(0, -r * 0.86, 0, r * 0.86);
-  sky.addColorStop(0, '#9ADBF9');
+  const sky = ctx.createLinearGradient(0, -r * 0.86, 0, r * 0.86);</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 31 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  sky.addColorStop(0, '#9ADBF9');
   sky.addColorStop(0.62, '#D7F3FF');
   sky.addColorStop(1, '#FFE6B3');
   ctx.fillStyle = sky;
@@ -1642,14 +1713,8 @@ function drawSeasideEmperor(
   ctx.beginPath();
   ctx.ellipse(0, r * 0.56, r * 0.78, r * 0.32, 0, 0, Math.PI * 2);
   ctx.fillStyle = '#FF9C7A';
-  ctx.fill();</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 30 页 / 共 57 页</span>
-    </header>
-    <pre class="code">  ctx.lineWidth = Math.max(2.4, r * 0.04);
+  ctx.fill();
+  ctx.lineWidth = Math.max(2.4, r * 0.04);
   ctx.strokeStyle = SEASIDE_PALETTE.ink;
   ctx.stroke();
   ctx.beginPath();
@@ -1689,8 +1754,14 @@ function drawSeasideEmperor(
   const starAngles = [0.25, 2.35, 3.9, 5.5];
   for (let i = 0; i &lt; starAngles.length; i++) {
     const a = starAngles[i] + time * 0.45;
-    const sx = Math.cos(a) * r * 0.78;
-    const sy = Math.sin(a) * r * 0.78;
+    const sx = Math.cos(a) * r * 0.78;</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 32 页 / 共 60 页</span>
+    </header>
+    <pre class="code">    const sy = Math.sin(a) * r * 0.78;
     ctx.fillStyle = i % 2 === 0 ? SEASIDE_PALETTE.arcadeGold : '#FFFFFF';
     drawStarPath(ctx, sx, sy, r * 0.11, r * 0.05);
     ctx.fill();
@@ -1698,14 +1769,8 @@ function drawSeasideEmperor(
 }
 export class MergeCatRenderer {
   private sprites: SpriteAtlas;
-  constructor(sprites: SpriteAtlas = {}) {</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 31 页 / 共 57 页</span>
-    </header>
-    <pre class="code">    this.sprites = sprites;
+  constructor(sprites: SpriteAtlas = {}) {
+    this.sprites = sprites;
   }
   setSprites(sprites: SpriteAtlas): void {
     this.sprites = sprites;
@@ -1729,7 +1794,7 @@ export class MergeCatRenderer {
     this.drawContainerFront(ctx, engine);
     this.drawParticles(ctx, engine.particles);
     this.drawFloatingTexts(ctx, engine.floatingTexts);
-    this.drawBubbles(ctx, engine.bubbles, board.width);
+    this.drawBubbles(ctx, engine.bubbles, board);
     ctx.restore();
   }
   private drawSeasideBackground(ctx: Canvas2DContextLike, engine: MergeCatEngine): void {
@@ -1745,8 +1810,14 @@ export class MergeCatRenderer {
     ctx.fillStyle = 'rgba(255, 253, 245, 0.88)';
     this.drawCloud(ctx, ((68 + t * 6) % (board.width + 90)) - 45, 42, 0.92);
     this.drawCloud(ctx, ((280 + t * 4) % (board.width + 100)) - 50, 74, 0.72);
-    const seaY = board.height - 134;
-    ctx.fillStyle = SEASIDE_PALETTE.seaDeep;
+    const seaY = board.height - 134;</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 33 页 / 共 60 页</span>
+    </header>
+    <pre class="code">    ctx.fillStyle = SEASIDE_PALETTE.seaDeep;
     ctx.fillRect(0, seaY, board.width, 76);
     ctx.fillStyle = SEASIDE_PALETTE.seaFoam;
     ctx.beginPath();
@@ -1754,14 +1825,8 @@ export class MergeCatRenderer {
     for (let x = 0; x &lt;= board.width; x += 28) {
       const waveY = seaY + 6 + Math.sin(x * 0.04 + t * 2.2) * 3.5;
       ctx.lineTo(x, waveY);
-    }</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 32 页 / 共 57 页</span>
-    </header>
-    <pre class="code">    ctx.lineTo(board.width, seaY + 18);
+    }
+    ctx.lineTo(board.width, seaY + 18);
     ctx.lineTo(0, seaY + 18);
     ctx.closePath();
     ctx.fill();
@@ -1801,8 +1866,14 @@ export class MergeCatRenderer {
     for (let x = boxX + 24; x &lt; board.wallRight; x += 24) {
       ctx.beginPath();
       ctx.moveTo(x, boxY);
-      ctx.lineTo(x, board.floorY);
-      ctx.stroke();
+      ctx.lineTo(x, board.floorY);</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 34 页 / 共 60 页</span>
+    </header>
+    <pre class="code">      ctx.stroke();
     }
     for (let y = boxY + 24; y &lt; board.floorY; y += 24) {
       ctx.beginPath();
@@ -1810,14 +1881,8 @@ export class MergeCatRenderer {
       ctx.lineTo(board.wallRight, y);
       ctx.stroke();
     }
-    ctx.restore();</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 33 页 / 共 57 页</span>
-    </header>
-    <pre class="code">  }
+    ctx.restore();
+  }
   private drawDangerLine(ctx: Canvas2DContextLike, engine: MergeCatEngine): void {
     const { board, dangerRatio } = engine;
     const isWarn = dangerRatio &gt; 0.04;
@@ -1857,8 +1922,14 @@ export class MergeCatRenderer {
     ctx.setLineDash([5, 6]);
     ctx.strokeStyle = 'rgba(36, 37, 55, 0.25)';
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x, y + spec.radius + 4);
+    ctx.beginPath();</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 35 页 / 共 60 页</span>
+    </header>
+    <pre class="code">    ctx.moveTo(x, y + spec.radius + 4);
     ctx.lineTo(x, engine.board.floorY - 6);
     ctx.stroke();
     ctx.setLineDash([]);
@@ -1866,14 +1937,8 @@ export class MergeCatRenderer {
     ctx.save();
     const bob = Math.sin(engine.elapsedTime * 4.2) * 2.2;
     const readyScale = engine.canDrop() ? 1 : 0.72;
-    ctx.globalAlpha = engine.canDrop() ? 1 : 0.48;</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 34 页 / 共 57 页</span>
-    </header>
-    <pre class="code">    ctx.translate(x, y + bob);
+    ctx.globalAlpha = engine.canDrop() ? 1 : 0.48;
+    ctx.translate(x, y + bob);
     ctx.scale(readyScale, readyScale);
     drawTierToken(ctx, engine.currentTier, spec.radius, this.sprites, {
       time: engine.elapsedTime,
@@ -1913,8 +1978,14 @@ export class MergeCatRenderer {
     ctx.strokeStyle = SEASIDE_PALETTE.ink;
     ctx.stroke();
     drawRoundedRectPath(ctx, board.wallRight, topY, wallW, h, 5);
-    ctx.fillStyle = SEASIDE_PALETTE.pineWoodMid;
-    ctx.fill();
+    ctx.fillStyle = SEASIDE_PALETTE.pineWoodMid;</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 36 页 / 共 60 页</span>
+    </header>
+    <pre class="code">    ctx.fill();
     ctx.stroke();
     drawRoundedRectPath(ctx, board.wallLeft - wallW - 2, board.floorY, board.wallRight - board.wallLeft + wallW * 2 + 4, 14, 7);
     ctx.fillStyle = SEASIDE_PALETTE.pineWoodDeep;
@@ -1922,14 +1993,8 @@ export class MergeCatRenderer {
     ctx.stroke();
   }
   private drawParticles(ctx: Canvas2DContextLike, particles: readonly Particle[]): void {
-    for (let i = 0; i &lt; particles.length; i++) {</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 35 页 / 共 57 页</span>
-    </header>
-    <pre class="code">      const p = particles[i];
+    for (let i = 0; i &lt; particles.length; i++) {
+      const p = particles[i];
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha));
       ctx.translate(p.x, p.y);
@@ -1969,8 +2034,14 @@ export class MergeCatRenderer {
       } else {
         ctx.fillStyle = p.color;
         ctx.fillRect(-p.size * 0.5, -p.size * 0.5, p.size, p.size);
-      }
-      ctx.restore();
+      }</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 37 页 / 共 60 页</span>
+    </header>
+    <pre class="code">      ctx.restore();
     }
   }
   private drawFloatingTexts(ctx: Canvas2DContextLike, texts: readonly FloatingText[]): void {
@@ -1978,14 +2049,8 @@ export class MergeCatRenderer {
       const ft = texts[i];
       const alpha = 1 - Math.pow(ft.life / ft.maxLife, 1.8);
       ctx.save();
-      ctx.globalAlpha = Math.max(0, alpha);</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 36 页 / 共 57 页</span>
-    </header>
-    <pre class="code">      ctx.font = `800 ${ft.fontSize}px "PingFang SC", "Hiragino Sans GB", sans-serif`;
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.font = `800 ${ft.fontSize}px "PingFang SC", "Hiragino Sans GB", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 4.5;
@@ -1997,7 +2062,16 @@ export class MergeCatRenderer {
       ctx.restore();
     }
   }
-  private drawBubbles(ctx: Canvas2DContextLike, bubbles: readonly BubbleNotice[], boardWidth: number): void {
+  private drawBubbles(
+    ctx: Canvas2DContextLike,
+    bubbles: readonly BubbleNotice[],
+    board: { readonly wallLeft: number; readonly wallRight: number },
+  ): void {
+    const innerPad = 8;
+    const maxBoxW = Math.max(120, board.wallRight - board.wallLeft - innerPad * 2);
+    const padLeft = 24;
+    const padRight = 14;
+    const maxTextW = maxBoxW - padLeft - padRight;
     for (let i = 0; i &lt; bubbles.length; i++) {
       const b = bubbles[i];
       const enter = Math.min(1, b.life / 0.16);
@@ -2008,15 +2082,22 @@ export class MergeCatRenderer {
       ctx.globalAlpha = alpha;
       ctx.font = '700 13px "PingFang SC", "Hiragino Sans GB", sans-serif';
       const label = `${b.speaker}：${b.text}`;
-      const textWidth = ctx.measureText(label).width;
-      const padX = 14;
-      const boxW = Math.min(boardWidth - 28, textWidth + padX * 2);
+      const textWidth = Math.min(maxTextW, ctx.measureText(label).width);
+      const boxW = Math.min(maxBoxW, Math.ceil(textWidth) + padLeft + padRight);
       const boxH = 32;
-      const bx = Math.max(14, Math.min(boardWidth - boxW - 14, b.x - boxW * 0.5));
+      const minBx = board.wallLeft + innerPad;
+      const maxBx = board.wallRight - boxW - innerPad;
+      const bx = Math.max(minBx, Math.min(maxBx, b.x - boxW * 0.5));
       const by = Math.max(18, b.y - boxH + lift - i * 38);
       drawRoundedRectPath(ctx, bx + 2, by + 3, boxW, boxH, 16);
-      ctx.fillStyle = 'rgba(36, 37, 55, 0.16)';
-      ctx.fill();
+      ctx.fillStyle = 'rgba(36, 37, 55, 0.16)';</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 38 页 / 共 60 页</span>
+    </header>
+    <pre class="code">      ctx.fill();
       drawRoundedRectPath(ctx, bx, by, boxW, boxH, 16);
       ctx.fillStyle = SEASIDE_PALETTE.warmPaperBright;
       ctx.fill();
@@ -2024,24 +2105,17 @@ export class MergeCatRenderer {
       ctx.strokeStyle = SEASIDE_PALETTE.ink;
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(bx + 12, by + boxH * 0.5, 4.5, 0, Math.PI * 2);
+      ctx.arc(bx + 13, by + boxH * 0.5, 4.5, 0, Math.PI * 2);
       ctx.fillStyle = b.accentColor;
       ctx.fill();
       ctx.fillStyle = SEASIDE_PALETTE.ink;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(label, bx + 22, by + boxH * 0.5 + 0.5, boxW - 30);
+      ctx.fillText(label, bx + padLeft, by + boxH * 0.5 + 0.5, boxW - padLeft - padRight);
       ctx.restore();
     }
   }
-}</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 37 页 / 共 57 页</span>
-    </header>
-    <pre class="code">/* === src/play-merge-cat/core/tiers.ts === */
+}
 import type { BoardDimensions, RankInfo, TierSpec } from './types.ts';
 export const SEASIDE_PALETTE = {
   skyTop: '#92D7FA',
@@ -2072,8 +2146,14 @@ export const SEASIDE_PALETTE = {
   ragdollSeal: '#BC9F8B',
   ragdollOutline: '#513E32',
   ragdollBlue: '#6D8DA7',
-} as const;
-export const DEFAULT_BOARD: BoardDimensions = {
+} as const;</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 39 页 / 共 60 页</span>
+    </header>
+    <pre class="code">export const DEFAULT_BOARD: BoardDimensions = {
   width: 420,
   height: 580,
   wallLeft: 24,
@@ -2090,14 +2170,8 @@ export const MERGE_TIERS: readonly TierSpec[] = [
     shortName: '鱼干',
     badge: '1阶',
     radius: 21,
-    mass: 1.0,</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 38 页 / 共 57 页</span>
-    </header>
-    <pre class="code">    score: 2,
+    mass: 1.0,
+    score: 2,
     kind: 'dried-fish',
     bgFill: '#FFF3D1',
     bgHighlight: '#FFFDF4',
@@ -2128,8 +2202,14 @@ export const MERGE_TIERS: readonly TierSpec[] = [
     id: 'keycap',
     name: '机械键帽',
     shortName: '键帽',
-    badge: '3阶',
-    radius: 36,
+    badge: '3阶',</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 40 页 / 共 60 页</span>
+    </header>
+    <pre class="code">    radius: 36,
     mass: 2.2,
     score: 14,
     kind: 'keycap',
@@ -2146,14 +2226,8 @@ export const MERGE_TIERS: readonly TierSpec[] = [
     name: '快递纸箱',
     shortName: '纸箱',
     badge: '4阶',
-    radius: 45,</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 39 页 / 共 57 页</span>
-    </header>
-    <pre class="code">    mass: 3.1,
+    radius: 45,
+    mass: 3.1,
     score: 30,
     kind: 'cardboard-box',
     bgFill: '#F8DFB4',
@@ -2184,8 +2258,14 @@ export const MERGE_TIERS: readonly TierSpec[] = [
       '精神离职中…',
       '这海风吹得刚好打盹',
       '体面摆烂，从我做起',
-    ],
-  },
+    ],</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 41 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  },
   {
     level: 6,
     id: 'huajuan',
@@ -2202,14 +2282,8 @@ export const MERGE_TIERS: readonly TierSpec[] = [
     ringColor: '#EFB480',
     outlineColor: '#614435',
     soundEffect: 'meow',
-    bubbles: [</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 40 页 / 共 57 页</span>
-    </header>
-    <pre class="code">      '戳戳搭子！',
+    bubbles: [
+      '戳戳搭子！',
       '今天不想卷！',
       '咪呜！小鱼干交出来！',
       '一起海边晒太阳去！',
@@ -2240,8 +2314,14 @@ export const MERGE_TIERS: readonly TierSpec[] = [
   },
   {
     level: 8,
-    id: 'seaside-emperor',
-    name: '海边大猫皇',
+    id: 'seaside-emperor',</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 42 页 / 共 60 页</span>
+    </header>
+    <pre class="code">    name: '海边大猫皇',
     shortName: '大猫皇',
     badge: '终极',
     radius: 96,
@@ -2254,18 +2334,12 @@ export const MERGE_TIERS: readonly TierSpec[] = [
     outlineColor: '#242537',
     soundEffect: 'fanfare',
     bubbles: [
-      '黑米×花卷×奶盖三猫合体！海边大猫皇驾到！',
-      '恭喜登顶！三猫软垫全家福送你海边限定礼！',
+      '三猫合体！海边大猫皇驾到！',
+      '海边大猫皇驾到！限定配饰掉落！',
     ],
   },
-] as const;</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 41 页 / 共 57 页</span>
-    </header>
-    <pre class="code">export const MAX_TIER_LEVEL = MERGE_TIERS.length;
+] as const;
+export const MAX_TIER_LEVEL = MERGE_TIERS.length;
 export const SPAWN_MAX_TIER = 4;
 export function getTierSpec(level: number): TierSpec {
   const clamped = Math.max(1, Math.min(MAX_TIER_LEVEL, Math.round(level)));
@@ -2296,8 +2370,14 @@ interface RankRule {
   readonly accentColor: string;
 }
 const RANK_RULES: readonly RankRule[] = [
-  {
-    id: 'emperor',
+  {</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 43 页 / 共 60 页</span>
+    </header>
+    <pre class="code">    id: 'emperor',
     minScore: 1800,
     minTier: 8,
     title: '海边大猫皇御用铲屎官',
@@ -2314,14 +2394,8 @@ const RANK_RULES: readonly RankRule[] = [
     stamp: '治愈大师',
     accentColor: '#5B95C4',
   },
-  {</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 42 页 / 共 57 页</span>
-    </header>
-    <pre class="code">    id: 'huajuan-buddy',
+  {
+    id: 'huajuan-buddy',
     minScore: 480,
     minTier: 6,
     title: '花卷反内卷金牌搭子',
@@ -2352,8 +2426,14 @@ const RANK_RULES: readonly RankRule[] = [
     minScore: 0,
     minTier: 1,
     title: '小鱼干投喂实习猫奴',
-    subtitle: '每一颗小鱼干都是遇见三猫的开始',
-    stamp: '初来乍到',
+    subtitle: '每一颗小鱼干都是遇见三猫的开始',</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 44 页 / 共 60 页</span>
+    </header>
+    <pre class="code">    stamp: '初来乍到',
     accentColor: '#7A5B47',
   },
 ];
@@ -2370,16 +2450,9 @@ export function evaluateRank(score: number, maxTier: number): RankInfo {
     subtitle: matched.subtitle,
     stamp: matched.stamp,
     beatPercent: rawPct,
-    accentColor: matched.accentColor,</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 43 页 / 共 57 页</span>
-    </header>
-    <pre class="code">  };
+    accentColor: matched.accentColor,
+  };
 }
-/* === src/play-merge-cat/core/types.ts === */
 export type CatSpeciesKey = 'black' | 'calico' | 'ragdoll';
 export type SoundEffectName =
   | 'drop'
@@ -2409,8 +2482,14 @@ export interface Canvas2DContextLike {
   fillStyle: string | CanvasGradientLike;
   strokeStyle: string | CanvasGradientLike;
   lineWidth: number;
-  lineCap: string;
-  lineJoin: string;
+  lineCap: string;</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 45 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  lineJoin: string;
   globalAlpha: number;
   font: string;
   textAlign: string;
@@ -2426,14 +2505,8 @@ export interface Canvas2DContextLike {
   moveTo(x: number, y: number): void;
   lineTo(x: number, y: number): void;
   quadraticCurveTo(cpx: number, cpy: number, x: number, y: number): void;
-  bezierCurveTo(cp1x: number, cp1y: number, cp2x: number, cp2y: number, x: number, y: number): void;</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 44 页 / 共 57 页</span>
-    </header>
-    <pre class="code">  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
+  bezierCurveTo(cp1x: number, cp1y: number, cp2x: number, cp2y: number, x: number, y: number): void;
+  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
   ellipse(
     x: number,
     y: number,
@@ -2465,8 +2538,14 @@ export interface Canvas2DContextLike {
     r1: number,
   ): CanvasGradientLike;
   drawImage(
-    image: unknown,
-    dx: number,
+    image: unknown,</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 46 页 / 共 60 页</span>
+    </header>
+    <pre class="code">    dx: number,
     dy: number,
     dw?: number,
     dh?: number,
@@ -2482,14 +2561,8 @@ export type TierVisualKind =
   | 'dried-fish'
   | 'yarn-ball'
   | 'keycap'
-  | 'cardboard-box'</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 45 页 / 共 57 页</span>
-    </header>
-    <pre class="code">  | 'cat-black'
+  | 'cardboard-box'
+  | 'cat-black'
   | 'cat-calico'
   | 'cat-ragdoll'
   | 'seaside-emperor';
@@ -2521,8 +2594,14 @@ export interface PhysicsBody {
   radius: number;
   mass: number;
   angle: number;
-  angularVelocity: number;
-  scaleX: number;
+  angularVelocity: number;</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 47 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  scaleX: number;
   scaleY: number;
   scaleVelX: number;
   scaleVelY: number;
@@ -2538,14 +2617,8 @@ export interface MergeEvent {
   readonly x: number;
   readonly y: number;
   readonly scoreGain: number;
-  readonly combo: number;</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 46 页 / 共 57 页</span>
-    </header>
-    <pre class="code">  readonly firstUnlockRedeem: boolean;
+  readonly combo: number;
+  readonly firstUnlockRedeem: boolean;
 }
 export type ParticleKind = 'spark' | 'heart' | 'star' | 'ring' | 'bubble';
 export interface Particle {
@@ -2577,8 +2650,14 @@ export interface FloatingText {
 export interface BubbleNotice {
   id: number;
   speaker: string;
-  text: string;
-  accentColor: string;
+  text: string;</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 48 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  accentColor: string;
   x: number;
   y: number;
   life: number;
@@ -2589,19 +2668,12 @@ export interface RedeemCodeInfo {
   readonly code: string;
   readonly accessoryId: AccessoryKind;
   readonly accessoryName: string;
-  readonly accessoryEmoji: string;
   readonly triggerTier: number;
   readonly triggerTierName: string;
 }
 export interface RankInfo {
-  readonly id: string;</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 47 页 / 共 57 页</span>
-    </header>
-    <pre class="code">  readonly title: string;
+  readonly id: string;
+  readonly title: string;
   readonly subtitle: string;
   readonly stamp: string;
   readonly beatPercent: number;
@@ -2634,8 +2706,102 @@ export interface BoardDimensions {
   readonly floorY: number;
   readonly dangerLineY: number;
   readonly dropY: number;
+}</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 49 页 / 共 60 页</span>
+    </header>
+    <pre class="code">function computeHudAndStageLayout({
+  screenWidth,
+  screenHeight,
+  statusBarHeight = 20,
+  menuRect = null,
+  boardWidth = 420,
+  boardHeight = 580,
+}) {
+  const menuBottom = menuRect &amp;&amp; typeof menuRect.bottom === 'number' ? menuRect.bottom : 0;
+  const hudTop = Math.max(menuBottom + 14, (statusBarHeight || 20) + 48);
+  const hudHeight = 28;
+  const hudTextY = hudTop + hudHeight * 0.5;
+  const stageTop = hudTop + hudHeight + 8;
+  const footerReserve = 24;
+  const availW = Math.max(200, screenWidth - 20);
+  const availH = Math.max(240, screenHeight - stageTop - footerReserve);
+  const stageScale = Math.min(availW / boardWidth, availH / boardHeight);
+  const stageW = boardWidth * stageScale;
+  const stageH = boardHeight * stageScale;
+  const stageX = (screenWidth - stageW) * 0.5;
+  const stageY = stageTop + (availH - stageH) * 0.5;
+  return {
+    hudTop,
+    hudHeight,
+    hudTextY,
+    stageTop,
+    stageScale,
+    stageW,
+    stageH,
+    stageX,
+    stageY,
+  };
 }
-/* === wechat-game/adapters/wxPlatform.js === */
+function computeSettlementLayout({
+  screenWidth,
+  screenHeight,
+  hasRedeemCode = false,
+  bannerReserve = 64,
+}) {
+  const padX = 18;
+  const padTop = 22;
+  const padBottom = 18;
+  const cardW = Math.min(344, screenWidth - 28);
+  const btnW = cardW - padX * 2;
+  const compact = screenHeight &lt; 700;
+  const btnH = compact ? 38 : 42;
+  const btnGap = compact ? 8 : 10;
+  const titleOffset = padTop + 12;
+  const rankOffset = titleOffset + (compact ? 30 : 34);
+  const scoreOffset = rankOffset + (compact ? 26 : 30);</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 50 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  const beatOffset = scoreOffset + (compact ? 22 : 26);
+  const redeemOffset = hasRedeemCode ? beatOffset + (compact ? 26 : 30) : beatOffset;
+  const firstBtnOffset = redeemOffset + (hasRedeemCode ? (compact ? 22 : 26) : (compact ? 18 : 22));
+  const buttonsTotalH = btnH * 4 + btnGap * 3;
+  const cardH = firstBtnOffset + buttonsTotalH + padBottom;
+  const usableHeight = Math.max(cardH + 16, screenHeight - bannerReserve);
+  const cardX = Math.round((screenWidth - cardW) * 0.5);
+  const cardY = Math.max(12, Math.round((usableHeight - cardH) * 0.5));
+  const btnX = cardX + padX;
+  const btnY0 = cardY + firstBtnOffset;
+  const buttons = {
+    share: { x: btnX, y: btnY0, w: btnW, h: btnH },
+    savePoster: { x: btnX, y: btnY0 + (btnH + btnGap) * 1, w: btnW, h: btnH },
+    restart: { x: btnX, y: btnY0 + (btnH + btnGap) * 2, w: btnW, h: btnH },
+    miniProgram: { x: btnX, y: btnY0 + (btnH + btnGap) * 3, w: btnW, h: btnH },
+  };
+  return {
+    card: { x: cardX, y: cardY, w: cardW, h: cardH },
+    bannerReserve,
+    textY: {
+      title: cardY + titleOffset,
+      rank: cardY + rankOffset,
+      score: cardY + scoreOffset,
+      beat: cardY + beatOffset,
+      redeem: cardY + redeemOffset,
+    },
+    buttons,
+  };
+}
+module.exports = {
+  computeHudAndStageLayout,
+  computeSettlementLayout,
+};
 const CAT_MINIPROGRAM_APPID = 'wx55169ebbdfcda001';
 function shareChallengeCard({ score = 0, rankTitle = '黑米体面摸鱼鉴赏家', maxTierName = '黑米' } = {}) {
   const title = `我在《合成大摸鱼》合出了「${maxTierName}」拿了 ${score} 分！荣膺「${rankTitle}」，敢来跟黑米花卷奶盖比一局吗？`;
@@ -2650,16 +2816,16 @@ function shareChallengeCard({ score = 0, rankTitle = '黑米体面摸鱼鉴赏�
 }
 function navigateToCatMiniProgram(extraData = {}) {
   if (typeof wx === 'undefined' || typeof wx.navigateToMiniProgram !== 'function') {
-    return Promise.resolve({ skipped: true, reason: 'wx.navigateToMiniProgram unavailable' });</pre>
+    return Promise.resolve({ skipped: true, reason: 'wx.navigateToMiniProgram unavailable' });
+  }
+  return new Promise((resolve, reject) =&gt; {</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 48 页 / 共 57 页</span>
+      <span>第 51 页 / 共 60 页</span>
     </header>
-    <pre class="code">  }
-  return new Promise((resolve, reject) =&gt; {
-    wx.navigateToMiniProgram({
+    <pre class="code">    wx.navigateToMiniProgram({
       appId: CAT_MINIPROGRAM_APPID,
       path: 'pages/index/index',
       extraData: Object.assign({ source: 'merge-cat-minigame' }, extraData),
@@ -2706,16 +2872,16 @@ const adSlots = {
     }
     const video = this.rewardedInstance;
     return new Promise((resolve) =&gt; {
-      const handleClose = (res) =&gt; {</pre>
+      const handleClose = (res) =&gt; {
+        if (typeof video.offClose === 'function') video.offClose(handleClose);
+        const completed = !res || Boolean(res.isEnded);</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 49 页 / 共 57 页</span>
+      <span>第 52 页 / 共 60 页</span>
     </header>
-    <pre class="code">        if (typeof video.offClose === 'function') video.offClose(handleClose);
-        const completed = !res || Boolean(res.isEnded);
-        if (completed &amp;&amp; typeof onRewardGranted === 'function') {
+    <pre class="code">        if (completed &amp;&amp; typeof onRewardGranted === 'function') {
           onRewardGranted();
         }
         resolve({ shown: true, completed });
@@ -2762,16 +2928,16 @@ function createWxSoundAdapter() {
     osc.connect(gain);
     gain.connect(ac.destination);
     osc.start(now);
-    osc.stop(now + duration + 0.02);</pre>
+    osc.stop(now + duration + 0.02);
+  }
+  return {</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 50 页 / 共 57 页</span>
+      <span>第 53 页 / 共 60 页</span>
     </header>
-    <pre class="code">  }
-  return {
-    play(effect, intensity = 1) {
+    <pre class="code">    play(effect, intensity = 1) {
       const ac = ensureCtx();
       if (!ac) return;
       const g = Math.max(0.4, Math.min(1.25, intensity));
@@ -2818,17 +2984,29 @@ function createWxSoundAdapter() {
 module.exports = {
   CAT_MINIPROGRAM_APPID,
   shareChallengeCard,
-  navigateToCatMiniProgram,</pre>
+  navigateToCatMiniProgram,
+  adSlots,
+  createWxSoundAdapter,</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 51 页 / 共 57 页</span>
+      <span>第 54 页 / 共 60 页</span>
     </header>
-    <pre class="code">  adSlots,
-  createWxSoundAdapter,
-};
-/* === wechat-game/game.js === */
+    <pre class="code">};
+{
+  "deviceOrientation": "portrait",
+  "showStatusBar": false,
+  "networkTimeout": {
+    "request": 10000,
+    "connectSocket": 10000,
+    "uploadFile": 10000,
+    "downloadFile": 10000
+  },
+  "navigateToMiniProgramAppIdList": [
+    "wx55169ebbdfcda001"
+  ]
+}
 const core = require('./dist-core/index.js');
 const {
   shareChallengeCard,
@@ -2836,6 +3014,10 @@ const {
   adSlots,
   createWxSoundAdapter,
 } = require('./adapters/wxPlatform.js');
+const {
+  computeHudAndStageLayout,
+  computeSettlementLayout,
+} = require('./adapters/layout.js');
 const {
   DEFAULT_BOARD,
   MergeCatEngine,
@@ -2850,19 +3032,47 @@ const sysInfo = wx.getSystemInfoSync();
 const screenWidth = sysInfo.windowWidth;
 const screenHeight = sysInfo.windowHeight;
 const dpr = Math.min(2, sysInfo.pixelRatio || 1);
+let menuRect = null;
+try {
+  if (typeof wx.getMenuButtonBoundingClientRect === 'function') {
+    menuRect = wx.getMenuButtonBoundingClientRect();
+  }
+} catch (_e) {
+  menuRect = null;
+}
+const layout = computeHudAndStageLayout({
+  screenWidth,
+  screenHeight,</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 55 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  statusBarHeight: sysInfo.statusBarHeight || 20,
+  menuRect,
+  boardWidth: DEFAULT_BOARD.width,
+  boardHeight: DEFAULT_BOARD.height,
+});
+const { hudTextY, stageScale, stageW, stageX, stageY } = layout;
 const canvas = wx.createCanvas();
 canvas.width = Math.round(screenWidth * dpr);
 canvas.height = Math.round(screenHeight * dpr);
 const ctx = canvas.getContext('2d');
-const hudTop = Math.max(44, (sysInfo.statusBarHeight || 20) + 28);
-const footerH = 64;
-const availW = screenWidth - 20;
-const availH = screenHeight - hudTop - footerH - 12;
-const stageScale = Math.min(availW / DEFAULT_BOARD.width, availH / DEFAULT_BOARD.height);
-const stageW = DEFAULT_BOARD.width * stageScale;
-const stageH = DEFAULT_BOARD.height * stageScale;
-const stageX = (screenWidth - stageW) * 0.5;
-const stageY = hudTop + (availH - stageH) * 0.5;
+function drawRoundRect(c, x, y, w, h, r) {
+  const rad = Math.min(r, w * 0.5, h * 0.5);
+  c.beginPath();
+  c.moveTo(x + rad, y);
+  c.lineTo(x + w - rad, y);
+  c.quadraticCurveTo(x + w, y, x + w, y + rad);
+  c.lineTo(x + w, y + h - rad);
+  c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  c.lineTo(x + rad, y + h);
+  c.quadraticCurveTo(x, y + h, x, y + h - rad);
+  c.lineTo(x, y + rad);
+  c.quadraticCurveTo(x, y, x + rad, y);
+  c.closePath();
+}
 function loadWxSprite(relPath) {
   return new Promise((resolve) =&gt; {
     const img = wx.createImage();
@@ -2874,20 +3084,32 @@ function loadWxSprite(relPath) {
 const sprites = { black: null, calico: null, ragdoll: null };
 const sound = createWxSoundAdapter();
 const renderer = new MergeCatRenderer(sprites);
-let bestScore = 0;</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 52 页 / 共 57 页</span>
-    </header>
-    <pre class="code">try {
+let bestScore = 0;
+try {
   bestScore = Number(wx.getStorageSync('momoyu_merge_cat_best_v1')) || 0;
 } catch (_e) {
   bestScore = 0;
 }
 let showSettlement = false;
 let latestSnapshot = null;
+let settlementLayout = computeSettlementLayout({
+  screenWidth,
+  screenHeight,
+  hasRedeemCode: false,
+});
+function refreshSettlementLayout(snap) {
+  settlementLayout = computeSettlementLayout({</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 56 页 / 共 60 页</span>
+    </header>
+    <pre class="code">    screenWidth,
+    screenHeight,
+    hasRedeemCode: Boolean(snap &amp;&amp; snap.redeemCode),
+  });
+}
 const engine = new MergeCatEngine({
   board: DEFAULT_BOARD,
   sound,
@@ -2904,6 +3126,7 @@ const engine = new MergeCatEngine({
     },
     onGameOver(snap) {
       latestSnapshot = snap;
+      refreshSettlementLayout(snap);
       showSettlement = true;
       adSlots.showBanner();
     },
@@ -2923,21 +3146,6 @@ if (typeof wx.onShareAppMessage === 'function') {
     });
   });
 }
-const btnW = Math.min(280, screenWidth - 64);
-const btnH = 44;
-const btnX = (screenWidth - btnW) * 0.5;
-const settlementButtons = {
-  share: { x: btnX, y: screenHeight * 0.62, w: btnW, h: btnH },
-  savePoster: { x: btnX, y: screenHeight * 0.62 + 56, w: btnW, h: btnH },
-  restart: { x: btnX, y: screenHeight * 0.62 + 112, w: btnW, h: btnH },
-  miniProgram: { x: btnX, y: screenHeight * 0.62 + 168, w: btnW, h: btnH },</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 53 页 / 共 57 页</span>
-    </header>
-    <pre class="code">};
 function hitRect(rect, px, py) {
   return px &gt;= rect.x &amp;&amp; px &lt;= rect.x + rect.w &amp;&amp; py &gt;= rect.y &amp;&amp; py &lt;= rect.y + rect.h;
 }
@@ -2946,8 +3154,14 @@ function saveRankPosterToAlbum() {
   off.width = POSTER_WIDTH;
   off.height = POSTER_HEIGHT;
   const octx = off.getContext('2d');
-  renderRankPoster(octx, engine.getSnapshot(), sprites);
-  off.toTempFilePath({
+  renderRankPoster(octx, engine.getSnapshot(), sprites);</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 57 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  off.toTempFilePath({
     fileType: 'png',
     success(res) {
       wx.saveImageToPhotosAlbum({
@@ -2975,34 +3189,35 @@ wx.onTouchStart((e) =&gt; {
   const px = touch.clientX;
   const py = touch.clientY;
   if (showSettlement) {
-    if (hitRect(settlementButtons.share, px, py)) {
+    const btns = settlementLayout.buttons;
+    if (hitRect(btns.share, px, py)) {
       const snap = engine.getSnapshot();
       shareChallengeCard({
         score: snap.score,
         rankTitle: snap.rank.title,
         maxTierName: snap.maxTierName,
       });
-    } else if (hitRect(settlementButtons.savePoster, px, py)) {
+    } else if (hitRect(btns.savePoster, px, py)) {
       saveRankPosterToAlbum();
-    } else if (hitRect(settlementButtons.restart, px, py)) {
+    } else if (hitRect(btns.restart, px, py)) {
       showSettlement = false;
-      adSlots.hideBanner();</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 54 页 / 共 57 页</span>
-    </header>
-    <pre class="code">      engine.reset();
-    } else if (hitRect(settlementButtons.miniProgram, px, py)) {
+      adSlots.hideBanner();
+      engine.reset();
+    } else if (hitRect(btns.miniProgram, px, py)) {
       navigateToCatMiniProgram({ score: engine.score });
     }
     return;
   }
   isTouchingStage = true;
   engine.setAimX(screenToBoardX(px));
-});
-wx.onTouchMove((e) =&gt; {
+});</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 58 页 / 共 60 页</span>
+    </header>
+    <pre class="code">wx.onTouchMove((e) =&gt; {
   if (!isTouchingStage || showSettlement) return;
   const touch = e.touches &amp;&amp; e.touches[0];
   if (!touch) return;
@@ -3021,75 +3236,78 @@ wx.onTouchEnd((e) =&gt; {
 function drawHud() {
   const snap = latestSnapshot || engine.getSnapshot();
   ctx.fillStyle = SEASIDE_PALETTE.ink;
-  ctx.font = '800 18px sans-serif';
+  ctx.font = '800 17px sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`得分 ${snap.score}`, stageX + 4, hudTop - 16);
+  ctx.fillText(`得分 ${snap.score}`, stageX + 4, hudTextY);
   ctx.textAlign = 'center';
   ctx.font = '700 14px sans-serif';
   ctx.fillStyle = SEASIDE_PALETTE.pineInk;
-  ctx.fillText(`最高 ${snap.bestScore}`, screenWidth * 0.5, hudTop - 16);
+  ctx.fillText(`最高 ${snap.bestScore}`, screenWidth * 0.5, hudTextY);
   const nextSpec = getTierSpec(snap.nextTier);
   ctx.textAlign = 'right';
   ctx.fillStyle = SEASIDE_PALETTE.ink;
-  ctx.fillText(`下一颗：${nextSpec.name}`, stageX + stageW - 4, hudTop - 16);
+  ctx.fillText(`下一颗：${nextSpec.name}`, stageX + stageW - 4, hudTextY);
 }
 function drawSettlementOverlay() {
   const snap = latestSnapshot || engine.getSnapshot();
+  refreshSettlementLayout(snap);
+  const { card, textY, buttons } = settlementLayout;
   ctx.save();
   ctx.fillStyle = 'rgba(36, 37, 55, 0.72)';
   ctx.fillRect(0, 0, screenWidth, screenHeight);
-  const cardW = Math.min(340, screenWidth - 36);
-  const cardH = 380;
-  const cx = (screenWidth - cardW) * 0.5;
-  const cy = Math.max(40, screenHeight * 0.14);</pre>
+  drawRoundRect(ctx, card.x, card.y, card.w, card.h, 22);
+  ctx.fillStyle = SEASIDE_PALETTE.warmPaperBright;
+  ctx.fill();
+  ctx.strokeStyle = SEASIDE_PALETTE.ink;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = SEASIDE_PALETTE.ink;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 21px sans-serif';
+  ctx.fillText('今日摸鱼段位证', screenWidth * 0.5, textY.title);</pre>
   </section>
   <section class="page">
     <header class="page-header">
       <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 55 页 / 共 57 页</span>
+      <span>第 59 页 / 共 60 页</span>
     </header>
-    <pre class="code">  ctx.fillStyle = SEASIDE_PALETTE.warmPaperBright;
-  ctx.strokeStyle = SEASIDE_PALETTE.ink;
-  ctx.lineWidth = 3;
-  ctx.fillRect(cx, cy, cardW, cardH);
-  ctx.strokeRect(cx, cy, cardW, cardH);
+    <pre class="code">  ctx.fillStyle = snap.rank.accentColor;
+  ctx.font = '800 17px sans-serif';
+  ctx.fillText(snap.rank.title, screenWidth * 0.5, textY.rank);
   ctx.fillStyle = SEASIDE_PALETTE.ink;
-  ctx.textAlign = 'center';
-  ctx.font = '900 22px sans-serif';
-  ctx.fillText('今日摸鱼段位证', screenWidth * 0.5, cy + 40);
-  ctx.fillStyle = snap.rank.accentColor;
-  ctx.font = '800 18px sans-serif';
-  ctx.fillText(snap.rank.title, screenWidth * 0.5, cy + 78);
-  ctx.fillStyle = SEASIDE_PALETTE.ink;
-  ctx.font = '700 16px sans-serif';
-  ctx.fillText(`得分 ${snap.score} · 最高合成：${snap.maxTierName}`, screenWidth * 0.5, cy + 114);
-  ctx.fillText(`击败全网 ${snap.rank.beatPercent}% 摸鱼搭子`, screenWidth * 0.5, cy + 144);
+  ctx.font = '700 15px sans-serif';
+  ctx.fillText(`得分 ${snap.score} · 最高合成：${snap.maxTierName}`, screenWidth * 0.5, textY.score);
+  ctx.fillStyle = SEASIDE_PALETTE.pineInk;
+  ctx.font = '700 14px sans-serif';
+  ctx.fillText(`击败全网 ${snap.rank.beatPercent}% 摸鱼搭子`, screenWidth * 0.5, textY.beat);
   if (snap.redeemCode) {
     ctx.fillStyle = SEASIDE_PALETTE.coralOrange;
-    ctx.font = '800 15px sans-serif';
+    ctx.font = '800 14px sans-serif';
     ctx.fillText(
-      `限定海边配饰码（${snap.redeemCode.accessoryName}）：${snap.redeemCode.code}`,
+      `限定配饰（${snap.redeemCode.accessoryName}）：${snap.redeemCode.code}`,
       screenWidth * 0.5,
-      cy + 180,
+      textY.redeem,
     );
   }
   const drawBtn = (rect, bg, fg, label) =&gt; {
+    drawRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 12);
     ctx.fillStyle = bg;
-    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    ctx.fill();
     ctx.strokeStyle = SEASIDE_PALETTE.ink;
     ctx.lineWidth = 2.5;
-    ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    ctx.stroke();
     ctx.fillStyle = fg;
     ctx.font = '800 15px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, rect.x + rect.w * 0.5, rect.y + rect.h * 0.5);
   };
-  drawBtn(settlementButtons.share, SEASIDE_PALETTE.arcadeGold, SEASIDE_PALETTE.ink, '发群挑衅摸鱼搭子');
-  drawBtn(settlementButtons.savePoster, SEASIDE_PALETTE.mintGreen, SEASIDE_PALETTE.mintDeep, '保存 900×1200 段位证');
-  drawBtn(settlementButtons.restart, SEASIDE_PALETTE.warmPaperBright, SEASIDE_PALETTE.ink, '再来一局');
-  drawBtn(settlementButtons.miniProgram, SEASIDE_PALETTE.ink, SEASIDE_PALETTE.warmPaperBright, '去「桌角有只猫」领同款活猫');
+  drawBtn(buttons.share, SEASIDE_PALETTE.arcadeGold, SEASIDE_PALETTE.ink, '发群挑衅摸鱼搭子');
+  drawBtn(buttons.savePoster, SEASIDE_PALETTE.mintGreen, SEASIDE_PALETTE.mintDeep, '保存 900×1200 段位证');
+  drawBtn(buttons.restart, SEASIDE_PALETTE.warmPaperBright, SEASIDE_PALETTE.ink, '再来一局');
+  drawBtn(buttons.miniProgram, SEASIDE_PALETTE.ink, SEASIDE_PALETTE.warmPaperBright, '去「桌角有只猫」领同款活猫');
   ctx.restore();
 }
 Promise.all([
@@ -3098,20 +3316,20 @@ Promise.all([
   loadWxSprite('assets/ragdoll.webp'),
 ]).then(([black, calico, ragdoll]) =&gt; {
   sprites.black = black;
-  sprites.calico = calico;</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 56 页 / 共 57 页</span>
-    </header>
-    <pre class="code">  sprites.ragdoll = ragdoll;
+  sprites.calico = calico;
+  sprites.ragdoll = ragdoll;
   renderer.setSprites(sprites);
 });
 let lastTs = Date.now();
 function loop() {
-  const now = Date.now();
-  const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+  const now = Date.now();</pre>
+  </section>
+  <section class="page">
+    <header class="page-header">
+      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
+      <span>第 60 页 / 共 60 页</span>
+    </header>
+    <pre class="code">  const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
   lastTs = now;
   engine.step(dt);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -3132,54 +3350,7 @@ function loop() {
   }
   requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
-/* === wechat-game/game.json === */
-{
-  "deviceOrientation": "portrait",
-  "showStatusBar": false,
-  "networkTimeout": {
-    "request": 10000,
-    "connectSocket": 10000,
-    "uploadFile": 10000,
-    "downloadFile": 10000
-  },
-  "navigateToMiniProgramAppIdList": [
-    "wx55169ebbdfcda001"
-  ]
-}
-/* === wechat-game/project.config.json === */
-{
-  "description": "《合成大摸鱼》微信小游戏同源工程（黑米 / 花卷 / 奶盖）",
-  "packOptions": {
-    "ignore": [
-      { "type": "file", "value": "README.md" }
-    ]
-  },</pre>
-  </section>
-  <section class="page">
-    <header class="page-header">
-      <span>《合成大摸鱼小游戏》V1.0 源程序鉴别材料</span>
-      <span>第 57 页 / 共 57 页</span>
-    </header>
-    <pre class="code">  "setting": {
-    "urlCheck": false,
-    "es6": true,
-    "enhance": true,
-    "postcss": false,
-    "minified": true,
-    "newFeature": true,
-    "babelSetting": {
-      "ignore": [],
-      "disablePlugins": [],
-      "outputPath": ""
-    }
-  },
-  "compileType": "game",
-  "libVersion": "3.4.4",
-  "appid": "touristappid",
-  "projectname": "momoyu-merge-cat-minigame",
-  "condition": {}
-}</pre>
+requestAnimationFrame(loop);</pre>
   </section>
 </body>
 </html>

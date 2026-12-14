@@ -211,7 +211,6 @@ export interface RedeemCodeInfo {
   readonly code: string;
   readonly accessoryId: AccessoryKind;
   readonly accessoryName: string;
-  readonly accessoryEmoji: string;
   readonly triggerTier: number;
   readonly triggerTierName: string;
 }

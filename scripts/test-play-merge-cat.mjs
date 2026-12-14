@@ -137,4 +137,82 @@ for (let i = 0; i < 200 && engine.phase === 'playing'; i++) {
 }
 assert.equal(engine.phase, 'gameover', 'Overflow above danger line past grace duration should trigger gameover');
 
-console.log('PASS test-play-merge-cat: zero-DOM core, 8 tiers (黑米/花卷/奶盖), physics merges, redeemCode, overflow');
+// 6. 全模块清零系统彩色 Emoji 检查
+const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+const scanEmojiFiles = [
+  ...coreFiles.map((f) => path.join(coreDir, f)),
+  path.join(repoRoot, 'src/play-merge-cat/web/main.ts'),
+  path.join(repoRoot, 'src/play-merge-cat/web/play.css'),
+  path.join(repoRoot, 'momoyu-web/play/index.html'),
+  path.join(repoRoot, 'wechat-game/game.js'),
+  path.join(repoRoot, 'wechat-game/adapters/wxPlatform.js'),
+  path.join(repoRoot, 'wechat-game/adapters/layout.js'),
+];
+for (const filePath of scanEmojiFiles) {
+  const txt = fs.readFileSync(filePath, 'utf8');
+  assert.ok(
+    !EMOJI_RE.test(txt),
+    `System color emoji found in ${path.relative(repoRoot, filePath)}`,
+  );
+}
+
+// 7. 验证微信小游戏 HUD 胶囊安全区 & 结算卡片 4 钮全在卡片内且底部预留 >= 60px Banner 区
+const wxLayout = require(path.join(repoRoot, 'wechat-game/adapters/layout.js'));
+for (const screen of [
+  { w: 375, h: 667, statusBar: 20, menuBottom: 56 },
+  { w: 390, h: 844, statusBar: 47, menuBottom: 82 },
+  { w: 430, h: 932, statusBar: 54, menuBottom: 88 },
+]) {
+  const hud = wxLayout.computeHudAndStageLayout({
+    screenWidth: screen.w,
+    screenHeight: screen.h,
+    statusBarHeight: screen.statusBar,
+    menuRect: { bottom: screen.menuBottom },
+  });
+  assert.ok(
+    hud.hudTop >= screen.menuBottom + 14,
+    `HUD top ${hud.hudTop} must sit below WeChat capsule bottom ${screen.menuBottom}`,
+  );
+
+  for (const hasRedeemCode of [false, true]) {
+    const sl = wxLayout.computeSettlementLayout({
+      screenWidth: screen.w,
+      screenHeight: screen.h,
+      hasRedeemCode,
+    });
+    const { card, buttons } = sl;
+    assert.ok(card.y >= 10, `Settlement card y=${card.y} must stay on screen`);
+    assert.ok(
+      screen.h - (card.y + card.h) >= 60,
+      `Settlement card must leave >=60px for banner on ${screen.w}x${screen.h}, got ${screen.h - (card.y + card.h)}`,
+    );
+    for (const [name, b] of Object.entries(buttons)) {
+      assert.ok(b.x >= card.x, `Button ${name} x=${b.x} left of card ${card.x}`);
+      assert.ok(b.x + b.w <= card.x + card.w, `Button ${name} right edge overflows card`);
+      assert.ok(b.y >= card.y, `Button ${name} y=${b.y} above card ${card.y}`);
+      assert.ok(b.y + b.h <= card.y + card.h, `Button ${name} bottom edge overflows card`);
+      assert.ok(b.y + b.h <= screen.h - 60, `Button ${name} overlaps bottom banner area`);
+    }
+  }
+}
+
+// 8. 核验软著源码生成件首尾纯净（无 project.config.json、无拼接注释头、末行为真实代码）
+const copyrightTxtPath = path.join(repoRoot, 'docs/copyright-kit/generated/source-code-60pages.txt');
+if (fs.existsSync(copyrightTxtPath)) {
+  const txt = fs.readFileSync(copyrightTxtPath, 'utf8');
+  assert.ok(!txt.includes('touristappid'), 'Copyright source must not contain touristappid');
+  assert.ok(!txt.includes('project.config.json'), 'Copyright source must exclude project.config.json');
+  const codeLines = txt
+    .split('\n')
+    .filter((line) => /^\s*\d+\s+\|\s+/.test(line))
+    .map((line) => line.replace(/^\s*\d+\s+\|\s+/, ''));
+  assert.ok(codeLines.length > 2000, `Expected >2000 exported lines, got ${codeLines.length}`);
+  assert.ok(!codeLines[0].startsWith('/* ==='), `First source line must be real code, got: ${codeLines[0]}`);
+  assert.equal(
+    codeLines[codeLines.length - 1].trim(),
+    'requestAnimationFrame(loop);',
+    `Last source line must end cleanly at game.js loop, got: ${codeLines[codeLines.length - 1]}`,
+  );
+}
+
+console.log('PASS test-play-merge-cat: zero-DOM core, 8 tiers, physics, redeemCode, 0 emoji, wx layout, copyright hygiene');

@@ -203,8 +203,8 @@ export const MERGE_TIERS: readonly TierSpec[] = [
     outlineColor: '#242537',
     soundEffect: 'fanfare',
     bubbles: [
-      '黑米×花卷×奶盖三猫合体！海边大猫皇驾到！',
-      '恭喜登顶！三猫软垫全家福送你海边限定礼！',
+      '三猫合体！海边大猫皇驾到！',
+      '海边大猫皇驾到！限定配饰掉落！',
     ],
   },
 ] as const;
