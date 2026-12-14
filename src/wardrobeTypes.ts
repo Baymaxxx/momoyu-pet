@@ -212,6 +212,7 @@ export interface AccessoryLoadout {
   neck: string | null;
   neckColor?: string;
   neckAccent?: string;
+  deskProp?: string | null;
   headset?: boolean;
   customSticker?: CustomStickerConfig | null;
   transforms?: Partial<Record<AccessoryTabSlot, AccessoryTransform>>;
@@ -356,6 +357,7 @@ export function createEmptyLoadout(): AccessoryLoadout {
     headTop: null,
     face: null,
     neck: null,
+    deskProp: null,
     headset: false,
   };
 }

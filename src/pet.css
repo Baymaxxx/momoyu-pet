@@ -2654,6 +2654,106 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   color: #ffffff;
 }
 
+
+/* ============================================================================
+ * Phase 2: Quiet Cloud-Pet Micro-Hearts (Q3) & Active Head-Touch Note (Q5)
+ * Zero badges, zero buttons, zero sound, zero focus steal, pointer-events: none
+ * ============================================================================ */
+@keyframes momoyuCloudHeartFloat {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.76);
+  }
+  22% {
+    opacity: 0.62;
+    transform: translate(calc(-50% + 4px), -8px) scale(1);
+  }
+  65% {
+    opacity: 0.45;
+    transform: translate(calc(-50% - 4px), -19px) scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + 2px), -26px) scale(0.88);
+  }
+}
+
+@keyframes momoyuCloudHeartPulseReduced {
+  0% { opacity: 0; }
+  35% { opacity: 0.58; }
+  100% { opacity: 0; }
+}
+
+.pet-cloud-heart {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 26;
+  animation: momoyuCloudHeartFloat 1.4s ease-out forwards;
+}
+
+.pet-cloud-heart.is-second {
+  animation-delay: 0.18s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-cloud-heart {
+    animation: momoyuCloudHeartPulseReduced 0.8s ease-out forwards;
+  }
+}
+
+@keyframes momoyuTouchNoteIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.pet-touch-note {
+  position: absolute;
+  transform: translate(-50%, 0);
+  max-width: 196px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  z-index: 28;
+  background: rgba(255, 250, 241, 0.94);
+  color: #3a2d24;
+  border: 1px solid rgba(39, 32, 27, 0.16);
+  box-shadow: 0 4px 12px rgba(39, 32, 27, 0.10);
+  animation: momoyuTouchNoteIn 0.22s ease-out forwards;
+  transition: opacity 0.36s ease-out, transform 0.36s ease-out;
+}
+
+.pet-touch-note.is-leaving {
+  opacity: 0;
+  transform: translate(-50%, -4px);
+}
+
+:root[data-momoyu-theme="dark"] .pet-touch-note,
+:root[data-momoyu-theme="midnight"] .pet-touch-note,
+:root[data-momoyu-theme="pine"] .pet-touch-note {
+  background: rgba(34, 29, 26, 0.92);
+  color: #f6eee2;
+  border: 1px solid rgba(255, 244, 224, 0.16);
+}
+
+
+
 /* ============================================================================
  * Momoyu Official Website Theme: "海边工位" (seaside)
  * Floating light toast/bubble overlays ONLY.
@@ -2763,7 +2863,9 @@ html.win7-ulw-mode .santa-hat-bubble::after {
 }
 
 
-
-
-
-
+:root[data-momoyu-theme="seaside"] .pet-touch-note {
+  background: #fffdf1;
+  color: #242537;
+  border: 1.5px solid #242537;
+  box-shadow: 0 2px 0 #242537;
+}

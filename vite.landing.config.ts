@@ -99,7 +99,7 @@ function landingHtml(): Plugin {
         html = html.replaceAll('%MOMOYU_DOWNLOAD_BASE%', downloads);
         // The shared tools UI changes tabs in-place. Direct deep links
         // should also paint without waiting for a second stylesheet RTT.
-        if (!ctx.bundle || (ctx.path !== '/index.html' && ctx.path !== '/cat/index.html' && !ctx.path.startsWith('/tools/'))) return html;
+        if (!ctx.bundle || (ctx.path !== '/index.html' && ctx.path !== '/cat/index.html' && ctx.path !== '/square/index.html' && !ctx.path.startsWith('/tools/'))) return html;
         return html.replace(/<link rel="stylesheet"[^>]+href="([^"]+)"[^>]*>/g, (tag, href) => {
           const file = path.posix.join(path.posix.dirname(ctx.path), href).slice(1);
           const css = ctx.bundle?.[file];
@@ -128,6 +128,7 @@ export default defineConfig({
       input: {
         index: path.resolve(__dirname, 'momoyu-web/index.html'),
         cat: path.resolve(__dirname, 'momoyu-web/cat/index.html'),
+        square: path.resolve(__dirname, 'momoyu-web/square/index.html'),
         previewAstra: path.resolve(__dirname, 'momoyu-web/preview/astra/index.html'),
         tools: path.resolve(__dirname, 'momoyu-web/tools/index.html'),
         toolsPdf: path.resolve(__dirname, 'momoyu-web/tools/pdf/index.html'),

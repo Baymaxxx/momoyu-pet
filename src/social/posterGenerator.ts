@@ -26,7 +26,13 @@ export interface InvitePostcardOptions {
 export interface WeeklyReportOptions {
   cat: PostcardCatSpec;
   weeklyKeys: number;
+  weeklyPets?: number;
   weeklyInteractions: number;
+  companionDays?: number;
+  weekRangeLabel?: string;
+  headline?: string;
+  subline?: string;
+  stampText?: string;
   totalScore: number;
   unlockedCount: number;
   topPeerName: string;
@@ -398,80 +404,208 @@ export async function generateWeeklyReportBlob(opts: WeeklyReportOptions): Promi
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  drawPaperBackdrop(ctx, w, h);
+  // 1) Warm cream parchment backdrop + subtle paper grain
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, '#fcf7ef');
+  bg.addColorStop(0.55, '#f8f0e3');
+  bg.addColorStop(1, '#f3e8d6');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
 
-  ctx.fillStyle = 'rgba(228, 104, 53, 0.13)';
-  rrect(ctx, 106, 108, 256, 44, 22);
+  ctx.fillStyle = 'rgba(128, 94, 62, 0.04)';
+  let seed = 202612;
+  for (let i = 0; i < 420; i++) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const fx = seed % w;
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const fy = seed % h;
+    ctx.fillRect(fx, fy, 2, 2);
+  }
+
+  // Top 14px seaside red-white awning stripe
+  const stripeW = 36;
+  for (let sx = 0; sx < w; sx += stripeW) {
+    ctx.fillStyle = (sx / stripeW) % 2 === 0 ? '#e46835' : '#fff9e9';
+    ctx.fillRect(sx, 0, stripeW, 14);
+  }
+  ctx.fillStyle = '#27201b';
+  ctx.fillRect(0, 14, w, 2.5);
+
+  // Double-line stationery card frame (inset 28px, radius 26px)
+  ctx.fillStyle = '#fffdf9';
+  rrect(ctx, 28, 34, w - 56, h - 62, 26);
+  ctx.fill();
+  ctx.strokeStyle = '#27201b';
+  ctx.lineWidth = 2.5;
+  rrect(ctx, 28, 34, w - 56, h - 62, 26);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(114, 86, 56, 0.22)';
+  ctx.lineWidth = 1.5;
+  rrect(ctx, 42, 48, w - 84, h - 90, 20);
+  ctx.stroke();
+
+  // 2) Top Header (y: 72-176)
+  ctx.fillStyle = '#fff1e6';
+  rrect(ctx, 76, 76, 304, 42, 21);
   ctx.fill();
   ctx.fillStyle = '#e46835';
-  ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.font = '800 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('摸摸鱼 · 本周工位周报', 234, 137);
+  ctx.fillText('摸摸鱼 · 本周陪你上班周报', 228, 104);
 
-  drawVermilionPostmark(ctx, w - 178, 166, 'WEEKLY LOG', '摸鱼战报', 'v0.6');
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#76695e';
+  ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  const rangeText = opts.weekRangeLabel || '本周暖纸存档';
+  ctx.fillText(rangeText, 82, 152);
 
-  await drawWatercolorCatMedallion(ctx, w / 2, 362, 140, opts.cat);
+  // Tilted double-ring vermilion postmark (-10deg)
+  ctx.save();
+  ctx.translate(w - 154, 134);
+  ctx.rotate((-10 * Math.PI) / 180);
+  ctx.strokeStyle = 'rgba(214, 78, 42, 0.78)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, 56, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 46, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(214, 78, 42, 0.88)';
+  ctx.textAlign = 'center';
+  ctx.font = '800 10px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('MOMOYU WEEKLY', 0, -18);
+  ctx.font = '800 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText((opts.stampText || '全勤陪敲').slice(0, 6), 0, 6);
+  ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('暖纸存档', 0, 27);
+  ctx.restore();
 
+  // 3) Center Cat Portrait Frame (y: 196-536, 240x240 warm white rounded frame)
+  const frameX = (w - 240) / 2;
+  const frameY = 196;
+  ctx.save();
+  ctx.fillStyle = '#faf5ec';
+  ctx.strokeStyle = '#27201b';
+  ctx.lineWidth = 2.5;
+  rrect(ctx, frameX, frameY, 240, 240, 32);
+  ctx.fill();
+  ctx.stroke();
+
+  // Soft sky-cream studio tint inside frame
+  const stageGrad = ctx.createLinearGradient(frameX, frameY, frameX, frameY + 240);
+  stageGrad.addColorStop(0, '#e6f6ff');
+  stageGrad.addColorStop(1, '#fff6df');
+  ctx.fillStyle = stageGrad;
+  rrect(ctx, frameX + 8, frameY + 8, 224, 224, 24);
+  ctx.fill();
+
+  const allowedBreed =
+    opts.cat.breedId === 'ragdoll' || opts.cat.breedId === 'calico' || opts.cat.breedId === 'black'
+      ? opts.cat.breedId
+      : 'ragdoll';
+  const catUrl = ATELIER_CAT_ART[allowedBreed] || ATELIER_CAT_ART.ragdoll;
+  const catImg = await loadImage(catUrl);
+  if (catImg) {
+    const pad = 20;
+    const target = 240 - pad * 2;
+    const scale = Math.min(target / (catImg.naturalWidth || 1), target / (catImg.naturalHeight || 1));
+    const dw = (catImg.naturalWidth || target) * scale;
+    const dh = (catImg.naturalHeight || target) * scale;
+    ctx.drawImage(catImg, frameX + (240 - dw) / 2, frameY + (240 - dh) / 2, dw, dh);
+  }
+  ctx.restore();
+
+  // Headline & subline
+  ctx.textAlign = 'center';
   ctx.fillStyle = '#27201b';
-  ctx.textAlign = 'center';
-  ctx.font = '800 42px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText(`${opts.cat.petName || '摸摸鱼'}的本周摸鱼战绩`, w / 2, 574);
+  ctx.font = '800 38px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText((opts.headline || '这周也在你的电脑桌角').slice(0, 14), w / 2, 488);
 
-  // 3 warm stat cards
-  const cards = [
-    { label: '本周陪敲键盘', val: `${Math.max(128, opts.weeklyKeys).toLocaleString()} 键` },
-    { label: '搭子跨屏互串', val: `${Math.max(1, opts.weeklyInteractions)} 次` },
-    { label: '邮票已集齐', val: `${opts.unlockedCount} / 9 枚` },
+  const breedLabel =
+    allowedBreed === 'calico' ? '三花猫' : allowedBreed === 'black' ? '小黑猫' : '布偶猫';
+  const sub = (opts.subline || '这周键盘敲得噼啪响，周末好好歇着呀。').slice(0, 18);
+  ctx.fillStyle = '#6b5d52';
+  ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText(`${breedLabel} · ${sub}`, w / 2, 530);
+
+  // 4) 2x2 Warm Stat Cards (y: 576-824, 366x112 each)
+  const weeklyKeys = Math.max(0, Math.round(opts.weeklyKeys || 0));
+  const weeklyPets = Math.max(0, Math.round(opts.weeklyPets ?? 0));
+  const weeklyInteractions = Math.max(0, Math.round(opts.weeklyInteractions || 0));
+  const companionDays = Math.max(1, Math.min(7, Math.round(opts.companionDays ?? 5)));
+
+  const gridCards = [
+    { label: '本周敲键数', val: `${weeklyKeys.toLocaleString()} 次`, color: '#e46835', col: 0, row: 0 },
+    { label: '摸头呼噜数', val: `${weeklyPets.toLocaleString()} 次`, color: '#27201b', col: 1, row: 0 },
+    { label: '搭子串门数', val: `${weeklyInteractions.toLocaleString()} 次`, color: '#27201b', col: 0, row: 1 },
+    { label: '本周陪伴天数', val: `${companionDays} 天`, color: '#196743', col: 1, row: 1 },
   ];
-  cards.forEach((c, idx) => {
-    const cx = 104 + idx * 238;
-    ctx.fillStyle = '#faf6ef';
-    ctx.strokeStyle = 'rgba(114, 86, 56, 0.18)';
+
+  const cardW = 366;
+  const cardH = 112;
+  const gapX = 24;
+  const gapY = 20;
+  const startX = (w - (cardW * 2 + gapX)) / 2;
+  const startY = 576;
+
+  for (const c of gridCards) {
+    const cx = startX + c.col * (cardW + gapX);
+    const cy = startY + c.row * (cardH + gapY);
+    // Hard ink shadow 0 4px 0 #27201b
+    ctx.fillStyle = '#27201b';
+    rrect(ctx, cx, cy + 4, cardW, cardH, 18);
+    ctx.fill();
+
+    ctx.fillStyle = '#fffdf8';
+    ctx.strokeStyle = '#27201b';
     ctx.lineWidth = 2;
-    rrect(ctx, cx, 622, 218, 146, 22);
+    rrect(ctx, cx, cy, cardW, cardH, 18);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#76695e';
-    ctx.font = '600 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.fillText(c.label, cx + 109, 672);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#6b5d52';
+    ctx.font = '700 19px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(c.label, cx + 26, cy + 38);
 
-    ctx.fillStyle = '#e46835';
-    ctx.font = '800 31px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.fillText(c.val, cx + 109, 730);
-  });
+    ctx.fillStyle = c.color;
+    ctx.font = '800 40px -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif';
+    ctx.fillText(c.val, cx + 26, cy + 90);
+  }
 
-  // Dashed divider
-  ctx.strokeStyle = 'rgba(114, 86, 56, 0.22)';
+  // 5) Bottom Dashed Ticket Stub + Real QR Code (y: 866-1136)
+  ctx.strokeStyle = 'rgba(114, 86, 56, 0.30)';
   ctx.lineWidth = 2;
   ctx.setLineDash([8, 8]);
   ctx.beginPath();
-  ctx.moveTo(106, 824);
-  ctx.lineTo(w - 106, 824);
+  ctx.moveTo(74, 866);
+  ctx.lineTo(w - 74, 866);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Bottom summary + real QR code to lingjidan.cn
+  const qrTarget = 'https://momoyu.dianmm.site/square/';
   ctx.textAlign = 'left';
   ctx.fillStyle = '#27201b';
   ctx.font = '800 28px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  const peer = opts.topPeerName ? `最佳工位搭子：@${opts.topPeerName}` : '本周认真陪你敲下每一行代码';
-  ctx.fillText(peer, 110, 912);
+  ctx.fillText('把小猫养在电脑桌角', 78, 944);
 
-  ctx.fillStyle = '#76695e';
-  ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText(`累计互动值 ${opts.totalScore} 分 · 奶油暖纸绘本桌宠`, 110, 958);
-  ctx.fillText('Mac / Windows 免费开源 · 百宝箱按需领玩法', 110, 998);
+  ctx.fillStyle = '#6b5d52';
+  ctx.font = '600 21px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('不吵不闹 · 敲键盘就陪你打气', 78, 992);
+  ctx.fillText('逛逛猫猫广场，云吸同款工位小猫', 78, 1030);
 
   ctx.fillStyle = '#e46835';
-  ctx.font = '700 23px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText((opts.siteUrl || 'https://lingjidan.cn/').replace(/^https?:\/\//, ''), 110, 1054);
+  ctx.font = '700 21px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('momoyu.dianmm.site/square/', 78, 1084);
 
-  drawRealQrCode(ctx, w - 294, 864, 188, opts.siteUrl || 'https://lingjidan.cn/');
-  ctx.fillStyle = '#8b7b6c';
+  drawRealQrCode(ctx, w - 274, 896, 196, qrTarget);
+  ctx.fillStyle = '#76695e';
   ctx.textAlign = 'center';
   ctx.font = '600 15px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('扫码领养同款桌面猫', w - 200, 1078);
+  ctx.fillText('扫码逛猫猫广场', w - 176, 1116);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('周报生成失败'))), 'image/png');

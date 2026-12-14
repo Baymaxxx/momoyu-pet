@@ -27,14 +27,18 @@
 
       <div id="cp-toast" class="cp-toast hidden" role="status" aria-live="polite"></div>
 
-      <nav class="cp-tabs cp-tabs-3" id="cp-tabs" role="tablist" aria-label="摸摸鱼主切换">
+      <nav class="cp-tabs cp-tabs-4" id="cp-tabs" role="tablist" aria-label="摸摸鱼主切换">
         <button type="button" class="cp-tab active" data-tab="friends" id="tab-btn-friends" role="tab" aria-selected="true"></button>
+        <button type="button" class="cp-tab" data-tab="square" id="tab-btn-square" role="tab" aria-selected="false"></button>
         <button type="button" class="cp-tab" data-tab="toolbox" id="tab-btn-toolbox" role="tab" aria-selected="false"></button>
         <button type="button" class="cp-tab" data-tab="cats" id="tab-btn-cats" role="tab" aria-selected="false"></button>
       </nav>
 
       <!-- Spec 3.2: Gentle 40px single-line autostart nudge bar (never forced silently on install) -->
       <div class="cp-autostart-nudge hidden" id="cp-autostart-nudge" role="region" aria-label="开机自动叫醒小猫提醒"></div>
+
+      <!-- Phase 2 Q5: Friday 17:00 - Sunday 23:59 collapsible warm-paper weekly report fold bar -->
+      <div class="cp-weekly-fold hidden" id="cp-weekly-fold" role="region" aria-label="本周暖纸周报"></div>
 
       <main class="cp-body" id="cp-body"></main>
 
