@@ -85,8 +85,7 @@ export interface HotUpdateReadyEvent {
 }
 
 /**
- * Called after first render succeeds in main / companion WebViews.
- * Clears the 2-strike rollback guard for any newly activated hot web bundle.
+ * Only the main pet renderer can disarm the native launch watchdog.
  */
 export async function confirmHotUpdateHealthy(): Promise<HotUpdateStatus | null> {
   try {

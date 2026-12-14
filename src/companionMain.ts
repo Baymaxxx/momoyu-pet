@@ -90,7 +90,6 @@ import {
 } from './plugins/dropzoneHost';
 import {
   applyHotUpdateNow,
-  confirmHotUpdateHealthy,
   getHotContentPack,
   getHotUpdateStatus,
   onHotContentPackUpdated,
@@ -2341,6 +2340,10 @@ function renderSettingsView(): void {
         <div class="cp-version-extra">
           ${esc(overview.channelLabel)}${overview.contentVersionLabel ? ` · 内容版本 ${esc(overview.contentVersionLabel)}` : ''}${overview.experiencePatchLabel ? ` · 体验修订 ${esc(overview.experiencePatchLabel)}` : ''}
         </div>
+        <div class="cp-version-extra">
+          <button type="button" class="cp-version-btn" id="btn-copy-diagnostics">复制脱敏诊断信息</button>
+          <button type="button" class="cp-version-btn" id="btn-reset-interface">重置界面缓存</button>
+        </div>
       </details>
     </div>`;
     })()}
@@ -2580,6 +2583,14 @@ function renderSettingsView(): void {
     if (inp) inp.value = '';
     showToast(`小猫护照恢复成功！互动值 ${prog.score} · 已解锁 ${getUnlockedCount(prog)}/9`);
     renderView();
+  });
+  document.getElementById('btn-copy-diagnostics')?.addEventListener('click', () => {
+    void invoke('copy_diagnostics_summary')
+      .then(() => showToast('已复制脱敏诊断信息'))
+      .catch(() => showToast('复制失败，请检查剪贴板权限', true));
+  });
+  document.getElementById('btn-reset-interface')?.addEventListener('click', () => {
+    void invoke('reset_hot_update_cache').catch(() => showToast('界面缓存未完全清理', true));
   });
   document.getElementById('btn-settings-check-update')?.addEventListener('click', () => {
     void triggerManualUpdateAction();
@@ -3525,9 +3536,7 @@ async function boot(): Promise<void> {
     invoke<string>('get_app_version').catch(() => ''),
     invoke<Partial<AppSettings>>('get_settings').catch(() => null),
     invoke<UpdateInfo | null>('get_cached_update_info').catch(() => null),
-    confirmHotUpdateHealthy()
-      .then((res) => res || getHotUpdateStatus())
-      .catch(() => null),
+    getHotUpdateStatus().catch(() => null),
     getHotContentPack().catch(() => null),
     getPluginSystemSnapshot().catch(() => null),
     hydrateCustomToolboxOrderFromKv().catch(() => null),
@@ -3804,6 +3813,7 @@ async function boot(): Promise<void> {
       renderView();
     });
   } catch {}
+  void invoke('companion_menu_ready').catch(() => {});
 }
 
 void boot();
