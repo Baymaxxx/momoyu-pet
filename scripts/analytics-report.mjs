@@ -37,6 +37,15 @@ const smokePredicate = includeSmoke
   : `NOT (coalesce(props->>'utm_source', '') = 'smoke_test' OR coalesce(props->>'smoke', '') = 'true')`;
 
 // Expressions are constants below. No CLI input becomes a SQL identifier.
+const normOsSql = `CASE lower(btrim(coalesce(props->>'os', '')))
+  WHEN 'ios' THEN 'iOS'
+  WHEN 'macos' THEN 'macOS'
+  WHEN 'windows' THEN 'Windows'
+  WHEN 'android' THEN 'Android'
+  WHEN 'linux' THEN 'Linux'
+  ELSE nullif(btrim(coalesce(props->>'os', '')), '')
+END`;
+
 function top(source, field, filter = 'TRUE') {
   return `(SELECT coalesce(jsonb_object_agg(label, n),'{}'::jsonb) FROM (
     SELECT left(${field},80) label, count(*) n FROM ${source}
@@ -83,6 +92,31 @@ retention AS (
         AND (now() AT TIME ZONE 'Asia/Shanghai')::date - 1
   LEFT JOIN device_days d ON d.anon_id=f.anon_id AND d.day=f.first_day + lag_days GROUP BY 1
 ),
+day_series AS (
+  SELECT gs::date AS day
+  FROM generate_series(
+    (now() AT TIME ZONE 'Asia/Shanghai')::date - ${days - 1},
+    (now() AT TIME ZONE 'Asia/Shanghai')::date,
+    interval '1 day'
+  ) gs
+),
+web_daily AS (
+  SELECT
+    (created_at AT TIME ZONE 'Asia/Shanghai')::date AS day,
+    count(*) FILTER (WHERE event_name = 'web_pv')::int AS web_pv,
+    count(distinct anon_id)::int AS web_uv,
+    count(*) FILTER (WHERE event_name = 'web_download_click')::int AS web_downloads
+  FROM web_ev
+  GROUP BY 1
+),
+desk_daily AS (
+  SELECT
+    (created_at AT TIME ZONE 'Asia/Shanghai')::date AS day,
+    count(distinct anon_id)::int AS desktop_dau,
+    count(*)::int AS desktop_events
+  FROM desk_ev
+  GROUP BY 1
+),
 web_uv_base AS (
   SELECT
     (SELECT count(*)::int FROM web_ev WHERE event_name = 'web_pv') AS pv,
@@ -98,9 +132,56 @@ SELECT jsonb_pretty(jsonb_build_object(
     SELECT count(*)::int FROM raw_recent
     WHERE coalesce(props->>'utm_source', '') = 'smoke_test' OR coalesce(props->>'smoke', '') = 'true'
   ),
+  'dailyTrend', coalesce((
+    SELECT jsonb_agg(jsonb_build_object(
+      'date', to_char(ds.day, 'YYYY-MM-DD'),
+      'webPv', coalesce(wd.web_pv, 0),
+      'webUv', coalesce(wd.web_uv, 0),
+      'webDownloads', coalesce(wd.web_downloads, 0),
+      'desktopDau', coalesce(dd.desktop_dau, 0),
+      'desktopEvents', coalesce(dd.desktop_events, 0)
+    ) ORDER BY ds.day ASC)
+    FROM day_series ds
+    LEFT JOIN web_daily wd ON wd.day = ds.day
+    LEFT JOIN desk_daily dd ON dd.day = ds.day
+  ), '[]'::jsonb),
+  'recentEvents', coalesce((
+    SELECT jsonb_agg(jsonb_build_object(
+      'createdAt', created_at_txt,
+      'scope', scope,
+      'eventName', event_name,
+      'platform', platform,
+      'appVersion', app_version,
+      'path', path,
+      'city', city,
+      'os', os_norm,
+      'browser', browser,
+      'utmSource', utm_source
+    ) ORDER BY created_at DESC)
+    FROM (
+      SELECT
+        created_at,
+        to_char(created_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS') AS created_at_txt,
+        CASE
+          WHEN platform IN ('web', 'web_desktop', 'web_mobile') OR event_name LIKE 'web_%' THEN 'web'
+          ELSE 'desktop'
+        END AS scope,
+        coalesce(event_name, '') AS event_name,
+        coalesce(platform, '') AS platform,
+        coalesce(app_version, '') AS app_version,
+        coalesce(left(props->>'path', 80), '') AS path,
+        coalesce(left(props->>'city', 40), '') AS city,
+        coalesce(left(${normOsSql}, 40), '') AS os_norm,
+        coalesce(left(props->>'browser', 40), '') AS browser,
+        coalesce(left(props->>'utm_source', 40), '') AS utm_source
+      FROM recent
+      ORDER BY created_at DESC
+      LIMIT 20
+    ) re
+  ), '[]'::jsonb),
   'webFunnel', jsonb_build_object(
     'country', ${webTop('country')}, 'province', ${webTop('province')}, 'city', ${webTop('city')},
-    'os', ${webTop('os')}, 'browser', ${webTop('browser')}, 'referrerHost', ${webTop('referrer_host')},
+    'os', ${top('web_ev', normOsSql, "event_name='web_pv'")}, 'browser', ${webTop('browser')}, 'referrerHost', ${webTop('referrer_host')},
     'network', (SELECT jsonb_build_object('uniqueIps', count(distinct props->>'ip_hash'),
       'uvPerIp', round(count(distinct anon_id)::numeric/nullif(count(distinct props->>'ip_hash'),0),2))
       FROM web_ev WHERE props->>'ip_hash' ~ '^[a-f0-9]{12}$'),

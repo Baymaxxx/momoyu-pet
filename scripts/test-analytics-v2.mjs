@@ -197,20 +197,45 @@ test('本地 PostgreSQL 验证两种网关入口及报表 SQL', async (t) => {
     'create table analytics_events(anon_id text,created_at timestamptz,event_name text,platform text,props jsonb,app_version text);' +
       "insert into analytics_events select id, date_trunc('day',now() at time zone 'Asia/Shanghai') at time zone 'Asia/Shanghai' - days*interval '1 day', 'app_boot','windows','{}','1' from (values ('a',8),('a',7),('a',1),('b',8),('c',0)) v(id,days);" +
       "insert into analytics_events values('smoke',now(),'web_pv','web','{" +
-      '"utm_source":"smoke_test"' +
+      '"utm_source":"smoke_test","os":"ios"' +
       "}','web'),('w',now(),'web_pv','web','{" +
-      '"browser":"wechat","ip_hash":"123456abcdef"' +
+      '"browser":"wechat","ip_hash":"123456abcdef","os":"ios","city":"上海市","path":"/"' +
+      "}','web'),('w2',now(),'web_pv','web','{" +
+      '"browser":"safari","os":"iOS","path":"/tools/"' +
+      "}','web'),('w3',now(),'web_pv','web','{" +
+      '"browser":"chrome","os":"macos","path":"/"' +
+      "}','web'),('w4',now(),'web_pv','web','{" +
+      '"browser":"chrome","os":"macOS","path":"/"' +
+      "}','web'),('w5',now(),'web_pv','web','{" +
+      '"browser":"edge","os":"windows","path":"/"' +
+      "}','web'),('w6',now(),'web_pv','web','{" +
+      '"browser":"wechat","os":"android","path":"/"' +
+      "}','web'),('w',now(),'web_download_click','web','{" +
+      '"target":"mac_dmg","placement":"hero","os":"ios"' +
       "}','web');",
   );
   const sql = run(process.execPath, ['scripts/analytics-report.mjs', '7', '--sql']);
-  const { webFunnel: w, desktopFunnel: d } = JSON.parse(query(sql));
-  assert.equal(w.pv, 1);
+  const report = JSON.parse(query(sql));
+  const { webFunnel: w, desktopFunnel: d, dailyTrend, recentEvents } = report;
+  assert.equal(w.pv, 6);
   assert.equal(w.network.uvPerIp, 1);
-  assert.equal(w.browser.wechat, 1);
+  assert.equal(w.browser.wechat, 2);
+  assert.deepEqual(w.os, { iOS: 2, macOS: 2, Windows: 1, Android: 1 });
   assert.equal(d.devices.new, 1);
   assert.equal(d.devices.returning, 1);
   assert.equal(d.retention.d7.ratePct, 50);
   assert.equal(d.retention.d1.ratePct, 50);
+  assert.equal(Array.isArray(dailyTrend), true);
+  assert.equal(dailyTrend.length, 7);
+  assert.equal(dailyTrend[dailyTrend.length - 1].webPv, 6);
+  assert.equal(dailyTrend[dailyTrend.length - 1].webDownloads, 1);
+  assert.equal(dailyTrend[dailyTrend.length - 1].desktopDau, 1);
+  assert.equal(dailyTrend.some((row) => row.webPv === 0 && row.desktopEvents === 0), true);
+  assert.equal(Array.isArray(recentEvents), true);
+  assert.ok(recentEvents.length > 0 && recentEvents.length <= 20);
+  assert.equal(recentEvents.some((e) => e.utmSource === 'smoke_test'), false);
+  assert.equal(recentEvents.some((e) => e.scope === 'web' && e.os === 'iOS' && e.city === '上海市'), true);
+  assert.equal(recentEvents.every((e) => !('ip' in e) && !('ip_hash' in e)), true);
   process.env.PGHOST = dir;
   process.env.PGUSER = 'postgres';
   process.env.PGDATABASE = 'postgres';
