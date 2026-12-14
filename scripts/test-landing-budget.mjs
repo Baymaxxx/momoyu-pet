@@ -24,7 +24,7 @@ for (const name of Object.keys(sources)) {
 assert.throws(() => rewriteLatest({assets:[{browser_download_url:base+'../../escape.zip'}]}));
 
 const dir = path.resolve(process.argv[2] || 'dist-landing');
-for (const page of ['','tools','tools/pdf','tools/card','tools/receipt','tools/salary','tools/room',
+for (const page of ['','cat','tools','tools/pdf','tools/card','tools/receipt','tools/salary','tools/room',
   'tools/copybook','tools/resume','invite','privacy','preview/astra','preview/neon']) {
   const root = path.join(dir,page);
   const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

@@ -33,6 +33,7 @@ export type WebProps = Record<string, WebScalarValue | null | undefined>;
 
 export interface WebAttribution {
   utm_source?: string;
+  src?: string;
   utm_medium?: string;
   utm_campaign?: string;
   ref_host?: string;
@@ -159,7 +160,9 @@ export function extractAttribution(input: {
   innerWidth?: number;
 }): WebAttribution {
   const params = new URLSearchParams(input.search || '');
-  const urlSource = cleanToken(params.get('utm_source'), 48);
+  const rawUtmSource = cleanToken(params.get('utm_source'), 48);
+  const rawSrc = cleanToken(params.get('src'), 48);
+  const urlSource = rawUtmSource || rawSrc;
   const urlMedium = cleanToken(params.get('utm_medium'), 48);
   const urlCampaign = cleanToken(params.get('utm_campaign'), 64);
   const refHost = extractRefHost(input.referrer || '');
@@ -170,16 +173,18 @@ export function extractAttribution(input: {
     device: detectWebDevice(input.ua, input.platform, input.maxTouchPoints, input.innerWidth),
   };
 
-  // Update UTM when landing URL carries fresh parameters (e.g. ?utm_source=smoke_test);
+  // Update UTM / ?src= when landing URL carries fresh parameters (e.g. ?src=xhs or ?utm_source=bing);
   // otherwise preserve first-touch attribution from sessionStorage.
   const hasFreshUtm = Boolean(urlSource || urlMedium || urlCampaign);
-  const utmSource = hasFreshUtm ? urlSource : cleanToken(prev.utm_source, 48);
+  const utmSource = hasFreshUtm ? urlSource : cleanToken(prev.utm_source || prev.src, 48);
+  const srcTag = rawSrc || (hasFreshUtm ? '' : cleanToken(prev.src, 48));
   const utmMedium = hasFreshUtm ? urlMedium : cleanToken(prev.utm_medium, 48);
   const utmCampaign = hasFreshUtm ? urlCampaign : cleanToken(prev.utm_campaign, 64);
   const storedRef = cleanToken(prev.ref_host, 64);
   const finalRef = (/^[a-z0-9.-]+$/i.test(storedRef) && !/^[\d.]+$/.test(storedRef) ? storedRef : '') || refHost;
 
   if (utmSource) attr.utm_source = utmSource;
+  if (srcTag) attr.src = srcTag;
   if (utmMedium) attr.utm_medium = utmMedium;
   if (utmCampaign) attr.utm_campaign = utmCampaign;
   if (finalRef) attr.ref_host = finalRef;
@@ -307,6 +312,7 @@ export function trackWebEvent(name: WebAnalyticsEventName, extraProps: WebProps 
       device: attr.device,
       ...(host ? { host } : {}),
       ...(attr.utm_source ? { utm_source: attr.utm_source } : {}),
+      ...(attr.src ? { src: attr.src } : {}),
       ...(attr.utm_medium ? { utm_medium: attr.utm_medium } : {}),
       ...(attr.utm_campaign ? { utm_campaign: attr.utm_campaign } : {}),
       ...(attr.ref_host ? { ref_host: attr.ref_host } : {}),
@@ -314,7 +320,7 @@ export function trackWebEvent(name: WebAnalyticsEventName, extraProps: WebProps 
     };
     pending.push({ name, props: sanitizeProps(merged) });
     if (pending.length >= 20 || document.visibilityState === 'hidden' ||
-        name === 'web_download_click' || name === 'web_engage') flush();
+        name === 'web_download_click' || name === 'web_engage' || name === 'web_mobile_copy_link') flush();
     else if (pending.length === 1) {
       if (window.requestIdleCallback) window.requestIdleCallback(flush, {timeout: 1000});
       else window.setTimeout(flush, 200);

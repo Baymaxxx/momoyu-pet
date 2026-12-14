@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://momoyu.dianmm.site/sitemap.xml

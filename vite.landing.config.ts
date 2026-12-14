@@ -50,6 +50,45 @@ function mirrorOfflinePluginRuntimes(): Plugin {
   };
 }
 
+function mirrorLandingStaticFiles(): Plugin {
+  const srcStaticDir = path.resolve(__dirname, 'momoyu-web/static');
+  let outRootDir: string;
+  return {
+    name: 'momoyu-mirror-landing-static-files',
+    configResolved(config) {
+      outRootDir = path.resolve(config.root, config.build.outDir);
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const clean = (req.url || '/').split('?')[0].replace(/^\/+/, '');
+        if (!clean) {
+          next();
+          return;
+        }
+        const full = path.resolve(srcStaticDir, clean);
+        if (!full.startsWith(srcStaticDir) || !fs.existsSync(full) || !fs.statSync(full).isFile()) {
+          next();
+          return;
+        }
+        const ext = path.extname(full).toLowerCase();
+        const mime =
+          ext === '.png'
+            ? 'image/png'
+            : ext === '.xml'
+              ? 'application/xml; charset=utf-8'
+              : ext === '.txt'
+                ? 'text/plain; charset=utf-8'
+                : 'application/octet-stream';
+        res.setHeader('Content-Type', mime);
+        fs.createReadStream(full).pipe(res);
+      });
+    },
+    closeBundle() {
+      copyDirRecursive(srcStaticDir, outRootDir);
+    },
+  };
+}
+
 const downloads = downloadBase();
 function landingHtml(): Plugin {
   return {
@@ -60,7 +99,7 @@ function landingHtml(): Plugin {
         html = html.replaceAll('%MOMOYU_DOWNLOAD_BASE%', downloads);
         // The shared tools UI changes tabs in-place. Direct deep links
         // should also paint without waiting for a second stylesheet RTT.
-        if (!ctx.bundle || (ctx.path !== '/index.html' && !ctx.path.startsWith('/tools/'))) return html;
+        if (!ctx.bundle || (ctx.path !== '/index.html' && ctx.path !== '/cat/index.html' && !ctx.path.startsWith('/tools/'))) return html;
         return html.replace(/<link rel="stylesheet"[^>]+href="([^"]+)"[^>]*>/g, (tag, href) => {
           const file = path.posix.join(path.posix.dirname(ctx.path), href).slice(1);
           const css = ctx.bundle?.[file];
@@ -78,7 +117,7 @@ export default defineConfig({
   base: './',
   root: path.resolve(__dirname, 'momoyu-web'),
   publicDir: false,
-  plugins: [mirrorOfflinePluginRuntimes(), landingHtml()],
+  plugins: [mirrorOfflinePluginRuntimes(), mirrorLandingStaticFiles(), landingHtml()],
   build: {
     outDir: path.resolve(__dirname, 'dist-landing'),
     emptyOutDir: true,
@@ -88,6 +127,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: path.resolve(__dirname, 'momoyu-web/index.html'),
+        cat: path.resolve(__dirname, 'momoyu-web/cat/index.html'),
         previewAstra: path.resolve(__dirname, 'momoyu-web/preview/astra/index.html'),
         tools: path.resolve(__dirname, 'momoyu-web/tools/index.html'),
         toolsPdf: path.resolve(__dirname, 'momoyu-web/tools/pdf/index.html'),

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#faf6ef" />
+    <meta
+      name="description"
+      content="在公司不能养真猫？来领养一只专属工位守护猫！选布偶、三花或小黑猫，戳猫头听呼噜冒爱心，一键领高清 3:4 工位养猫证发群 @ 搭子。"
+    />
+    <meta
+      name="keywords"
+      content="工位守护猫,工位养猫证,免费电脑桌面养猫,打字猫,摸摸鱼桌面小猫,办公室云养猫"
+    />
+    <link rel="canonical" href="https://momoyu.dianmm.site/cat/" />
+    <meta itemprop="name" content="领养你的工位守护猫 · 摸摸鱼 Momoyu" />
+    <meta
+      itemprop="description"
+      content="选布偶、三花或小黑猫，戳猫头听呼噜冒爱心，一键生成专属工位养猫证！"
+    />
+    <meta itemprop="image" content="https://momoyu.dianmm.site/og-cat-desk.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:site_name" content="摸摸鱼 Momoyu" />
+    <meta property="og:url" content="https://momoyu.dianmm.site/cat/" />
+    <meta property="og:title" content="领养你的工位守护猫 · 摸摸鱼 Momoyu" />
+    <meta
+      property="og:description"
+      content="在公司不能养真猫？选一只陪你上班的小猫，戳猫头呼噜冒爱心，领一张专属工位养猫证发群晒搭子。"
+    />
+    <meta property="og:image" content="https://momoyu.dianmm.site/og-cat-desk.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="领养你的工位守护猫 · 摸摸鱼 Momoyu" />
+    <meta
+      name="twitter:description"
+      content="选一只陪你上班的桌面小猫，戳头呼噜冒爱心，一键生成专属 3:4 工位养猫证。"
+    />
+    <meta name="twitter:image" content="https://momoyu.dianmm.site/og-cat-desk.png" />
+    <title>领养你的工位守护猫 · 摸摸鱼 Momoyu</title>
+    <link rel="icon" href="../../src/landing-v2/thumb/ragdoll.webp" />
+    <script type="module" src="../../src/cat-adopt/main.ts"></script>
+  </head>
+  <body>
+    <div class="top-stripe" aria-hidden="true"></div>
+    <header class="topbar">
+      <a class="brand" href="../">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <b>摸摸鱼</b>
+        <small>Momoyu</small>
+      </a>
+      <div class="topbar-actions">
+        <button id="soundToggle" class="icon-pill" type="button" aria-pressed="true" aria-label="切换呼噜音效">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+            <path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7"></path>
+            <path class="wave" d="M19 5a9.5 9.5 0 0 1 0 14"></path>
+          </svg>
+          <span id="soundLabel">呼噜声</span>
+        </button>
+        <a class="home-link" href="../">电脑版官网</a>
+      </div>
+    </header>
+
+    <main class="shell">
+      <section class="hero-card" aria-label="领养工位守护猫">
+        <div class="hero-head">
+          <p class="eyebrow">办公室云养猫 · 纯治愈 0 打扰</p>
+          <h1>领养你的<span>工位守护猫</span></h1>
+          <p class="lead">在公司不能养真猫？选一只陪你上班的小猫，戳猫头听它呼噜冒爱心，领一张专属工位养猫证。</p>
+        </div>
+
+        <div class="stage-wrap" id="stageWrap" data-theme="paper">
+          <canvas id="stageCoast" class="stage-coast" aria-hidden="true"></canvas>
+          <div class="bubble" id="catBubble" role="status">戳戳我脑门，给你呼噜充电喵～</div>
+          <div class="pet-area">
+            <button id="petBtn" class="pet-btn" type="button" aria-label="戳戳小猫脑门，听它呼噜">
+              <span class="pet-halo" aria-hidden="true"></span>
+              <img id="catImg" class="cat-img" alt="布偶猫" decoding="async" />
+              <span class="tap-hint" id="tapHint">戳猫头摸摸</span>
+            </button>
+            <div class="particles" id="particles" aria-hidden="true"></div>
+          </div>
+          <div class="purr-bar">
+            <span class="purr-tag" id="breedBadge">布偶猫 · 软糯黏人</span>
+            <span class="purr-count">今日呼噜 <b id="purrCount">0</b> 次</span>
+          </div>
+        </div>
+
+        <div class="breed-picker" id="breedPicker" role="radiogroup" aria-label="选择你的工位守护猫"></div>
+      </section>
+
+      <section class="form-card" aria-label="定制专属工位养猫证">
+        <div class="section-title">
+          <h2>给你的小猫办张工位养猫证</h2>
+          <span class="sub-badge">3:4 高清长图 · 适合发群晒搭子</span>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="catName">小猫名字</label>
+            <button id="shuffleName" class="ghost-btn" type="button">换个打工人好梗 ↻</button>
+          </div>
+          <input id="catName" type="text" maxlength="8" autocomplete="off" placeholder="最多 8 字，例如：冰美式" />
+          <div class="name-chips" id="nameChips" aria-label="推荐猫名"></div>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="catMotto">工位心情宣言</label>
+            <button id="shuffleMotto" class="ghost-btn" type="button">换一句 ↻</button>
+          </div>
+          <input id="catMotto" type="text" maxlength="24" autocomplete="off" placeholder="写一句工位心情，最多 24 字" />
+          <div class="motto-chips" id="mottoChips" aria-label="快捷工位宣言"></div>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label>养猫证底色</label>
+            <span class="field-hint">切换可同步预览上方背景</span>
+          </div>
+          <div class="theme-switch" role="radiogroup" aria-label="养猫证底色">
+            <button class="theme-btn active" type="button" data-card-theme="paper" aria-pressed="true">
+              <span class="swatch swatch-paper" aria-hidden="true"></span>
+              奶油暖纸
+            </button>
+            <button class="theme-btn" type="button" data-card-theme="seaside" aria-pressed="false">
+              <span class="swatch swatch-seaside" aria-hidden="true"></span>
+              海边晴空
+            </button>
+          </div>
+        </div>
+
+        <button id="generateBtn" class="primary-btn" type="button">
+          生成我的 3:4 工位养猫证
+        </button>
+      </section>
+
+      <section class="handover-card" aria-label="发给电脑带小猫回桌角">
+        <div class="handover-head">
+          <span class="handover-pill">手机 → 电脑无缝领养</span>
+          <h2>明天去公司，把 <b id="handoverName">冰美式</b> 养在电脑桌角</h2>
+          <p>
+            复制下方专属领养口令发给微信<strong>「文件传输助手」</strong>，电脑点开即自动唤醒你选好的
+            <b id="handoverBreed">布偶猫</b>，免费开源、陪你敲键盘还能和工位搭子双猫串门。
+          </p>
+        </div>
+
+        <div class="token-box" id="tokenPreview" aria-label="专属领养口令预览"></div>
+
+        <div class="handover-actions">
+          <button id="copyTokenBtn" class="secondary-btn" type="button">
+            复制领养口令 · 发给文件传输助手
+          </button>
+          <a id="desktopAdoptLink" class="desktop-go" href="../?cat=ragdoll&src=cat_test">
+            我正在用电脑？直接带它回桌角 →
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>摸摸鱼 Momoyu · 免费开源桌面小猫</span>
+      <a href="../">官网首页</a>
+      <a href="../privacy/">隐私政策</a>
+    </footer>
+
+    <dialog id="certDialog" class="cert-dialog" aria-label="你的专属工位养猫证">
+      <div class="cert-sheet">
+        <div class="cert-head">
+          <div>
+            <h3>专属工位养猫证已盖章</h3>
+            <p>微信 / 小红书内长按下方图片即可保存，发群 @ 工位搭子一起领猫</p>
+          </div>
+          <button id="closeDialog" class="close-btn" type="button" aria-label="关闭弹窗">×</button>
+        </div>
+        <div class="cert-preview-wrap">
+          <img id="certImg" alt="专属 3:4 工位养猫证，长按可保存" />
+        </div>
+        <div class="cert-actions">
+          <a id="downloadCert" class="primary-btn" download="工位养猫证.png">保存养猫证 PNG</a>
+          <button id="copyFromDialog" class="secondary-btn" type="button">复制领养口令发给电脑</button>
+        </div>
+      </div>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

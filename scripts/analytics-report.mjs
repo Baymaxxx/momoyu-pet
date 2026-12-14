@@ -34,7 +34,7 @@ for (let i = 0; i < rawArgs.length; i += 1) {
 const days = Math.max(1, Math.min(90, Number.isFinite(parsedDays) ? Math.floor(parsedDays) : 7));
 const smokePredicate = includeSmoke
   ? 'TRUE'
-  : `NOT (coalesce(props->>'utm_source', '') = 'smoke_test' OR coalesce(props->>'smoke', '') = 'true')`;
+  : `NOT (coalesce(props->>'utm_source', '') = 'smoke_test' OR coalesce(props->>'src', '') = 'smoke_test' OR coalesce(props->>'smoke', '') = 'true')`;
 
 // Expressions are constants below. No CLI input becomes a SQL identifier.
 const normOsSql = `CASE lower(btrim(coalesce(props->>'os', '')))
@@ -130,7 +130,7 @@ SELECT jsonb_pretty(jsonb_build_object(
   'excludeSmoke', ${includeSmoke ? 'false' : 'true'},
   'smokeFilteredEvents', (
     SELECT count(*)::int FROM raw_recent
-    WHERE coalesce(props->>'utm_source', '') = 'smoke_test' OR coalesce(props->>'smoke', '') = 'true'
+    WHERE coalesce(props->>'utm_source', '') = 'smoke_test' OR coalesce(props->>'src', '') = 'smoke_test' OR coalesce(props->>'smoke', '') = 'true'
   ),
   'dailyTrend', coalesce((
     SELECT jsonb_agg(jsonb_build_object(
@@ -173,7 +173,7 @@ SELECT jsonb_pretty(jsonb_build_object(
         coalesce(left(props->>'city', 40), '') AS city,
         coalesce(left(${normOsSql}, 40), '') AS os_norm,
         coalesce(left(props->>'browser', 40), '') AS browser,
-        coalesce(left(props->>'utm_source', 40), '') AS utm_source
+        coalesce(left(coalesce(nullif(props->>'utm_source', ''), nullif(props->>'src', '')), 40), '') AS utm_source
       FROM recent
       ORDER BY created_at DESC
       LIMIT 20
@@ -211,11 +211,13 @@ SELECT jsonb_pretty(jsonb_build_object(
       ) pg
     ), '[]'::jsonb),
     'byUtmSource', coalesce((
-      SELECT jsonb_agg(jsonb_build_object('source', src, 'pv', pv, 'uv', uv) ORDER BY uv DESC, pv DESC)
+      SELECT jsonb_agg(jsonb_build_object('source', src, 'pv', pv, 'uv', uv, 'downloads', downloads, 'dlClickers', dl_clickers) ORDER BY uv DESC, pv DESC)
       FROM (
-        SELECT coalesce(nullif(props->>'utm_source', ''), 'direct') AS src,
+        SELECT coalesce(nullif(props->>'utm_source', ''), nullif(props->>'src', ''), 'direct') AS src,
                count(*) FILTER (WHERE event_name = 'web_pv')::int AS pv,
-               count(distinct anon_id)::int AS uv
+               count(distinct anon_id)::int AS uv,
+               count(*) FILTER (WHERE event_name = 'web_download_click')::int AS downloads,
+               count(distinct anon_id) FILTER (WHERE event_name = 'web_download_click')::int AS dl_clickers
         FROM web_ev
         GROUP BY 1
         ORDER BY 3 DESC, 2 DESC

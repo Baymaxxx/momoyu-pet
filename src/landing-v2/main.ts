@@ -241,9 +241,13 @@ const score = params.get('score') ?? previousScore;
 const relay = el('relay');
 const timedRelay = params.get('mode') !== 'free';
 let target: number | null = null;
+const adoptCatParam = params.get('cat');
+const adoptIndex = adoptCatParam ? breeds.findIndex(([id]) => id === adoptCatParam) : -1;
+const adoptName = clean(params.get('name'), nickname.maxLength);
+let isAdoptWelcome = false;
 if (score && /^\d{1,7}$/.test(score)) {
-  const [id, breed] = breeds.find(([id]) => id === params.get('cat')) ?? breeds[0];
-  const name = clean(params.get('name'), nickname.maxLength) || '搭子';
+  const [id, breed] = breeds.find(([id]) => id === adoptCatParam) ?? breeds[0];
+  const name = adoptName || '搭子';
   if (timedRelay) target = Number(score);
   const portrait = relay.querySelector('img')!;
   portrait.src = cats[id];
@@ -257,8 +261,42 @@ if (score && /^\d{1,7}$/.test(score)) {
     cat: id,
     target_score: Number(score),
   });
+} else if (adoptIndex >= 0) {
+  isAdoptWelcome = true;
+  const [id, breed] = breeds[adoptIndex];
+  const petName = adoptName || breed;
+  if (adoptName) nickname.value = adoptName;
+  const portrait = relay.querySelector('img')!;
+  portrait.src = cats[id];
+  portrait.alt = breed;
+  relay.querySelector('strong')!.textContent = `你的工位守护猫「${petName}」来报到啦`;
+  relay.querySelector('p')!.textContent = mobile
+    ? `${breed}已在海边工位等你，点下方复制网址发给电脑，每天陪你敲键盘、摸头呼噜。`
+    : `${breed}已在海边工位等你，点右侧装进电脑桌角，每天陪你敲键盘、摸头呼噜。`;
+  el('accept').textContent = mobile ? '复制电脑网址 ↓' : '带它回桌角 ↓';
+  relay.hidden = false;
+  trackBadgeShare('adopt_return_visit', {
+    cat: id,
+    has_name: Boolean(adoptName),
+  });
 }
-on('accept', start);
+on('accept', () => {
+  if (isAdoptWelcome) {
+    el('get').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const primary = document.querySelector<HTMLElement>('.downloads .gold, #copyUrl:not([hidden])');
+    primary?.animate(
+      [
+        { transform: 'scale(1)' },
+        { transform: 'scale(1.05)' },
+        { transform: 'scale(1)' },
+      ],
+      { duration: 480, iterations: 2 },
+    );
+    say(`${adoptName || breeds[adoptIndex][1]}：点下方按钮就能带我回桌角啦喵！`, 3600);
+    return;
+  }
+  start();
+});
 const pace = document.createElement('div');
 pace.id = 'pace';
 document.querySelector('.deskbar')!.append(pace);
@@ -306,7 +344,8 @@ breeds.forEach(([id, name], i) => {
   };
   el('breeds').append(button);
 });
-choose(0);
+choose(adoptIndex >= 0 ? adoptIndex : 0);
+if (adoptIndex > 0) wake();
 let visible = true;
 new IntersectionObserver(([entry]) => {
   visible = entry.isIntersecting;
