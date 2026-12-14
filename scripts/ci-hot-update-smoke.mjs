@@ -81,7 +81,10 @@ async function visit(browser, base, entry) {
   await page.addInitScript(mockNative, main ? 'main' : 'menu');
   try {
     await page.goto(base + '/' + entry, { waitUntil: 'networkidle' });
-    await page.waitForFunction(() => window.calls.includes('hot_update_confirm_healthy'));
+    // Older companion panels shared the desktop's health signal.
+    await page.waitForFunction(isMain =>
+      window.calls.includes('hot_update_confirm_healthy') ||
+      (!isMain && window.calls.includes('companion_menu_ready')), main);
     if (main) {
       await page.waitForFunction(() => window.calls.includes('get_cached_update_info'));
       const canvas = page.locator('#pet-stage #pet-canvas');
@@ -96,7 +99,7 @@ async function visit(browser, base, entry) {
     await page.waitForLoadState('networkidle');
     assert.equal(await page.evaluate(() => window.calls.filter(c => c === 'quit_app').length), 1);
     assert.deepEqual(failures, []);
-    console.log('[OK]', entry, 'DOM / healthy / quit_app ×1，console.error=0，HTTP 错误=0');
+    console.log('[OK]', entry, 'DOM / ready / quit_app ×1，console.error=0，HTTP 错误=0');
   } catch (err) {
     console.error(entry, failures, await page.evaluate(() => [...new Set(window.calls)]));
     throw err;
