@@ -11,6 +11,25 @@ import { ATELIER_CAT_ART } from './social/catIcons';
 import { playWarmAtelierSound } from './social/progression';
 import { createWave1StudioController } from './toolsWave1Panels';
 import { createWave2StudioController } from './toolsWave2Panels';
+import {
+  classifyDownloadTarget,
+  initWebAnalytics,
+  trackDownloadClick,
+  trackToolUse,
+  trackWebPageView,
+} from './analytics/webAnalytics';
+
+const trackedSoftRunTools = new Set<string>();
+function trackToolSoftRunOnce(toolId: WorkshopId): void {
+  if (toolId === 'hub' || trackedSoftRunTools.has(toolId)) return;
+  trackedSoftRunTools.add(toolId);
+  trackToolUse(toolId, 'run');
+}
+
+function workshopCanonicalPath(w: WorkshopId): string {
+  if (w === 'hub' || w === 'image') return '/tools/';
+  return `/tools/${w}/`;
+}
 
 type WorkshopId = 'hub' | 'image' | 'pdf' | 'receipt' | 'card' | 'salary' | 'room' | 'copybook' | 'resume';
 type GroupId = 'office' | 'share' | 'life' | 'print';
@@ -358,6 +377,18 @@ function setupDesktopLinks(): void {
 }
 setupDesktopLinks();
 
+topDesktopLinkEl?.addEventListener('click', () => {
+  trackDownloadClick(classifyDownloadTarget(topDesktopLinkEl.href), 'tool_bar', {
+    toolId: state.workshop,
+  });
+});
+nudgeCtaEl?.addEventListener('click', () => {
+  trackDownloadClick(classifyDownloadTarget(nudgeCtaEl.href), 'tool_bar', {
+    toolId: state.workshop,
+    via: 'nudge',
+  });
+});
+
 // Offline self-proof green badge
 function syncOfflineStatus(): void {
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -486,12 +517,14 @@ const wave1Studio = createWave1StudioController({
     playWarmAtelierSound('bell');
     catEngine?.triggerHappyDemo(2600);
     showCatSpeech(speech);
+    trackToolUse(state.workshop, speech.includes('已复制') ? 'copy' : 'export');
     revealDesktopNudgeIfReady();
   },
   onSoftInteract: (speech) => {
     playWarmAtelierSound('boop');
     catEngine?.triggerCuriousDemo(1400);
     if (speech) showCatSpeech(speech);
+    trackToolSoftRunOnce(state.workshop);
   },
 });
 
@@ -503,12 +536,14 @@ const wave2Studio = createWave2StudioController({
     playWarmAtelierSound('bell');
     catEngine?.triggerHappyDemo(2600);
     showCatSpeech(speech);
+    trackToolUse(state.workshop, speech.includes('已复制') ? 'copy' : 'export');
     revealDesktopNudgeIfReady();
   },
   onSoftInteract: (speech) => {
     playWarmAtelierSound('boop');
     catEngine?.triggerCuriousDemo(1400);
     if (speech) showCatSpeech(speech);
+    trackToolSoftRunOnce(state.workshop);
   },
 });
 
@@ -770,6 +805,10 @@ async function runCurrentImageTask(): Promise<void> {
       playWarmAtelierSound('bell');
       catEngine?.triggerHappyDemo(2600);
       showCatSpeech('搞定！全部在本地完成');
+      trackToolUse('image', 'run', {
+        mode: state.imageMode,
+        count: state.imageResults.length,
+      });
     }
   } catch (err) {
     setError(`处理失败：${err instanceof Error ? err.message : String(err)}`);
@@ -939,6 +978,10 @@ async function runCurrentPdfTask(): Promise<void> {
       playWarmAtelierSound('bell');
       catEngine?.triggerHappyDemo(2600);
       showCatSpeech('A4 打印版已离线排好！');
+      trackToolUse('pdf', 'run', {
+        mode: state.pdfMode,
+        count: state.pdfOutputs.length,
+      });
       // Best-effort offline first-page thumbnail preview
       const firstOut = state.pdfOutputs[0];
       const baseUrl = resolveOfflineAssetBase('paper-pdf-workshop/');
@@ -987,6 +1030,7 @@ function switchWorkshop(next: WorkshopId, announce = true): void {
   state.workshop = next;
   setError('');
   renderAll();
+  trackWebPageView({ pagePath: workshopCanonicalPath(next), toolId: next });
   if (announce) {
     const msgMap: Record<WorkshopId, string> = {
       hub: '8 款离线免费工具任你挑',
@@ -1111,10 +1155,14 @@ function renderHubWall(container: HTMLElement): void {
           <span>文件与薪资简历均留在你的本机浏览器里，也可直接把图片或 PDF 拖到页面秒速处理</span>
         </div>
       </div>
-      <a class="tw-btn-primary tw-nowrap" href="${esc(siteRoot)}#desktop-cta-row">免费领桌面小猫</a>
+      <a class="tw-btn-primary tw-nowrap" id="tw-hub-desktop-cta" href="${esc(siteRoot)}#desktop-cta-row">免费领桌面小猫</a>
     </div>
   `;
 
+  container.querySelector<HTMLAnchorElement>('#tw-hub-desktop-cta')?.addEventListener('click', (e) => {
+    const a = e.currentTarget as HTMLAnchorElement;
+    trackDownloadClick(classifyDownloadTarget(a.href), 'tool_bar', { toolId: 'hub' });
+  });
   container.querySelectorAll<HTMLAnchorElement>('[data-hub-tool]').forEach((a) => {
     a.addEventListener('click', (e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -1513,6 +1561,7 @@ function renderWorkbench(): void {
         state.imageResults.map((r) => ({ filename: r.filename, mime: r.mime, bytes: r.bytes })),
         'momoyu-images',
       );
+      trackToolUse('image', 'download', { mode: state.imageMode, count: state.imageResults.length });
       showCatSpeech('已存到你的下载目录啦');
     });
     workbenchEl.querySelectorAll<HTMLButtonElement>('[data-dl-img]').forEach((btn) => {
@@ -1521,6 +1570,7 @@ function renderWorkbench(): void {
         if (!item) return;
         const mod = await getImageEngine();
         mod.triggerFileDownload(new Blob([item.bytes as BlobPart], { type: item.mime }), item.filename);
+        trackToolUse('image', 'download', { mode: state.imageMode, count: 1 });
       });
     });
     return;
@@ -1596,6 +1646,7 @@ function renderWorkbench(): void {
       state.pdfOutputs.map((o) => ({ filename: o.filename, mime: o.mime, bytes: o.bytes })),
       'momoyu-pdf',
     );
+    trackToolUse('pdf', 'download', { mode: state.pdfMode, count: state.pdfOutputs.length });
     showCatSpeech('PDF 已保存，可直接打印啦');
   });
   workbenchEl.querySelectorAll<HTMLButtonElement>('[data-pdf-move]').forEach((btn) => {
@@ -1806,3 +1857,4 @@ window.addEventListener('paste', (e) => {
 })();
 
 renderAll();
+initWebAnalytics({ pagePath: workshopCanonicalPath(state.workshop), toolId: state.workshop });

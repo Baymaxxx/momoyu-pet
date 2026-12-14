@@ -12,6 +12,14 @@ import {
 import { home, makeCard, nextLevel, rank, seconds, type RecordCard } from './card';
 import { icon } from '../landing-astra/icons';
 import { seaside } from '../landing-astra/scene';
+import {
+  classifyDownloadTarget,
+  initWebAnalytics,
+  trackBadgeShare,
+  trackDownloadClick,
+} from '../analytics/webAnalytics';
+
+initWebAnalytics({ pagePath: '/' });
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const on = (id: string, action: () => void) => (el(id).onclick = action);
@@ -41,11 +49,43 @@ if (mobile) {
   const platform = document.createElement('b');
   platform.textContent = isMac ? 'macOS 版' : 'Windows 版';
   mainLink.append(platform, isMac ? '（v0.6.2 · Apple 官方公证 0 拦截）' : '（v0.6.2 · 仅 6.9 MB）');
+  mainLink.addEventListener('click', () => {
+    trackDownloadClick(isMac ? 'mac_dmg' : 'win_zip', 'hero');
+  });
   const otherLink = document.createElement('a');
   otherLink.href = secondary.href;
   otherLink.textContent = isMac ? 'Windows 版' : 'macOS 版';
+  otherLink.addEventListener('click', () => {
+    trackDownloadClick(isMac ? 'win_zip' : 'mac_dmg', 'hero');
+  });
   quick.append(mainLink, otherLink);
 }
+
+// Track static download / GitHub CTA clicks across header and #get section without altering DOM
+document.querySelector<HTMLAnchorElement>('header .topGet')?.addEventListener('click', () => {
+  trackDownloadClick('anchor_get', 'hero');
+});
+document.querySelector<HTMLAnchorElement>('header .git')?.addEventListener('click', () => {
+  trackDownloadClick('github', 'hero');
+});
+el<HTMLAnchorElement>('mac').addEventListener('click', () => {
+  trackDownloadClick('mac_dmg', 'footer');
+});
+el<HTMLAnchorElement>('windows').addEventListener('click', () => {
+  trackDownloadClick('win_zip', 'footer');
+});
+el<HTMLAnchorElement>('windowsExe').addEventListener('click', () => {
+  trackDownloadClick('win_exe', 'footer');
+});
+document.querySelectorAll<HTMLAnchorElement>('#get .links a, footer a').forEach((a) => {
+  if (a.id === 'windowsExe') return;
+  const href = a.getAttribute('href') || '';
+  if (href.includes('github.com')) {
+    a.addEventListener('click', () => {
+      trackDownloadClick(classifyDownloadTarget(href, 'github'), 'footer');
+    });
+  }
+});
 
 const tools = [
   ['', 'photo', '压图 & 防盗水印', '考公/报销压进 200KB · 加斜纹防盗印', 68],
@@ -156,6 +196,11 @@ if (score && /^\d{1,7}$/.test(score)) {
   relay.querySelector('strong')!.textContent = `${name} · ${mode}拍了 ${Number(score)} 爪`;
   relay.querySelector('p')!.textContent = clean(params.get('quote'), quote.maxLength) || '轮到你了，敢来接爪吗？';
   relay.hidden = false;
+  trackBadgeShare('challenge_visit', {
+    mode: timedRelay ? 'timed' : 'free',
+    cat: id,
+    target_score: Number(score),
+  });
 }
 on('accept', start);
 const pace = document.createElement('div');
@@ -490,8 +535,13 @@ function tick() {
   timer.querySelector('div')!.style.transform = 'scaleX(' + left / (seconds * 1000) + ')';
   if (left > 0) requestAnimationFrame(tick);
   else {
+    const finalPoints = points;
     cancelRound();
     chime('unlock');
+    trackBadgeShare('challenge_done', {
+      score: finalPoints,
+      cat: breeds[active][0],
+    });
     showCard(true);
   }
 }
@@ -577,8 +627,22 @@ async function copy(value: string) {
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (toast.textContent = ''), 2000);
 }
-on('copyUrl', () => copy(home));
-on('quickCopy', () => copy(home));
+on('copyUrl', () => {
+  trackDownloadClick('copy_url_mobile', 'footer');
+  void copy(home);
+});
+on('quickCopy', () => {
+  trackDownloadClick('copy_url_mobile', 'hero');
+  void copy(home);
+});
+el<HTMLAnchorElement>('save').addEventListener('click', () => {
+  if (!record) return;
+  trackBadgeShare('save_card', {
+    timed: record.timed,
+    score: record.score,
+    cat: record.id,
+  });
+});
 on('copy', () => {
   const url = new URL(home);
   url.search = new URLSearchParams({
@@ -589,5 +653,10 @@ on('copy', () => {
     mode: record.timed ? 'timed' : 'free',
   }).toString();
   const result = record.timed ? seconds + ' 秒拍了' : '累计拍了';
+  trackBadgeShare('copy_link', {
+    timed: record.timed,
+    score: record.score,
+    cat: record.id,
+  });
   copy(`${getName()}和${record.breed}${result} ${record.score} 爪！「${getQuote()}」敢来接爪吗？👉 ${url.href}`);
 });

@@ -1,4 +1,7 @@
 import { ATELIER_CAT_ART, ATELIER_STAMP_ART, getBreedMeta } from './social/catIcons';
+import { initWebAnalytics, trackDownloadClick } from './analytics/webAnalytics';
+
+initWebAnalytics({ pagePath: '/invite/' });
 
 (function initInvitePage() {
   const rawHash = (window.location.hash || '').replace(/^#/, '').trim();
@@ -64,10 +67,16 @@ import { ATELIER_CAT_ART, ATELIER_STAMP_ART, getBreedMeta } from './social/catIc
     }
   }
 
+  dlMac?.addEventListener('click', () => trackDownloadClick('mac_dmg', 'invite'));
+  dlWin?.addEventListener('click', () => trackDownloadClick('win_zip', 'invite'));
+
   if (valid && box && openBtn && copyBtn) {
     const cleanTok = tok.toLowerCase();
     box.textContent = `专属邀请凭证：${cleanTok.slice(0, 12)}…${cleanTok.slice(-8)}（装好自动识别免填码）`;
     openBtn.href = `momoyu://invite?token=${cleanTok}`;
+    if (!isMobile) {
+      openBtn.addEventListener('click', () => trackDownloadClick('open_app', 'invite'));
+    }
 
     if (isMobile) {
       openBtn.textContent = '复制邀请链接发给电脑微信';

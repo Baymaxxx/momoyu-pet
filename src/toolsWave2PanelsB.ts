@@ -8,6 +8,7 @@
  * - 0 极客词、0 桌面快捷键词、0 技能进度条/星星/粗侧栏/卡通猫入简历纸
  */
 import type { CopybookState } from './tools/copybookEngine.bundle';
+import { trackToolUse } from './analytics/webAnalytics';
 import type { ResumeState } from './tools/resumeEngine.bundle';
 import type { Wave2PanelCallbacks } from './toolsWave2PanelsA';
 
@@ -365,6 +366,7 @@ export function createWave2PanelsB(cb: Wave2PanelCallbacks) {
 
       const doDirectPrint = () => {
         if (!copyState) return;
+        trackToolUse('copybook', 'export', { via: 'print' });
         const lay = mod.buildCopybookPages(copyState);
         const imgs: string[] = [];
         const tmp = document.createElement('canvas');

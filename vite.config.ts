@@ -1,8 +1,19 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 
+const pkgJson = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'),
+) as { version?: string };
+const appVersion = String(pkgJson.version || '0.6.2').trim();
+const hotBundleVersion = String(process.env.MOMOYU_HOT_BUNDLE_VERSION || '').trim();
+
 export default defineConfig({
   clearScreen: false,
+  define: {
+    __MOMOYU_APP_VERSION__: JSON.stringify(appVersion),
+    __MOMOYU_HOT_BUNDLE_VERSION__: JSON.stringify(hotBundleVersion),
+  },
   assetsInclude: ['**/*.glb'],
   build: {
     // Ensure compatibility with macOS 10.15 Catalina WKWebView (Safari 13-15) and Win7 WebView2 109

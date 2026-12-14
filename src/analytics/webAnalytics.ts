@@ -1,0 +1,322 @@
+/**
+ * 摸摸鱼官网零第三方依赖轻量匿名埋点模块（Privacy-first）
+ * - 仅收集随机匿名访客 ID（localStorage UUID），绝不采集用户文件内容或明文 IP。
+ * - 优先走 navigator.sendBeacon（降级 fetch keepalive），全程静默吞错，离线自动跳过。
+ */
+
+export const WEB_ANALYTICS_ENDPOINT = 'https://www.dianmm.site/black-cat/analytics/web';
+
+const ANON_ID_KEY = 'momoyu_web_anon_id_v1';
+const ATTR_SESSION_KEY = 'momoyu_web_attr_v1';
+
+const SELF_REF_HOSTS = new Set([
+  'lingjidan.cn',
+  'www.lingjidan.cn',
+  'dianmm.site',
+  'www.dianmm.site',
+  'localhost',
+  '127.0.0.1',
+]);
+
+export type WebAnalyticsEventName =
+  | 'web_pv'
+  | 'web_download_click'
+  | 'web_tool_use'
+  | 'web_badge_share';
+
+export type WebScalarValue = string | number | boolean;
+export type WebProps = Record<string, WebScalarValue | null | undefined>;
+
+export interface WebAttribution {
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  ref_host?: string;
+  os: 'macOS' | 'Windows' | 'iOS' | 'Android' | 'Linux' | 'Other';
+  device: 'desktop' | 'mobile';
+}
+
+let memoryAnonId = '';
+let cachedAttr: WebAttribution | null = null;
+let lastPvKey = '';
+
+function cleanToken(raw: string | null | undefined, maxLen = 64): string {
+  if (!raw) return '';
+  return String(raw)
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function detectWebOs(uaRaw?: string, platformRaw?: string, maxTouchPoints = 0): WebAttribution['os'] {
+  const ua = (uaRaw ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '')) || '';
+  const plat = (platformRaw ?? (typeof navigator !== 'undefined' ? navigator.platform : '')) || '';
+  const touchPts =
+    maxTouchPoints ||
+    (typeof navigator !== 'undefined' && typeof navigator.maxTouchPoints === 'number'
+      ? navigator.maxTouchPoints
+      : 0);
+  if (/iPhone|iPad|iPod/i.test(ua) || (plat === 'MacIntel' && touchPts > 1)) return 'iOS';
+  if (/Android/i.test(ua)) return 'Android';
+  if (/Macintosh|Mac OS X/i.test(ua) || /Mac/i.test(plat)) return 'macOS';
+  if (/Windows|Win32|Win64/i.test(ua) || /Win/i.test(plat)) return 'Windows';
+  if (/Linux/i.test(ua) || /Linux/i.test(plat)) return 'Linux';
+  return 'Other';
+}
+
+export function detectWebDevice(
+  uaRaw?: string,
+  platformRaw?: string,
+  maxTouchPoints = 0,
+  innerWidthRaw?: number,
+): WebAttribution['device'] {
+  const ua = (uaRaw ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '')) || '';
+  const plat = (platformRaw ?? (typeof navigator !== 'undefined' ? navigator.platform : '')) || '';
+  const touchPts =
+    maxTouchPoints ||
+    (typeof navigator !== 'undefined' && typeof navigator.maxTouchPoints === 'number'
+      ? navigator.maxTouchPoints
+      : 0);
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return 'mobile';
+  if (plat === 'MacIntel' && touchPts > 1) return 'mobile';
+  const width = innerWidthRaw ?? (typeof window !== 'undefined' ? window.innerWidth : 1280);
+  const coarse =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+  if (coarse && width < 760) return 'mobile';
+  return 'desktop';
+}
+
+export function extractRefHost(referrerRaw?: string): string {
+  const raw = referrerRaw ?? (typeof document !== 'undefined' ? document.referrer : '');
+  if (!raw) return '';
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    if (!host || SELF_REF_HOSTS.has(host)) return '';
+    return cleanToken(host, 64);
+  } catch {
+    return '';
+  }
+}
+
+export function normalizeWebPath(pathnameRaw?: string): string {
+  const raw = pathnameRaw ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
+  let p = String(raw || '/').split('?')[0].split('#')[0].trim() || '/';
+  if (!p.startsWith('/')) p = `/${p}`;
+  // Unify Shanghai mirror (/momoyu/...) and EdgeOne root (/...) into identical canonical paths
+  if (p === '/momoyu' || p === '/momoyu/') {
+    p = '/';
+  } else if (p.startsWith('/momoyu/')) {
+    p = p.slice('/momoyu'.length);
+  }
+  p = p.replace(/\/index\.html$/i, '/');
+  p = p.replace(/\/{2,}/g, '/');
+  if (p !== '/' && !p.endsWith('/')) p = `${p}/`;
+  return cleanToken(p, 80) || '/';
+}
+
+export function classifyDownloadTarget(href: string, fallback = 'desktop_cta'): string {
+  const low = String(href || '').toLowerCase();
+  if (low.includes('apps.microsoft.com')) return 'ms_store';
+  if (low.includes('github.com') && low.includes('/releases')) return 'github_releases';
+  if (low.includes('github.com')) return 'github';
+  if (low.endsWith('.dmg') || low.includes('_macos.dmg')) return 'mac_dmg';
+  if (low.endsWith('.exe') || low.includes('setup.exe')) return 'win_exe';
+  if (low.endsWith('.zip') || low.includes('windows_x64.zip')) return 'win_zip';
+  if (low.startsWith('momoyu://')) return 'open_app';
+  return fallback;
+}
+
+export function extractAttribution(input: {
+  search?: string;
+  referrer?: string;
+  stored?: Partial<WebAttribution> | null;
+  ua?: string;
+  platform?: string;
+  maxTouchPoints?: number;
+  innerWidth?: number;
+}): WebAttribution {
+  const params = new URLSearchParams(input.search || '');
+  const urlSource = cleanToken(params.get('utm_source'), 48);
+  const urlMedium = cleanToken(params.get('utm_medium'), 48);
+  const urlCampaign = cleanToken(params.get('utm_campaign'), 64);
+  const refHost = extractRefHost(input.referrer || '');
+  const prev = input.stored && typeof input.stored === 'object' ? input.stored : {};
+
+  const attr: WebAttribution = {
+    os: detectWebOs(input.ua, input.platform, input.maxTouchPoints),
+    device: detectWebDevice(input.ua, input.platform, input.maxTouchPoints, input.innerWidth),
+  };
+
+  // Update UTM when landing URL carries fresh parameters (e.g. ?utm_source=smoke_test);
+  // otherwise preserve first-touch attribution from sessionStorage.
+  const hasFreshUtm = Boolean(urlSource || urlMedium || urlCampaign);
+  const utmSource = hasFreshUtm ? urlSource : cleanToken(prev.utm_source, 48);
+  const utmMedium = hasFreshUtm ? urlMedium : cleanToken(prev.utm_medium, 48);
+  const utmCampaign = hasFreshUtm ? urlCampaign : cleanToken(prev.utm_campaign, 64);
+  const finalRef = cleanToken(prev.ref_host, 64) || refHost;
+
+  if (utmSource) attr.utm_source = utmSource;
+  if (utmMedium) attr.utm_medium = utmMedium;
+  if (utmCampaign) attr.utm_campaign = utmCampaign;
+  if (finalRef) attr.ref_host = finalRef;
+  return attr;
+}
+
+function getOrCreateWebAnonId(): string {
+  try {
+    const existing = window.localStorage.getItem(ANON_ID_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{12,64}$/.test(existing)) return existing;
+    const fresh =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID().replace(/-/g, '')
+        : `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}`;
+    window.localStorage.setItem(ANON_ID_KEY, fresh);
+    return fresh;
+  } catch {
+    if (!memoryAnonId) {
+      memoryAnonId = `wm${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+    }
+    return memoryAnonId;
+  }
+}
+
+function getOrUpdateAttribution(): WebAttribution {
+  if (cachedAttr) return cachedAttr;
+  let stored: Partial<WebAttribution> | null = null;
+  try {
+    const raw = window.sessionStorage.getItem(ATTR_SESSION_KEY);
+    if (raw) stored = JSON.parse(raw) as Partial<WebAttribution>;
+  } catch {}
+  const attr = extractAttribution({
+    search: typeof window !== 'undefined' ? window.location.search : '',
+    referrer: typeof document !== 'undefined' ? document.referrer : '',
+    stored,
+  });
+  cachedAttr = attr;
+  try {
+    window.sessionStorage.setItem(ATTR_SESSION_KEY, JSON.stringify(attr));
+  } catch {}
+  return attr;
+}
+
+function sanitizeProps(props: WebProps): Record<string, WebScalarValue> {
+  const clean: Record<string, WebScalarValue> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(props)) {
+    if (count >= 20) break;
+    if (!/^[a-zA-Z0-9_]{1,32}$/.test(k)) continue;
+    if (v === null || v === undefined) continue;
+    if (typeof v === 'string') {
+      const s = cleanToken(v, 100);
+      if (s) {
+        clean[k] = s;
+        count += 1;
+      }
+    } else if (typeof v === 'number' && Number.isFinite(v)) {
+      clean[k] = v;
+      count += 1;
+    } else if (typeof v === 'boolean') {
+      clean[k] = v;
+      count += 1;
+    }
+  }
+  return clean;
+}
+
+function sendPayload(events: Array<{ name: WebAnalyticsEventName; props: Record<string, WebScalarValue> }>): void {
+  try {
+    if (typeof window === 'undefined' || events.length === 0) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const attr = getOrUpdateAttribution();
+    const payload = JSON.stringify({
+      anonId: getOrCreateWebAnonId(),
+      platform: attr.device === 'mobile' ? 'web_mobile' : 'web_desktop',
+      events: events.slice(0, 20),
+    });
+
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      try {
+        const blob = new Blob([payload], { type: 'text/plain;charset=UTF-8' });
+        if (navigator.sendBeacon(WEB_ANALYTICS_ENDPOINT, blob)) {
+          return;
+        }
+      } catch {}
+    }
+
+    if (typeof fetch === 'function') {
+      void fetch(WEB_ANALYTICS_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: payload,
+        keepalive: true,
+        mode: 'cors',
+        credentials: 'omit',
+      }).catch(() => {});
+    }
+  } catch {
+    // Strictly silent: telemetry errors must never disturb page UX or console
+  }
+}
+
+export function trackWebEvent(name: WebAnalyticsEventName, extraProps: WebProps = {}): void {
+  try {
+    const attr = getOrUpdateAttribution();
+    const host = typeof window !== 'undefined' ? cleanToken(window.location.hostname, 64) : '';
+    const merged: WebProps = {
+      path: normalizeWebPath(),
+      os: attr.os,
+      device: attr.device,
+      ...(host ? { host } : {}),
+      ...(attr.utm_source ? { utm_source: attr.utm_source } : {}),
+      ...(attr.utm_medium ? { utm_medium: attr.utm_medium } : {}),
+      ...(attr.utm_campaign ? { utm_campaign: attr.utm_campaign } : {}),
+      ...(attr.ref_host ? { ref_host: attr.ref_host } : {}),
+      ...extraProps,
+    };
+    sendPayload([{ name, props: sanitizeProps(merged) }]);
+  } catch {}
+}
+
+export function trackWebPageView(options?: { pagePath?: string; toolId?: string }): void {
+  try {
+    const path = options?.pagePath ? normalizeWebPath(options.pagePath) : normalizeWebPath();
+    const key = `${path}|${options?.toolId || ''}`;
+    if (key === lastPvKey) return;
+    lastPvKey = key;
+    trackWebEvent('web_pv', {
+      path,
+      ...(options?.toolId ? { toolId: options.toolId } : {}),
+    });
+  } catch {}
+}
+
+export function initWebAnalytics(options?: { pagePath?: string; toolId?: string }): WebAttribution {
+  const attr = getOrUpdateAttribution();
+  trackWebPageView(options);
+  return attr;
+}
+
+export function trackDownloadClick(target: string, placement: string, extraProps: WebProps = {}): void {
+  trackWebEvent('web_download_click', {
+    target,
+    placement,
+    ...extraProps,
+  });
+}
+
+export function trackToolUse(toolId: string, action: string, extraProps: WebProps = {}): void {
+  trackWebEvent('web_tool_use', {
+    toolId,
+    action,
+    ...extraProps,
+  });
+}
+
+export function trackBadgeShare(action: string, extraProps: WebProps = {}): void {
+  trackWebEvent('web_badge_share', {
+    action,
+    ...extraProps,
+  });
+}

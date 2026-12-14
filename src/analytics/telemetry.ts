@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { FALLBACK_APP_VERSION } from '../updateStatusModel';
 
 const ANON_ID_KEY = 'momoyu_analytics_anon_id_v1';
 const ENABLED_KEY = 'momoyu_analytics_enabled_v1';
@@ -15,8 +16,135 @@ export interface PluginPopularityRecord {
   uses: number;
 }
 
+export interface TelemetryHotStatusLike {
+  nativeVersion?: string | null;
+  activeWebVersion?: string | null;
+}
+
+export interface TelemetryVersionContext {
+  explicitVersion?: string | null;
+  overrideVersion?: string | null;
+  hotStatus?: TelemetryHotStatusLike | null;
+  buildHotBundleVersion?: string | null;
+  buildAppVersion?: string | null;
+  fallbackVersion?: string | null;
+}
+
 let flushTimer: number | null = null;
 let flushing = false;
+let manualVersionOverride: string | null = null;
+let cachedRuntimeHotStatus: TelemetryHotStatusLike | null = null;
+let runtimeHotStatusCheckedAt = 0;
+
+function cleanVersionToken(raw: string | null | undefined): string {
+  if (!raw) return '';
+  return String(raw)
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .trim()
+    .replace(/^v/i, '')
+    .slice(0, 32);
+}
+
+function getBuildAppVersion(): string {
+  try {
+    return typeof __MOMOYU_APP_VERSION__ === 'string' ? cleanVersionToken(__MOMOYU_APP_VERSION__) : '';
+  } catch {
+    return '';
+  }
+}
+
+function getBuildHotBundleVersion(): string {
+  try {
+    return typeof __MOMOYU_HOT_BUNDLE_VERSION__ === 'string'
+      ? cleanVersionToken(__MOMOYU_HOT_BUNDLE_VERSION__)
+      : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Pure version resolution helper (unit-testable):
+ * 1. Explicit argument passed to flushTelemetry(ver)
+ * 2. Manual runtime override set via setTelemetryVersionOverride(ver)
+ * 3. Active runtime hot-update bundle or native version from hot_update_status
+ * 4. Build-time hot bundle version injected by Vite define (__MOMOYU_HOT_BUNDLE_VERSION__)
+ * 5. Build-time package.json version injected by Vite define (__MOMOYU_APP_VERSION__)
+ * 6. FALLBACK_APP_VERSION (never hardcoded to stale 0.6.0)
+ */
+export function resolveTelemetryAppVersion(ctx: TelemetryVersionContext = {}): string {
+  const explicit = cleanVersionToken(ctx.explicitVersion);
+  if (explicit) return explicit;
+
+  const override = cleanVersionToken(ctx.overrideVersion ?? manualVersionOverride);
+  if (override) return override;
+
+  const hot = ctx.hotStatus !== undefined ? ctx.hotStatus : cachedRuntimeHotStatus;
+  if (hot) {
+    const activeWeb = cleanVersionToken(hot.activeWebVersion);
+    const nativeVer = cleanVersionToken(hot.nativeVersion);
+    if (activeWeb) {
+      if (!nativeVer || activeWeb.startsWith(nativeVer)) {
+        return activeWeb;
+      }
+      return `${nativeVer}+${activeWeb}`.slice(0, 32);
+    }
+    if (nativeVer) return nativeVer;
+  }
+
+  const buildHot = cleanVersionToken(
+    ctx.buildHotBundleVersion !== undefined ? ctx.buildHotBundleVersion : getBuildHotBundleVersion(),
+  );
+  if (buildHot) return buildHot;
+
+  const buildApp = cleanVersionToken(
+    ctx.buildAppVersion !== undefined ? ctx.buildAppVersion : getBuildAppVersion(),
+  );
+  if (buildApp) return buildApp;
+
+  return cleanVersionToken(ctx.fallbackVersion ?? FALLBACK_APP_VERSION) || '0.6.2';
+}
+
+export function setTelemetryVersionOverride(version: string | null): void {
+  const cleaned = cleanVersionToken(version);
+  manualVersionOverride = cleaned || null;
+}
+
+export function resetTelemetryVersionCacheForTest(): void {
+  manualVersionOverride = null;
+  cachedRuntimeHotStatus = null;
+  runtimeHotStatusCheckedAt = 0;
+}
+
+async function resolveRuntimeTelemetryAppVersion(explicitVersion?: string): Promise<string> {
+  const explicit = cleanVersionToken(explicitVersion);
+  if (explicit) return explicit;
+
+  if (!manualVersionOverride && !cachedRuntimeHotStatus) {
+    const now = Date.now();
+    if (now - runtimeHotStatusCheckedAt >= 60_000) {
+      runtimeHotStatusCheckedAt = now;
+      try {
+        const status = await invoke<TelemetryHotStatusLike | null>('hot_update_status');
+        if (status && typeof status === 'object') {
+          const nativeVersion = cleanVersionToken(status.nativeVersion);
+          const activeWebVersion = cleanVersionToken(status.activeWebVersion);
+          if (nativeVersion || activeWebVersion) {
+            cachedRuntimeHotStatus = { nativeVersion, activeWebVersion };
+          }
+        }
+      } catch {
+        // Fallback smoothly to Vite build-time package.json / hot bundle version
+      }
+    }
+  }
+
+  return resolveTelemetryAppVersion({
+    explicitVersion,
+    overrideVersion: manualVersionOverride,
+    hotStatus: cachedRuntimeHotStatus,
+  });
+}
 
 function getOrCreateAnonId(): string {
   try {
@@ -114,7 +242,7 @@ export function trackEvent(
   }
 }
 
-export async function flushTelemetry(appVersion = '0.6.0'): Promise<void> {
+export async function flushTelemetry(appVersion?: string): Promise<void> {
   if (!isAnalyticsEnabled() || flushing) return;
   if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
   const q = loadQueue();
@@ -122,12 +250,13 @@ export async function flushTelemetry(appVersion = '0.6.0'): Promise<void> {
   flushing = true;
   const batch = q.slice(0, 25);
   try {
+    const resolvedVersion = await resolveRuntimeTelemetryAppVersion(appVersion);
     await invoke('social_rpc', {
       operation: 'analytics_batch',
       payload: {
         anonId: getOrCreateAnonId(),
         platform: detectPlatform(),
-        appVersion,
+        appVersion: resolvedVersion,
         events: batch.map((e) => ({ name: e.name, props: e.props || {} })),
       },
     });
