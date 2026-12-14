@@ -102,7 +102,7 @@ export function resolveTelemetryAppVersion(ctx: TelemetryVersionContext = {}): s
   );
   if (buildApp) return buildApp;
 
-  return cleanVersionToken(ctx.fallbackVersion ?? FALLBACK_APP_VERSION) || '0.6.2';
+  return cleanVersionToken(ctx.fallbackVersion ?? FALLBACK_APP_VERSION) || '0.6.3';
 }
 
 export function setTelemetryVersionOverride(version: string | null): void {
