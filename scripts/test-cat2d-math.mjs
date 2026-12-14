@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   computeBodySpotTransform,
   computeDesktop2DViewportTransform,
+  computeSyncedCanvasBackingSize,
+  computeWarmSunglasses2DGeometry,
 } from '../src/cat2dMath.ts';
 
 test('#177: horizontal/vertical AI bubble expansion never shrinks 2D pet or keyboard', () => {
@@ -217,4 +219,92 @@ test('#144: upper-chest, off-center, and lower-hip spots track spinePoint withou
     extremeSpot.cx < spClamp.x + 0.2 * 65 * extremeSpot.scaleX,
     `out-of-range spot should follow leftward spine tangent: cx=${extremeSpot.cx}`,
   );
+});
+
+test('warm 2D sunglasses align to eye centers and cover all 3 breeds without overlapping nose or ears', () => {
+  const cases = [
+    { name: 'ragdoll', breed: 'ragdoll', eyeTopFactor: 0.79, eyeBotFactor: 1.0 },
+    { name: 'black', breed: 'black', eyeTopFactor: 1.0, eyeBotFactor: 1.0 },
+    { name: 'calico(custom)', breed: 'custom', eyeTopFactor: 1.0, eyeBotFactor: 1.0 },
+  ];
+
+  for (const c of cases) {
+    const g = computeWarmSunglasses2DGeometry({
+      breed: c.breed,
+      slimFactor: 0.84,
+      eyeLiveliness: 1.25,
+      faceTurnX: 0,
+      eyeLookX: 0,
+      eyeLookY: 0,
+    });
+    // Must anchor at eyeY (-1), never old +14 nose/whisker offset
+    assert.equal(g.eyeCenterY, -1, `${c.name}: eyeCenterY must be -1`);
+    assert.ok(Math.abs(g.anchorY - -1) < 0.01, `${c.name}: anchorY=${g.anchorY}`);
+    // Bridge stays well above the cat nose (nose starts at y ≈ +10) and leaves clean gap
+    assert.ok(g.bridgeY < 0, `${c.name}: bridgeY=${g.bridgeY} should stay above nose`);
+    const bridgeGap = g.right.leftX - g.left.rightX;
+    assert.ok(bridgeGap >= 9.0, `${c.name}: bridgeGap=${bridgeGap} should clear nose width (8.8px)`);
+    // Left and right lenses fully cover eye X bounds
+    const leftEyeOuter = -g.eyeHalfSpacing - g.eyeRx;
+    const leftEyeInner = -g.eyeHalfSpacing + g.eyeRx;
+    const rightEyeInner = g.eyeHalfSpacing - g.eyeRx;
+    const rightEyeOuter = g.eyeHalfSpacing + g.eyeRx;
+    assert.ok(g.left.leftX <= leftEyeOuter - 1.5, `${c.name}: left outer edge must cover eye`);
+    assert.ok(g.left.rightX >= leftEyeInner + 1.0, `${c.name}: left inner edge must cover eye`);
+    assert.ok(g.right.leftX <= rightEyeInner - 1.0, `${c.name}: right inner edge must cover eye`);
+    assert.ok(g.right.rightX >= rightEyeOuter + 1.5, `${c.name}: right outer edge must cover eye`);
+    // Lenses fully cover visible eye Y bounds without hitting ear base (y = -28)
+    const visibleEyeTop = g.eyeCenterY - g.eyeRy * c.eyeTopFactor;
+    const visibleEyeBot = g.eyeCenterY + g.eyeRy * c.eyeBotFactor;
+    assert.ok(g.left.topY <= visibleEyeTop - 0.8, `${c.name}: topY=${g.left.topY} vs eyeTop=${visibleEyeTop}`);
+    assert.ok(g.left.bottomY >= visibleEyeBot + 0.4, `${c.name}: bottomY=${g.left.bottomY} vs eyeBot=${visibleEyeBot}`);
+    assert.ok(g.left.topY > -22, `${c.name}: topY=${g.left.topY} must stay clear of ears`);
+  }
+
+  // Tracks faceTurnX (wShift = faceTurnX * 0.72) and custom eyeOffsetY
+  const turned = computeWarmSunglasses2DGeometry({
+    breed: 'custom',
+    slimFactor: 0.84,
+    eyeLiveliness: 1.25,
+    faceTurnX: 10,
+    eyeLookX: 0,
+    eyeLookY: 0,
+    eyeOffsetY: 0.2,
+  });
+  assert.ok(Math.abs(turned.anchorX - 7.2) < 1e-6);
+  assert.ok(Math.abs(turned.anchorY - (-1 + 2.2)) < 1e-6);
+});
+
+test('synced canvas backing size ignores hidden scoped containers and preserves 1:1 square pixels', () => {
+  // Hidden `#actor` (e.g. `.away` boss mode) must return null rather than falling back to portrait window 390x844
+  const hiddenRes = computeSyncedCanvasBackingSize({
+    rectWidth: 0,
+    rectHeight: 0,
+    parentWidth: 0,
+    parentHeight: 0,
+    windowWidth: 390,
+    windowHeight: 844,
+    dpr: 2,
+    embedded: false,
+    hasScopedParent: true,
+  });
+  assert.equal(hiddenRes, null);
+
+  // Visible mobile `#actor` (358.4375 x 331) yields exact 1:1 aspect ratio
+  const mobileRes = computeSyncedCanvasBackingSize({
+    rectWidth: 358.4375,
+    rectHeight: 331,
+    parentWidth: 358.4375,
+    parentHeight: 331,
+    windowWidth: 390,
+    windowHeight: 844,
+    dpr: 2,
+    embedded: false,
+    hasScopedParent: true,
+  });
+  assert.ok(mobileRes);
+  assert.equal(mobileRes.width, 717);
+  assert.equal(mobileRes.height, 662);
+  const ratioDiff = Math.abs(mobileRes.width / mobileRes.height - 358.4375 / 331);
+  assert.ok(ratioDiff < 0.002, `aspect ratio drift too large: ${ratioDiff}`);
 });

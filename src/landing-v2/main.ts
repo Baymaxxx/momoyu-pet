@@ -173,7 +173,8 @@ function updatePace() {
       : '键盘冒烟王！';
 }
 const bubble = el('bubble');
-const greeting = bubble.textContent;
+const greeting = touch ? '点点小猫或键盘试试喵！' : bubble.textContent || '敲敲键盘试试喵！';
+bubble.textContent = greeting;
 let bubbleTimer = 0;
 function say(text: string, ms = 2300) {
   bubble.textContent = text;
@@ -211,7 +212,7 @@ new IntersectionObserver(([entry]) => {
   if (visible && !hidden) engine.start();
   else engine.stop();
 }).observe(play);
-new ResizeObserver(() => {
+const stageObserver = new ResizeObserver(() => {
   const scale = play.clientWidth < 760 ? 2.35 : 3;
   const unit = (value: number) => Math.round(value / scale);
   const desk = el('studio').getBoundingClientRect().bottom - play.getBoundingClientRect().top;
@@ -224,7 +225,79 @@ new ResizeObserver(() => {
     unit(top - (play.clientWidth < 760 ? 72 : 84))
   );
   engine.resize();
-}).observe(play);
+});
+stageObserver.observe(play);
+stageObserver.observe(actor);
+window.visualViewport?.addEventListener('resize', () => engine.resize());
+window.addEventListener('orientationchange', () => requestAnimationFrame(() => engine.resize()));
+window.addEventListener('pageshow', () => requestAnimationFrame(() => engine.resize()));
+
+// Mobile anti-zoom defense-in-depth (WeChat / iOS WKWebView):
+// blocks pinch & rapid double-tap zoom without interrupting normal 1-finger vertical scrolling.
+for (const gestureEvent of ['gesturestart', 'gesturechange', 'gestureend'] as const) {
+  document.addEventListener(gestureEvent, (e) => e.preventDefault(), { passive: false });
+}
+document.addEventListener(
+  'touchstart',
+  (e) => {
+    if (e.touches.length > 1) e.preventDefault();
+  },
+  { passive: false }
+);
+document.addEventListener(
+  'touchmove',
+  (e) => {
+    if (e.touches.length > 1) e.preventDefault();
+  },
+  { passive: false }
+);
+let lastTapAt = 0;
+let touchStartX = 0;
+let touchStartY = 0;
+let touchMoved = false;
+play.addEventListener(
+  'touchstart',
+  (e) => {
+    if (e.touches.length !== 1) {
+      touchMoved = true;
+      return;
+    }
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+    touchMoved = false;
+  },
+  { passive: true }
+);
+play.addEventListener(
+  'touchmove',
+  (e) => {
+    if (touchMoved || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - touchStartX;
+    const dy = e.touches[0].clientY - touchStartY;
+    if (Math.hypot(dx, dy) > 10) {
+      touchMoved = true;
+      lastTapAt = 0;
+    }
+  },
+  { passive: true }
+);
+play.addEventListener(
+  'touchend',
+  (e) => {
+    if (touchMoved || e.touches.length > 0 || e.changedTouches.length !== 1) return;
+    const now = performance.now();
+    const isRapidTap = now - lastTapAt < 320;
+    lastTapAt = now;
+    if (!isRapidTap || !e.cancelable) return;
+    const targetEl = e.target instanceof Element ? e.target : null;
+    if (targetEl?.closest('a[href], input, textarea, select')) return;
+    e.preventDefault();
+    const btn = targetEl?.closest('button');
+    if (btn && !btn.disabled) btn.click();
+  },
+  { passive: false }
+);
+play.addEventListener('dblclick', (e) => e.preventDefault());
 
 const releases = new Map<number, number>();
 function tap(vk: number) {
@@ -331,16 +404,17 @@ function stopFood() {
 }
 function conceal(value: boolean) {
   hidden = value;
+  play.classList.toggle('away', hidden);
   if (hidden) {
     guest.clear();
     stopFood();
     if (deadline) cancelRound();
     engine.stop();
   } else {
+    engine.resize();
     engine.start();
     say('呼，好险！');
   }
-  play.classList.toggle('away', hidden);
   el('back').hidden = !value;
   el('boss').lastChild!.textContent = hidden ? '叫猫回来' : '老板来了';
   tip.textContent = hidden ? (touch ? '演练中 · 点击叫猫回来' : '演练中 · 再按 Esc 或点击叫猫回来') : intro;

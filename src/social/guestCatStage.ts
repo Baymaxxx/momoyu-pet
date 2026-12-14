@@ -586,23 +586,27 @@ export class GuestCatStage {
 
   private syncCanvasResolution(): { w: number; h: number; dpr: number } {
     const rect = this.canvas.getBoundingClientRect();
-    const w = Math.max(160, Math.round(rect.width || this.canvas.parentElement?.clientWidth || 320));
-    const h = Math.max(160, Math.round(rect.height || this.canvas.parentElement?.clientHeight || 320));
+    const rawW = rect.width || this.canvas.parentElement?.clientWidth || 0;
+    const rawH = rect.height || this.canvas.parentElement?.clientHeight || 0;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const pw = Math.round(w * dpr);
-    const ph = Math.round(h * dpr);
+    if (rawW < 4 || rawH < 4) {
+      return { w: 0, h: 0, dpr };
+    }
+    const pw = Math.max(1, Math.round(rawW * dpr));
+    const ph = Math.max(1, Math.round(rawH * dpr));
     if (this.canvas.width !== pw || this.canvas.height !== ph) {
       this.canvas.width = pw;
       this.canvas.height = ph;
     }
-    return { w, h, dpr };
+    return { w: rawW, h: rawH, dpr };
   }
 
   private renderFrame(now: number): void {
     const { w, h, dpr } = this.syncCanvasResolution();
+    if (w < 4 || h < 4) return;
     const ctx = this.ctx;
     ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(this.canvas.width / w, 0, 0, this.canvas.height / h, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
     // Draw persistent pawprints underneath guest cat

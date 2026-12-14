@@ -35,7 +35,12 @@ import {
 import type { CatNameTagConfig } from './catNameTag';
 import { CatNameTag2D } from './catNameTag2d';
 import { computeAnchoredScreenGaze, type ScreenGazeAnchorPoint } from './obsEyeAnchor';
-import { computeBodySpotTransform, computeDesktop2DViewportTransform } from './cat2dMath';
+import {
+  computeBodySpotTransform,
+  computeDesktop2DViewportTransform,
+  computeSyncedCanvasBackingSize,
+  computeWarmSunglasses2DGeometry,
+} from './cat2dMath';
 import { drawGoldenCrown2D } from './fishing2dCrown';
 import { drawSantaHat2D } from './knitting2dSantaHat';
 import { PlazaSprite2DRenderer } from './plazaSprite2dRenderer';
@@ -1309,7 +1314,9 @@ export class KuroCatEngine {
     const parent = this.canvas.parentElement;
     const stageCssW = Math.max(
       1,
-      parent?.clientWidth || this.canvas.clientWidth || window.innerWidth,
+      this.lastStageCssW > 1
+        ? this.lastStageCssW
+        : parent?.clientWidth || this.canvas.clientWidth || window.innerWidth,
     );
     return computeDesktop2DViewportTransform({
       canvasWidth: cw,
@@ -2719,6 +2726,10 @@ export class KuroCatEngine {
 
     this.resize();
     window.addEventListener('resize', () => this.resize());
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => this.resize());
+      ro.observe(this.canvas);
+    }
   }
 
   public resize(): void {
@@ -2727,24 +2738,32 @@ export class KuroCatEngine {
     const maxDpr = this.isMacDesktop ? 1.5 : 2;
     const dpr = Math.min(maxDpr, Math.max(window.devicePixelRatio || 1, 1));
     const parent = this.canvas.parentElement;
-    const cssW = Math.max(
-      1,
-      this.embedded
-        ? (this.canvas.clientWidth || 420)
-        : (parent?.clientWidth || this.canvas.clientWidth || window.innerWidth),
+    const rect = this.canvas.getBoundingClientRect();
+    const parentRect = parent?.getBoundingClientRect();
+    const hasScopedParent = Boolean(
+      parent &&
+        typeof document !== 'undefined' &&
+        parent !== document.body &&
+        parent !== document.documentElement,
     );
-    this.lastStageCssW = cssW;
-    const cssH = Math.max(
-      1,
-      this.embedded
-        ? (this.canvas.clientHeight || 440)
-        : (parent?.clientHeight || this.canvas.clientHeight || window.innerHeight),
-    );
-    const nextW = Math.round(cssW * dpr);
-    const nextH = Math.round(cssH * dpr);
-    if (this.canvas.width !== nextW || this.canvas.height !== nextH) {
-      this.canvas.width = nextW;
-      this.canvas.height = nextH;
+    const sized = computeSyncedCanvasBackingSize({
+      rectWidth: rect.width || this.canvas.clientWidth || 0,
+      rectHeight: rect.height || this.canvas.clientHeight || 0,
+      parentWidth: parentRect?.width || parent?.clientWidth || 0,
+      parentHeight: parentRect?.height || parent?.clientHeight || 0,
+      windowWidth: window.innerWidth,
+      windowHeight: window.innerHeight,
+      dpr,
+      embedded: this.embedded,
+      hasScopedParent,
+    });
+    if (!sized) {
+      return;
+    }
+    this.lastStageCssW = sized.stageCssWidth;
+    if (this.canvas.width !== sized.width || this.canvas.height !== sized.height) {
+      this.canvas.width = sized.width;
+      this.canvas.height = sized.height;
       this.clearGradCache();
     }
     this.wakeAction();
@@ -2992,41 +3011,169 @@ export class KuroCatEngine {
     hcy: number,
     tilt: number,
   ): void {
+    const contour = this.customSkin?.contour;
+    const geom = computeWarmSunglasses2DGeometry({
+      breed: this.customSkin ? 'custom' : this.catBreed === 'ragdoll' ? 'ragdoll' : 'black',
+      slimFactor: this.agilityTuning.slimFactor,
+      eyeLiveliness: this.agilityTuning.eyeLiveliness,
+      faceTurnX: this.faceTurnX,
+      eyeLookX: this.eyeLookX,
+      eyeLookY: this.eyeLookY,
+      eyeScale: contour?.eyeScale,
+      eyeAspect: contour?.eyeAspect,
+      eyeSpacing: contour?.eyeSpacing,
+      eyeOffsetY: contour?.eyeOffsetY,
+    });
+
+    const traceWayfarerLens = (
+      x0: number,
+      x1: number,
+      topY: number,
+      bottomY: number,
+      side: -1 | 1,
+    ): void => {
+      const w = x1 - x0;
+      const h = bottomY - topY;
+      const outerX = side === -1 ? x0 : x1;
+      const innerX = side === -1 ? x1 : x0;
+      const dir = side; // -1 = outward left, +1 = outward right
+      const topOuterR = Math.min(6.5, w * 0.19, h * 0.24);
+      const topInnerR = Math.min(6.0, w * 0.17, h * 0.22);
+      const botOuterInset = w * 0.11;
+      const botInnerInset = w * 0.16;
+      const browLift = -0.8;
+
+      ctx.beginPath();
+      // Start on top brow bar near inner corner, move toward outer brow corner
+      ctx.moveTo(innerX + dir * topInnerR, topY);
+      ctx.quadraticCurveTo(
+        (innerX + outerX) * 0.5,
+        topY - 0.9,
+        outerX - dir * topOuterR,
+        topY + browLift,
+      );
+      // Outer top rounded corner
+      ctx.quadraticCurveTo(outerX, topY + browLift, outerX, topY + browLift + topOuterR);
+      // Outer cheek edge tapering softly downward to rounded bottom
+      ctx.bezierCurveTo(
+        outerX,
+        topY + h * 0.66,
+        outerX - dir * botOuterInset,
+        bottomY,
+        (innerX + outerX) * 0.5 + dir * (w * 0.03),
+        bottomY,
+      );
+      // Rounded bottom curving smoothly up toward inner nose bridge
+      ctx.bezierCurveTo(
+        innerX + dir * botInnerInset,
+        bottomY,
+        innerX,
+        topY + h * 0.64,
+        innerX,
+        topY + topInnerR,
+      );
+      // Inner top corner back to brow bar
+      ctx.quadraticCurveTo(innerX, topY, innerX + dir * topInnerR, topY);
+      ctx.closePath();
+    };
+
     ctx.save();
-    ctx.translate(hcx, hcy + 14);
+    // Exact same head pivot & rotation as drawEyes / drawCustomEyes
+    ctx.translate(hcx, hcy);
     ctx.rotate(tilt);
-    ctx.fillStyle = 'rgba(34, 26, 21, 0.92)';
-    ctx.strokeStyle = '#e46835';
-    ctx.lineWidth = 1.65;
-    // Left lens
-    this.roundRect(ctx, -23.5, -7, 20.5, 14, 4.8);
-    ctx.fill();
-    ctx.stroke();
-    // Right lens
-    this.roundRect(ctx, 3, -7, 20.5, 14, 4.8);
-    ctx.fill();
-    ctx.stroke();
-    // Bridge & temples
-    ctx.strokeStyle = '#d98a4a';
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.moveTo(-3, -1.5);
-    ctx.quadraticCurveTo(0, -3.5, 3, -1.5);
-    ctx.moveTo(-23.5, -2.5);
-    ctx.lineTo(-28, -4.5);
-    ctx.moveTo(23.5, -2.5);
-    ctx.lineTo(28, -4.5);
-    ctx.stroke();
-    // Subtle warm diagonal glare on lenses
-    ctx.strokeStyle = 'rgba(255, 245, 232, 0.42)';
-    ctx.lineWidth = 1.7;
+
+    const lensGrad = this.cachedLinearGradient(
+      `sunglasses:lens:${Math.round(geom.left.topY)}:${Math.round(geom.left.bottomY)}`,
+      0,
+      geom.left.topY,
+      0,
+      geom.left.bottomY,
+      [
+        [0.0, 'rgba(26, 19, 15, 0.97)'],
+        [0.58, 'rgba(38, 25, 18, 0.95)'],
+        [1.0, 'rgba(64, 38, 22, 0.92)'],
+      ],
+    );
+
+    // Side temples tucked softly toward the edges of the head (foreshortened with faceTurnX)
+    const turnRatio = Math.max(-1, Math.min(1, this.faceTurnX / 15));
+    const leftTempleLen = Math.max(3.5, 6.8 + turnRatio * 2.4);
+    const rightTempleLen = Math.max(3.5, 6.8 - turnRatio * 2.4);
+    ctx.strokeStyle = '#df8b46';
+    ctx.lineWidth = 2.3;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-19, -3.2);
-    ctx.lineTo(-14.5, 2.5);
-    ctx.moveTo(7.5, -3.2);
-    ctx.lineTo(12, 2.5);
+    ctx.moveTo(geom.left.leftX + 0.5, geom.templeY);
+    ctx.lineTo(geom.left.leftX - leftTempleLen, geom.templeY - 2.6);
+    ctx.moveTo(geom.right.rightX - 0.5, geom.templeY);
+    ctx.lineTo(geom.right.rightX + rightTempleLen, geom.templeY - 2.6);
     ctx.stroke();
+
+    // Arched warm-gold nose bridge well above the pink nose
+    ctx.strokeStyle = '#e59a52';
+    ctx.lineWidth = 2.45;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(geom.left.rightX - 0.5, geom.bridgeY);
+    ctx.quadraticCurveTo(geom.anchorX, geom.bridgeY - 3.4, geom.right.leftX + 0.5, geom.bridgeY);
+    ctx.stroke();
+
+    // Draw both lenses with rich espresso-amber tint, clipped glare, and apricot-gold frame
+    for (const lens of [geom.left, geom.right]) {
+      traceWayfarerLens(lens.leftX, lens.rightX, lens.topY, lens.bottomY, lens.side);
+      ctx.fillStyle = lensGrad;
+      ctx.fill();
+
+      // Clipped crisp warm-cream diagonal glare streaks inside each lens
+      ctx.save();
+      ctx.clip();
+      const gx0 = lens.leftX + lens.width * 0.24;
+      const gy0 = lens.topY + lens.height * 0.16;
+      const gx1 = lens.leftX + lens.width * 0.44;
+      const gy1 = lens.topY + lens.height * 0.54;
+      ctx.strokeStyle = 'rgba(255, 246, 232, 0.44)';
+      ctx.lineWidth = 2.35;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(gx0, gy0);
+      ctx.lineTo(gx1, gy1);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 246, 232, 0.24)';
+      ctx.lineWidth = 1.45;
+      ctx.beginPath();
+      ctx.moveTo(gx0 + lens.width * 0.16, gy0 - 0.6);
+      ctx.lineTo(gx1 + lens.width * 0.16, gy1 - lens.height * 0.12);
+      ctx.stroke();
+
+      // Subtle inner warm sunset rim highlight along the lower lens curve
+      ctx.strokeStyle = 'rgba(244, 178, 102, 0.24)';
+      ctx.lineWidth = 1.6;
+      traceWayfarerLens(
+        lens.leftX + 1.2,
+        lens.rightX - 1.2,
+        lens.topY + 1.2,
+        lens.bottomY - 1.2,
+        lens.side,
+      );
+      ctx.stroke();
+      ctx.restore();
+
+      // Crisp warm editorial apricot frame outline
+      traceWayfarerLens(lens.leftX, lens.rightX, lens.topY, lens.bottomY, lens.side);
+      ctx.strokeStyle = '#e46835';
+      ctx.lineWidth = 2.15;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      // Tiny gold corner hinge rivet on outer brow
+      const rivetX = lens.side === -1 ? lens.leftX + 3.4 : lens.rightX - 3.4;
+      ctx.fillStyle = '#f8d28c';
+      ctx.beginPath();
+      ctx.arc(rivetX, lens.topY + 4.0, 1.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.restore();
   }
 
@@ -6313,6 +6460,17 @@ export class KuroCatEngine {
   // ---- High-fidelity true-scale rendering ----
 
   private render(): void {
+    const cssW0 = this.canvas.clientWidth;
+    const cssH0 = this.canvas.clientHeight;
+    if (cssW0 >= 2 && cssH0 >= 2) {
+      const cw0 = this.canvas.width;
+      const ch0 = this.canvas.height;
+      const aspectDiff =
+        cw0 > 0 && ch0 > 0 ? Math.abs(cw0 / ch0 - cssW0 / cssH0) : 1;
+      if (cw0 <= 0 || ch0 <= 0 || aspectDiff > 0.015) {
+        this.resize();
+      }
+    }
     const ctx = this.ctx;
     const cw = this.canvas.width;
     const ch = this.canvas.height;
