@@ -1086,7 +1086,7 @@ function renderFriendsHub(): void {
   bodyEl.innerHTML = `
     ${
       pendingTok
-        ? `<div class="cp-card" style="border:1.5px solid var(--cp-accent);background:linear-gradient(135deg, rgba(228,104,53,0.10), var(--cp-card));gap:8px;">
+        ? `<div class="cp-card cp-invite-highlight-card">
              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
                  ${renderCatPortraitSvg(pendingInvitePreview?.inviterBreed || 'calico', 34, 'red')}
@@ -2269,13 +2269,25 @@ function renderSettingsView(): void {
       <div>
         <div style="font-size:12px;font-weight:700;color:var(--cp-ink);">主题配色</div>
         <div class="cp-theme-grid">
-          ${MOMOYU_THEME_OPTIONS.map(
-            (opt) => `
-              <button type="button" class="cp-theme-pill ${themeMode === opt.id ? 'active' : ''}" data-theme="${opt.id}">
+          ${MOMOYU_THEME_OPTIONS.map((opt) => {
+            const isSelected = themeMode === opt.id;
+            if (opt.featured) {
+              return `
+              <button type="button" class="cp-theme-pill is-featured ${isSelected ? 'active' : ''}" data-theme="${opt.id}">
+                <span class="cp-theme-dot is-seaside-dot" style="background:${opt.paper};--dot-accent:${opt.accent};" aria-hidden="true"></span>
+                <span class="cp-theme-featured-copy">
+                  <strong class="cp-theme-featured-title">${esc(opt.label)}</strong>
+                  ${opt.subtitle ? `<small class="cp-theme-featured-sub">${esc(opt.subtitle)}</small>` : ''}
+                </span>
+                <span class="cp-theme-featured-badge">${isSelected ? '使用中' : esc(opt.badge || '官网同款')}</span>
+              </button>`;
+            }
+            return `
+              <button type="button" class="cp-theme-pill ${isSelected ? 'active' : ''}" data-theme="${opt.id}">
                 <span class="cp-theme-dot" style="background:${opt.paper};--dot-accent:${opt.accent};" aria-hidden="true"></span>
                 <span>${esc(opt.label)}</span>
-              </button>`,
-          ).join('')}
+              </button>`;
+          }).join('')}
         </div>
       </div>
 

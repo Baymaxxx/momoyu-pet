@@ -2,6 +2,7 @@ import { emit, listen } from '@tauri-apps/api/event';
 
 export type AppleThemePreference =
   | 'auto'
+  | 'seaside'
   | 'light'
   | 'dark'
   | 'matcha'
@@ -11,6 +12,7 @@ export type AppleThemePreference =
   | 'midnight'
   | 'forest';
 export type ResolvedAppleTheme =
+  | 'seaside'
   | 'light'
   | 'dark'
   | 'matcha'
@@ -23,12 +25,25 @@ export type ResolvedAppleTheme =
 export interface ThemeOptionMeta {
   id: AppleThemePreference;
   label: string;
+  subtitle?: string;
+  badge?: string;
   paper: string;
   accent: string;
   isDark?: boolean;
+  featured?: boolean;
 }
 
 export const MOMOYU_THEME_OPTIONS: ThemeOptionMeta[] = [
+  {
+    id: 'seaside',
+    label: '海边工位',
+    subtitle: '官网同款 · 晴空键帽',
+    badge: '官网同款',
+    paper: 'linear-gradient(180deg, #92d7fa 0% 48%, #58d9e0 48% 66%, #ffdda2 66% 100%)',
+    accent: '#ffcf45',
+    isDark: false,
+    featured: true,
+  },
   { id: 'auto', label: '跟随系统', paper: 'linear-gradient(135deg,#faf6ef 50%,#1d1916 50%)', accent: '#e46835' },
   { id: 'light', label: '奶油暖纸', paper: '#faf6ef', accent: '#e46835' },
   { id: 'osmanthus', label: '桂花焦糖', paper: '#fbf4e3', accent: '#b86b14' },
@@ -42,6 +57,7 @@ export const MOMOYU_THEME_OPTIONS: ThemeOptionMeta[] = [
 
 const VALID_THEME_PREFS = new Set<string>([
   'auto',
+  'seaside',
   'light',
   'dark',
   'matcha',

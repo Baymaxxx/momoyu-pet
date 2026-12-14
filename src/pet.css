@@ -2654,6 +2654,114 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   color: #ffffff;
 }
 
+/* ============================================================================
+ * Momoyu Official Website Theme: "海边工位" (seaside)
+ * Floating light toast/bubble overlays ONLY.
+ * HARD RED LINE: html / body / .pet-stage / #pet-canvas / #pet-canvas-3d stay 100% transparent & frameless!
+ * ============================================================================ */
+
+:root[data-momoyu-theme="seaside"] .friend-interaction-bubble,
+:root[data-momoyu-theme="seaside"] .momoyu-unread-badge,
+:root[data-momoyu-theme="seaside"] .momoyu-onboard-pill,
+:root[data-momoyu-theme="seaside"] .momoyu-away-note,
+:root[data-momoyu-theme="seaside"] .momoyu-mail-envelope,
+:root[data-momoyu-theme="seaside"] .momoyu-gift-pill,
+:root[data-momoyu-theme="seaside"] .momoyu-return-pill,
+:root[data-momoyu-theme="seaside"] .momoyu-corner-pin,
+:root[data-momoyu-theme="seaside"] .momoyu-drop-hover-hint,
+:root[data-momoyu-theme="seaside"] .momoyu-drop-popover {
+  background: #fffef5;
+  border: 2px solid #242537;
+  box-shadow: 2px 3px 0 #242537;
+  color: #242537;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-momoyu-theme="seaside"] .dz-pop-caret {
+  background: #fffef5;
+  border-right: 2px solid #242537;
+  border-bottom: 2px solid #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .dz-pop-summary {
+  color: #555364;
+}
+
+:root[data-momoyu-theme="seaside"] .friend-bubble-close:hover,
+:root[data-momoyu-theme="seaside"] .momoyu-gift-close-btn:hover,
+:root[data-momoyu-theme="seaside"] .dz-pop-close:hover {
+  color: #242537;
+  background: #fff2b7;
+}
+
+:root[data-momoyu-theme="seaside"] .unread-fish-dot,
+:root[data-momoyu-theme="seaside"] .away-pill-dot {
+  background: #ff5e34;
+  box-shadow: 0 0 0 1.5px #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .unread-count-pill {
+  background: #ff5e34;
+  color: #ffffff;
+  border: 1.5px solid #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .momoyu-mail-label,
+:root[data-momoyu-theme="seaside"] .away-note-cta,
+:root[data-momoyu-theme="seaside"] .momoyu-gift-ic,
+:root[data-momoyu-theme="seaside"] .momoyu-gift-pill.is-revealed .momoyu-gift-text {
+  color: #b83b18;
+}
+
+:root[data-momoyu-theme="seaside"] .friend-bubble-act-btn,
+:root[data-momoyu-theme="seaside"] .momoyu-onboard-btn.primary,
+:root[data-momoyu-theme="seaside"] .momoyu-gift-open-btn,
+:root[data-momoyu-theme="seaside"] .dz-act-btn.primary {
+  background: #ffcf45;
+  border: 1.5px solid #242537;
+  color: #242537;
+  font-weight: 800;
+  box-shadow: 0 2px 0 #242537, inset 0 -2px 0 #f29d23, inset 0 1.5px 0 #ffe98e;
+}
+
+:root[data-momoyu-theme="seaside"] .friend-bubble-act-btn:hover,
+:root[data-momoyu-theme="seaside"] .momoyu-onboard-btn.primary:hover,
+:root[data-momoyu-theme="seaside"] .momoyu-gift-open-btn:hover,
+:root[data-momoyu-theme="seaside"] .dz-act-btn.primary:hover {
+  background: #ffd65c;
+  color: #242537;
+  border-color: #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .friend-bubble-act-btn:active,
+:root[data-momoyu-theme="seaside"] .momoyu-onboard-btn.primary:active,
+:root[data-momoyu-theme="seaside"] .momoyu-gift-open-btn:active,
+:root[data-momoyu-theme="seaside"] .dz-act-btn.primary:active {
+  transform: translateY(1.5px);
+  box-shadow: 0 0 0 #242537;
+  background: #a4efc8;
+  color: #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .friend-bubble-act-btn.secondary,
+:root[data-momoyu-theme="seaside"] .momoyu-onboard-btn:not(.primary),
+:root[data-momoyu-theme="seaside"] .dz-act-btn:not(.primary) {
+  background: #fffdf1;
+  border: 1.5px solid #242537;
+  color: #242537;
+  font-weight: 750;
+  box-shadow: 0 2px 0 #242537, inset 0 -2px 0 #e8dfc7;
+}
+
+:root[data-momoyu-theme="seaside"] .friend-bubble-act-btn.secondary:hover,
+:root[data-momoyu-theme="seaside"] .momoyu-onboard-btn:not(.primary):hover,
+:root[data-momoyu-theme="seaside"] .dz-act-btn:not(.primary):hover {
+  background: #fff7d6;
+  color: #242537;
+  border-color: #242537;
+}
+
 
 
 

@@ -784,10 +784,10 @@ const travelFrogPlugin: MomoyuPluginModule = {
         activeSubTab === 'pack'
           ? trip
             ? `
-              <div class="cp-card" style="gap:10px;border:1.5px solid var(--cp-accent);background:linear-gradient(155deg, rgba(228,104,53,0.10), var(--cp-card));">
+              <div class="cp-card cp-travel-live-card">
                 <div style="display:flex;align-items:center;justify-content:space-between;">
-                  <span class="cp-breed-pill" style="background:var(--cp-accent-soft);color:var(--cp-accent);">正在采风 · 桌面已留便签</span>
-                  <strong id="cp-travel-detail-clock" style="font-size:14px;color:var(--cp-accent);font-variant-numeric:tabular-nums;">${formatCountdown(trip.returnAt)}</strong>
+                  <span class="cp-breed-pill" style="background:var(--cp-accent-soft);color:var(--cp-accent-text);">正在采风 · 桌面已留便签</span>
+                  <strong id="cp-travel-detail-clock" style="font-size:14px;color:var(--cp-accent-text);font-variant-numeric:tabular-nums;">${formatCountdown(trip.returnAt)}</strong>
                 </div>
                 <div style="display:flex;align-items:center;gap:10px;">
                   ${host.pet.renderCatPortrait(host.pet.getContext().breed, 44, host.pet.getContext().collarColor)}
@@ -893,14 +893,14 @@ const travelFrogPlugin: MomoyuPluginModule = {
                         ${
                           badgeText
                             ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:2px;">
-                                 <span class="cp-breed-pill" style="background:rgba(228,104,53,0.12);color:var(--cp-accent);font-weight:700;">${esc(badgeText)}</span>
+                                 <span class="cp-breed-pill" style="background:var(--cp-accent-soft);color:var(--cp-accent-text);font-weight:700;">${esc(badgeText)}</span>
                                </div>`
                             : ''
                         }
                         <small style="font-size:11px;color:var(--cp-ink);line-height:1.52;">${esc(pc.caption)}</small>
                         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10px;color:var(--cp-ink-3);flex-wrap:wrap;">
                           <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;">
-                            <span class="cp-breed-pill" style="background:var(--cp-accent-soft);color:var(--cp-accent);">手信 · ${esc(pc.souvenir)}</span>
+                            <span class="cp-breed-pill" style="background:var(--cp-accent-soft);color:var(--cp-accent-text);">手信 · ${esc(pc.souvenir)}</span>
                             <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(pc.snack)}</span>
                           </span>
                           <span style="display:inline-flex;align-items:center;gap:8px;flex-shrink:0;">

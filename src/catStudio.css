@@ -932,3 +932,533 @@ body {
 .st-btn.primary:hover {
   background: var(--st-accent-hover);
 }
+
+/* ============================================================================
+ * Momoyu Official Website Theme: "海边工位" (seaside)
+ * Strictly scoped under :root[data-momoyu-theme="seaside"] (780 × 560)
+ * ============================================================================ */
+
+:root[data-momoyu-theme="seaside"] {
+  --st-paper: #fff9ec;
+  --st-card: #fffdf1;
+  --st-soft: #f5edd8;
+  --st-soft-hover: #fff2b7;
+  --st-stage: #bdeafa;
+  --st-border: #242537;
+  --st-border-strong: #242537;
+  --st-ink: #242537;
+  --st-ink-2: #555364;
+  --st-ink-3: #6d6a7a;
+  --st-accent: #ffcf45;
+  --st-accent-hover: #ffc426;
+  --st-accent-text: #b83b18;
+  --st-accent-soft: #fff2b7;
+  --st-accent-ring: #242537;
+  --st-shadow: 0 3px 0 #242537;
+  --st-scroll: rgba(36, 37, 55, 0.34);
+}
+
+:root[data-momoyu-theme="seaside"] a:focus-visible,
+:root[data-momoyu-theme="seaside"] button:focus-visible {
+  outline: 2.5px solid #145681;
+  outline-offset: 2px;
+}
+
+:root[data-momoyu-theme="seaside"] .st-shell {
+  background: #fff9ec;
+  border: 2.5px solid #242537;
+  border-radius: 20px;
+  box-shadow: none;
+}
+
+:root[data-momoyu-theme="seaside"] .st-header {
+  position: relative;
+  overflow: hidden;
+  padding: 12px 16px 11px;
+  background: linear-gradient(180deg, #92d7fa 0%, #bdeafa 65%, #e6faf6 100%);
+  border-bottom: 2px solid #242537;
+  box-shadow: inset 0 -3px 0 #58d9e0;
+}
+
+:root[data-momoyu-theme="seaside"] .st-header > * {
+  position: relative;
+  z-index: 1;
+}
+
+:root[data-momoyu-theme="seaside"] .st-header::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: 332px;
+  width: 10px;
+  height: 10px;
+  background: #ffffff;
+  opacity: 0.78;
+  clip-path: polygon(
+    41% 0,
+    59% 0,
+    59% 41%,
+    100% 41%,
+    100% 59%,
+    59% 59%,
+    59% 100%,
+    41% 100%,
+    41% 59%,
+    0 59%,
+    0 41%,
+    41% 41%
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+:root[data-momoyu-theme="seaside"] .st-header::after {
+  content: "";
+  position: absolute;
+  left: 374px;
+  bottom: 10px;
+  width: 26px;
+  height: 5px;
+  background: #fffdf1;
+  box-shadow:
+    6px -3px 0 0 #fffdf1,
+    13px -2px 0 0 #fffdf1,
+    -5px 2px 0 0 #d9f3ff,
+    19px 2px 0 0 #d9f3ff;
+  opacity: 0.55;
+  pointer-events: none;
+  z-index: 0;
+}
+
+:root[data-momoyu-theme="seaside"] .st-brand-dot {
+  width: 12px;
+  height: 12px;
+  background: #ffcf45;
+  border: 2px solid #242537;
+  box-shadow: 0 1.5px 0 #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-brand h1 {
+  color: #242537;
+  font-weight: 850;
+  text-shadow: 0 1px 0 rgba(255, 254, 241, 0.85);
+}
+
+:root[data-momoyu-theme="seaside"] .st-brand small {
+  color: #2f556d;
+  font-weight: 650;
+}
+
+:root[data-momoyu-theme="seaside"] .st-name-box {
+  background: #ffffff;
+  border: 2px solid #242537;
+  border-radius: 10px;
+  box-shadow: inset 0 2px 0 rgba(36, 37, 55, 0.06);
+}
+
+:root[data-momoyu-theme="seaside"] .st-name-box:focus-within {
+  border-color: #242537;
+  outline: 2.5px solid #ffcf45;
+  outline-offset: 0;
+}
+
+:root[data-momoyu-theme="seaside"] .st-name-box label {
+  color: #555364;
+  font-weight: 750;
+}
+
+:root[data-momoyu-theme="seaside"] .st-close-btn {
+  border-radius: 9px;
+  border: 1.5px solid #242537;
+  background: #fffdf1;
+  color: #242537;
+  font-weight: 800;
+  box-shadow: 0 2px 0 #242537, inset 0 -2px 0 #e8dfc7, inset 0 1.5px 0 #ffffff;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+
+:root[data-momoyu-theme="seaside"] .st-close-btn:hover {
+  background: #fff7d6;
+  color: #242537;
+  transform: translateY(-1.5px);
+  box-shadow: 0 3px 0 #242537, inset 0 -2px 0 #e8dfc7, inset 0 1.5px 0 #ffffff;
+}
+
+:root[data-momoyu-theme="seaside"] .st-close-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 #242537;
+  background: #a4efc8;
+}
+
+:root[data-momoyu-theme="seaside"] .st-toast {
+  background: #242537;
+  color: #fffdf1;
+  border: 2px solid #242537;
+  border-radius: 11px;
+  box-shadow: 0 3px 0 rgba(36, 37, 55, 0.28);
+  font-weight: 750;
+}
+
+:root[data-momoyu-theme="seaside"] .st-main {
+  padding: 12px 16px 14px;
+}
+
+:root[data-momoyu-theme="seaside"] .st-stage-card {
+  background-color: #bdeafa;
+  background-image: linear-gradient(180deg, #9adcfb 0%, #c6eefc 52%, #74d9df 52% 68%, #ffebba 68% 100%);
+  background-size: 100% 100%;
+  border: 2px solid #242537;
+  border-radius: 18px;
+  box-shadow: 0 4px 0 #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-card-export-btn {
+  border-radius: 10px;
+  border: 1.5px solid #242537;
+  background: #fffdf1;
+  color: #242537;
+  font-weight: 800;
+  backdrop-filter: none;
+  box-shadow: 0 2px 0 #242537, inset 0 -2px 0 #e8dfc7, inset 0 1.5px 0 #ffffff;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+
+:root[data-momoyu-theme="seaside"] .st-card-export-btn:hover {
+  background: #fff7d6;
+  border-color: #242537;
+  color: #242537;
+  transform: translateY(-1.5px);
+  box-shadow: 0 3px 0 #242537, inset 0 -2px 0 #e8dfc7, inset 0 1.5px 0 #ffffff;
+}
+
+:root[data-momoyu-theme="seaside"] .st-card-export-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 #242537;
+  background: #a4efc8;
+}
+
+:root[data-momoyu-theme="seaside"] .st-stage-hint {
+  background: #fffef5;
+  color: #242537;
+  border: 1.5px solid #242537;
+  box-shadow: 0 2px 0 #242537;
+  font-weight: 750;
+}
+
+:root[data-momoyu-theme="seaside"] .st-tryon-banner {
+  background: #fff2b7;
+  border: 1.5px solid #242537;
+  color: #242537;
+  box-shadow: 0 2px 0 #242537;
+  font-weight: 750;
+}
+
+:root[data-momoyu-theme="seaside"] .st-action-pill {
+  background: #fffdf1;
+  color: #242537;
+  border: 2px solid #242537;
+  border-radius: 11px;
+  font-weight: 800;
+  box-shadow: 0 3px 0 #242537, inset 0 -3px 0 #e8dfc7, inset 0 2px 0 #ffffff;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+
+:root[data-momoyu-theme="seaside"] .st-action-pill:hover {
+  background: #fff7d6;
+  border-color: #242537;
+  color: #242537;
+  transform: translateY(-1.5px);
+  box-shadow: 0 4px 0 #242537, inset 0 -3px 0 #e8dfc7, inset 0 2px 0 #ffffff;
+}
+
+:root[data-momoyu-theme="seaside"] .st-action-pill:active {
+  transform: translateY(2.5px);
+  box-shadow: 0 0 0 #242537, inset 0 2px 0 rgba(36, 37, 55, 0.12);
+  background: #a4efc8;
+  color: #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-action-pill.primary-soft {
+  background: #ffcf45;
+  color: #242537;
+  border: 2px solid #242537;
+  font-weight: 850;
+  box-shadow: 0 3px 0 #242537, inset 0 -3.5px 0 #f29d23, inset 0 2px 0 #ffe98e;
+}
+
+:root[data-momoyu-theme="seaside"] .st-action-pill.primary-soft:hover {
+  background: #ffd65c;
+  color: #242537;
+  border-color: #242537;
+  transform: translateY(-1.5px);
+  box-shadow: 0 4px 0 #242537, inset 0 -3.5px 0 #f29d23, inset 0 2px 0 #ffe98e;
+}
+
+:root[data-momoyu-theme="seaside"] .st-action-pill.primary-soft:active {
+  transform: translateY(2.5px);
+  box-shadow: 0 0 0 #242537, inset 0 2px 0 rgba(36, 37, 55, 0.12);
+  background: #a4efc8;
+  color: #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-recipe-box {
+  background: #fff9ec;
+  border: 2.5px solid #242537;
+  border-radius: 18px;
+  box-shadow: 0 6px 0 #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-link {
+  color: #b83b18;
+  font-weight: 800;
+}
+
+:root[data-momoyu-theme="seaside"] .st-recipe-form input {
+  background: #ffffff;
+  border: 2px solid #242537;
+  color: #242537;
+  border-radius: 10px;
+  box-shadow: inset 0 2px 0 rgba(36, 37, 55, 0.06);
+}
+
+:root[data-momoyu-theme="seaside"] .st-recipe-form input:focus {
+  border-color: #242537;
+  outline: 2.5px solid #ffcf45;
+  outline-offset: 0;
+}
+
+:root[data-momoyu-theme="seaside"] .st-mini-btn {
+  background: #fffdf1;
+  color: #242537;
+  border: 1.5px solid #242537;
+  border-radius: 9px;
+  font-weight: 800;
+  box-shadow: 0 2px 0 #242537, inset 0 -2px 0 #e8dfc7, inset 0 1.5px 0 #ffffff;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+
+:root[data-momoyu-theme="seaside"] .st-mini-btn:hover {
+  background: #fff7d6;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 0 #242537, inset 0 -2px 0 #e8dfc7;
+}
+
+:root[data-momoyu-theme="seaside"] .st-mini-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 #242537;
+  background: #a4efc8;
+}
+
+:root[data-momoyu-theme="seaside"] .st-mini-btn.primary {
+  background: #ffcf45;
+  border-color: #242537;
+  color: #242537;
+  font-weight: 850;
+  box-shadow: 0 2px 0 #242537, inset 0 -2px 0 #f29d23, inset 0 1.5px 0 #ffe98e;
+}
+
+:root[data-momoyu-theme="seaside"] .st-mini-btn.primary:hover {
+  background: #ffd65c;
+  color: #242537;
+}
+
+/* Right 5-Category Picker */
+:root[data-momoyu-theme="seaside"] .st-tabs {
+  border-radius: 13px;
+  background: #f3e8ce;
+  border: 2px solid #242537;
+  box-shadow: inset 0 2px 0 rgba(36, 37, 55, 0.08);
+}
+
+:root[data-momoyu-theme="seaside"] .st-tab {
+  color: #555364;
+  font-weight: 750;
+  border-radius: 9px;
+  border: 1.5px solid transparent;
+}
+
+:root[data-momoyu-theme="seaside"] .st-tab:hover {
+  color: #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-tab.active {
+  background: #ffcf45;
+  color: #242537;
+  border: 1.5px solid #242537;
+  box-shadow: 0 2px 0 #242537, inset 0 -2px 0 #f29d23, inset 0 1.5px 0 #ffe98e;
+  font-weight: 850;
+}
+
+:root[data-momoyu-theme="seaside"] .st-picker-body {
+  padding: 2px 6px 6px 1px;
+}
+
+:root[data-momoyu-theme="seaside"] .st-picker-body::-webkit-scrollbar {
+  width: 5px;
+}
+
+:root[data-momoyu-theme="seaside"] .st-picker-body::-webkit-scrollbar-thumb {
+  background: rgba(36, 37, 55, 0.28);
+  border-radius: 999px;
+}
+
+:root[data-momoyu-theme="seaside"] .st-group {
+  background: #fffdf1;
+  border: 2px solid #242537;
+  border-radius: 15px;
+  box-shadow: 0 3px 0 #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-tile {
+  background: #fff9ec;
+  border: 1.5px solid #242537;
+  border-radius: 11px;
+  color: #242537;
+  box-shadow: 0 2px 0 rgba(36, 37, 55, 0.28);
+}
+
+:root[data-momoyu-theme="seaside"] .st-tile:hover {
+  background: #fff7d6;
+  border-color: #242537;
+  transform: translateY(-1.5px);
+  box-shadow: 0 3px 0 #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-tile.active {
+  background: #ffcf45;
+  border: 2px solid #242537;
+  color: #242537;
+  box-shadow: 0 2px 0 #242537, inset 0 -2px 0 #f29d23, inset 0 1.5px 0 #ffe98e;
+}
+
+:root[data-momoyu-theme="seaside"] .st-tile.active span.st-tile-label,
+:root[data-momoyu-theme="seaside"] .st-tile.active small.st-tile-sub {
+  color: #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-lock-tag {
+  background: #f5edd8;
+  border: 1px solid #242537;
+  color: #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-pill {
+  background: #fffdf1;
+  border: 1.5px solid #242537;
+  color: #242537;
+  font-weight: 750;
+  box-shadow: 0 1.5px 0 #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-pill:hover {
+  background: #fff7d6;
+  border-color: #242537;
+  color: #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-pill.active {
+  background: #ffcf45;
+  border: 2px solid #242537;
+  color: #242537;
+  box-shadow: 0 2px 0 #242537, inset 0 -2px 0 #f29d23;
+  font-weight: 850;
+}
+
+:root[data-momoyu-theme="seaside"] .st-swatch {
+  border: 2px solid #fffdf1;
+  box-shadow: 0 0 0 1.5px #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-swatch.active {
+  box-shadow: 0 0 0 2px #242537, 0 0 0 4px #ffcf45;
+}
+
+:root[data-momoyu-theme="seaside"] .st-swatch-custom {
+  border: 1.5px dashed #242537;
+  background: #fffdf1;
+  color: #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-switch {
+  width: 38px;
+  height: 22px;
+  background: #ede3cc;
+  border: 2px solid #242537;
+  box-shadow: inset 0 2px 0 rgba(36, 37, 55, 0.12);
+}
+
+:root[data-momoyu-theme="seaside"] .st-switch.on {
+  background: #a4efc8;
+}
+
+:root[data-momoyu-theme="seaside"] .st-switch::after {
+  top: 1px;
+  left: 1px;
+  width: 16px;
+  height: 16px;
+  background: #fffdf1;
+  border: 1.8px solid #242537;
+  box-shadow: 0 1px 0 #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-switch.on::after {
+  transform: translateX(16px);
+  background: #ffcf45;
+}
+
+/* Pinewood Footer & Keycap Action Buttons */
+:root[data-momoyu-theme="seaside"] .st-footer {
+  background: linear-gradient(180deg, #fff4cf 0%, #ffe6b3 100%);
+  border-top: 2px solid #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-summary {
+  color: #653d29;
+  font-weight: 700;
+}
+
+:root[data-momoyu-theme="seaside"] .st-btn {
+  background: #fffdf1;
+  color: #242537;
+  border: 2px solid #242537;
+  border-radius: 11px;
+  font-weight: 800;
+  box-shadow: 0 3px 0 #242537, inset 0 -3px 0 #e8dfc7, inset 0 2px 0 #ffffff;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+
+:root[data-momoyu-theme="seaside"] .st-btn:hover {
+  background: #fff7d6;
+  color: #242537;
+  transform: translateY(-1.5px);
+  box-shadow: 0 4px 0 #242537, inset 0 -3px 0 #e8dfc7, inset 0 2px 0 #ffffff;
+}
+
+:root[data-momoyu-theme="seaside"] .st-btn:active {
+  transform: translateY(2.5px);
+  box-shadow: 0 0 0 #242537, inset 0 2px 0 rgba(36, 37, 55, 0.12);
+  background: #a4efc8;
+  color: #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .st-btn.primary {
+  background: #ffcf45;
+  border: 2px solid #242537;
+  color: #242537;
+  font-weight: 850;
+  box-shadow: 0 3px 0 #242537, inset 0 -3.5px 0 #f29d23, inset 0 2px 0 #ffe98e;
+}
+
+:root[data-momoyu-theme="seaside"] .st-btn.primary:hover {
+  background: #ffd65c;
+  color: #242537;
+  transform: translateY(-1.5px);
+  box-shadow: 0 4px 0 #242537, inset 0 -3.5px 0 #f29d23, inset 0 2px 0 #ffe98e;
+}
+
+:root[data-momoyu-theme="seaside"] .st-btn.primary:active {
+  transform: translateY(2.5px);
+  box-shadow: 0 0 0 #242537, inset 0 2px 0 rgba(36, 37, 55, 0.12);
+  background: #a4efc8;
+  color: #242537;
+}
