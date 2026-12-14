@@ -27,11 +27,6 @@ const CONTENT_PACK_ENDPOINTS: &[&str] = &[
     "https://lingjidan.cn/hot-update/content-pack.json",
 ];
 
-const WEB_MANIFEST_ENDPOINTS: &[&str] = &[
-    "https://www.dianmm.site/momoyu/hot-update/manifest.json",
-    "https://lingjidan.cn/hot-update/manifest.json",
-];
-
 const PLUGIN_CATALOG_ENDPOINTS: &[&str] = &[
     "https://www.dianmm.site/momoyu/hot-update/plugins-catalog.json",
     "https://lingjidan.cn/hot-update/plugins-catalog.json",
@@ -1091,7 +1086,9 @@ impl HotUpdateRuntime {
             }
             fs::rename(&staging_dir, &final_slot).map_err(|_| "提交热更新槽位失败")?;
             let mut next = g.state.clone();
-            next.web_channel = manifest.channel.clone();
+            // Channel-neutral signed bytes are shared, but the mounted slot
+            // belongs to the channel that downloaded it.
+            next.web_channel = Some(sources::channel());
             next.previous_good_version = next.active_version.clone();
             next.pending_version = Some(bundle.clone());
             next.active_native_version = Some(native_ver.to_string());

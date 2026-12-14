@@ -8,37 +8,49 @@ pub(super) fn channel() -> String {
         .to_ascii_lowercase()
 }
 
+pub(super) fn manifest_urls(
+    channel: &str,
+    override_url: Option<String>,
+) -> Result<Vec<String>, String> {
+    let name = match channel {
+        "stable" => "manifest.json",
+        "canary" => "manifest-canary.json",
+        _ => return Err("未知热更新通道".into()),
+    };
+    Ok(match override_url {
+        Some(url) => vec![url],
+        None => vec![
+            format!("https://lingjidan.cn/hot-update/{name}"),
+            format!("https://www.dianmm.site/momoyu/hot-update/{name}"),
+        ],
+    })
+}
+
+pub(super) fn verify_manifest(
+    bytes: &[u8],
+    channel: &str,
+    key: &str,
+) -> Result<WebBundleManifest, &'static str> {
+    let raw = std::str::from_utf8(bytes).map_err(|_| "encoding")?;
+    let manifest =
+        decode_and_verify_envelope::<WebBundleManifest>(raw, key).map_err(|_| "signature")?;
+    // A channel-neutral signed envelope is promoted byte-for-byte.
+    if manifest.channel.as_deref().is_some_and(|ch| ch != channel) {
+        return Err("channel");
+    }
+    Ok(manifest)
+}
+
 pub(super) fn manifest(on_failure: impl Fn(&str, &str)) -> Result<WebBundleManifest, String> {
     let channel = channel();
-    if !matches!(channel.as_str(), "stable" | "canary") {
-        return Err("未知热更新通道".into());
-    }
-    let urls = match std::env::var("MOMOYU_HOT_UPDATE_MANIFEST_URL") {
-        Ok(url) => vec![url],
-        Err(_) => WEB_MANIFEST_ENDPOINTS
-            .iter()
-            .map(|url| {
-                if channel == "canary" {
-                    url.replace("/manifest.json", "/canary/manifest.json")
-                } else {
-                    url.to_string()
-                }
-            })
-            .collect(),
-    };
+    let urls = manifest_urls(
+        &channel,
+        std::env::var("MOMOYU_HOT_UPDATE_MANIFEST_URL").ok(),
+    )?;
     first_verified(
         urls,
         2 * 1024 * 1024,
-        move |bytes| {
-            let raw = std::str::from_utf8(&bytes).map_err(|_| "encoding")?;
-            let manifest =
-                decode_and_verify_envelope::<WebBundleManifest>(raw, HOT_UPDATE_PUBKEY_HEX)
-                    .map_err(|_| "signature")?;
-            if manifest.channel.as_deref().unwrap_or("stable") != channel {
-                return Err("channel");
-            }
-            Ok(manifest)
-        },
+        move |bytes| verify_manifest(&bytes, &channel, HOT_UPDATE_PUBKEY_HEX),
         on_failure,
     )
 }

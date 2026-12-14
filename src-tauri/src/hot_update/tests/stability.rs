@@ -202,6 +202,100 @@ fn local_source(bytes: Vec<u8>, delay: Duration) -> String {
 }
 
 #[test]
+fn manifest_paths_prefer_edgeone_and_honor_explicit_override() {
+    for (channel, filename) in [
+        ("stable", "manifest.json"),
+        ("canary", "manifest-canary.json"),
+    ] {
+        assert_eq!(
+            sources::manifest_urls(channel, None).unwrap(),
+            [
+                format!("https://lingjidan.cn/hot-update/{filename}"),
+                format!("https://www.dianmm.site/momoyu/hot-update/{filename}"),
+            ]
+        );
+        let local = "http://127.0.0.1:19876/fixture.json";
+        assert_eq!(
+            sources::manifest_urls(channel, Some(local.into())).unwrap(),
+            [local]
+        );
+    }
+    assert!(sources::manifest_urls("preview", None).is_err());
+}
+
+fn signed_bytes(sk: &SigningKey, payload: &Value) -> Vec<u8> {
+    let bytes = serde_json::to_vec(payload).unwrap();
+    serde_json::to_vec(&SignedEnvelope {
+        schema_version: 1,
+        payload_base64: base64::engine::general_purpose::STANDARD.encode(&bytes),
+        signature_hex: sign_hex(sk, &bytes),
+    })
+    .unwrap()
+}
+
+#[test]
+fn identical_signed_bytes_promote_and_explicit_channel_must_match() {
+    let (sk, pk) = make_test_keypair();
+    let mut payload = json!({
+        "bundleVersion":"1.0.0", "minNativeVersion":"0.0.1",
+        "tarGzUrl":"", "sha256":"", "sizeBytes":0, "signatureHex":"",
+        "disabledVersions":["0.6.3-hot.2"]
+    });
+    let neutral = signed_bytes(&sk, &payload);
+    for (channel, other) in [("canary", "stable"), ("stable", "canary")] {
+        let manifest = sources::verify_manifest(&neutral, channel, &pk).unwrap();
+        assert_eq!(manifest.channel, None);
+        assert_eq!(manifest.disabled_versions, ["0.6.3-hot.2"]);
+        payload["channel"] = json!(channel);
+        let explicit = signed_bytes(&sk, &payload);
+        assert!(sources::verify_manifest(&explicit, channel, &pk).is_ok());
+        assert_eq!(
+            sources::verify_manifest(&explicit, other, &pk).unwrap_err(),
+            "channel"
+        );
+    }
+    let mut tampered: SignedEnvelope = serde_json::from_slice(&neutral).unwrap();
+    tampered.signature_hex = "00".repeat(64);
+    let bytes = serde_json::to_vec(&tampered).unwrap();
+    assert_eq!(
+        sources::verify_manifest(&bytes, "canary", &pk).unwrap_err(),
+        "signature"
+    );
+}
+
+#[test]
+fn neutral_manifest_survives_restart_on_receiving_channel() {
+    let root = test_root("neutral-restart");
+    let rt = make_test_runtime(root.clone(), true);
+    let (sk, pk) = make_test_keypair();
+    let tar = build_tar_gz(&[
+        ("index.html", b'0', b"<html>main</html>"),
+        ("menu.html", b'0', b"<html>menu</html>"),
+    ]);
+    let version = format!("{}-hot.997", crate::updater::CURRENT_VERSION);
+    let bytes = signed_bytes(
+        &sk,
+        &json!({
+            "bundleVersion":version, "minNativeVersion":"0.0.1",
+            "tarGzUrl":local_source(tar.clone(), Duration::ZERO),
+            "sha256":crate::updater::sha256_hex(&tar), "sizeBytes":tar.len(),
+            "signatureHex":sign_hex(&sk,&tar)
+        }),
+    );
+    let channel = sources::channel();
+    let manifest = sources::verify_manifest(&bytes, &channel, &pk).unwrap();
+    rt.process_web_manifest(&manifest, None, 0, &pk).unwrap();
+    assert_eq!(
+        load_state_from(&root).web_channel.as_deref(),
+        Some(channel.as_str())
+    );
+    let (state, slot, rollback) = resolve_boot_slot(&root, crate::updater::CURRENT_VERSION, true);
+    assert_eq!(slot, Some(slot_dir_for(&root, &version)));
+    assert_eq!(state.active_version, Some(version));
+    assert!(rollback.is_none());
+}
+
+#[test]
 fn signed_loopback_bad_bundle_rejected_after_download_before_pending() {
     let root = test_root("signed-bad");
     let rt = make_test_runtime(root.clone(), true);
