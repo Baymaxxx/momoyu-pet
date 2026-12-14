@@ -32,6 +32,8 @@ import {
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
 import { trackEvent } from './analytics/telemetry';
+import { countInput, reportHealthyBundle, startHeartbeat, watchErrors } from './analytics/clientSignals';
+watchErrors();
 import { confirmHotUpdateHealthy } from './hotUpdateClient';
 import {
   initDesktopPresenceHost,
@@ -51,7 +53,8 @@ import {
 
 window.addEventListener('DOMContentLoaded', () => {
   window.requestAnimationFrame(() => {
-    void confirmHotUpdateHealthy();
+    void confirmHotUpdateHealthy().then(reportHealthyBundle);
+    startHeartbeat();
     trackEvent('app_boot', { platform: /Mac/i.test(navigator.platform || navigator.userAgent) ? 'macos' : 'windows' });
   });
 });
@@ -1568,6 +1571,9 @@ function syncPetInteractionToLive(ev: PetInteractionEvent): void {
   if (ev.kind === 'pet') {
     if (now - lastPetSyncAt < 140) return;
     lastPetSyncAt = now;
+    countInput('pets');
+  } else if (ev.kind === 'tap') {
+    countInput('pets');
   } else if (ev.kind === 'drag' && (typeof ev.vx === 'number' || typeof ev.vy === 'number')) {
     if (now - lastDragVelSyncAt < 45) return;
     lastDragVelSyncAt = now;
@@ -5667,6 +5673,10 @@ async function bootstrap(): Promise<void> {
     const prevLock = lastKnownLockState;
     const prevRenderMode = settings.renderMode;
     previewOpacityOverride = null;
+    if (settings.catBreed !== ev.payload.catBreed) {
+      const breed = (id: string) => DEFAULT_BUILTIN_CATS.some(cat => cat.id === id) ? id : 'custom';
+      trackEvent('cat_breed_switch', { from: breed(settings.catBreed), to: breed(ev.payload.catBreed) });
+    }
     settings = ev.payload;
     if (prevRenderMode === '2d' && settings.renderMode !== '2d') {
       webgl3dUnavailable = false;
@@ -6043,6 +6053,7 @@ async function bootstrap(): Promise<void> {
     if (!p) return;
     switch (p.kind) {
       case 'keyDown': {
+        if (!p.repeat && !privacyActive) countInput('keys');
         const isFocusedFishingControl =
           fishingSnapshot.active &&
           document.hasFocus() &&

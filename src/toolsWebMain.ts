@@ -17,6 +17,8 @@ import {
   trackDownloadClick,
   trackToolUse,
   trackWebPageView,
+  trackWebEvent,
+  detectWebDevice,
 } from './analytics/webAnalytics';
 
 const trackedSoftRunTools = new Set<string>();
@@ -382,7 +384,18 @@ topDesktopLinkEl?.addEventListener('click', () => {
     toolId: state.workshop,
   });
 });
-nudgeCtaEl?.addEventListener('click', () => {
+const mobileCopy = detectWebDevice() === 'mobile' && !!navigator.clipboard?.writeText;
+if (mobileCopy && nudgeCtaEl) nudgeCtaEl.textContent = '复制官网链接发电脑';
+nudgeCtaEl?.addEventListener('click', (event) => {
+  if (mobileCopy && nudgeCtaEl) {
+    event.preventDefault();
+    trackWebEvent('web_mobile_copy_link', { placement: 'tool_nudge', toolId: state.workshop });
+    void navigator.clipboard.writeText('https://lingjidan.cn/').then(
+      () => { nudgeCtaEl.textContent = '已复制官网链接'; },
+      () => { window.prompt('复制官网链接', 'https://lingjidan.cn/'); },
+    );
+    return;
+  }
   trackDownloadClick(classifyDownloadTarget(nudgeCtaEl.href), 'tool_bar', {
     toolId: state.workshop,
     via: 'nudge',

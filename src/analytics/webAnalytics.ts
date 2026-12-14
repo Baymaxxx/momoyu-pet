@@ -20,6 +20,9 @@ const SELF_REF_HOSTS = new Set([
 
 export type WebAnalyticsEventName =
   | 'web_pv'
+  | 'web_engage'
+  | 'web_challenge_start'
+  | 'web_mobile_copy_link'
   | 'web_download_click'
   | 'web_tool_use'
   | 'web_badge_share';
@@ -39,6 +42,23 @@ export interface WebAttribution {
 let memoryAnonId = '';
 let cachedAttr: WebAttribution | null = null;
 let lastPvKey = '';
+let challengeId = '';
+let challengeStage = '';
+
+export function detectBrowser(ua = navigator.userAgent): string {
+  if (/xiaohongshu|redapp|xhs\/|xhsdiscover/i.test(ua)) return 'xiaohongshu';
+  if (/micromessenger/i.test(ua)) return 'wechat';
+  if (/edg(e|a|ios)?\//i.test(ua)) return 'edge';
+  if (/firefox|fxios/i.test(ua)) return 'firefox';
+  if (/chrome|crios/i.test(ua)) return 'chrome';
+  return /safari/i.test(ua) ? 'safari' : 'other';
+}
+
+export function startChallenge(seconds: number): void {
+  challengeId = Math.random().toString(36).slice(2, 14);
+  challengeStage = 'start';
+  trackWebEvent('web_challenge_start', { seconds });
+}
 
 function cleanToken(raw: string | null | undefined, maxLen = 64): string {
   if (!raw) return '';
@@ -93,7 +113,7 @@ export function extractRefHost(referrerRaw?: string): string {
   if (!raw) return '';
   try {
     const host = new URL(raw).hostname.toLowerCase();
-    if (!host || SELF_REF_HOSTS.has(host)) return '';
+    if (!host || SELF_REF_HOSTS.has(host) || !/^[a-z0-9.-]+$/i.test(host) || /^[\d.]+$/.test(host)) return '';
     return cleanToken(host, 64);
   } catch {
     return '';
@@ -155,7 +175,8 @@ export function extractAttribution(input: {
   const utmSource = hasFreshUtm ? urlSource : cleanToken(prev.utm_source, 48);
   const utmMedium = hasFreshUtm ? urlMedium : cleanToken(prev.utm_medium, 48);
   const utmCampaign = hasFreshUtm ? urlCampaign : cleanToken(prev.utm_campaign, 64);
-  const finalRef = cleanToken(prev.ref_host, 64) || refHost;
+  const storedRef = cleanToken(prev.ref_host, 64);
+  const finalRef = (/^[a-z0-9.-]+$/i.test(storedRef) && !/^[\d.]+$/.test(storedRef) ? storedRef : '') || refHost;
 
   if (utmSource) attr.utm_source = utmSource;
   if (utmMedium) attr.utm_medium = utmMedium;
@@ -265,8 +286,11 @@ export function trackWebEvent(name: WebAnalyticsEventName, extraProps: WebProps 
     const attr = getOrUpdateAttribution();
     const host = typeof window !== 'undefined' ? cleanToken(window.location.hostname, 64) : '';
     const merged: WebProps = {
-      path: normalizeWebPath(),
-      os: attr.os,
+      path: lastPvKey.split('|')[0] || normalizeWebPath(),
+      os: attr.os.toLowerCase(),
+      browser: detectBrowser(),
+      referrer_host: attr.ref_host || 'direct',
+      ...(challengeId ? { challengeId, challengeStage } : {}),
       device: attr.device,
       ...(host ? { host } : {}),
       ...(attr.utm_source ? { utm_source: attr.utm_source } : {}),
@@ -285,11 +309,41 @@ export function trackWebPageView(options?: { pagePath?: string; toolId?: string 
     const key = `${path}|${options?.toolId || ''}`;
     if (key === lastPvKey) return;
     lastPvKey = key;
+    watchEngagement(path);
     trackWebEvent('web_pv', {
       path,
       ...(options?.toolId ? { toolId: options.toolId } : {}),
     });
   } catch {}
+}
+
+let stopEngagement: (() => void) | undefined;
+function watchEngagement(path: string): void {
+  stopEngagement?.();
+  const start = performance.now();
+  let max = 0;
+  function measure() {
+    const range = document.documentElement.scrollHeight - window.innerHeight;
+    max = Math.max(max, range > 0 ? Math.min(100, Math.round(window.scrollY * 100 / range)) : 100);
+  }
+  function hidden() {
+    if (document.visibilityState === 'hidden') finish();
+  }
+  function finish() {
+    if (stopEngagement !== finish) return;
+    stopEngagement = undefined;
+    window.removeEventListener('scroll', measure);
+    window.removeEventListener('pagehide', finish);
+    document.removeEventListener('visibilitychange', hidden);
+    measure();
+    trackWebEvent('web_engage', {
+      path, dwell_sec: Math.min(1800, Math.floor((performance.now() - start) / 1000)), max_scroll_pct: max,
+    });
+  }
+  stopEngagement = finish;
+  window.addEventListener('scroll', measure, { passive: true });
+  window.addEventListener('pagehide', finish);
+  document.addEventListener('visibilitychange', hidden);
 }
 
 export function initWebAnalytics(options?: { pagePath?: string; toolId?: string }): WebAttribution {
@@ -315,6 +369,7 @@ export function trackToolUse(toolId: string, action: string, extraProps: WebProp
 }
 
 export function trackBadgeShare(action: string, extraProps: WebProps = {}): void {
+  if (challengeId && extraProps.timed !== false) challengeStage = action;
   trackWebEvent('web_badge_share', {
     action,
     ...extraProps,

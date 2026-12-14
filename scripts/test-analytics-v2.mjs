@@ -1,0 +1,253 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { build } from 'esbuild';
+import gateway from '../server/gateway.cjs';
+
+const salt = randomBytes(32).toString('hex');
+const ip = '120.24.78.68';
+
+test('离线地域、加盐哈希、内网与伪造字段过滤', () => {
+  const p = gateway.profile(ip, salt);
+  assert.equal(p.city, '深圳市');
+  assert.equal(
+    p.ip_hash,
+    createHash('sha256')
+      .update(salt + ip)
+      .digest('hex')
+      .slice(0, 12),
+  );
+  assert.notEqual(p.ip_hash, gateway.profile(ip, salt + 'x').ip_hash);
+  for (const addr of ['::1', 'fc00::1', '10.0.1.1', '::ffff:192.168.1.2', '172.18.1.2']) {
+    assert.equal(gateway.profile(addr, salt).country, 'local');
+  }
+  assert.equal(gateway.profile('invalid', salt).country, 'unknown');
+  assert.deepEqual(
+    gateway.sanitizeWebEventProps({
+      ip,
+      ip_hash: 'forged',
+      city: 'bad',
+      q: 'address ' + ip,
+      ipv6: '::1',
+      nested: { ip },
+      referrer_host: 'a.co/secret',
+      os: ' ios ',
+      browser: 'wechat',
+      count: 3,
+      flag: false,
+      'bad!': 0,
+    }),
+    { os: 'ios', browser: 'wechat', count: 3, flag: false },
+  );
+  assert.equal(
+    gateway.sanitizeWebEventProps(Object.fromEntries(Array.from({ length: 15 }, (_, i) => [i, 'a'.repeat(100)]))),
+    null,
+  );
+});
+
+async function bundle(name) {
+  const { outputFiles } = await build({
+    entryPoints: ['src/analytics/' + name + '.ts'],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'browser',
+    define: { 'import.meta.env': '{}' },
+  });
+  return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
+}
+
+test('官网来源、内置浏览器、挑战、停留单次发送', async (t) => {
+  const web = await bundle('webAnalytics');
+  for (const [ua, browser] of [
+    ['iPhone Safari XiaoHongShu/9', 'xiaohongshu'],
+    ['Android Chrome/1 MicroMessenger', 'wechat'],
+    ['Chrome/1 Edg/1', 'edge'],
+    ['Firefox/1', 'firefox'],
+    ['Safari/1', 'safari'],
+    ['Chrome/1', 'chrome'],
+  ]) {
+    assert.equal(web.detectBrowser(ua), browser);
+  }
+  assert.equal(web.extractRefHost('https://X.com/path?k=a'), 'x.com');
+  assert.equal(web.extractRefHost('http://' + ip), '');
+  const blobs = [];
+  const orig = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => {
+    delete globalThis.window;
+    delete globalThis.document;
+    if (orig) Object.defineProperty(globalThis, 'navigator', orig);
+    else delete globalThis.navigator;
+  });
+  globalThis.window = Object.assign(new EventTarget(), {
+    innerHeight: 100,
+    scrollY: 80,
+    location: { hostname: 'lingjidan.cn', pathname: '/' },
+  });
+  globalThis.document = Object.assign(new EventTarget(), {
+    documentElement: { scrollHeight: 200 },
+    visibilityState: 'hidden',
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      userAgent: 'Android Chrome/1 MicroMessenger',
+      sendBeacon(_, blob) {
+        blobs.push(blob);
+        return true;
+      },
+    },
+  });
+  web.initWebAnalytics();
+  web.startChallenge(5);
+  web.trackBadgeShare('challenge_done');
+  web.trackDownloadClick('mac_dmg', 'hero');
+  window.dispatchEvent(new Event('scroll'));
+  window.scrollY = 0;
+  document.dispatchEvent(new Event('visibilitychange'));
+  window.dispatchEvent(new Event('pagehide'));
+  const events = await Promise.all(blobs.map(async (b) => JSON.parse(await b.text()).events[0]));
+  assert.deepEqual(
+    events.map((e) => e.name),
+    ['web_pv', 'web_challenge_start', 'web_badge_share', 'web_download_click', 'web_engage'],
+  );
+  assert.ok(events.every((e) => e.props.os === 'android' && e.props.browser === 'wechat'));
+  assert.equal(events[1].props.challengeId, events[3].props.challengeId);
+  assert.equal(events[4].props.max_scroll_pct, 80);
+});
+
+test('异常指纹限流及堆栈脱敏', async () => {
+  const { errorReporter } = await bundle('clientSignals');
+  const sent = [];
+  const report = errorReporter((name, props) => sent.push({ name, props }));
+  for (let i = 0; i < 12; i++) {
+    const e = new TypeError('private' + Math.floor(i / 2));
+    e.stack = 'TypeError: private\n    at secret (/Users/private/source.js:12:34)';
+    report(e);
+  }
+  assert.equal(sent.length, 5);
+  assert.deepEqual(sent[0], { name: 'client_js_error', props: { name: 'TypeError', stack: '12:34' } });
+  assert.doesNotMatch(JSON.stringify(sent), /private|secret/);
+});
+
+test('每日聚合心跳、退出去重、热更和工坊成功操作', async (t) => {
+  const signals = await bundle('clientSignals');
+  const state = new Map();
+  let tick;
+  const storage = {
+    getItem: (k) => state.get(k) ?? null,
+    setItem: (k, v) => state.set(k, v),
+    removeItem: (k) => state.delete(k),
+  };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  globalThis.window = Object.assign(new EventTarget(), {
+    localStorage: storage,
+    setInterval: (fn) => {
+      tick = fn;
+    },
+    setTimeout: () => 1,
+  });
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  t.after(() => {
+    delete globalThis.window;
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  });
+  signals.startHeartbeat();
+  signals.countInput('pets');
+  for (let i = 0; i < 110; i++) signals.countInput('keys');
+  for (let i = 0; i < 30; i++) {
+    now += 60000;
+    tick();
+  }
+  window.dispatchEvent(new Event('beforeunload'));
+  window.dispatchEvent(new Event('pagehide'));
+  signals.workshopAction('cat-image-studio', '已保存 private.jpg');
+  signals.reportHealthyBundle({ activeWebVersion: null });
+  signals.reportHealthyBundle({ activeWebVersion: '1.2.3' });
+  signals.reportHealthyBundle({ activeWebVersion: '1.2.3' });
+  signals.updateResult('1.2.4', '签名错误 private');
+  const q = JSON.parse(storage.getItem('momoyu_analytics_queue_v1'));
+  assert.deepEqual(
+    q.map((e) => e.name),
+    ['app_heartbeat', 'app_heartbeat', 'plugin_action', 'hot_update_apply_ok', 'hot_update_apply_fail'],
+  );
+  assert.deepEqual(q[0].props, { online: '30_120m', keys: '100_999', pets: 1 });
+  assert.doesNotMatch(JSON.stringify(q), /private/);
+});
+
+test('本地 PostgreSQL 验证两种网关入口及报表 SQL', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'momoyu-'));
+  const run = (cmd, args, input) => execFileSync(cmd, args, { encoding: 'utf8', input });
+  const data = join(dir, 'pg');
+  run('initdb', ['-D', data, '-U', 'postgres', '--no-locale', '-E', 'UTF8']);
+  run('pg_ctl', ['-D', data, '-l', join(dir, 'log'), '-o', '-k ' + dir + " -c listen_addresses=''", '-w', 'start']);
+  t.after(() => {
+    run('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop']);
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const query = (sql) => run('psql', ['-XAt', '-h', dir, '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'], sql);
+  query(
+    'create table analytics_events(anon_id text,created_at timestamptz,event_name text,platform text,props jsonb,app_version text);' +
+      "insert into analytics_events select id, date_trunc('day',now() at time zone 'Asia/Shanghai') at time zone 'Asia/Shanghai' - days*interval '1 day', 'app_boot','windows','{}','1' from (values ('a',8),('a',7),('a',1),('b',8),('c',0)) v(id,days);" +
+      "insert into analytics_events values('smoke',now(),'web_pv','web','{" +
+      '"utm_source":"smoke_test"' +
+      "}','web'),('w',now(),'web_pv','web','{" +
+      '"browser":"wechat","ip_hash":"123456abcdef"' +
+      "}','web');",
+  );
+  const sql = run(process.execPath, ['scripts/analytics-report.mjs', '7', '--sql']);
+  const { webFunnel: w, desktopFunnel: d } = JSON.parse(query(sql));
+  assert.equal(w.pv, 1);
+  assert.equal(w.network.uvPerIp, 1);
+  assert.equal(w.browser.wechat, 1);
+  assert.equal(d.devices.new, 1);
+  assert.equal(d.devices.returning, 1);
+  assert.equal(d.retention.d7.ratePct, 50);
+  assert.equal(d.retention.d1.ratePct, 50);
+  process.env.PGHOST = dir;
+  process.env.PGUSER = 'postgres';
+  process.env.PGDATABASE = 'postgres';
+  const received = [];
+  const pool = {
+    options: {},
+    query: async (q, args) => {
+      if (q.includes('insert into')) received.push(JSON.parse(args[2])[0]);
+      return { rows: [{ uid: 'dummy' }] };
+    },
+    connect: async () => ({
+      release() {},
+      query: async (q, args) => {
+        if (args) received.push(JSON.parse(args[2]).events[0]);
+        return { rows: [{ data: { ok: true } }] };
+      },
+    }),
+    end: async () => {},
+  };
+  const svc = await gateway.startGateway({ pool, salt, trustedProxy: true });
+  try {
+    for (const web of [true, false]) {
+      const payload = {
+        anonId: 'abcdefgh',
+        events: [{ name: web ? 'web_engage' : 'app_heartbeat', props: { ip, ip_hash: 'fake' } }],
+      };
+      const res = await fetch(svc.url + (web ? '/analytics/web' : '/rest/v1/rpc/pet_social'), {
+        method: 'POST',
+        headers: { 'x-pet-client-ip': ip, authorization: 'Bearer ' + randomBytes(32).toString('hex') },
+        body: JSON.stringify(web ? payload : { operation: 'analytics_batch', payload }),
+      });
+      assert.equal(res.status, 200);
+      assert.equal((await res.json()).ok, true);
+    }
+    assert.equal(received.length, 2);
+    for (const e of received) assert.deepEqual(e.props, gateway.profile(ip, salt));
+  } finally {
+    await svc.close();
+  }
+});

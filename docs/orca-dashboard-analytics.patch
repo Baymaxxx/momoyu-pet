@@ -1,0 +1,26 @@
+--- a/index.html
++++ b/index.html
+@@ -1211,6 +1211,22 @@
+         },
+       ];
+-
++
++      if (df.retention) {
++        const top = data => Object.entries(data || {}).sort((a,b) => b[1]-a[1]).slice(0,3)
++          .map(([k,v]) => k + " " + v).join(" · ") || "暂无";
++        const rate = r => r?.ratePct == null ? "—" : r.ratePct + "%";
++        const browsers = Object.values(wf.browser || {}).reduce((a,b) => a + Number(b), 0);
++        const xhs = browsers ? (100 * (wf.browser.xiaohongshu || 0) / browsers).toFixed(1) + "%" : "—";
++        const alerts = (df.signals?.applyFail || 0) + (df.signals?.jsErrors || 0);
++        pills.push(
++          {cls:"", k:"地域 Top · PV", v:top(wf.city), s:top(wf.country) + " / " + top(wf.province)},
++          {cls:"", k:"终端 · 小红书内置占比", v:xhs, s:top(wf.os) + " / " + top(wf.browser)},
++          {cls:"", k:"设备留存 D1 / D7", v:rate(df.retention.d1) + " / " + rate(df.retention.d7),
++           s:"可观察设备 " + df.retention.d1.eligible + " / " + df.retention.d7.eligible},
++          {cls:alerts ? "warn" : "ok", k:"异常告警", v:(alerts ? "⚠ " : "") + alerts + " 条",
++           s:"热更失败 " + (df.signals?.applyFail || 0) + " · JS 报错 " + (df.signals?.jsErrors || 0)}
++        );
++      }
+       const pageTags = pages.slice(0, 5).map(p => `<span class="funnel-tag"><strong>${esc(p.path)}</strong> ${p.pv} PV / ${p.uv} UV</span>`).join("");
+       const utmTags = utms.slice(0, 5).map(u => `<span class="funnel-tag"><strong>${esc(u.source)}</strong> ${u.uv} UV</span>`).join("");
+       const toolTags = tools.slice(0, 5).map(t => `<span class="funnel-tag"><strong>${esc(t.toolId)}</strong> ${t.total} 次（${t.users} 人）</span>`).join("");
