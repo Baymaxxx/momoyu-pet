@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#92d7fa" />
+    <meta
+      name="description"
+      content="摸摸鱼周边小游戏《合成大摸鱼》！把小鱼干、毛线球、机械键帽、快递纸箱一步步合成黑米、花卷、奶盖与海边大猫皇，领专属今日摸鱼段位证与限定海边配饰兑换码。"
+    />
+    <meta
+      name="keywords"
+      content="合成大摸鱼,摸摸鱼小游戏,黑米,花卷,奶盖,海边大猫皇,治愈撸猫小游戏"
+    />
+    <link rel="canonical" href="https://momoyu.dianmm.site/play/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="摸摸鱼 Momoyu" />
+    <meta property="og:url" content="https://momoyu.dianmm.site/play/" />
+    <meta property="og:title" content="合成大摸鱼 · 黑米×花卷×奶盖海边合成小游戏" />
+    <meta
+      property="og:description"
+      content="在晴空海边松木桌上合出黑米、花卷、奶盖与海边大猫皇，生成今日摸鱼段位证发群晒搭子！"
+    />
+    <title>合成大摸鱼 · 摸摸鱼 Momoyu</title>
+    <link rel="icon" href="../../src/landing-v2/thumb/ragdoll.webp" />
+    <script type="module" src="../../src/play-merge-cat/web/main.ts"></script>
+  </head>
+  <body>
+    <header class="play-topbar">
+      <a class="brand-link" href="../" aria-label="返回摸摸鱼官网">
+        <img id="brandAvatar" class="brand-avatar" alt="奶盖" width="28" height="28" />
+        <span class="brand-title">合成大摸鱼</span>
+        <span class="brand-sub">黑米 · 花卷 · 奶盖</span>
+      </a>
+      <div class="topbar-actions">
+        <button id="soundBtn" class="pill-btn" type="button" aria-pressed="true" aria-label="切换游戏音效">
+          <span aria-hidden="true">🔊</span>
+          <span id="soundBtnText">音效开</span>
+        </button>
+        <button id="topRestartBtn" class="pill-btn primary" type="button">重开</button>
+        <a class="pill-btn" href="../">领桌角活猫</a>
+      </div>
+    </header>
+
+    <main class="play-shell">
+      <!-- 手机紧凑顶栏 -->
+      <section class="mobile-hud" aria-label="当前得分与下颗预览">
+        <div class="m-stat">
+          <span>得分</span>
+          <b id="mobileScoreVal">0</b>
+        </div>
+        <div class="m-stat">
+          <span>最高分</span>
+          <b id="mobileBestVal">0</b>
+        </div>
+        <div class="m-next">
+          <span>下一颗</span>
+          <canvas id="nextCanvasMobile" width="34" height="34" aria-label="下一颗预告"></canvas>
+        </div>
+      </section>
+
+      <!-- 主海边松木合成舞台 -->
+      <section class="stage-card" aria-label="合成大摸鱼游戏舞台">
+        <div class="stage-frame">
+          <canvas
+            id="gameCanvas"
+            width="420"
+            height="580"
+            role="img"
+            aria-label="合成大摸鱼海边松木舞台，拖动瞄准并松手投放合成黑米、花卷、奶盖与海边大猫皇"
+          ></canvas>
+          <div id="stageToast" class="stage-toast" role="status" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- 手机底部细长 8 阶进化条 -->
+      <section id="mobileChainBar" class="mobile-chain-bar" aria-label="8 阶合成进化链"></section>
+
+      <!-- 桌面侧边信息与图鉴面板 -->
+      <aside class="side-panel" aria-label="得分与 8 阶合成图鉴">
+        <div class="panel-card">
+          <div class="score-grid">
+            <div class="stat-box accent">
+              <div class="stat-label">本局得分</div>
+              <div id="scoreVal" class="stat-value">0</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">历史最高</div>
+              <div id="bestVal" class="stat-value">0</div>
+            </div>
+          </div>
+
+          <div class="next-row">
+            <div class="next-meta">
+              <span class="next-title">下一颗将掉落</span>
+              <span id="nextTierName" class="next-name">毛线球</span>
+            </div>
+            <div class="next-preview-wrap">
+              <canvas id="nextCanvasDesktop" width="44" height="44" aria-label="下一颗预告"></canvas>
+            </div>
+          </div>
+
+          <div id="redeemMini" class="redeem-mini">
+            <span>🎁 已解锁海边配饰码</span>
+            <code id="redeemMiniCode">------</code>
+          </div>
+
+          <div class="panel-actions">
+            <button id="restartBtn" class="action-btn primary" type="button">再来一局</button>
+            <button id="finishNowBtn" class="action-btn mint" type="button">生成段位证</button>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="card-head">
+            <h2>8 阶三猫合成链</h2>
+            <span>从小鱼干到大猫皇</span>
+          </div>
+          <div id="chainGrid" class="chain-grid"></div>
+        </div>
+
+        <div class="panel-card">
+          <div class="card-head">
+            <h2>海边摸鱼小贴士</h2>
+            <span>0 压力纯治愈</span>
+          </div>
+          <ul class="tips-list">
+            <li>鼠标移动点击或方向键 + 空格投放；手机按住拖动、松手投放。</li>
+            <li>合出 5 阶<strong>黑米</strong>、6 阶<strong>花卷</strong>、7 阶<strong>奶盖</strong>触发专属冒泡与呼噜声。</li>
+            <li>首次合成<strong>奶盖</strong>或<strong>海边大猫皇</strong>，必掉 6 位限定海边配饰兑换码！</li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+
+    <!-- 结算「今日摸鱼段位证」弹层 -->
+    <div id="settlementModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settlementTitle">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h3 id="settlementTitle">今日摸鱼段位证已签发</h3>
+          <button id="modalClose" class="modal-close" type="button" aria-label="关闭弹层">×</button>
+        </div>
+
+        <div id="posterPreviewWrap" class="poster-preview-wrap"></div>
+        <p class="poster-hint">手机可长按上方段位证保存发群，桌面点击下方一键下载高清 PNG</p>
+
+        <div id="redeemCard" class="redeem-card">
+          <div class="redeem-card-top">
+            <span id="redeemAccessoryTitle" class="redeem-badge-title">🎁 掉落限定海边配饰</span>
+          </div>
+          <div class="redeem-code-row">
+            <div id="redeemCodeText" class="redeem-code-pill">------</div>
+            <button id="copyRedeemBtn" class="action-btn primary" type="button">复制兑换码</button>
+          </div>
+          <p class="redeem-sub">回摸摸鱼桌面端伴侣面板输入兑换码，给你的桌角活猫戴上限定海边配饰～</p>
+        </div>
+
+        <div class="modal-actions">
+          <a id="downloadPosterBtn" class="action-btn primary" href="#" download="momoyu-rank.png">下载高清段位证</a>
+          <button id="playAgainBtn" class="action-btn mint" type="button">再来一局</button>
+        </div>
+
+        <a class="modal-link" href="../">想把它养在电脑桌角？去官网领同款活猫 →</a>
+      </div>
+    </div>
+  </body>
+</html>

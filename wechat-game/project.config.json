@@ -1,0 +1,26 @@
+{
+  "description": "《合成大摸鱼》微信小游戏同源工程（黑米 / 花卷 / 奶盖）",
+  "packOptions": {
+    "ignore": [
+      { "type": "file", "value": "README.md" }
+    ]
+  },
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": false,
+    "minified": true,
+    "newFeature": true,
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    }
+  },
+  "compileType": "game",
+  "libVersion": "3.4.4",
+  "appid": "touristappid",
+  "projectname": "momoyu-merge-cat-minigame",
+  "condition": {}
+}

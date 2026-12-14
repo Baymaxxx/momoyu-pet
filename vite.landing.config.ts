@@ -128,6 +128,7 @@ export default defineConfig({
       input: {
         index: path.resolve(__dirname, 'momoyu-web/index.html'),
         cat: path.resolve(__dirname, 'momoyu-web/cat/index.html'),
+        play: path.resolve(__dirname, 'momoyu-web/play/index.html'),
         previewAstra: path.resolve(__dirname, 'momoyu-web/preview/astra/index.html'),
         tools: path.resolve(__dirname, 'momoyu-web/tools/index.html'),
         toolsPdf: path.resolve(__dirname, 'momoyu-web/tools/pdf/index.html'),
