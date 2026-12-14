@@ -216,7 +216,7 @@ function setupPlatformExperience(): void {
     macBottom?.classList.add('btn-secondary');
     if (osNote) {
       osNote.innerHTML =
-        '已识别你的 Windows 电脑 · 约 4.5 MB 秒下免管理员权限 · <a href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.3_x64-setup.exe" download>.exe 直装版</a> · <a href="https://github.com/Baymaxxx/momoyu-pet" target="_blank" rel="noreferrer">MIT 开源源码</a>';
+        '已识别你的 Windows 电脑 · 约 4.5 MB 秒下免管理员权限 · <a href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.4_x64-setup.exe" download>.exe 直装版</a> · <a href="https://github.com/Baymaxxx/momoyu-pet" target="_blank" rel="noreferrer">MIT 开源源码</a>';
     }
   }
 

@@ -19,7 +19,7 @@ on:
       msix_version:
         description: "4-part MSIX Version (must end in .0 for Store, e.g. 0.4.0.0)"
         required: true
-        default: "0.6.3.0"
+        default: "0.6.4.0"
         type: string
 
 permissions:

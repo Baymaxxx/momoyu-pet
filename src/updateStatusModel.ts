@@ -1,6 +1,6 @@
 import type { HotContentPack, HotUpdateStatus } from './hotUpdateClient';
 
-export const FALLBACK_APP_VERSION = '0.6.3';
+export const FALLBACK_APP_VERSION = '0.6.4';
 
 export interface RawUpdateInfo {
   currentVersion?: string;

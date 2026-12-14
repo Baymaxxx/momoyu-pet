@@ -5,7 +5,7 @@ import { defineConfig, normalizePath } from 'vite';
 const pkgJson = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'),
 ) as { version?: string };
-const appVersion = String(pkgJson.version || '0.6.3').trim();
+const appVersion = String(pkgJson.version || '0.6.4').trim();
 const hotBundleVersion = String(process.env.MOMOYU_HOT_BUNDLE_VERSION || '').trim();
 
 export default defineConfig({
