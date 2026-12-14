@@ -179,12 +179,12 @@
       <div class="stamp"><span>串门</span><span>邮戳</span><span>v0.5</span></div>
       <span class="kicker">摸摸鱼 · 工位搭子邀请明信片</span>
       <div class="cat-hero" aria-hidden="true">
-        <img id="invite-cat-img" alt="摸摸鱼水彩猫" draggable="false" />
+        <img id="invite-cat-img" decoding="async" fetchpriority="high" alt="摸摸鱼水彩猫" draggable="false" />
       </div>
       <h1 id="invite-headline">你的工位搭子喊你一起养摸摸鱼！</h1>
       <p id="desc">在彼此电脑桌面实时串门捣蛋、递冰美式续命，还能去百宝箱领旅行小背包收水彩明信片，支持 Mac 与 Windows。</p>
       <div class="gift-pill">
-        <img id="gift-hp-img" alt="" draggable="false" />
+        <img id="gift-hp-img" decoding="async" alt="" draggable="false" />
         <span>互加搭子，双方立刻解锁「工位降噪头戴耳机」</span>
       </div>
       <div class="mobile-miniapp hidden" id="mobile-miniapp-tip">
@@ -197,8 +197,8 @@
       </div>
       <div class="status" id="status"></div>
       <div class="dl-row">
-        <a class="dl-mini" id="dl-invite-mac" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.4_macos.dmg" download>下载 macOS 版（v0.6.4）</a>
-        <a class="dl-mini" id="dl-invite-win" href="https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.4_windows_x64.zip" download>下载 Windows 版（v0.6.4）</a>
+        <a class="dl-mini" id="dl-invite-mac" href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.4_macos.dmg" download>下载 macOS 版（v0.6.4）</a>
+        <a class="dl-mini" id="dl-invite-win" href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.4_windows_x64.zip" download>下载 Windows 版（v0.6.4）</a>
       </div>
     </main>
     <script type="module" src="../../src/inviteMain.ts"></script>

@@ -346,6 +346,10 @@ h1 span {
 #relay:not([hidden]) + .eyebrow {
   visibility: hidden;
 }
+#print:not([src]),
+#relay[hidden] img {
+  display: none;
+}
 #relay img {
   width: 44px;
 }
@@ -407,6 +411,9 @@ h1 span {
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+}
+#pet:not(.live) {
+  background: center / contain no-repeat url('./idle/hero.webp?inline');
 }
 #pet {
   filter: drop-shadow(1.6px 0 #473345) drop-shadow(-1.6px 0 #473345) drop-shadow(0 1.6px #473345)

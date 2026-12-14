@@ -18,10 +18,11 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const outDir = '/tmp/momoyu-growth-evidence';
+const outDir = path.join(repoRoot, '.cache', 'growth-evidence');
 const asoDir = path.join(repoRoot, 'store-assets', 'aso-v061');
 fs.mkdirSync(outDir, { recursive: true });
-fs.mkdirSync(asoDir, { recursive: true });
+const toolsOnly = process.argv.includes('--web-tools-only');
+if (!toolsOnly) fs.mkdirSync(asoDir, { recursive: true });
 
 const pwModPath = '/Users/zhongshuai/Documents/ChatGPT/zimt/personal-qa/node_modules/playwright-core/index.mjs';
 const { chromium } = await import(pathToFileURL(pwModPath).href);
@@ -313,17 +314,20 @@ async function generateLargeTestJpeg(page, width = 1600, height = 1200) {
 
 const landingSrv = await startStaticServer(path.join(repoRoot, 'dist-landing'));
 const appSrv = await startStaticServer(path.join(repoRoot, 'dist'));
-const browser = await chromium.launch({ executablePath: findChrome(), headless: true });
+const browser = await chromium.launch({
+  executablePath: findChrome(), headless: true,
+  args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+});
 
 const report = { checks: {}, files: {} };
 
-try {
+async function verifyGrowth() {
   // ═══════════════════════════════════════════════════════════════════════════
   // 1. 官网免安装网页版工具漏斗 (/tools/) 1440x900 & 390x844 + 真实 200KB + 真实断网发票 4合1
   // ═══════════════════════════════════════════════════════════════════════════
   const ctxTools = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const pageTools = await ctxTools.newPage();
-  const toolUrl = `http://127.0.0.1:${landingSrv.port}/tools/`;
+  const toolUrl = `http://127.0.0.1:${landingSrv.port}/tools/?tool=image`;
   await pageTools.goto(toolUrl, { waitUntil: 'networkidle' });
   await pageTools.waitForTimeout(450);
 
@@ -352,7 +356,7 @@ try {
 
   // REAL OFFLINE MODE -> verify badge flips to 已断网 · 照常可用 + PDF 发票 4合1 succeeds offline!
   // Pre-warm lazy PDF chunk BEFORE cutting network (just like a user who already opened the PDF tab before unplugging Wi-Fi)
-  await pageTools.locator('#tw-tab-pdf').click();
+  await pageTools.locator('[data-sub-tool="pdf"]').click();
   await pageTools.waitForTimeout(350);
   const invPaths = [];
   for (let i = 1; i <= 4; i += 1) {
@@ -410,6 +414,8 @@ try {
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
+  console.log('[PASS] web tools', JSON.stringify(report.checks.webToolsFunnel));
+  if (toolsOnly) return;
   // 2. 两张真实 900x1200 导出 PNG + Apple Vision 真二维码解码 + 伴侣面板 344x576
   // ═══════════════════════════════════════════════════════════════════════════
   const ctxPanel = await browser.newContext({ viewport: { width: 344, height: 576 }, deviceScaleFactor: 2 });
@@ -772,14 +778,14 @@ try {
   const pageDual = await ctxDual.newPage();
   await pageDual.goto(`http://127.0.0.1:${landingSrv.port}/`, { waitUntil: 'networkidle' });
   await pageDual.waitForTimeout(450);
-  await pageDual.locator('#btn-demo-visit').click();
+  await pageDual.locator('#visit').click();
   await pageDual.waitForTimeout(650);
   await pageDual.evaluate(() => {
-    const bubbleText = document.querySelector('#friend-interaction-bubble .fib-text');
+    const bubbleText = document.querySelector('#bubble');
     if (bubbleText) bubbleText.textContent = '软糯小云的三花猫钻上来抢拍键盘啦！';
   });
   await pageDual.waitForTimeout(100);
-  await pageDual.locator('#web-pet-stage').screenshot({ path: path.join(outDir, '_aso-dual-stage.png') });
+  await pageDual.locator('#studio').screenshot({ path: path.join(outDir, '_aso-dual-stage.png') });
   await ctxDual.close();
 
   const imgToDataUrl = (fp) => `data:image/png;base64,${fs.readFileSync(fp).toString('base64')}`;
@@ -928,6 +934,10 @@ try {
   const reportPath = path.join(outDir, 'e2e-verification-report.json');
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report, null, 2));
+}
+
+try {
+  await verifyGrowth();
 } finally {
   await browser.close();
   landingSrv.server.close();

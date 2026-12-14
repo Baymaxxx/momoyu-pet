@@ -32,6 +32,15 @@ function fixture(t) {
   return { tmp, dist, write, run, read, canary, stable, archive };
 }
 
+test('国内主源的签名归档以同文件上海源兜底', t => {
+  const f = fixture(t);
+  f.run('--bundle-version', version, '--primary', 'momoyu-cn');
+  const payload = f.read();
+  const name = path.basename(f.archive());
+  assert.equal(payload.tarGzUrl, 'https://momoyu.dianmm.site/hot-update/' + name);
+  assert.deepEqual(payload.fallbackUrls, ['https://www.dianmm.site/momoyu/hot-update/' + name]);
+});
+
 test('缺失入口、嵌套动态导入、重导出、worker 或 CSS 引用时阻断签发', t => {
   const f = fixture(t);
   for (const bad of [

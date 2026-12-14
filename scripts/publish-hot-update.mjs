@@ -6,7 +6,7 @@
  *   # Layer A（纯数据内容包 + 百宝箱签名目录）
  *   node scripts/publish-hot-update.mjs --content-only
  *   # Layer B（全量自包含核心前端热修整包 — 硬禁止 --delta-baseline 裁剪）
- *   node scripts/publish-hot-update.mjs --bundle-version 0.6.3-hot.1 --min-native 0.6.2 --max-native 0.6.3 --primary edgeone
+ *   node scripts/publish-hot-update.mjs --bundle-version 0.6.4-hot.2 --min-native 0.6.2 --max-native 0.6.4 --primary momoyu-cn
  *   node scripts/publish-hot-update.mjs --promote-canary
  *   node scripts/publish-hot-update.mjs --channel stable --disable-versions 0.6.3-hot.1
  *   # Layer C（按需签名 OTA 插件包，如新增热更新玩法）
@@ -40,7 +40,7 @@ export const FORBIDDEN_DELTA_CODE_EXTS = new Set(['.html', '.htm', '.js', '.mjs'
 export function parseArgs(argv) {
   const opts = {
     channel: 'canary',
-    primary: 'edgeone',
+    primary: process.env.MOMOYU_UPDATE_PRIMARY || 'edgeone',
     promoteCanary: false,
     disabledVersions: [],
     contentOnly: false,
@@ -88,7 +88,7 @@ export function parseArgs(argv) {
     else throw new Error(`未知参数 ${a}`);
   }
   if (!['canary', 'stable'].includes(opts.channel)) throw new Error('无效 --channel');
-  if (!['edgeone', 'shanghai'].includes(opts.primary)) throw new Error('无效 --primary');
+  if (!Object.hasOwn(sources, opts.primary)) throw new Error('无效 --primary');
   if (opts.promoteCanary && argv.length !== 1) throw new Error('--promote-canary 必须单独使用');
   if (opts.contentOnly && (opts.bundleVersion || opts.disabledVersions.length)) {
     throw new Error('--content-only 不允许同时修改 Layer B');
@@ -361,6 +361,7 @@ function signEnvelope(privateKey, payloadObj) {
 }
 
 const sources = {
+  'momoyu-cn': 'https://momoyu.dianmm.site/hot-update/',
   edgeone: 'https://lingjidan.cn/hot-update/',
   shanghai: 'https://www.dianmm.site/momoyu/hot-update/',
 };
@@ -395,9 +396,10 @@ export function verifyManifest(raw, publicKey) {
   }
   if (payload.tarGzUrl) {
     const name = archiveName(payload);
-    const urls = Object.values(sources).map(base => base + name);
+    const primary = Object.keys(sources).find(key => payload.tarGzUrl === sources[key] + name);
+    const fallback = primary === 'shanghai' ? 'edgeone' : 'shanghai';
     if (!/^[a-f0-9]{128}$/i.test(payload.signatureHex) || !Array.isArray(payload.fallbackUrls) ||
-        JSON.stringify([payload.tarGzUrl, ...payload.fallbackUrls].sort()) !== JSON.stringify(urls.sort()) ||
+        !primary || payload.fallbackUrls.length !== 1 || payload.fallbackUrls[0] !== sources[fallback] + name ||
         !Number.isSafeInteger(payload.sizeBytes) || payload.sizeBytes < 1 || payload.sizeBytes > MAX_TAR_GZ_BYTES ||
         !/^[a-f0-9]{64}$/.test(payload.sha256) || payload.disabledVersions?.includes(payload.bundleVersion)) {
       throw new Error('清单下载信息不合法或已熔断');
@@ -498,7 +500,7 @@ export function publishWeb(opts, privateKey, dir = outDir, dist = path.join(repo
       minNativeVersion: opts.minNative,
       maxNativeVersion: opts.maxNative,
       tarGzUrl: sources[opts.primary] + name,
-      fallbackUrls: [sources[opts.primary === 'edgeone' ? 'shanghai' : 'edgeone'] + name],
+      fallbackUrls: [sources[opts.primary === 'shanghai' ? 'edgeone' : 'shanghai'] + name],
       sha256: digest,
       sizeBytes: bytes.length,
       signatureHex: crypto.sign(null, bytes, privateKey).toString('hex'),

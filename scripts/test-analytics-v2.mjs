@@ -232,6 +232,12 @@ test('本地 PostgreSQL 验证两种网关入口及报表 SQL', async (t) => {
   };
   const svc = await gateway.startGateway({ pool, salt, trustedProxy: true });
   try {
+    for (const origin of ['https://momoyu.dianmm.site', 'https://lingjidan.cn', 'https://momoyu.dianmm.site.invalid']) {
+      const allowed = !origin.endsWith('.invalid');
+      const response = await fetch(svc.url + '/analytics/web', { method: 'OPTIONS', headers: { origin } });
+      assert.equal(response.status, allowed ? 204 : 403);
+      assert.equal(response.headers.get('access-control-allow-origin'), allowed ? origin : null);
+    }
     for (const web of [true, false]) {
       const payload = {
         anonId: 'abcdefgh',

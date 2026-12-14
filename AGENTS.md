@@ -35,6 +35,18 @@
 # 前端类型检查与打包（确认插件产物独立分包）
 npm run build
 
+# 官网构建与冷启动预算，下载源可选 momoyu-cn（默认）、shanghai、edgeone、dl
+MOMOYU_DOWNLOAD_SOURCE=momoyu-cn npx --no-install vite build --config vite.landing.config.ts
+node scripts/test-landing-budget.mjs
+# 只改本地待发布 JSON 中已映射的 downloads/ 地址，输出文件须未创建
+MOMOYU_DOWNLOAD_SOURCE=shanghai node scripts/download-sources.mjs releases/latest.json releases/latest.staged.json
+
+# 下列浏览器验收使用 Playwright，外置安装时传 PLAYWRIGHT_MODULE 和 CHROME_BIN 绝对路径
+node scripts/bench-landing.mjs dist-landing .cache/bench
+node scripts/verify-landing-e2e.mjs
+node scripts/run-wave2-qa-web.mjs  # 需要 PATH 中的 qa-web 或 QA_WEB_BIN
+node scripts/ci-hot-update-smoke.mjs  # 测试密钥和本地回环，需 Rust
+
 # Rust 全量单元测试（含 hot_update / plugins / social）
 cd src-tauri && cargo test --lib
 

@@ -47,6 +47,7 @@ const addressLiteral = /(?:\d{1,3}\.){3}\d{1,3}|(?:[a-f\d]{0,4}:){2}/i;
 const reserved = /^(?:ip.*|raw_?ip|client_?ip|country|province|city|__proto__|constructor|prototype)$/i;
 
 const WEB_ANALYTICS_ALLOWED_ORIGINS = new Set([
+  'https://momoyu.dianmm.site',
   'https://lingjidan.cn',
   'https://www.lingjidan.cn',
   'https://www.dianmm.site',

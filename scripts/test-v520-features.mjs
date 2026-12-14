@@ -345,7 +345,9 @@ test('9-locale parity: all locales/*.json have complete non-empty knitting, ward
   }
 });
 
-test('Android KuroI18n.kt & KuroPrefs.kt: 9-locale skins_badge(8), sw_santa_hat_*, skin.naiwa & 5400s parity', () => {
+// The desktop-only distribution has no Android tree. A partial tree must still fail.
+const androidSuite = fs.existsSync(path.join(repoRoot, 'android')) ? test : test.skip;
+androidSuite('Android KuroI18n.kt & KuroPrefs.kt: 9-locale skins_badge(8), sw_santa_hat_*, skin.naiwa & 5400s parity', () => {
   const i18nKt = fs.readFileSync(
     path.join(repoRoot, 'android/app/src/main/java/com/kurocat/pet/KuroI18n.kt'),
     'utf8',
@@ -404,7 +406,9 @@ test('Static compatibility: zero Safari <15.4 / WebKitGTK 2.28 APIs in productio
     'customCharacterTypes.ts',
     'plazaSeedPresets.ts',
     'androidEntry.ts',
-    'menuMain.ts',
+    'companionMain.ts',
+    'social/clientId.ts',
+    'social/petFriendStage.ts',
     'main.ts',
     'obsMain.ts',
     'fishingDesktop.ts',
@@ -481,7 +485,7 @@ test('Static hygiene: zero 127.0.0.1:5189 fetches, zero __kc_dev_ seeds, zero dy
   assert.deepEqual(dynamicSinViolations, [], `Dynamic Math.sin(elapsed * var) detected:\n${dynamicSinViolations.join('\n')}`);
 });
 
-test('Android ProGuard rules preserve all @JavascriptInterface bridge methods', () => {
+androidSuite('Android ProGuard rules preserve all @JavascriptInterface bridge methods', () => {
   const pro = fs.readFileSync(path.join(repoRoot, 'android/app/proguard-rules.pro'), 'utf8');
   assert.match(pro, /-keep\s+class\s+com\.kurocat\.pet\.\*\*\s*\{\s*\*\s*;\s*\}/);
   assert.match(pro, /-keepattributes\s+\*Annotation\*/);

@@ -1,3 +1,4 @@
+import { newClientId } from './clientId';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { applyPetInteraction, type PetInteractionTarget } from '../petInteraction';
@@ -272,7 +273,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
         peerBreed,
         kind,
         body,
-        clientId: crypto.randomUUID(),
+        clientId: newClientId(),
       },
     }).catch(() => {});
   };

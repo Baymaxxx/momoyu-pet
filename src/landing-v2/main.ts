@@ -1,15 +1,16 @@
 import './style.css';
-import { KuroCatEngine } from '../catEngine';
-import { DEFAULT_BUILTIN_CATS } from '../catSkins';
-import { catAudio } from '../audio';
-import { GuestCatStage } from '../social/guestCatStage';
-import { playWarmAtelierSound } from '../social/progression';
+import type { KuroCatEngine } from '../catEngine';
+import type { GuestCatStage } from '../social/guestCatStage';
+import { playWarmAtelierSound } from '../social/warmSound';
 import {
   ATELIER_CAT_ART as cats,
   ATELIER_PROP_ART as props,
   ATELIER_TOOL_ART as items,
 } from '../social/catIcons';
-import { home, makeCard, nextLevel, rank, seconds, type RecordCard } from './card';
+import { home, nextLevel, rank, seconds, type RecordCard } from './scoring';
+import ragdollThumb from './thumb/ragdoll.webp';
+import calicoThumb from './thumb/calico.webp';
+import blackThumb from './thumb/black.webp';
 import { icon } from '../landing-astra/icons';
 import { seaside } from '../landing-astra/scene';
 import {
@@ -117,13 +118,36 @@ const postcards = Object.values(
     import: 'default',
   })
 );
-const art = (src: string) => '<img loading="lazy" alt="" src="' + src + '">';
-document.querySelector('.pals')!.innerHTML = art(cats.calico) + art(props.coffee) + art(cats.black);
-document.querySelector('.helper')!.innerHTML = art(items.lamp) + art(cats.ragdoll) + art(props.fish);
+// Native lazy loading can fetch 1,250+ px ahead, including both large postcards.
 const photos = document.querySelector('.photos')!;
-photos.innerHTML = art(postcards[0]) + art(postcards[1]) + art(items.backpack);
+const scenes = new Map<Element, string[]>([
+  [document.querySelector('.pals')!, [cats.calico, props.coffee, cats.black]],
+  [document.querySelector('.helper')!, [items.lamp, cats.ragdoll, props.fish]],
+  [photos, [postcards[0], postcards[1], items.backpack]],
+]);
+function mountScene(target: Element) {
+  const sources = scenes.get(target);
+  if (!sources) return;
+  for (const src of sources) {
+    const img = new Image();
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.src = src;
+    target.append(img);
+  }
+  scenes.delete(target);
+  artObserver.unobserve(target);
+}
+const artObserver = new IntersectionObserver(entries => {
+  for (const {target, isIntersecting} of entries) {
+    if (isIntersecting) mountScene(target);
+  }
+}, {rootMargin: '200px'});
+scenes.forEach((_, scene) => artObserver.observe(scene));
 let city = 1;
 on('next', () => {
+  mountScene(photos);
   city = (city + 1) % postcards.length;
   const front = photos.children[1] as HTMLImageElement;
   (photos.children[0] as HTMLImageElement).src = front.src;
@@ -140,11 +164,41 @@ on('next', () => {
 const play = el('play'),
   actor = el('actor'),
   pet = el<HTMLCanvasElement>('pet');
-const engine = new KuroCatEngine(pet, { embedded: false });
-engine.setKeyboardConfig('65', 'viewer', true);
-engine.setRenderScale(1.23);
-engine.showKeyBubbles = false;
-catAudio.setMuted(true);
+// The idle canvas uses two frames of the same renderer. Scoring and the
+// five-second clock run synchronously even while the interactive engine loads.
+type Live = typeof import('./liveCat');
+let live: Live | undefined;
+let engine: KuroCatEngine | undefined;
+let loading: Promise<void> | undefined;
+function syncVisibility() {
+  if (visible && !hidden && !document.hidden) engine?.start();
+  else engine?.stop();
+}
+function wake() {
+  if (engine || loading) return;
+  loading = import('./liveCat').then(mod => {
+    live = mod;
+    live.catAudio.setMuted(!sound);
+    engine = live.createCat(pet, 'viewer');
+    if (active) live.setBreed(engine, breeds[active][0]);
+    if (theme) updateKeyboard();
+    if (glasses) engine.setSunglassesVisible(true);
+    if (feeding) feed();
+    syncVisibility();
+    if (lastKey && !hidden) tap(lastKey);
+    if (pendingTap && !hidden && !deadline) engine.onCatTapAtClientPoint(...pendingTap);
+    if (cursor) follow(cursor);
+  }).catch(() => {
+    loading = undefined;
+    say('小猫正在打盹，再点一下试试');
+  });
+}
+let lastKey = 0;
+let pendingTap: [number, number] | undefined;
+let cursor: PointerEvent | undefined;
+play.addEventListener('pointerdown', wake, {capture:true});
+play.addEventListener('click', wake, {capture:true});
+document.addEventListener('visibilitychange', syncVisibility);
 let sound = false;
 let hidden = false;
 let feeding = false;
@@ -234,16 +288,17 @@ function chime(type: 'unlock' | 'boop' | 'bell' = 'boop') {
 function choose(i: number) {
   active = i;
   const [id, name] = breeds[i];
-  engine.setCatAppearance(id, DEFAULT_BUILTIN_CATS.find((c) => c.id === id)!);
+  if (engine) live!.setBreed(engine, id);
   el('breeds')
     .querySelectorAll('button')
     .forEach((btn, index) => btn.setAttribute('aria-pressed', String(i === index)));
   if (hidden) conceal(false);
   if (i || total) say(name + '，打卡上班！');
 }
+const thumbs = [ragdollThumb, calicoThumb, blackThumb];
 breeds.forEach(([id, name], i) => {
   const button = document.createElement('button');
-  button.innerHTML = '<img src="' + cats[id] + '" alt="' + name + '">';
+  button.innerHTML = '<img decoding="async" src="' + thumbs[i] + '" alt="' + name + '">';
   button.title = name;
   button.onclick = () => {
     choose(i);
@@ -252,12 +307,10 @@ breeds.forEach(([id, name], i) => {
   el('breeds').append(button);
 });
 choose(0);
-engine.start();
 let visible = true;
 new IntersectionObserver(([entry]) => {
   visible = entry.isIntersecting;
-  if (visible && !hidden) engine.start();
-  else engine.stop();
+  syncVisibility();
 }).observe(play);
 const stageObserver = new ResizeObserver(() => {
   const scale = play.clientWidth < 760 ? 2.35 : 3;
@@ -271,13 +324,13 @@ const stageObserver = new ResizeObserver(() => {
     unit(top),
     unit(top - (play.clientWidth < 760 ? 72 : 84))
   );
-  engine.resize();
+  engine?.resize();
 });
 stageObserver.observe(play);
 stageObserver.observe(actor);
-window.visualViewport?.addEventListener('resize', () => engine.resize());
-window.addEventListener('orientationchange', () => requestAnimationFrame(() => engine.resize()));
-window.addEventListener('pageshow', () => requestAnimationFrame(() => engine.resize()));
+window.visualViewport?.addEventListener('resize', () => engine?.resize());
+window.addEventListener('orientationchange', () => requestAnimationFrame(() => engine?.resize()));
+window.addEventListener('pageshow', () => requestAnimationFrame(() => engine?.resize()));
 
 // Mobile anti-zoom defense-in-depth (WeChat / iOS WKWebView):
 // blocks pinch & rapid double-tap zoom without interrupting normal 1-finger vertical scrolling.
@@ -348,22 +401,28 @@ play.addEventListener('dblclick', (e) => e.preventDefault());
 
 const releases = new Map<number, number>();
 function tap(vk: number) {
+  if (!engine) {
+    lastKey = vk;
+    wake();
+    return;
+  }
   engine.onKeyDown(vk, false, true);
-  if (sound) catAudio.playKeyDown(vk);
+  if (sound) live?.catAudio.playKeyDown(vk);
   clearTimeout(releases.get(vk));
   releases.set(
     vk,
     window.setTimeout(() => {
-      engine.onKeyUp(vk);
-      if (sound) catAudio.playKeyUp(vk);
+      engine?.onKeyUp(vk);
+      if (sound) live?.catAudio.playKeyUp(vk);
     }, 86)
   );
 }
-const guest = new GuestCatStage(el('guest'), {
-  onKeySlap: tap,
-  onHostReaction: (reaction) =>
-    reaction === 'cross' ? engine.triggerCrossDemo() : engine.triggerHappyDemo(1600),
-});
+let guest: GuestCatStage | undefined;
+let visitId = 0;
+function clearVisit() {
+  visitId++;
+  guest?.clear();
+}
 function counter() {
   el('score').textContent = String(deadline ? points : total).padStart(3, '0');
 }
@@ -397,6 +456,13 @@ function hit(vk: number) {
 }
 window.addEventListener('pointermove', (e) => {
   if (hidden || dialog.open || !visible) return;
+  if (!engine) {
+    cursor = e;
+    wake();
+  } else follow(e);
+});
+function follow(e: PointerEvent) {
+  if (!engine || hidden || !visible) return;
   const rect = pet.getBoundingClientRect();
   engine.onGlobalMouseMove(e.clientX / innerWidth, e.clientY / innerHeight);
   engine.onWindowCursor(
@@ -404,19 +470,20 @@ window.addEventListener('pointermove', (e) => {
     (e.clientY - rect.top) / rect.height,
     engine.hitTestCatZoneAtClientPoint(e.clientX, e.clientY) !== null
   );
-  guest.onPointerClientMove(e.clientX, e.clientY);
-});
+  guest?.onPointerClientMove(e.clientX, e.clientY);
+}
 actor.onpointerdown = (e) => {
   if (hidden || e.button !== 0) return;
   const x = e.clientX,
     y = e.clientY;
-  if (guest.tryHandleClientClick(x, y).hit) {
+  if (guest?.tryHandleClientClick(x, y).hit) {
     say('成功拍飞！工位保住了');
     chime();
     return;
   }
-  if (!deadline) engine.onCatTapAtClientPoint(x, y);
-  hit(engine.hitTestKeyAtClientPoint(x, y)?.vkCodes[0] ?? (total % 2 ? 70 : 74));
+  if (!deadline && engine) engine.onCatTapAtClientPoint(x, y);
+  else if (!deadline) pendingTap = [x, y];
+  hit(engine?.hitTestKeyAtClientPoint(x, y)?.vkCodes[0] ?? (total % 2 ? 70 : 74));
 };
 window.addEventListener('keydown', (e) => {
   if (
@@ -445,7 +512,7 @@ window.addEventListener('keydown', (e) => {
   if (!e.repeat) hit(e.keyCode || 32);
 });
 function stopFood() {
-  if (feeding) engine.stopTreatMode();
+  if (feeding) engine?.stopTreatMode();
   feeding = false;
   el('food').setAttribute('aria-pressed', 'false');
 }
@@ -453,13 +520,13 @@ function conceal(value: boolean) {
   hidden = value;
   play.classList.toggle('away', hidden);
   if (hidden) {
-    guest.clear();
+    clearVisit();
     stopFood();
     if (deadline) cancelRound();
-    engine.stop();
+    engine?.stop();
   } else {
-    engine.resize();
-    engine.start();
+    engine?.resize();
+    syncVisibility();
     say('呼，好险！');
   }
   el('back').hidden = !value;
@@ -471,15 +538,30 @@ on('back', () => conceal(false));
 on('try', () => conceal(true));
 on('audio', () => {
   sound = !sound;
-  catAudio.setMuted(!sound);
+  live?.catAudio.setMuted(!sound);
   el('audio').setAttribute('aria-pressed', String(sound));
   el('audio').innerHTML = '<i>' + icon(sound ? 'sound' : 'mute') + '</i>';
   chime();
 });
-on('visit', () => {
+on('visit', async () => {
   if (hidden) conceal(false);
   stopFood();
-  guest.clear();
+  clearVisit();
+  if (!guest) {
+    const request = visitId;
+    try {
+      const mod = await import('../social/guestCatStage');
+      if (request !== visitId) return;
+      guest = new mod.GuestCatStage(el('guest'), {
+        onKeySlap: tap,
+        onHostReaction: reaction => reaction === 'cross'
+          ? engine?.triggerCrossDemo() : engine?.triggerHappyDemo(1600),
+      });
+    } catch {
+      say('搭子还在路上，再试一次');
+      return;
+    }
+  }
   guest.enqueueVisit({
     kind: 'mischief',
     sender: '工位搭子',
@@ -489,6 +571,10 @@ on('visit', () => {
   say('点来抢键盘的搭子，拍飞它！', 4000);
   chime('bell');
 });
+function feed() {
+  engine?.startTreatMode('tuna');
+  engine?.setTreatAutoDemo(true);
+}
 on('food', () => {
   if (hidden) conceal(false);
   if (feeding) {
@@ -497,25 +583,27 @@ on('food', () => {
     return;
   }
   feeding = true;
-  engine.startTreatMode('tuna');
-  engine.setTreatAutoDemo(true);
+  feed();
   el('food').setAttribute('aria-pressed', 'true');
   say('金枪鱼味的！再点收起');
 });
 on('shades', () => {
   if (hidden) conceal(false);
   glasses = !glasses;
-  engine.setSunglassesVisible(glasses);
+  engine?.setSunglassesVisible(glasses);
   el('shades').setAttribute('aria-pressed', String(glasses));
   el('shades').lastChild!.textContent = glasses ? '摘墨镜' : '戴墨镜';
   chime();
 });
+function updateKeyboard() {
+  const modes = ['white', 'matcha', 'dark'] as const;
+  engine?.setKeyboardConfig('65', 'viewer', theme !== 2);
+  engine?.setMechanical65Theme(modes[theme]);
+}
 on('board', () => {
   if (hidden) conceal(false);
-  const modes = ['white', 'matcha', 'dark'] as const;
   theme = (theme + 1) % 3;
-  engine.setKeyboardConfig('65', 'viewer', theme !== 2);
-  engine.setMechanical65Theme(modes[theme]);
+  updateKeyboard();
   say(['奶油白', '抹茶拿铁', '胡桃黑'][theme] + '键盘！');
   chime();
 });
@@ -554,7 +642,7 @@ function start() {
   }
   if (hidden) conceal(false);
   stopFood();
-  guest.clear();
+  clearVisit();
   play.scrollIntoView({ block: 'start', behavior: 'instant' });
   relay.hidden = true;
   points = 0;
@@ -580,6 +668,7 @@ dialog.onclick = (e) => {
   if (e.target === dialog) dialog.close();
 };
 let record: RecordCard;
+let makeCard: typeof import('./card').makeCard;
 const getName = () => clean(nickname.value, nickname.maxLength) || '匿名打工人';
 const getQuote = () => clean(quote.value, quote.maxLength) || quotes[0];
 function draw() {
@@ -588,7 +677,12 @@ function draw() {
   el<HTMLAnchorElement>('save').href = url;
 }
 async function showCard(timed: boolean) {
-  const portraits = Array.from(el('breeds').querySelectorAll('img'));
+  // Export uses the original 512px portraits, never the switcher thumbnails.
+  const portraits = breeds.map(([id]) => {
+    const img = new Image();
+    img.src = cats[id];
+    return img;
+  });
   portraits.unshift(...portraits.splice(active, 1));
   const [id, breed] = breeds[active];
   record = { timed, score: timed ? points : total, id, breed, portraits };
@@ -597,7 +691,13 @@ async function showCard(timed: boolean) {
     el('summary').textContent +=
       ' · ' + (points > target ? '赢啦！' : points === target ? '平手！' : '差 ' + (target - points) + ' 爪');
   el('again').textContent = timed ? '再来一局 ↻' : `挑战 ${seconds} 秒手速 →`;
-  await Promise.all(portraits.map((img) => img.decode()));
+  try {
+    const [mod] = await Promise.all([import('./card'), ...portraits.map(img => img.decode())]);
+    makeCard = mod.makeCard;
+  } catch {
+    say('工牌还没加载好，请再试一次');
+    return;
+  }
   draw();
   dialog.showModal();
   dialog.scrollTop = 0;

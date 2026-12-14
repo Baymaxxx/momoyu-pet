@@ -1,3 +1,4 @@
+import { downloadBase } from './scripts/download-sources.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
@@ -18,9 +19,12 @@ function copyDirRecursive(src: string, dst: string): void {
 
 function mirrorOfflinePluginRuntimes(): Plugin {
   const srcPluginsDir = path.resolve(__dirname, 'public/plugins');
-  const outPluginsDir = path.resolve(__dirname, 'dist-landing/plugins');
+  let outPluginsDir: string;
   return {
     name: 'momoyu-mirror-offline-plugin-runtimes',
+    configResolved(config) {
+      outPluginsDir = path.resolve(config.root, config.build.outDir, 'plugins');
+    },
     configureServer(server) {
       server.middlewares.use('/plugins', (req, res, next) => {
         const clean = (req.url || '/').split('?')[0].replace(/^\/+/, '');
@@ -46,14 +50,40 @@ function mirrorOfflinePluginRuntimes(): Plugin {
   };
 }
 
+const downloads = downloadBase();
+function landingHtml(): Plugin {
+  return {
+    name: 'momoyu-landing-html',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        html = html.replaceAll('%MOMOYU_DOWNLOAD_BASE%', downloads);
+        // The shared tools UI changes tabs in-place. Direct deep links
+        // should also paint without waiting for a second stylesheet RTT.
+        if (!ctx.bundle || (ctx.path !== '/index.html' && !ctx.path.startsWith('/tools/'))) return html;
+        return html.replace(/<link rel="stylesheet"[^>]+href="([^"]+)"[^>]*>/g, (tag, href) => {
+          const file = path.posix.join(path.posix.dirname(ctx.path), href).slice(1);
+          const css = ctx.bundle?.[file];
+          if (css?.type !== 'asset' || typeof css.source !== 'string') return tag;
+          const dir = href.slice(0, href.lastIndexOf('/') + 1);
+          return '<style>' + css.source.replace(/url\((['"]?)\.\//g, 'url($1' + dir) + '</style>';
+        });
+      },
+    },
+  };
+}
+
 export default defineConfig({
+  define: { __MOMOYU_DOWNLOAD_BASE__: JSON.stringify(downloads) },
   base: './',
   root: path.resolve(__dirname, 'momoyu-web'),
   publicDir: false,
-  plugins: [mirrorOfflinePluginRuntimes()],
+  plugins: [mirrorOfflinePluginRuntimes(), landingHtml()],
   build: {
     outDir: path.resolve(__dirname, 'dist-landing'),
     emptyOutDir: true,
+    assetsInlineLimit: 0,
+    modulePreload: { polyfill: false },
     target: ['safari14', 'chrome90'],
     rollupOptions: {
       input: {
