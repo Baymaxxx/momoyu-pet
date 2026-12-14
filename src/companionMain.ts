@@ -1,4 +1,7 @@
 import { DEFAULT_PET_SCALE, scaleToSliderPct, sliderPctToScale } from './petScale';
+import { updateResult, watchErrors, workshopAction } from './analytics/clientSignals';
+watchErrors();
+let scaleReport: number | undefined;
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -564,7 +567,10 @@ function createPluginHost(pluginId: string): MomoyuPluginHost {
       },
       setPresence: (presence) => publishCatPresence(presence),
       setDesktopMail: (mail) => publishDesktopMail(mail),
-      showToast: (msg, isError = false) => showToast(msg, isError),
+      showToast: (msg, isError = false) => {
+        if (!isError) workshopAction(pluginId, msg);
+        showToast(msg, isError);
+      },
       showDesktopNotice: async (text, durationMs = 4800) => {
         try {
           await emit(PLUGIN_DESKTOP_NOTICE_EVENT, { text, durationMs });
@@ -2541,6 +2547,8 @@ function renderSettingsView(): void {
     }, 90);
   });
   const commitScale = (pct: number) => {
+    window.clearTimeout(scaleReport);
+    scaleReport = window.setTimeout(() => trackEvent('pet_scale_change', { scalePct: Math.round(pct) }), 500);
     if (scaleInputTimer !== null) {
       window.clearTimeout(scaleInputTimer);
       scaleInputTimer = null;
@@ -3312,7 +3320,7 @@ async function triggerManualUpdateAction(): Promise<void> {
     updateBusyMode = 'applying';
     refreshUpdateViews();
     try {
-      const applied = await applyHotUpdateNow();
+      const applied = await applyHotUpdateNow(hotStatus?.stagedWebVersion);
       if (applied) {
         hotStatus = applied;
         updateFeedback = {
@@ -3360,11 +3368,13 @@ async function triggerManualUpdateAction(): Promise<void> {
     let hotError: string | null = null;
     if (hotSettled.status === 'fulfilled' && hotSettled.value) {
       hotStatus = hotSettled.value;
+      if (hotStatus.lastError) updateResult(hotStatus.stagedWebVersion, hotStatus.lastError, 'check');
       if (hotSettled.value.nativeVersion) {
         appVersion = cleanVersionString(hotSettled.value.nativeVersion, appVersion);
       }
     } else if (hotSettled.status === 'rejected') {
       hotError = String(hotSettled.reason || '检查内容更新失败');
+      updateResult(hotStatus?.stagedWebVersion, hotError, 'check');
     }
 
     let nativeError: string | null = null;

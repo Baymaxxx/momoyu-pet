@@ -16,6 +16,8 @@ import {
   classifyDownloadTarget,
   initWebAnalytics,
   trackBadgeShare,
+  startChallenge,
+  trackWebEvent,
   trackDownloadClick,
 } from '../analytics/webAnalytics';
 
@@ -558,6 +560,7 @@ function start() {
   points = 0;
   updatePace();
   deadline = performance.now() + seconds * 1000;
+  startChallenge(seconds);
   play.classList.add('racing');
   timer.hidden = false;
   timer.querySelector('span')!.textContent = '0';
@@ -628,11 +631,11 @@ async function copy(value: string) {
   toastTimer = window.setTimeout(() => (toast.textContent = ''), 2000);
 }
 on('copyUrl', () => {
-  trackDownloadClick('copy_url_mobile', 'footer');
+  trackWebEvent('web_mobile_copy_link', { placement: 'footer' });
   void copy(home);
 });
 on('quickCopy', () => {
-  trackDownloadClick('copy_url_mobile', 'hero');
+  trackWebEvent('web_mobile_copy_link', { placement: 'hero' });
   void copy(home);
 });
 el<HTMLAnchorElement>('save').addEventListener('click', () => {

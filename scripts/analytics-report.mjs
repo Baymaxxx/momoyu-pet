@@ -31,11 +31,20 @@ for (let i = 0; i < rawArgs.length; i += 1) {
   }
 }
 
-const days = Math.max(1, Math.min(90, Number.isFinite(parsedDays) ? parsedDays : 7));
+const days = Math.max(1, Math.min(90, Number.isFinite(parsedDays) ? Math.floor(parsedDays) : 7));
 const smokePredicate = includeSmoke
   ? 'TRUE'
   : `NOT (coalesce(props->>'utm_source', '') = 'smoke_test' OR coalesce(props->>'smoke', '') = 'true')`;
 
+// Expressions are constants below. No CLI input becomes a SQL identifier.
+function top(source, field, filter = 'TRUE') {
+  return `(SELECT coalesce(jsonb_object_agg(label, n),'{}'::jsonb) FROM (
+    SELECT left(${field},80) label, count(*) n FROM ${source}
+    WHERE (${filter}) AND nullif(${field},'') IS NOT NULL GROUP BY 1 ORDER BY 2 DESC,1 LIMIT 15
+  ) ranked)`;
+}
+const webTop = (key) => top('web_ev', `props->>'${key}'`, "event_name='web_pv'");
+const deskTop = (event, field) => top('desk_ev', field, `event_name='${event}'`);
 const sql = `
 WITH raw_recent AS (
   SELECT * FROM public.analytics_events
@@ -53,6 +62,27 @@ desk_ev AS (
   SELECT * FROM recent
   WHERE NOT (platform IN ('web', 'web_desktop', 'web_mobile') OR event_name LIKE 'web_%')
 ),
+first_seen AS (
+  SELECT anon_id, min(created_at) AS first_at,
+    (min(created_at) AT TIME ZONE 'Asia/Shanghai')::date first_day
+  FROM public.analytics_events
+  WHERE platform NOT IN ('web','web_desktop','web_mobile') AND event_name NOT LIKE 'web_%'
+    AND ${smokePredicate} GROUP BY 1
+),
+device_days AS (
+  SELECT DISTINCT anon_id, (created_at AT TIME ZONE 'Asia/Shanghai')::date AS day
+  FROM public.analytics_events
+  WHERE platform NOT IN ('web','web_desktop','web_mobile') AND event_name NOT LIKE 'web_%'
+    AND ${smokePredicate} AND created_at >= now() - interval '${days + 1} days'
+),
+retention AS (
+  SELECT 'd'||lag_days AS metric, count(f.anon_id) AS eligible, count(d.anon_id) AS returned
+  FROM (VALUES (1),(7)) l(lag_days)
+  LEFT JOIN first_seen f ON f.first_day + lag_days
+    BETWEEN (now() AT TIME ZONE 'Asia/Shanghai')::date - ${Math.floor(days)}
+        AND (now() AT TIME ZONE 'Asia/Shanghai')::date - 1
+  LEFT JOIN device_days d ON d.anon_id=f.anon_id AND d.day=f.first_day + lag_days GROUP BY 1
+),
 web_uv_base AS (
   SELECT
     (SELECT count(*)::int FROM web_ev WHERE event_name = 'web_pv') AS pv,
@@ -69,6 +99,16 @@ SELECT jsonb_pretty(jsonb_build_object(
     WHERE coalesce(props->>'utm_source', '') = 'smoke_test' OR coalesce(props->>'smoke', '') = 'true'
   ),
   'webFunnel', jsonb_build_object(
+    'country', ${webTop('country')}, 'province', ${webTop('province')}, 'city', ${webTop('city')},
+    'os', ${webTop('os')}, 'browser', ${webTop('browser')}, 'referrerHost', ${webTop('referrer_host')},
+    'network', (SELECT jsonb_build_object('uniqueIps', count(distinct props->>'ip_hash'),
+      'uvPerIp', round(count(distinct anon_id)::numeric/nullif(count(distinct props->>'ip_hash'),0),2))
+      FROM web_ev WHERE props->>'ip_hash' ~ '^[a-f0-9]{12}$'),
+    'engage', (SELECT jsonb_build_object('samples',count(*),
+      'avgDwellSec',round(avg(case when props->>'dwell_sec' ~ '^[0-9]{1,4}$' then least(1800,(props->>'dwell_sec')::int) end),1),
+      'avgScrollPct',round(avg(case when props->>'max_scroll_pct' ~ '^[0-9]{1,3}$' then least(100,(props->>'max_scroll_pct')::int) end),1))
+      FROM web_ev WHERE event_name='web_engage'),
+    'mobileCopies', (SELECT count(*) FROM web_ev WHERE event_name='web_mobile_copy_link'),
     'totalEvents', (SELECT count(*)::int FROM web_ev),
     'pv', (SELECT pv FROM web_uv_base),
     'uv', (SELECT uv FROM web_uv_base),
@@ -147,6 +187,10 @@ SELECT jsonb_pretty(jsonb_build_object(
       ), '{}'::jsonb)
     ),
     'badgeShare', jsonb_build_object(
+      'challengeStart', (SELECT count(*) FROM web_ev WHERE event_name='web_challenge_start'),
+      'postChallengeDownloads', (SELECT count(*) FROM web_ev WHERE event_name='web_download_click'
+        AND props->>'challengeStage' IN ('challenge_done','save_card','copy_link')
+        AND props->>'target' IN ('win_exe','win_zip','mac_dmg','ms_store','github_releases')),
       'challengeVisit', (SELECT count(*)::int FROM web_ev WHERE event_name = 'web_badge_share' AND props->>'action' = 'challenge_visit'),
       'challengeDone', (SELECT count(*)::int FROM web_ev WHERE event_name = 'web_badge_share' AND props->>'action' = 'challenge_done'),
       'saveCard', (SELECT count(*)::int FROM web_ev WHERE event_name = 'web_badge_share' AND props->>'action' = 'save_card'),
@@ -155,6 +199,27 @@ SELECT jsonb_pretty(jsonb_build_object(
     )
   ),
   'desktopFunnel', jsonb_build_object(
+    'devices', (SELECT jsonb_build_object(
+      'new',count(*) FILTER (WHERE first_at >= now()-interval '${days} days'),
+      'returning',count(*) FILTER (WHERE first_at < now()-interval '${days} days'))
+      FROM first_seen JOIN (SELECT DISTINCT anon_id FROM desk_ev) a USING(anon_id)),
+    'retention', (SELECT jsonb_object_agg(metric,jsonb_build_object('eligible',eligible,'returned',returned,
+      'ratePct',round(100.0*returned/nullif(eligible,0),1))) FROM retention),
+    'online', ${deskTop('app_heartbeat', "props->>'online'")},
+    'petCounts', ${deskTop('app_heartbeat', "props->>'pets'")},
+    'keys', ${deskTop('app_heartbeat', "props->>'keys'")},
+    'breeds', ${deskTop('cat_breed_switch', "props->>'to'")},
+    'scales', ${deskTop('pet_scale_change', "props->>'scalePct'")},
+    'actions', ${deskTop('plugin_action', "(props->>'pluginId') || '/' || (props->>'action')")},
+    'updateFailures', ${deskTop('hot_update_apply_fail', "(props->>'targetVersion') || '/' || (props->>'reason')")},
+    'updateSuccesses', ${deskTop('hot_update_apply_ok', "props->>'targetVersion'")},
+    'errors', ${deskTop('client_js_error', "props->>'name'")},
+    'signals', (SELECT jsonb_build_object(
+      'heartbeats',count(*) FILTER (WHERE event_name='app_heartbeat'),
+      'workshopUses',count(*) FILTER (WHERE event_name='plugin_action'),
+      'applyOk',count(*) FILTER (WHERE event_name='hot_update_apply_ok'),
+      'applyFail',count(*) FILTER (WHERE event_name='hot_update_apply_fail'),
+      'jsErrors',count(*) FILTER (WHERE event_name='client_js_error')) FROM desk_ev),
     'totalEvents', (SELECT count(*)::int FROM desk_ev),
     'activeDevices', (SELECT count(distinct anon_id)::int FROM desk_ev),
     'byPlatform', coalesce((
@@ -217,66 +282,70 @@ SELECT jsonb_pretty(jsonb_build_object(
 ));
 `;
 
-const out = execFileSync(
-  'ssh',
-  ['jiandian', 'docker exec -i black-cat-pet-db-1 psql -U postgres -d pet_social -At'],
-  { input: sql, encoding: 'utf8', timeout: 20000 },
-).trim();
+function runReport() {
+  if (rawArgs.includes('--sql')) return console.log(sql);
+  const out = execFileSync(
+    'ssh',
+    ['jiandian', 'docker exec -i black-cat-pet-db-1 psql -X -v ON_ERROR_STOP=1 -U postgres -d pet_social -At'],
+    { input: sql, encoding: 'utf8', timeout: 20000 },
+  ).trim();
 
-if (jsonOnly) {
+  const data = JSON.parse(out);
+  if (jsonOnly) return console.log(out);
+
+  const wf = data.webFunnel || {};
+  const df = data.desktopFunnel || {};
+  const dl = wf.downloads || {};
+  const bs = wf.badgeShare || {};
+  const toolTotalUses = (wf.byTool || []).reduce((acc, item) => acc + (item.total || 0), 0);
+
+  console.log(`=== 摸摸鱼 Momoyu 产品漏斗报告（近 ${data.windowDays} 天 · ${data.generatedAt}）===`);
+  console.log(
+    `[过滤口径] ${data.excludeSmoke ? '已默认剔除 utm_source=smoke_test' : '包含冒烟测试数据'}（窗口内冒烟记录：${data.smokeFilteredEvents || 0} 条）`,
+  );
+  console.log('');
+  console.log('【一、官网漏斗】');
+  console.log('地域与终端', wf.country, wf.province, wf.city, wf.os, wf.browser, wf.referrerHost);
+  console.log('网络与停留', wf.network, wf.engage, '手机复制', wf.mobileCopies, '挑战', bs);
+  console.log(
+    `- 总浏览 PV: ${wf.pv || 0} | 独立访客 UV: ${wf.uv || 0} | 下载点击: ${dl.totalClicks || 0}（${dl.uniqueClickers || 0} 人，转化率 ${dl.conversionRatePct || 0}%）`,
+  );
+  console.log(
+    `- 工坊使用总次数: ${toolTotalUses} | 工牌裂变: 接力访问 ${bs.challengeVisit || 0} / 完赛 ${bs.challengeDone || 0} / 存卡 ${bs.saveCard || 0} / 复制战绩 ${bs.copyLink || 0}`,
+  );
+  if ((wf.byPage || []).length) {
+    console.log(
+      `- Top 页面: ${(wf.byPage || [])
+        .slice(0, 6)
+        .map((x) => `${x.path}(PV ${x.pv}/UV ${x.uv})`)
+        .join(' · ')}`,
+    );
+  }
+  if ((wf.byUtmSource || []).length) {
+    console.log(
+      `- 渠道来源: ${(wf.byUtmSource || [])
+        .slice(0, 6)
+        .map((x) => `${x.source}(UV ${x.uv}/PV ${x.pv})`)
+        .join(' · ')}`,
+    );
+  }
+  if ((wf.byTool || []).length) {
+    console.log(
+      `- 工坊排行: ${(wf.byTool || [])
+        .slice(0, 8)
+        .map((x) => `${x.toolId}(${x.total}次/${x.users}人)`)
+        .join(' · ')}`,
+    );
+  }
+  console.log('');
+  console.log('【二、桌面端漏斗】');
+  console.log('设备与留存', df.devices, df.retention, '行为与异常', df.signals);
+  console.log(
+    `- 活跃设备: ${df.activeDevices || 0} | 总事件: ${df.totalEvents || 0} | 平台分布: ${JSON.stringify(df.byPlatform || {})}`,
+  );
+  console.log(`- 客户端版本分布(设备): ${JSON.stringify(df.byAppVersion || {})}`);
+  console.log('');
+  console.log('--- JSON 明细 ---');
   console.log(out);
-  process.exit(0);
 }
-
-const data = JSON.parse(out);
-const wf = data.webFunnel || {};
-const df = data.desktopFunnel || {};
-const dl = wf.downloads || {};
-const bs = wf.badgeShare || {};
-const toolTotalUses = (wf.byTool || []).reduce((acc, item) => acc + (item.total || 0), 0);
-
-console.log(`=== 摸摸鱼 Momoyu 产品漏斗报告（近 ${data.windowDays} 天 · ${data.generatedAt}）===`);
-console.log(
-  `[过滤口径] ${data.excludeSmoke ? '已默认剔除 utm_source=smoke_test' : '包含冒烟测试数据'}（窗口内冒烟记录：${data.smokeFilteredEvents || 0} 条）`,
-);
-console.log('');
-console.log('【一、官网漏斗】');
-console.log(
-  `- 总浏览 PV: ${wf.pv || 0} | 独立访客 UV: ${wf.uv || 0} | 下载点击: ${dl.totalClicks || 0}（${dl.uniqueClickers || 0} 人，转化率 ${dl.conversionRatePct || 0}%）`,
-);
-console.log(
-  `- 工坊使用总次数: ${toolTotalUses} | 工牌裂变: 接力访问 ${bs.challengeVisit || 0} / 完赛 ${bs.challengeDone || 0} / 存卡 ${bs.saveCard || 0} / 复制战绩 ${bs.copyLink || 0}`,
-);
-if ((wf.byPage || []).length) {
-  console.log(
-    `- Top 页面: ${(wf.byPage || [])
-      .slice(0, 6)
-      .map((x) => `${x.path}(PV ${x.pv}/UV ${x.uv})`)
-      .join(' · ')}`,
-  );
-}
-if ((wf.byUtmSource || []).length) {
-  console.log(
-    `- 渠道来源: ${(wf.byUtmSource || [])
-      .slice(0, 6)
-      .map((x) => `${x.source}(UV ${x.uv}/PV ${x.pv})`)
-      .join(' · ')}`,
-  );
-}
-if ((wf.byTool || []).length) {
-  console.log(
-    `- 工坊排行: ${(wf.byTool || [])
-      .slice(0, 8)
-      .map((x) => `${x.toolId}(${x.total}次/${x.users}人)`)
-      .join(' · ')}`,
-  );
-}
-console.log('');
-console.log('【二、桌面端漏斗】');
-console.log(
-  `- 活跃设备: ${df.activeDevices || 0} | 总事件: ${df.totalEvents || 0} | 平台分布: ${JSON.stringify(df.byPlatform || {})}`,
-);
-console.log(`- 客户端版本分布(设备): ${JSON.stringify(df.byAppVersion || {})}`);
-console.log('');
-console.log('--- JSON 明细 ---');
-console.log(out);
+runReport();

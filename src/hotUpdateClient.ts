@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { updateResult } from './analytics/clientSignals';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 export interface HotUpdateStatus {
@@ -119,10 +120,13 @@ export async function checkHotUpdateNow(): Promise<HotUpdateStatus | null> {
   }
 }
 
-export async function applyHotUpdateNow(): Promise<HotUpdateStatus | null> {
+export async function applyHotUpdateNow(target?: string | null): Promise<HotUpdateStatus | null> {
   try {
-    return await invoke<HotUpdateStatus>('hot_update_apply_now');
-  } catch {
+    const result = await invoke<HotUpdateStatus>('hot_update_apply_now');
+    if (result.lastError) updateResult(target, result.lastError);
+    return result;
+  } catch (error) {
+    updateResult(target, error || 'unknown');
     return null;
   }
 }

@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "name": "momoyu-gateway",
+  "dependencies": {
+    "ip2region": "2.3.0",
+    "pg": "8.23.1"
+  }
+}
