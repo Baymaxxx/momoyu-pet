@@ -821,12 +821,34 @@ h3 {
 }
 footer {
   border-top: 2px solid;
-  gap: 26px;
-  padding: 30px 0;
+  gap: 14px 26px;
+  padding: 26px 0 30px;
   font-size: 14px;
+  flex-wrap: wrap;
 }
 footer b {
   margin-right: auto;
+}
+.footer-topics {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(36, 37, 55, 0.16);
+  font-size: 12px;
+  color: #6b6156;
+}
+.footer-topics span {
+  font-weight: 700;
+  color: #4d453d;
+}
+.footer-topics a {
+  color: #6b6156;
+}
+.footer-topics a:hover {
+  color: #a5391a;
 }
 dialog {
   border: 3px solid;

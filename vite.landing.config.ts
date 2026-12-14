@@ -99,7 +99,15 @@ function landingHtml(): Plugin {
         html = html.replaceAll('%MOMOYU_DOWNLOAD_BASE%', downloads);
         // The shared tools UI changes tabs in-place. Direct deep links
         // should also paint without waiting for a second stylesheet RTT.
-        if (!ctx.bundle || (ctx.path !== '/index.html' && ctx.path !== '/cat/index.html' && !ctx.path.startsWith('/tools/'))) return html;
+        const inlineRoutes = new Set([
+          '/index.html',
+          '/cat/index.html',
+          '/mac-desktop-cat/index.html',
+          '/office-typing-cat/index.html',
+          '/dual-cat-visit/index.html',
+          '/breed-cats/index.html',
+        ]);
+        if (!ctx.bundle || (!inlineRoutes.has(ctx.path) && !ctx.path.startsWith('/tools/'))) return html;
         return html.replace(/<link rel="stylesheet"[^>]+href="([^"]+)"[^>]*>/g, (tag, href) => {
           const file = path.posix.join(path.posix.dirname(ctx.path), href).slice(1);
           const css = ctx.bundle?.[file];
@@ -128,6 +136,10 @@ export default defineConfig({
       input: {
         index: path.resolve(__dirname, 'momoyu-web/index.html'),
         cat: path.resolve(__dirname, 'momoyu-web/cat/index.html'),
+        seoMac: path.resolve(__dirname, 'momoyu-web/mac-desktop-cat/index.html'),
+        seoOffice: path.resolve(__dirname, 'momoyu-web/office-typing-cat/index.html'),
+        seoDual: path.resolve(__dirname, 'momoyu-web/dual-cat-visit/index.html'),
+        seoBreed: path.resolve(__dirname, 'momoyu-web/breed-cats/index.html'),
         previewAstra: path.resolve(__dirname, 'momoyu-web/preview/astra/index.html'),
         tools: path.resolve(__dirname, 'momoyu-web/tools/index.html'),
         toolsPdf: path.resolve(__dirname, 'momoyu-web/tools/pdf/index.html'),

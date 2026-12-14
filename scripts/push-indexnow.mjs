@@ -18,6 +18,10 @@ export const INDEXNOW_KEY_LOCATION = `https://${INDEXNOW_HOST}/${INDEXNOW_KEY}.t
 export const INDEXNOW_URLS = [
   `https://${INDEXNOW_HOST}/`,
   `https://${INDEXNOW_HOST}/cat/`,
+  `https://${INDEXNOW_HOST}/mac-desktop-cat/`,
+  `https://${INDEXNOW_HOST}/office-typing-cat/`,
+  `https://${INDEXNOW_HOST}/dual-cat-visit/`,
+  `https://${INDEXNOW_HOST}/breed-cats/`,
   `https://${INDEXNOW_HOST}/invite/`,
   `https://${INDEXNOW_HOST}/privacy/`,
 ];

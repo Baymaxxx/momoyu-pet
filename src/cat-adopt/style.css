@@ -652,6 +652,25 @@ input[type="text"]:focus {
   text-decoration: none;
 }
 
+.footer-topics {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--ink-mute);
+}
+
+.footer-topics a {
+  color: var(--ink-mute);
+  font-weight: 600;
+}
+
+.footer-topics a:hover {
+  color: var(--accent-deep);
+}
+
 .cert-dialog {
   width: min(92vw, 460px);
   max-height: 92vh;
