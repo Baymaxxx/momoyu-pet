@@ -25,6 +25,7 @@ assert.throws(() => rewriteLatest({assets:[{browser_download_url:base+'../../esc
 
 const dir = path.resolve(process.argv[2] || 'dist-landing');
 for (const page of ['','cat','mac-desktop-cat','office-typing-cat','dual-cat-visit','breed-cats',
+  'cat-age-sign','cat-purr-sound',
   'tools','tools/pdf','tools/card','tools/receipt','tools/salary','tools/room',
   'tools/copybook','tools/resume','invite','privacy','preview/astra','preview/neon']) {
   const root = path.join(dir,page);
