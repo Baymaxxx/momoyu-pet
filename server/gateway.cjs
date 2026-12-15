@@ -66,6 +66,89 @@ const WEB_ANALYTICS_MAX_BATCH = 20;
 const WEB_ANALYTICS_MAX_BODY_BYTES = 16_384;
 const WEB_ANALYTICS_MAX_PROPS_BYTES = 1024;
 
+// 三猫周阵营只聚合常量（严格白名单、零隐私、防刷上限）
+const FACTION_IDS = ['black', 'calico', 'ragdoll'];
+const FACTION_ID_SET = new Set(FACTION_IDS);
+const FACTION_META = {
+  black: { name: '黑米', title: '体面摆烂派' },
+  calico: { name: '花卷', title: '搞事社牛派' },
+  ragdoll: { name: '奶盖', title: '温柔治愈派' },
+};
+const FACTION_ALLOWED_KEYS = new Set(['faction', 'delta', 'weekKey']);
+const FACTION_WEEK_KEY_RE = /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/;
+const FACTION_MAX_DELTA = 5000;
+
+function validateFactionTickPayload(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'invalid payload' };
+  }
+  const keys = Object.keys(raw);
+  for (const k of keys) {
+    if (!FACTION_ALLOWED_KEYS.has(k) || reserved.test(k)) {
+      return { ok: false, error: `disallowed field: ${k}` };
+    }
+  }
+  const faction = typeof raw.faction === 'string' ? raw.faction.trim() : '';
+  if (!FACTION_ID_SET.has(faction)) {
+    return { ok: false, error: 'invalid faction' };
+  }
+  const weekKey = typeof raw.weekKey === 'string' ? raw.weekKey.trim() : '';
+  if (!FACTION_WEEK_KEY_RE.test(weekKey)) {
+    return { ok: false, error: 'invalid weekKey' };
+  }
+  const deltaNum = Number(raw.delta);
+  if (!Number.isInteger(deltaNum) || deltaNum < 0 || deltaNum > FACTION_MAX_DELTA) {
+    return { ok: false, error: 'invalid delta' };
+  }
+  return { ok: true, value: { faction, delta: deltaNum, weekKey } };
+}
+
+function createFactionWeeklyStore(maxWeeks = 8) {
+  const weeks = new Map();
+  function ensureWeek(weekKey) {
+    let rec = weeks.get(weekKey);
+    if (!rec) {
+      rec = { black: 0, calico: 0, ragdoll: 0 };
+      weeks.set(weekKey, rec);
+      if (weeks.size > maxWeeks) {
+        const oldest = weeks.keys().next().value;
+        if (oldest) weeks.delete(oldest);
+      }
+    }
+    return rec;
+  }
+  function snapshot(weekKey) {
+    const rec = ensureWeek(weekKey);
+    const totalKeys = rec.black + rec.calico + rec.ragdoll;
+    const sorted = [...FACTION_IDS].sort((a, b) => rec[b] - rec[a]);
+    const factions = sorted.map((id, idx) => ({
+      id,
+      name: FACTION_META[id].name,
+      title: FACTION_META[id].title,
+      keys: rec[id],
+      sharePct: totalKeys > 0 ? Math.round((rec[id] / totalKeys) * 100) : 33,
+      rank: idx + 1,
+    }));
+    return {
+      weekKey,
+      totalKeys,
+      factions,
+      leader: factions[0].id,
+    };
+  }
+  function applyTick(rawPayload) {
+    const checked = validateFactionTickPayload(rawPayload);
+    if (!checked.ok) return checked;
+    const { faction, delta, weekKey } = checked.value;
+    const rec = ensureWeek(weekKey);
+    if (delta > 0) {
+      rec[faction] += delta;
+    }
+    return { ok: true, data: snapshot(weekKey) };
+  }
+  return { applyTick, snapshot };
+}
+
 function resolveWebAnalyticsCorsOrigin(origin) {
   if (typeof origin !== 'string' || !origin) return null;
   if (WEB_ANALYTICS_ALLOWED_ORIGINS.has(origin) || WEB_ANALYTICS_LOCAL_ORIGIN_RE.test(origin)) {
@@ -140,6 +223,7 @@ function rateLimiter() {
 
 async function startGateway({pool,port=0,host='127.0.0.1',trustedProxy=false,download,salt=loadSalt()}) {
   const allow=rateLimiter();
+  const factionStore = createFactionWeeklyStore();
   const waiters = new Map();
   function wakeUser(uid) {
     const set = waiters.get(uid);
@@ -300,6 +384,38 @@ async function startGateway({pool,port=0,host='127.0.0.1',trustedProxy=false,dow
         );
         return json({ok:true,accepted:validEvents.length},200);
       }
+      if (url.pathname==='/api/faction-weekly-tick') {
+        const origin = req.headers.origin;
+        if (origin !== undefined) {
+          const allowedOrigin = resolveWebAnalyticsCorsOrigin(origin);
+          if (allowedOrigin) {
+            res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+            res.setHeader('Vary', 'Origin');
+            res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+            res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+            res.setHeader('Access-Control-Max-Age', '86400');
+          }
+        }
+        if (req.method==='OPTIONS') {
+          res.writeHead(204);
+          return res.end();
+        }
+        const rawAddress=(trustedProxy?req.headers['x-pet-client-ip']:null) || req.socket.remoteAddress || 'unknown';
+        const rlKey='fw:'+hash('faction-weekly-rl:'+String(rawAddress)).slice(0,24);
+        if (!allow(rlKey,60,60000) || !allow('fw:global',3000,60000)) {
+          return json({message:'too many requests'},429);
+        }
+        if (req.method==='GET') {
+          const weekKey = String(url.searchParams.get('weekKey') || '').trim();
+          if (!FACTION_WEEK_KEY_RE.test(weekKey)) return json({message:'invalid weekKey'},400);
+          return json(factionStore.snapshot(weekKey),200);
+        }
+        if (req.method!=='POST') return json({message:'method not allowed'},405);
+        const body = await readJson(req, 2048);
+        const resTick = factionStore.applyTick(body);
+        if (!resTick.ok) return json({message:resTick.error},400);
+        return json(resTick.data,200);
+      }
       if (['GET','HEAD'].includes(req.method) && url.pathname==='/download/' && download) {
         const file=await fs.promises.stat(download).catch(()=>null);
         if(!file?.isFile())return json({message:'download preparing'},503);
@@ -394,6 +510,11 @@ async function startGateway({pool,port=0,host='127.0.0.1',trustedProxy=false,dow
       if (url.pathname!=='/rest/v1/rpc/pet_social') return json({message:'not found'},404);
       try {
         const tRpc = performance.now();
+        if (body.operation === 'faction_weekly_tick') {
+          const resTick = factionStore.applyTick(body.payload || {});
+          if (!resTick.ok) return json({message:resTick.error},400);
+          return json(resTick.data);
+        }
         if (body.operation === 'analytics_batch') {
           if (!Array.isArray(body.payload?.events)) return json({message:'invalid analytics'},400);
           const visitor = profile(address, salt);
@@ -437,4 +558,4 @@ if (require.main===module) {
       console.log('好友服务已启动');
     }).catch(error=>{console.error(error.code || '启动失败');process.exitCode=1;});
 }
-module.exports={initDatabase,startGateway,profile,sanitizeWebEventProps};
+module.exports={initDatabase,startGateway,profile,sanitizeWebEventProps,validateFactionTickPayload,createFactionWeeklyStore};

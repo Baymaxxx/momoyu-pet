@@ -21,6 +21,7 @@ async function loadTsModule(relPath) {
     write: false,
     format: 'esm',
     platform: 'node',
+    loader: { '.png': 'text', '.webp': 'text' },
     plugins: [
       {
         name: 'stub-tauri-and-bundles',
@@ -89,35 +90,34 @@ test('savingsLedger tracks monthly offline ops, estimates CNY savings, and fires
   assert.equal(mod.shouldShowSavingsReportNudge(mod.getCurrentMonthSavings(dec)), false);
 });
 
-test('soloRewards drops gift boxes every 1,000 keys, daily first toolbox use, and prioritizes seasonal badges', async () => {
+test('soloRewards drops shell boxes every 1,000 keys, daily pet purr, and co-typing without office tool triggers', async () => {
   installLocalStorageMock();
   const mod = await loadTsModule('src/social/soloRewards.ts');
-  const dec = new Date('2026-12-21T10:00:00Z'); // December (Monday) -> winter-solstice / christmas priority
+  const dec = new Date('2026-12-21T10:00:00Z');
 
-  const s = mod.defaultSoloRewardsState();
+  const s = mod.defaultSoloRewardsState(dec);
   assert.equal(mod.recordSoloKeystrokesInState(s, 999, dec), null);
   const box1 = mod.recordSoloKeystrokesInState(s, 1, dec);
-  assert.ok(box1, 'reaching 1,000 keys must drop a gift box');
+  assert.ok(box1, 'reaching 1,000 keys must drop a shell box');
   assert.equal(box1.source, 'keys');
-  assert.ok(box1.shortLabel.length <= 12);
 
-  // Daily toolbox gift drops once per day
-  const tbx1 = mod.recordDailyToolboxGiftInState(s, dec);
-  assert.ok(tbx1);
-  const tbx2 = mod.recordDailyToolboxGiftInState(s, dec);
-  assert.equal(tbx2, null);
+  // Daily pet purr drops once per day
+  const pet1 = mod.recordDailyPetGiftInState(s, dec);
+  assert.ok(pet1);
+  assert.equal(pet1.source, 'daily_pet');
+  const pet2 = mod.recordDailyPetGiftInState(s, dec);
+  assert.equal(pet2, null);
 
-  // Pomodoro drops a gift box
-  const pomo = mod.recordPomodoroGiftInState(s, dec);
-  assert.equal(pomo.source, 'pomodoro');
+  // Co-typing drops a shell box
+  const co = mod.recordCoTypingGiftInState(s, dec);
+  assert.equal(co.source, 'co_typing');
   assert.equal(s.pendingBoxes.length, 3);
 
-  // Opening first box in December picks a December seasonal badge!
+  // Opening a box grants a reward & stamp points
   const opened = mod.openGiftBoxInState(s, undefined, dec);
   assert.equal(opened.opened, true);
   assert.ok(opened.reward);
-  assert.equal(opened.reward.category, 'seasonal');
-  assert.equal(opened.stampPointsAwarded, 8);
+  assert.ok(opened.stampPointsAwarded >= 4);
   assert.equal(s.unlockedIds.includes(opened.reward.id), true);
 
   // Gentle autostart nudge stays hidden until user hits first joy moment, and respects dismiss/enabled

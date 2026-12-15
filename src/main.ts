@@ -47,9 +47,15 @@ import {
 } from './plugins/dropzoneHost';
 import {
   loadSoloRewards,
+  recordDailyPetGiftInState,
   recordSoloKeystrokesInState,
   saveSoloRewards,
 } from './social/soloRewards';
+import {
+  recordLocalFactionKeys,
+  resolveCatFaction,
+  syncFactionWeeklyTick,
+} from './social/catFactions';
 
 window.addEventListener('DOMContentLoaded', () => {
   window.requestAnimationFrame(() => {
@@ -452,8 +458,11 @@ function flushSoloKeystrokes(delta: number): void {
   const solo = loadSoloRewards();
   const dropped = recordSoloKeystrokesInState(solo, delta);
   saveSoloRewards(solo);
+  const faction = resolveCatFaction(settings.catBreed);
+  recordLocalFactionKeys(faction, delta);
+  // 桌面活猫绝对静默：绝不弹任何礼盒气泡/红点，仅每满 1,000 键静默同步三猫周阵营聚合计数
   if (dropped) {
-    desktopDropzoneGiftCtrl?.showGiftBox(dropped);
+    void syncFactionWeeklyTick({ faction, delta: 1000 }).catch(() => {});
   }
 }
 
@@ -6033,8 +6042,15 @@ async function bootstrap(): Promise<void> {
       active3d && engine3d
         ? engine3d.onCatTapAtClientPoint(clientX, clientY)
         : engine?.onCatTapAtClientPoint(clientX, clientY) ?? null;
-    if (zone && !privacyActive) {
-      syncPetInteractionToLive({ kind: 'tap', zone });
+    if (zone) {
+      // 每日首次摸猫头呼噜静默掉落 1 枚欢迎贝壳（0 弹窗，收进伴侣面板）
+      const solo = loadSoloRewards();
+      if (recordDailyPetGiftInState(solo)) {
+        saveSoloRewards(solo);
+      }
+      if (!privacyActive) {
+        syncPetInteractionToLive({ kind: 'tap', zone });
+      }
     }
   };
 

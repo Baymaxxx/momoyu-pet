@@ -19,20 +19,20 @@ interface BreedSpec {
 const BREEDS: BreedSpec[] = [
   {
     id: 'ragdoll',
-    name: '布偶猫',
-    trait: '软糯黏人',
+    name: '奶盖（布偶猫）',
+    trait: '温柔治愈派',
     art: ragdollArt,
     purrLines: [
-      '呼噜噜…今天也在认真上班喵',
-      '被你摸头啦，打工人电量 +100%',
+      '呼噜噜…今天也在认真陪你喵',
+      '被你摸头啦，奶盖给你呼噜充电 +100%',
       '键盘敲累了？先把脑袋借你靠一下',
       '软乎乎贴贴，坏心情全部拍飞！',
     ],
   },
   {
     id: 'calico',
-    name: '三花猫',
-    trait: '机灵话痨',
+    name: '花卷（三花猫）',
+    trait: '搞事社牛派',
     art: calicoArt,
     purrLines: [
       '喵呜～再坚持一下就到饭点啦！',
@@ -43,8 +43,8 @@ const BREEDS: BreedSpec[] = [
   },
   {
     id: 'black',
-    name: '小黑猫',
-    trait: '高冷护主',
+    name: '黑米（小黑猫）',
+    trait: '体面摆烂派',
     art: blackArt,
     purrLines: [
       '哼…才不是因为喜欢才呼噜的喵',
@@ -480,3 +480,225 @@ el<HTMLButtonElement>('copyTokenBtn').addEventListener('click', () => {
 el<HTMLButtonElement>('copyFromDialog').addEventListener('click', () => {
   void copyHandoverToken('cat_adopt_dialog');
 });
+
+// ─── 双 Tab 切换 + 「自家猫海边工牌 / 透明挂件」懒加载工作台 ────────────────────
+const tabAdoptBtn = document.getElementById('tabAdopt') as HTMLButtonElement | null;
+const tabBadgeBtn = document.getElementById('tabBadge') as HTMLButtonElement | null;
+const panelAdopt = document.getElementById('panelAdopt') as HTMLDivElement | null;
+const panelBadge = document.getElementById('panelBadge') as HTMLDivElement | null;
+
+let badgeStudioInited = false;
+let badgeModulePromise: Promise<typeof import('./badgeStudio')> | null = null;
+function loadBadgeModule() {
+  if (!badgeModulePromise) {
+    badgeModulePromise = import('./badgeStudio');
+  }
+  return badgeModulePromise;
+}
+
+function initBadgeStudio(): void {
+  if (badgeStudioInited) return;
+  badgeStudioInited = true;
+
+  const photoInput = document.getElementById('badgePhotoInput') as HTMLInputElement | null;
+  const uploadLabel = document.getElementById('badgeUploadLabel') as HTMLSpanElement | null;
+  const sampleBtn = document.getElementById('badgeSampleBtn') as HTMLButtonElement | null;
+  const nameInput = document.getElementById('badgeCatName') as HTMLInputElement | null;
+  const dateInput = document.getElementById('badgeDate') as HTMLInputElement | null;
+  const mottoInput = document.getElementById('badgeMotto') as HTMLInputElement | null;
+  const chkCrown = document.getElementById('chkBadgeCrown') as HTMLInputElement | null;
+  const chkCn = document.getElementById('chkBadgeCn') as HTMLInputElement | null;
+  const zoomInput = document.getElementById('badgeZoom') as HTMLInputElement | null;
+  const zoomVal = document.getElementById('badgeZoomVal') as HTMLSpanElement | null;
+  const previewStage = document.getElementById('badgePreviewStage') as HTMLDivElement | null;
+  const previewImg = document.getElementById('badgePreviewImg') as HTMLImageElement | null;
+  const exportPosterBtn = document.getElementById('exportPosterBtn') as HTMLButtonElement | null;
+  const exportPendantBtn = document.getElementById('exportPendantBtn') as HTMLButtonElement | null;
+
+  const sampleArts = [
+    { name: '奶盖样例', src: ragdollArt },
+    { name: '花卷样例', src: calicoArt },
+    { name: '黑米样例', src: blackArt },
+  ];
+  let sampleIdx = 0;
+  let activeTemplate: 'polaroid' | 'shell' | 'starlight' = 'polaroid';
+  let previewMode: 'poster' | 'pendant-dark' | 'pendant-light' = 'poster';
+  let currentPhotoImg = new Image();
+  currentPhotoImg.crossOrigin = 'anonymous';
+  let renderSeq = 0;
+
+  const setPhotoSrc = (src: string, label?: string) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      currentPhotoImg = img;
+      if (label && uploadLabel) uploadLabel.textContent = label;
+      void rerenderPreview();
+    };
+    img.src = src;
+  };
+
+  const readInput = () => ({
+    photo: currentPhotoImg,
+    catName: cleanText(nameInput?.value || '', 10) || '咪宝',
+    motto: cleanText(mottoInput?.value || '', 26) || '今日已呼噜，准点下班喵',
+    dateText: cleanText(dateInput?.value || '', 20),
+    template: activeTemplate,
+    useCrown: Boolean(chkCrown?.checked),
+    useCnBadge: Boolean(chkCn?.checked),
+    photoZoom: Number(zoomInput?.value || 1.05) || 1.05,
+  });
+
+  const rerenderPreview = async () => {
+    const seq = ++renderSeq;
+    try {
+      const mod = await loadBadgeModule();
+      const input = readInput();
+      const canvas =
+        previewMode === 'poster'
+          ? await mod.renderCatBadgePoster900x1200(input)
+          : await mod.renderTransparentPendant512(input);
+      if (seq !== renderSeq || !previewImg) return;
+      previewImg.src = canvas.toDataURL('image/png');
+      if (previewStage) {
+        previewStage.className = `badge-preview-stage mode-${previewMode}`;
+      }
+    } catch {
+      // ignore transient decode issues
+    }
+  };
+
+  const triggerDownload = (canvas: HTMLCanvasElement, filename: string) => {
+    const url = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+
+  photoInput?.addEventListener('change', () => {
+    const file = photoInput.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setPhotoSrc(reader.result, `已加载本机照片：${file.name}（0 上传）`);
+        showToast('已在本机加载猫咪照片，可直接微调并导出！');
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+
+  sampleBtn?.addEventListener('click', () => {
+    sampleIdx = (sampleIdx + 1) % sampleArts.length;
+    const sample = sampleArts[sampleIdx];
+    setPhotoSrc(sample.src, `当前使用试玩样例：${sample.name}（可随时换自家猫照）`);
+    showToast(`已切换试玩样例：${sample.name}`);
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-badge-tpl]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tpl = btn.dataset.badgeTpl as 'polaroid' | 'shell' | 'starlight';
+      if (!tpl) return;
+      activeTemplate = tpl;
+      document.querySelectorAll<HTMLButtonElement>('[data-badge-tpl]').forEach((b) => {
+        const active = b.dataset.badgeTpl === tpl;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+      void rerenderPreview();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-preview-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.previewMode as 'poster' | 'pendant-dark' | 'pendant-light';
+      if (!mode) return;
+      previewMode = mode;
+      document.querySelectorAll<HTMLButtonElement>('[data-preview-mode]').forEach((b) => {
+        const active = b.dataset.previewMode === mode;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+      void rerenderPreview();
+    });
+  });
+
+  [nameInput, dateInput, mottoInput].forEach((inp) => {
+    inp?.addEventListener('input', () => void rerenderPreview());
+  });
+  [chkCrown, chkCn].forEach((chk) => {
+    chk?.addEventListener('change', () => void rerenderPreview());
+  });
+  zoomInput?.addEventListener('input', () => {
+    if (zoomVal && zoomInput) zoomVal.textContent = `${Number(zoomInput.value).toFixed(2)}×`;
+    void rerenderPreview();
+  });
+
+  exportPosterBtn?.addEventListener('click', async () => {
+    if (!exportPosterBtn) return;
+    exportPosterBtn.disabled = true;
+    try {
+      const mod = await loadBadgeModule();
+      const input = readInput();
+      const canvas = await mod.renderCatBadgePoster900x1200(input);
+      triggerDownload(canvas, `自家猫海边工牌-${input.catName}-900x1200.png`);
+      trackBadgeShare('cat_badge_poster_export', { template: input.template });
+      showToast('已导出 900×1200 小红书晒图卡 PNG！');
+    } finally {
+      exportPosterBtn.disabled = false;
+    }
+  });
+
+  exportPendantBtn?.addEventListener('click', async () => {
+    if (!exportPendantBtn) return;
+    exportPendantBtn.disabled = true;
+    try {
+      const mod = await loadBadgeModule();
+      const input = readInput();
+      const canvas = await mod.renderTransparentPendant512(input);
+      triggerDownload(canvas, `自家猫透明挂件-${input.catName}-512x512.png`);
+      trackBadgeShare('cat_badge_pendant_export', { template: input.template });
+      showToast('已导出 512×512 真透明底挂件 PNG，可直接导入摸摸鱼桌面端！');
+    } finally {
+      exportPendantBtn.disabled = false;
+    }
+  });
+
+  // 初始载入默认试玩样例猫图，确保开屏即见完整效果
+  setPhotoSrc(sampleArts[0].src, '当前使用试玩样例：奶盖样例（点此上传自家猫照）');
+}
+
+function switchCatPageTab(tab: 'adopt' | 'badge', syncUrl = true): void {
+  const isBadge = tab === 'badge';
+  tabAdoptBtn?.classList.toggle('active', !isBadge);
+  tabAdoptBtn?.setAttribute('aria-selected', String(!isBadge));
+  tabBadgeBtn?.classList.toggle('active', isBadge);
+  tabBadgeBtn?.setAttribute('aria-selected', String(isBadge));
+  if (panelAdopt) {
+    panelAdopt.classList.toggle('active', !isBadge);
+    panelAdopt.hidden = isBadge;
+  }
+  if (panelBadge) {
+    panelBadge.classList.toggle('active', isBadge);
+    panelBadge.hidden = !isBadge;
+  }
+  if (isBadge) {
+    initBadgeStudio();
+  }
+  if (syncUrl && typeof history !== 'undefined' && history.replaceState) {
+    const next = new URL(window.location.href);
+    if (isBadge) next.searchParams.set('tab', 'badge');
+    else next.searchParams.delete('tab');
+    history.replaceState(null, '', next.toString());
+  }
+}
+
+tabAdoptBtn?.addEventListener('click', () => switchCatPageTab('adopt'));
+tabBadgeBtn?.addEventListener('click', () => switchCatPageTab('badge'));
+
+if (urlParams.get('tab') === 'badge') {
+  switchCatPageTab('badge', false);
+}
