@@ -74,11 +74,15 @@ function mirrorLandingStaticFiles(): Plugin {
         const mime =
           ext === '.png'
             ? 'image/png'
-            : ext === '.xml'
-              ? 'application/xml; charset=utf-8'
-              : ext === '.txt'
-                ? 'text/plain; charset=utf-8'
-                : 'application/octet-stream';
+            : ext === '.webp'
+              ? 'image/webp'
+              : ext === '.ico'
+                ? 'image/x-icon'
+                : ext === '.xml'
+                  ? 'application/xml; charset=utf-8'
+                  : ext === '.txt'
+                    ? 'text/plain; charset=utf-8'
+                    : 'application/octet-stream';
         res.setHeader('Content-Type', mime);
         fs.createReadStream(full).pipe(res);
       });
