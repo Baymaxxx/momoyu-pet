@@ -6375,6 +6375,8 @@ async fn install_update(app: AppHandle, info: updater::UpdateInfo) -> Result<(),
         .map_err(|e| format!("安装更新任务异常: {}", e))?
 }
 
+const DEFAULT_RELEASE_PAGE_URL: &str = "https://www.dianmm.site/momoyu/";
+
 fn is_allowed_release_url(url: &str) -> bool {
     let u = url.trim();
     if u.chars().any(|c| c.is_control() || c.is_whitespace()) {
@@ -6384,18 +6386,23 @@ fn is_allowed_release_url(url: &str) -> bool {
         || u.starts_with("https://lingjidan.cn/")
         || u.starts_with("https://www.lingjidan.cn/")
         || u.starts_with("https://pet.lingjidan.cn/")
+        || u.starts_with("https://momoyu.dianmm.site/")
         || u.starts_with("https://www.dianmm.site/momoyu/")
         || u.starts_with("https://dianmm.site/momoyu/")
 }
 
-#[tauri::command]
-fn open_release_page(url: Option<String>) {
-    let candidate = url.as_deref().unwrap_or("");
-    let safe = if is_allowed_release_url(candidate) {
+fn resolve_safe_release_url(url: Option<&str>) -> &str {
+    let candidate = url.unwrap_or("");
+    if is_allowed_release_url(candidate) {
         candidate.trim()
     } else {
-        "https://github.com/Baymaxxx/momoyu-pet/releases/latest"
-    };
+        DEFAULT_RELEASE_PAGE_URL
+    }
+}
+
+#[tauri::command]
+fn open_release_page(url: Option<String>) {
+    let safe = resolve_safe_release_url(url.as_deref());
     updater::open_url_in_browser(safe);
 }
 
@@ -14345,5 +14352,25 @@ mod side_menu_layout_tests {
         // Compile-time guarantee that `tauri::WebviewWindow` can live in a `static OnceLock` on macOS (#161).
         fn assert_send_sync<T: Send + Sync>() {}
         assert_send_sync::<tauri::WebviewWindow>();
+    }
+
+    #[test]
+    fn release_url_whitelist_allows_momoyu_cn_and_falls_back_to_domestic_site() {
+        assert!(super::is_allowed_release_url("https://momoyu.dianmm.site/"));
+        assert!(super::is_allowed_release_url("https://www.dianmm.site/momoyu/"));
+        assert!(super::is_allowed_release_url("https://lingjidan.cn/"));
+        assert!(!super::is_allowed_release_url("https://evil.example.com/"));
+        assert_eq!(
+            super::resolve_safe_release_url(Some("https://momoyu.dianmm.site/")),
+            "https://momoyu.dianmm.site/"
+        );
+        assert_eq!(
+            super::resolve_safe_release_url(Some("https://evil.example.com/")),
+            "https://www.dianmm.site/momoyu/"
+        );
+        assert_eq!(
+            super::resolve_safe_release_url(None),
+            "https://www.dianmm.site/momoyu/"
+        );
     }
 }
