@@ -64,6 +64,49 @@ export function shouldUseNative2DHeadset(loadout: AccessoryLoadout, hasCustom2DP
 }
 
 export const ACCESSORY_CATALOG: AccessoryCatalogItem[] = [
+  // --- Seasonal Layer A Gift Accessories (4) ---
+  {
+    id: 'xmas-antlers',
+    slot: 'headTop',
+    dimensions: ['2d', '3d'],
+    name: '圣诞小鹿角',
+    author: '摸摸鱼当季小礼盒',
+    description: '暖焦糖棕小绒鹿角发箍 + 嫩绿冬青叶与朱红小红果，轻巧架在双耳内侧。',
+    defaultColor: '#8c5634',
+    defaultAccent: '#4f9d5a',
+    recolorable: false,
+    tags: ['节气', '礼盒', '头饰'],
+    adopts: 1620,
+    emoji: '',
+  },
+  {
+    id: 'friday-shades',
+    slot: 'face',
+    dimensions: ['2d', '3d'],
+    name: '周五摸鱼小墨镜',
+    author: '摸摸鱼当季小礼盒',
+    description: '暖复古圆方框琥珀茶色太阳镜 + 45° 奶油斜高光与微金鼻梁桥。',
+    defaultColor: '#3b261b',
+    defaultAccent: '#e4b857',
+    recolorable: false,
+    tags: ['节气', '礼盒', '眼镜'],
+    adopts: 1840,
+    emoji: '',
+  },
+  {
+    id: 'winter-scarf',
+    slot: 'neck',
+    dimensions: ['2d', '3d'],
+    name: '冬至暖围巾',
+    author: '摸摸鱼当季小礼盒',
+    description: '软糯手织暖红杏橘双色格子小围巾 + 左侧自然垂落小流苏尾。',
+    defaultColor: '#d94f38',
+    defaultAccent: '#faf0dc',
+    recolorable: false,
+    tags: ['节气', '礼盒', '围巾'],
+    adopts: 2150,
+    emoji: '',
+  },
   // --- HeadTop Hats & Clips (9) ---
   {
     id: 'witch-hat',
@@ -1812,6 +1855,16 @@ export function drawAccessories2D(
   }
 
   ctx.restore();
+
+  // 3) Desk-side seasonal prop (e.g. monday-coffee) — rests grounded on desk at right front beside keyboard, well below tail tip
+  if (loadout.deskProp && peekP < 0.35) {
+    ctx.save();
+    ctx.translate(head.x + 114 + purrShift * 0.2, neck.y + 122);
+    ctx.scale(1.22, 1.22);
+    drawDeskProp2D(ctx, loadout.deskProp, timeSec);
+    ctx.restore();
+  }
+
   ctx.restore();
 }
 
@@ -1966,6 +2019,70 @@ function drawHeadTop2D(
     ctx.stroke();
     ctx.fillStyle = acc;
     ctx.fillRect(-35, -4, 70, 5);
+  } else if (id === 'xmas-antlers') {
+    // Soft headband hugging the forehead curve + warm caramel antlers tucked inside ears + holly
+    ctx.translate(0, -47);
+    ctx.strokeStyle = '#6f4226';
+    ctx.lineWidth = 4.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-24, 5);
+    ctx.quadraticCurveTo(0, -3, 24, 5);
+    ctx.stroke();
+
+    // Left & right caramel antlers (avoiding ear tips at x ~ ±34)
+    for (const s of [-1, 1]) {
+      ctx.save();
+      ctx.strokeStyle = '#3a281e';
+      ctx.lineWidth = 7.4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(s * 12, 1);
+      ctx.quadraticCurveTo(s * 18, -14, s * 22, -29);
+      ctx.moveTo(s * 16, -12);
+      ctx.lineTo(s * 8, -22);
+      ctx.moveTo(s * 19, -20);
+      ctx.lineTo(s * 28, -25);
+      ctx.stroke();
+
+      ctx.strokeStyle = col || '#8c5634';
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.moveTo(s * 12, 1);
+      ctx.quadraticCurveTo(s * 18, -14, s * 22, -29);
+      ctx.moveTo(s * 16, -12);
+      ctx.lineTo(s * 8, -22);
+      ctx.moveTo(s * 19, -20);
+      ctx.lineTo(s * 28, -25);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Two holly leaves at center
+    ctx.fillStyle = acc || '#4f9d5a';
+    ctx.strokeStyle = '#2d5c34';
+    ctx.lineWidth = 1.4;
+    for (const s of [-1, 1]) {
+      ctx.save();
+      ctx.translate(s * 7, -1);
+      ctx.rotate(s * 0.42);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 8, 4.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    // Two vermilion berries
+    ctx.fillStyle = '#df4836';
+    ctx.strokeStyle = '#3a281e';
+    ctx.lineWidth = 1.1;
+    for (const bx of [-2.8, 2.8]) {
+      ctx.beginPath();
+      ctx.arc(bx, 1, 3.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
   ctx.restore();
@@ -1991,6 +2108,68 @@ function drawFace2D(ctx: CanvasRenderingContext2D, id: string, shiftX: number): 
       ctx.fillRect(cx - 12, -10, 6, 5);
       ctx.fillRect(cx - 6, -4, 6, 5);
     }
+  } else if (id === 'friday-shades') {
+    // Retro rounded-square tortoiseshell amber sunglasses aligned strictly to 2D eyes (cx = ±23, y = -1)
+    ctx.save();
+    // Subtle gold bridge
+    ctx.strokeStyle = '#e4b857';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-6.5, -3);
+    ctx.quadraticCurveTo(0, -6.5, 6.5, -3);
+    ctx.stroke();
+
+    // Temples
+    ctx.strokeStyle = '#3b261b';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-40, -4);
+    ctx.lineTo(-47, -2);
+    ctx.moveTo(40, -4);
+    ctx.lineTo(47, -2);
+    ctx.stroke();
+
+    for (const s of [-1, 1]) {
+      const lx = s * 23 - 17;
+      const ly = -13;
+      const lw = 34;
+      const lh = 22;
+      // Semi-transparent warm amber-tea lens
+      ctx.fillStyle = 'rgba(74, 55, 40, 0.86)';
+      ctx.strokeStyle = '#3b261b';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      traceRoundRectPath(ctx, lx, ly, lw, lh, 7.5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Ultra-fine warm gold rim accent so frames pop cleanly on black cats too
+      ctx.strokeStyle = 'rgba(232, 196, 108, 0.72)';
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      traceRoundRectPath(ctx, lx - 1, ly - 1, lw + 2, lh + 2, 8.2);
+      ctx.stroke();
+
+      // 45-degree cream diagonal highlight
+      ctx.save();
+      ctx.beginPath();
+      traceRoundRectPath(ctx, lx + 2, ly + 2, lw - 4, lh - 4, 5.5);
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(255, 246, 224, 0.42)';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(lx + 4, ly + 17);
+      ctx.lineTo(lx + 19, ly + 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 246, 224, 0.22)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(lx + 14, ly + 20);
+      ctx.lineTo(lx + 27, ly + 7);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
   } else if (id === 'round-glasses') {
     ctx.strokeStyle = '#e8c15d';
     ctx.lineWidth = 2.6;
@@ -2063,7 +2242,143 @@ function drawNeck2D(
     ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+  } else if (id === 'winter-scarf') {
+    // Cozy woven warm red + apricot plaid scarf hugging below chin (strictly below mouthY + 12%)
+    const ctrlX = turnX * 1.1;
+    const scarfW = edgeX + 3;
+
+    // Hanging left scarf tail with soft tassels
+    ctx.save();
+    ctx.translate(-scarfW * 0.46 + ctrlX * 0.35, 8);
+    ctx.rotate(0.14);
+    ctx.fillStyle = col || '#d94f38';
+    ctx.strokeStyle = '#3a281e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    traceRoundRectPath(ctx, -9, 0, 18, 25, 4);
+    ctx.fill();
+    ctx.stroke();
+    // Cream plaid stripes on tail
+    ctx.fillStyle = acc || '#faf0dc';
+    ctx.fillRect(-8, 6, 16, 3.2);
+    ctx.fillRect(-8, 15, 16, 3.2);
+    ctx.fillStyle = 'rgba(232, 138, 66, 0.72)';
+    ctx.fillRect(-2.5, 1, 4.5, 23);
+    // Fringe tassels
+    ctx.strokeStyle = acc || '#faf0dc';
+    ctx.lineWidth = 1.8;
+    for (const tx of [-6, -2, 2, 6]) {
+      ctx.beginPath();
+      ctx.moveTo(tx, 25);
+      ctx.lineTo(tx, 30);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Main neck wrap band
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(-scarfW, -3);
+    ctx.quadraticCurveTo(ctrlX, 11, scarfW, -3);
+    ctx.lineTo(scarfW - 2, 10);
+    ctx.quadraticCurveTo(ctrlX, 24, -scarfW + 2, 10);
+    ctx.closePath();
+    ctx.fillStyle = col || '#d94f38';
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    // Cream plaid cross-stripes
+    ctx.strokeStyle = acc || '#faf0dc';
+    ctx.lineWidth = 2.4;
+    for (let sx = -scarfW; sx <= scarfW; sx += 15) {
+      ctx.beginPath();
+      ctx.moveTo(sx, -8);
+      ctx.lineTo(sx + 4, 26);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255, 224, 178, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-scarfW, 5);
+    ctx.quadraticCurveTo(ctrlX, 18, scarfW, 5);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.strokeStyle = '#3a281e';
+    ctx.lineWidth = 2.1;
+    ctx.stroke();
+    ctx.restore();
   }
+}
+
+function drawDeskProp2D(ctx: CanvasRenderingContext2D, id: string, timeSec: number): void {
+  if (id !== 'monday-coffee') return;
+  ctx.save();
+  // Soft shadow on desk
+  ctx.fillStyle = 'rgba(58, 40, 30, 0.14)';
+  ctx.beginPath();
+  ctx.ellipse(0, 17, 15, 4.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Gentle 2-strand pixel/soft steam wisps
+  const sway = Math.sin(timeSec * 2.2) * 2.2;
+  ctx.strokeStyle = 'rgba(214, 198, 180, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-4, -18);
+  ctx.quadraticCurveTo(-7 + sway, -25, -3 - sway * 0.5, -31);
+  ctx.moveTo(4, -17);
+  ctx.quadraticCurveTo(7 - sway, -24, 3 + sway * 0.5, -29);
+  ctx.stroke();
+
+  // Cream paper takeaway cup body
+  ctx.fillStyle = '#fff9ec';
+  ctx.strokeStyle = '#3a281e';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-12, -10);
+  ctx.lineTo(12, -10);
+  ctx.lineTo(9.5, 16);
+  ctx.lineTo(-9.5, 16);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Caramel brown sleeve with tiny paw print
+  ctx.fillStyle = '#c87a42';
+  ctx.beginPath();
+  ctx.moveTo(-11.2, -2);
+  ctx.lineTo(11.2, -2);
+  ctx.lineTo(10.3, 9.5);
+  ctx.lineTo(-10.3, 9.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Tiny cream paw icon on sleeve
+  ctx.fillStyle = '#fff9ec';
+  ctx.beginPath();
+  ctx.ellipse(0, 4.8, 3.1, 2.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (const [px, py] of [[-3.1, 1.8], [0, 1.1], [3.1, 1.8]] as const) {
+    ctx.beginPath();
+    ctx.arc(px, py, 1.15, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Cup lid
+  ctx.fillStyle = '#5a3926';
+  ctx.beginPath();
+  traceRoundRectPath(ctx, -14, -15, 28, 6, 2.5);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#7c5138';
+  ctx.beginPath();
+  traceRoundRectPath(ctx, -11, -18, 22, 3.5, 1.5);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** Crisp custom SVG preview icon for each accessory card in the Accessories Plaza */
@@ -2095,6 +2410,14 @@ export function renderAccessoryThumbSvg(item: AccessoryCatalogItem): string {
       return `<svg viewBox="0 0 100 100"><ellipse cx="30" cy="58" rx="14" ry="9" fill="${c}"/><ellipse cx="70" cy="58" rx="14" ry="9" fill="${c}"/><polygon points="50,24 54,36 66,40 54,44 50,56 46,44 34,40 46,36" fill="${a}"/></svg>`;
     case 'red-bowtie':
       return `<svg viewBox="0 0 100 100"><polygon points="50,50 18,30 18,70" fill="${c}"/><polygon points="50,50 82,30 82,70" fill="${c}"/><circle cx="50" cy="50" r="10" fill="${a}"/></svg>`;
+    case 'winter-scarf':
+      return `<svg viewBox="0 0 100 100"><path d="M16 42 Q50 58 84 42 L82 58 Q50 74 18 58 Z" fill="#d94f38" stroke="#3a281e" stroke-width="3"/><rect x="24" y="54" width="18" height="30" rx="4" fill="#d94f38" stroke="#3a281e" stroke-width="3"/><line x1="25" y1="64" x2="41" y2="64" stroke="#faf0dc" stroke-width="3.5"/><line x1="25" y1="74" x2="41" y2="74" stroke="#faf0dc" stroke-width="3.5"/><line x1="48" y1="49" x2="52" y2="64" stroke="#faf0dc" stroke-width="3"/><line x1="66" y1="45" x2="70" y2="60" stroke="#faf0dc" stroke-width="3"/></svg>`;
+    case 'xmas-antlers':
+      return `<svg viewBox="0 0 100 100"><path d="M22 68 Q50 56 78 68" fill="none" stroke="#6f4226" stroke-width="6" stroke-linecap="round"/><path d="M36 62 Q28 42 22 22 M31 46 L42 34 M26 34 L14 28" fill="none" stroke="#8c5634" stroke-width="7" stroke-linecap="round"/><path d="M64 62 Q72 42 78 22 M69 46 L58 34 M74 34 L86 28" fill="none" stroke="#8c5634" stroke-width="7" stroke-linecap="round"/><ellipse cx="42" cy="60" rx="10" ry="5" transform="rotate(-24 42 60)" fill="#4f9d5a"/><ellipse cx="58" cy="60" rx="10" ry="5" transform="rotate(24 58 60)" fill="#4f9d5a"/><circle cx="46" cy="62" r="4.5" fill="#df4836"/><circle cx="54" cy="62" r="4.5" fill="#df4836"/></svg>`;
+    case 'monday-coffee':
+      return `<svg viewBox="0 0 100 100"><path d="M42 26 Q38 18 43 12 M56 26 Q60 18 55 12" fill="none" stroke="#b89f86" stroke-width="3.5" stroke-linecap="round"/><rect x="26" y="30" width="48" height="10" rx="4" fill="#5a3926" stroke="#3a281e" stroke-width="2.5"/><path d="M30 40 L70 40 L64 84 L36 84 Z" fill="#fff9ec" stroke="#3a281e" stroke-width="3"/><path d="M32 52 L68 52 L66 70 L34 70 Z" fill="#c87a42" stroke="#3a281e" stroke-width="2.5"/><circle cx="50" cy="63" r="4.5" fill="#fff9ec"/><circle cx="44" cy="57" r="2" fill="#fff9ec"/><circle cx="50" cy="56" r="2" fill="#fff9ec"/><circle cx="56" cy="57" r="2" fill="#fff9ec"/></svg>`;
+    case 'friday-shades':
+      return `<svg viewBox="0 0 100 100"><path d="M44 50 Q50 44 56 50" fill="none" stroke="#e4b857" stroke-width="4"/><rect x="12" y="38" width="34" height="24" rx="8" fill="#4a3728" stroke="#3b261b" stroke-width="4"/><rect x="54" y="38" width="34" height="24" rx="8" fill="#4a3728" stroke="#3b261b" stroke-width="4"/><line x1="18" y1="56" x2="32" y2="42" stroke="#fff6e0" stroke-width="4" stroke-opacity="0.55" stroke-linecap="round"/><line x1="60" y1="56" x2="74" y2="42" stroke="#fff6e0" stroke-width="4" stroke-opacity="0.55" stroke-linecap="round"/></svg>`;
     default:
       return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="24" fill="${c}"/></svg>`;
   }

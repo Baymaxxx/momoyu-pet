@@ -1,0 +1,68 @@
+{
+  "version": "2026.12-seasonal",
+  "seasonalAccessories": [
+    {
+      "id": "winter-scarf",
+      "name": "冬至暖围巾",
+      "slot": "neck",
+      "badge": "免费",
+      "enabled": true,
+      "defaultColor": "#d94f38",
+      "defaultAccent": "#faf0dc"
+    },
+    {
+      "id": "xmas-antlers",
+      "name": "圣诞小鹿角",
+      "slot": "headTop",
+      "badge": "免费",
+      "enabled": true,
+      "defaultColor": "#8c5634",
+      "defaultAccent": "#4f9d5a"
+    },
+    {
+      "id": "monday-coffee",
+      "name": "续命咖啡杯",
+      "slot": "deskProp",
+      "badge": "免费",
+      "enabled": true,
+      "defaultColor": "#fff9ec",
+      "defaultAccent": "#c87a42"
+    },
+    {
+      "id": "friday-shades",
+      "name": "周五小墨镜",
+      "slot": "face",
+      "badge": "免费",
+      "enabled": true,
+      "defaultColor": "#3b261b",
+      "defaultAccent": "#e4b857"
+    }
+  ],
+  "petTouchQuotes": {
+    "mondayMorning": [
+      "慢慢来，先喝口热茶再开工呀",
+      "新的一周，我在桌角陪着你呢",
+      "刚摸的头很暖，今天会顺顺的"
+    ],
+    "midweekAfternoon": [
+      "眼睛累了就看看窗外十秒钟吧",
+      "敲键盘辛苦啦，呼噜呼噜充电中",
+      "别太绷着啦，允许自己发会儿呆",
+      "你已经做得很好了，摸摸头"
+    ],
+    "fridayEvening": [
+      "再撑一小会儿，周末就在拐角啦",
+      "天快黑啦，早点收工去吃好吃的",
+      "这周全勤陪伴，给你颁朵小红花"
+    ],
+    "lateNight": [
+      "这么晚还在忙，早点休息呀",
+      "夜深了，小猫替你守着最后一班"
+    ]
+  },
+  "weeklyCardTemplate": {
+    "headline": "这周也在你的电脑桌角",
+    "subline": "这周键盘敲得噼啪响，周末好好歇着呀。",
+    "stampText": "全勤陪敲"
+  }
+}

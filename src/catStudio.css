@@ -933,6 +933,168 @@ body {
   background: var(--st-accent-hover);
 }
 
+
+/* ============================================================================
+ * Phase 2: Seasonal Gift Box (Q4: try-on without overwriting existing outfit)
+ * ============================================================================ */
+.st-group.is-seasonal-gift {
+  background: linear-gradient(135deg, rgba(255, 241, 207, 0.55), var(--st-card) 68%);
+  border: 1.5px solid var(--st-border-strong);
+  border-radius: 14px;
+  padding: 10px;
+}
+
+:root[data-momoyu-theme="dark"] .st-group.is-seasonal-gift,
+:root[data-momoyu-theme="midnight"] .st-group.is-seasonal-gift,
+:root[data-momoyu-theme="pine"] .st-group.is-seasonal-gift {
+  background: linear-gradient(135deg, rgba(255, 207, 69, 0.10), var(--st-card) 72%);
+}
+
+.st-group.is-seasonal-gift .st-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.st-gift-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--st-ink);
+}
+
+.st-gift-icon {
+  color: var(--st-accent);
+  flex-shrink: 0;
+}
+
+.st-group.is-seasonal-gift .st-group-head small {
+  font-size: 10.5px;
+  color: var(--st-ink-3);
+}
+
+.st-gift-count {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--st-accent-text);
+  background: var(--st-accent-soft);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.st-gift-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.st-gift-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 74px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  border: 1.5px solid var(--st-border);
+  background: var(--st-card);
+  color: var(--st-ink);
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.st-gift-card:hover {
+  border-color: var(--st-accent);
+  transform: translateY(-1px);
+}
+
+.st-gift-card.active {
+  border-color: var(--st-accent);
+  background: var(--st-accent-soft);
+  box-shadow: 0 0 0 2px var(--st-accent-ring);
+}
+
+.st-gift-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: rgba(228, 104, 53, 0.14);
+  color: var(--st-accent-text);
+}
+
+.st-gift-badge.is-worn {
+  background: #2c8f5d;
+  color: #ffffff;
+}
+
+.st-gift-thumb {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.st-gift-thumb svg {
+  width: 34px;
+  height: 34px;
+  display: block;
+}
+
+.st-gift-name {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  color: var(--st-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.st-gift-trybar {
+  margin-top: 8px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--st-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--st-ink-2);
+}
+
+.st-gift-restore-btn {
+  border: none;
+  background: transparent;
+  color: var(--st-accent-text);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 2px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.st-gift-restore-btn:hover {
+  color: var(--st-accent);
+}
+
+
 /* ============================================================================
  * Momoyu Official Website Theme: "海边工位" (seaside)
  * Strictly scoped under :root[data-momoyu-theme="seaside"] (780 × 560)
@@ -1461,4 +1623,11 @@ body {
   box-shadow: 0 0 0 #242537, inset 0 2px 0 rgba(36, 37, 55, 0.12);
   background: #a4efc8;
   color: #242537;
+}
+
+
+:root[data-momoyu-theme="seaside"] .st-group.is-seasonal-gift {
+  border: 2px solid #242537;
+  box-shadow: 0 3px 0 #242537;
+  background: linear-gradient(135deg, #fff5d6, #fffdf7 70%);
 }

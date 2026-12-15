@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#faf6ef" />
+    <meta
+      name="description"
+      content="看看大家电脑桌角的摸摸鱼小猫！逛逛布偶、三花与小黑猫猫广场，路过云吸一口、穿走同款配饰，或者递张名片加个工位搭子。"
+    />
+    <link rel="canonical" href="https://momoyu.dianmm.site/square/" />
+    <title>猫猫广场 · 看看大家电脑桌角的小猫 · 摸摸鱼 Momoyu</title>
+    <link rel="icon" href="../../src/landing-v2/thumb/ragdoll.webp" />
+    <script type="module" src="../../src/cat-square/main.ts"></script>
+  </head>
+  <body>
+    <div class="sq-top-stripe" aria-hidden="true"></div>
+    <header class="sq-topbar">
+      <div class="sq-topbar-inner">
+        <a class="sq-brand" href="../">
+          <span class="sq-brand-dot" aria-hidden="true"></span>
+          <b>摸摸鱼</b>
+          <small>Momoyu</small>
+          <span class="sq-brand-pill">猫猫广场</span>
+        </a>
+        <div class="sq-topbar-acts">
+          <a class="sq-nav-btn" href="../cat/">领养证</a>
+          <a class="sq-nav-btn is-gold" href="../">免费下载桌面猫</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="sq-main">
+      <section class="sq-hero" aria-label="猫猫广场介绍与筛选">
+        <div class="sq-hero-copy">
+          <div class="sq-eyebrow">工位治愈图鉴 · 只看猫不打扰</div>
+          <h1>看看大家电脑桌角的小猫</h1>
+          <p>路过云吸一口、穿走同款配饰，或递张名片加搭子。</p>
+        </div>
+        <div class="sq-controls">
+          <div class="sq-breed-group" id="sq-breed-group" role="group" aria-label="按花色筛选">
+            <button type="button" class="sq-filter-pill active" data-breed="all">全部 (12)</button>
+            <button type="button" class="sq-filter-pill" data-breed="ragdoll">布偶</button>
+            <button type="button" class="sq-filter-pill" data-breed="calico">三花</button>
+            <button type="button" class="sq-filter-pill" data-breed="black">小黑</button>
+          </div>
+          <div class="sq-sort-group" id="sq-sort-group" role="group" aria-label="排序方式">
+            <button type="button" class="sq-sort-btn active" data-sort="popular">今日人气</button>
+            <button type="button" class="sq-sort-btn" data-sort="latest">最新晒出</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="sq-grid" id="sq-grid" aria-label="小猫卡片列表"></section>
+    </main>
+
+    <div class="sq-toast hidden" id="sq-toast" role="status" aria-live="polite"></div>
+    <div class="sq-modal-mask hidden" id="sq-modal-mask" role="dialog" aria-modal="true" aria-label="小猫详情"></div>
+  </body>
+</html>

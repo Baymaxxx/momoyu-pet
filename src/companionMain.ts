@@ -1,6 +1,24 @@
 import { newClientId } from './social/clientId';
 import { DEFAULT_PET_SCALE, scaleToSliderPct, sliderPctToScale } from './petScale';
 import { updateResult, watchErrors, workshopAction } from './analytics/clientSignals';
+import { CompanionSquareController } from './social/companionSquareView';
+import {
+  buildLoadoutFromSquareCard,
+  type SquareCatCard,
+  type SquareRecipe,
+} from './social/catSquareData';
+import {
+  dismissWeeklyFoldForCurrentWeek,
+  formatWeekDateRange,
+  getCachedOpsMoodPack,
+  getDismissedWeeklyFoldKey,
+  getQuietCatMode,
+  loadOpsMoodPack,
+  loadWeeklyCompanionActivity,
+  setQuietCatMode,
+  shouldRenderWeeklyFoldBar,
+} from './social/opsMoodPack';
+import { createEmptyLoadout, type AccessoryLoadout, type WardrobeState } from './wardrobeTypes';
 watchErrors();
 let scaleReport: number | undefined;
 import { invoke } from '@tauri-apps/api/core';
@@ -56,6 +74,7 @@ import { trackEvent } from './analytics/telemetry';
 import {
   copyOrDownloadPoster,
   generateInvitePostcardBlob,
+  generateWeeklyReportBlob,
 } from './social/posterGenerator';
 import { recordToolboxSavingsOp } from './social/savingsLedger';
 import {
@@ -278,7 +297,17 @@ let prog: ProgressionState = loadProgression();
 let summary: SocialSummary | null = null;
 let home: HomePayload | null = loadCachedHomeSnapshot();
 let homeHydrated = Boolean(home);
-let activeView: 'friends' | 'room' | 'cats' | 'stamps' | 'add' | 'settings' | 'toolbox' | 'plugin' = 'friends';
+let activeView: 'friends' | 'square' | 'room' | 'cats' | 'stamps' | 'add' | 'settings' | 'toolbox' | 'plugin' = 'friends';
+let pendingAddFriendCode = '';
+let weeklyFoldExpanded = false;
+const squareCtrl = new CompanionSquareController();
+const SQUARE_TAB_ICON =
+  '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<rect x="2" y="2" width="5" height="5" rx="1.2"/><rect x="9" y="2" width="5" height="5" rx="1.2"/>' +
+  '<rect x="2" y="9" width="5" height="5" rx="1.2"/><rect x="9" y="9" width="5" height="5" rx="1.2"/></svg>';
+const WEEKLY_ENV_ICON =
+  '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<rect x="1.8" y="3.2" width="12.4" height="9.6" rx="2"/><path d="M2.2 4.4L8 8.8l5.8-4.4"/></svg>';
 let activePluginId: string | null = null;
 let pluginSnapshot: PluginSystemSnapshot = {
   isStorePackaged: false,
@@ -414,6 +443,7 @@ let syncPulseId: number | null = null;
 const bodyEl = document.getElementById('cp-body') as HTMLElement;
 const tabsNav = document.getElementById('cp-tabs') as HTMLElement;
 const tabFriendsBtn = document.getElementById('tab-btn-friends') as HTMLButtonElement;
+const tabSquareBtn = document.getElementById('tab-btn-square') as HTMLButtonElement;
 const tabCatsBtn = document.getElementById('tab-btn-cats') as HTMLButtonElement;
 const tabToolboxBtn = document.getElementById('tab-btn-toolbox') as HTMLButtonElement;
 const toastEl = document.getElementById('cp-toast') as HTMLElement;
@@ -427,6 +457,7 @@ const btnUpdate = document.getElementById('btn-check-update') as HTMLButtonEleme
 const btnQuit = document.getElementById('btn-quit-app') as HTMLButtonElement;
 const versionLabel = document.getElementById('cp-version-label') as HTMLElement;
 const autostartNudgeEl = document.getElementById('cp-autostart-nudge') as HTMLElement | null;
+const weeklyFoldEl = document.getElementById('cp-weekly-fold') as HTMLElement | null;
 const trustStripEl = document.getElementById('cp-trust-strip') as HTMLElement | null;
 
 let obsAspectPref: '16x9' | '9x16' = '16x9';
@@ -440,14 +471,27 @@ function formatShortcutDisplay(spec: string | undefined, fallback: string): stri
   return isMac ? raw.replace(/\bCtrl\b/gi, 'Cmd') : raw;
 }
 
+function resolvePanelNow(): Date {
+  try {
+    const p = new URLSearchParams(window.location.search).get('simTime');
+    if (p) {
+      const parsed = new Date(p);
+      if (!Number.isNaN(parsed.getTime())) return parsed;
+    }
+  } catch {}
+  return new Date();
+}
+
 function renderAutostartNudge(): void {
   if (!autostartNudgeEl) return;
-  const isMainTabView = activeView === 'friends' || activeView === 'toolbox' || activeView === 'cats';
+  const isMainTabView =
+    activeView === 'friends' || activeView === 'square' || activeView === 'toolbox' || activeView === 'cats';
   const visible = isMainTabView && shouldShowAutostartNudge(Boolean(settings.autoStart));
   document.body.classList.toggle('has-autostart-nudge', visible);
   if (!visible) {
     autostartNudgeEl.classList.add('hidden');
     autostartNudgeEl.innerHTML = '';
+    renderWeeklyFoldBar(false);
     return;
   }
   autostartNudgeEl.classList.remove('hidden');
@@ -477,6 +521,147 @@ function renderAutostartNudge(): void {
     dismissAutostartNudge();
     renderAutostartNudge();
   });
+  renderWeeklyFoldBar(true);
+}
+
+async function exportWarmWeeklyReportPng(): Promise<Blob> {
+  const now = resolvePanelNow();
+  const activity = loadWeeklyCompanionActivity(now);
+  const opsPack = getCachedOpsMoodPack();
+  const meta = getBreedMeta(settings.catBreed);
+  const allowedBreed =
+    settings.catBreed === 'ragdoll' || settings.catBreed === 'calico' || settings.catBreed === 'black'
+      ? settings.catBreed
+      : 'ragdoll';
+  return generateWeeklyReportBlob({
+    cat: {
+      breedId: allowedBreed,
+      breedName: meta.name,
+      petName: home?.profile.name || summary?.petName || meta.name,
+      moodText: '桌角安静陪伴',
+      collarColor: settings.collarColor,
+      sunglasses: prog.equipped.sunglasses,
+      headphones: prog.equipped.headphones,
+      crown: prog.equipped.crown,
+    },
+    weeklyKeys: Math.max(0, prog.weekly.keys),
+    weeklyPets: activity.petCount,
+    weeklyInteractions: Math.max(0, prog.weekly.interactions),
+    companionDays: Math.max(1, activity.activeDays.length),
+    weekRangeLabel: formatWeekDateRange(now),
+    headline: opsPack.weeklyCardTemplate.headline,
+    subline: opsPack.weeklyCardTemplate.subline,
+    stampText: opsPack.weeklyCardTemplate.stampText,
+    totalScore: prog.score,
+    unlockedCount: getUnlockedCount(prog),
+    topPeerName: prog.weekly.topPeerName,
+    siteUrl: 'https://momoyu.dianmm.site/square/',
+  });
+}
+
+function renderWeeklyFoldBar(autostartVisible = false): void {
+  if (!weeklyFoldEl) return;
+  const isMainTabView =
+    activeView === 'friends' || activeView === 'square' || activeView === 'toolbox' || activeView === 'cats';
+  const now = resolvePanelNow();
+  const visible =
+    isMainTabView &&
+    shouldRenderWeeklyFoldBar({
+      now,
+      quietMode: getQuietCatMode(),
+      dismissedWeekKey: getDismissedWeeklyFoldKey(),
+      autostartNudgeVisible: autostartVisible,
+    });
+  document.body.classList.toggle('has-weekly-fold', visible);
+  if (!visible) {
+    weeklyFoldEl.classList.add('hidden');
+    weeklyFoldEl.classList.remove('is-expanded');
+    weeklyFoldEl.innerHTML = '';
+    return;
+  }
+
+  const activity = loadWeeklyCompanionActivity(now);
+  const companionDays = Math.max(1, activity.activeDays.length);
+  const opsPack = getCachedOpsMoodPack();
+  weeklyFoldEl.classList.remove('hidden');
+  weeklyFoldEl.classList.toggle('is-expanded', weeklyFoldExpanded);
+
+  if (!weeklyFoldExpanded) {
+    weeklyFoldEl.innerHTML = `
+      <div class="cp-wf-bar" id="btn-wf-toggle-head">
+        <span class="cp-wf-left">
+          <span class="cp-wf-ic" aria-hidden="true">${WEEKLY_ENV_ICON}</span>
+          <span class="cp-wf-title">本周暖纸周报已写好 · 陪你 ${companionDays} 天</span>
+        </span>
+        <span class="cp-wf-right">
+          <button type="button" class="cp-wf-expand-btn" id="btn-wf-expand">展开 ▾</button>
+          <button type="button" class="cp-wf-close-btn" id="btn-wf-dismiss" title="本周不再显示" aria-label="关闭本周周报">×</button>
+        </span>
+      </div>
+    `;
+    document.getElementById('btn-wf-expand')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      weeklyFoldExpanded = true;
+      renderWeeklyFoldBar(false);
+    });
+    document.getElementById('btn-wf-toggle-head')?.addEventListener('click', () => {
+      weeklyFoldExpanded = true;
+      renderWeeklyFoldBar(false);
+    });
+    document.getElementById('btn-wf-dismiss')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      dismissWeeklyFoldForCurrentWeek(now);
+      weeklyFoldExpanded = false;
+      renderWeeklyFoldBar(false);
+    });
+    return;
+  }
+
+  weeklyFoldEl.innerHTML = `
+    <div class="cp-wf-expanded">
+      <div class="cp-wf-exp-head">
+        <span class="cp-wf-left">
+          <span class="cp-wf-ic" aria-hidden="true">${WEEKLY_ENV_ICON}</span>
+          <strong class="cp-wf-title">本周陪你上班暖纸周报</strong>
+        </span>
+        <button type="button" class="cp-wf-close-btn" id="btn-wf-dismiss" title="本周不再显示" aria-label="关闭本周周报">×</button>
+      </div>
+      <div class="cp-wf-grid">
+        <div class="cp-wf-stat"><span>本周敲键</span><strong>${Math.max(0, prog.weekly.keys).toLocaleString()} 次</strong></div>
+        <div class="cp-wf-stat"><span>摸头呼噜</span><strong>${activity.petCount.toLocaleString()} 次</strong></div>
+        <div class="cp-wf-stat"><span>搭子串门</span><strong>${Math.max(0, prog.weekly.interactions).toLocaleString()} 次</strong></div>
+        <div class="cp-wf-stat"><span>陪伴天数</span><strong>${companionDays} 天</strong></div>
+      </div>
+      <div class="cp-wf-quote">${esc(opsPack.weeklyCardTemplate.subline)}</div>
+      <div class="cp-wf-foot">
+        <button type="button" class="cp-btn primary cp-wf-export-btn" id="btn-wf-export">导出 3:4 暖纸周报图</button>
+        <button type="button" class="cp-link-btn" id="btn-wf-collapse">收起</button>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('btn-wf-collapse')?.addEventListener('click', () => {
+    weeklyFoldExpanded = false;
+    renderWeeklyFoldBar(false);
+  });
+  document.getElementById('btn-wf-dismiss')?.addEventListener('click', () => {
+    dismissWeeklyFoldForCurrentWeek(now);
+    weeklyFoldExpanded = false;
+    renderWeeklyFoldBar(false);
+  });
+  document.getElementById('btn-wf-export')?.addEventListener('click', async () => {
+    const btn = document.getElementById('btn-wf-export') as HTMLButtonElement | null;
+    if (btn) btn.disabled = true;
+    try {
+      const blob = await exportWarmWeeklyReportPng();
+      const mode = await copyOrDownloadPoster(blob, `momoyu-weekly-${formatWeekDateRange(now).replace(/[^0-9]/g, '')}.png`);
+      showToast(mode === 'copied' ? '暖纸周报图已复制到剪贴板，可直接粘贴晒图！' : '暖纸周报图已保存为 PNG！');
+    } catch {
+      showToast('导出周报图失败，请稍后重试', true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
 }
 
 async function syncTrustStripMetrics(): Promise<void> {
@@ -491,12 +676,25 @@ async function syncTrustStripMetrics(): Promise<void> {
   }
 }
 
-function showToast(msg: string, isError = false): void {
-  toastEl.textContent = msg;
+function showToast(
+  msg: string,
+  isError = false,
+  action?: { label: string; onClick: () => void; durationMs?: number },
+): void {
   toastEl.classList.toggle('error', isError);
+  if (action) {
+    toastEl.innerHTML = `<span class="cp-toast-msg">${esc(msg)}</span><button type="button" class="cp-toast-action" id="btn-cp-toast-action">${esc(action.label)}</button>`;
+    document.getElementById('btn-cp-toast-action')?.addEventListener('click', () => {
+      if (toastTimer !== null) window.clearTimeout(toastTimer);
+      toastEl.classList.add('hidden');
+      action.onClick();
+    });
+  } else {
+    toastEl.textContent = msg;
+  }
   toastEl.classList.remove('hidden');
   if (toastTimer !== null) window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toastEl.classList.add('hidden'), 2400);
+  toastTimer = window.setTimeout(() => toastEl.classList.add('hidden'), action?.durationMs ?? 2400);
 }
 
 function broadcastProgression(): void {
@@ -594,19 +792,25 @@ function renderChrome(): void {
 
   const unreadBadgeCount =
     (home?.requests.length ?? 0) + (summary?.unreadCount ?? 0) + prog.missedVisits.length;
-  tabFriendsBtn.innerHTML = `${ATELIER_ICONS.paw}<span>工位搭子</span>${unreadBadgeCount > 0 ? `<span class="cp-tab-dot">${unreadBadgeCount}</span>` : ''}`;
-  tabCatsBtn.innerHTML = `${ATELIER_ICONS.cat}<span>我的猫咪</span>`;
+  tabFriendsBtn.innerHTML = `${ATELIER_ICONS.paw}<span>搭子</span>${unreadBadgeCount > 0 ? `<span class="cp-tab-dot">${unreadBadgeCount}</span>` : ''}`;
+  // Q2 hard lock: Square tab permanently has 0 red dots, 0 badges, 0 NEW tags
+  tabSquareBtn.innerHTML = `${SQUARE_TAB_ICON}<span>广场</span>`;
   tabToolboxBtn.innerHTML = `${ATELIER_ICONS.toolbox}<span>百宝箱</span>`;
+  tabCatsBtn.innerHTML = `${ATELIER_ICONS.cat}<span>我的猫</span>`;
   tabFriendsBtn.classList.toggle('active', activeView === 'friends');
+  tabSquareBtn.classList.toggle('active', activeView === 'square');
   tabCatsBtn.classList.toggle('active', activeView === 'cats');
   tabToolboxBtn.classList.toggle('active', activeView === 'toolbox');
   tabFriendsBtn.setAttribute('aria-selected', String(activeView === 'friends'));
+  tabSquareBtn.setAttribute('aria-selected', String(activeView === 'square'));
   tabCatsBtn.setAttribute('aria-selected', String(activeView === 'cats'));
   tabToolboxBtn.setAttribute('aria-selected', String(activeView === 'toolbox'));
 
-  const isTopTab = activeView === 'friends' || activeView === 'cats' || activeView === 'toolbox';
+  const isTopTab =
+    activeView === 'friends' || activeView === 'square' || activeView === 'cats' || activeView === 'toolbox';
   tabsNav.classList.toggle('hidden', !isTopTab);
   bodyEl.classList.toggle('room-mode', activeView === 'room');
+  bodyEl.classList.toggle('square-mode', activeView === 'square');
   bodyEl.classList.toggle('toolbox-mode', activeView === 'toolbox');
   bodyEl.classList.toggle('cats-mode', activeView === 'cats');
 
@@ -2359,7 +2563,7 @@ function renderAddFriendView(): void {
     <div class="cp-card">
       <div class="cp-sec-head" style="padding:0;"><span>方式二：输入搭子宠物 ID 或邀请链接</span></div>
       <form class="cp-composer" id="cp-add-form">
-        <input class="cp-input" id="cp-add-input" placeholder="粘贴好友 ID 或邀请链接…" />
+        <input class="cp-input" id="cp-add-input" placeholder="粘贴好友 ID 或邀请链接…" value="${esc(pendingAddFriendCode)}" />
         <button type="submit" class="cp-send-btn">添加</button>
       </form>
       <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--cp-ink-2);">
@@ -2458,6 +2662,14 @@ function renderSettingsView(): void {
               </button>`;
           }).join('')}
         </div>
+      </div>
+
+      <div class="cp-ctrl-row cp-quiet-mode-row" id="row-quiet-cat-mode">
+        <div class="cp-ctrl-copy">
+          <strong style="font-size:12px;font-weight:700;color:var(--cp-ink);">安静养猫</strong>
+          <small style="font-size:10.5px;color:var(--cp-ink-3);display:block;margin-top:1px;">关闭广场回馈、摸头纸条与周五周报</small>
+        </div>
+        <button type="button" class="cp-switch ${getQuietCatMode() ? 'on' : ''}" id="sw-quiet-cat" aria-pressed="${getQuietCatMode()}"></button>
       </div>
 
       <div class="cp-ctrl-row">
@@ -2660,6 +2872,15 @@ function renderSettingsView(): void {
       renderView();
     });
   });
+  document.getElementById('sw-quiet-cat')?.addEventListener('click', () => {
+    const nextQuiet = !getQuietCatMode();
+    setQuietCatMode(nextQuiet);
+    void emit('momoyu-quiet-mode-updated', { enabled: nextQuiet }).catch(() => {});
+    renderSettingsView();
+    renderWeeklyFoldBar(false);
+    showToast(nextQuiet ? '已开启安静养猫，桌面只留小猫陪打字' : '已恢复轻柔陪伴模式');
+  });
+
   document.getElementById('sw-typing-sound')?.addEventListener('click', () => {
     const nextOn = Boolean(settings.soundMuted) || !settings.typingSoundEnabled;
     void applySettingsPatch({ soundMuted: !nextOn, typingSoundEnabled: nextOn });
@@ -3410,10 +3631,96 @@ function renderPluginView(): void {
 
 let lastRenderedView: string | null = null;
 
+function renderSquareView(): void {
+  const getCurrentRecipe = (): SquareRecipe => {
+    try {
+      const raw = window.localStorage.getItem('momoyu_square_last_loadout_v1');
+      const acc = raw ? (JSON.parse(raw) as AccessoryLoadout) : createEmptyLoadout();
+      return {
+        skin: {},
+        accessories: {
+          headTop: acc.headTop ?? null,
+          face: acc.face ?? null,
+          neck: acc.neck ?? null,
+          deskProp: acc.deskProp ?? null,
+          headset: Boolean(acc.headset),
+        },
+      };
+    } catch {
+      return { skin: {}, accessories: {} };
+    }
+  };
+
+  void squareCtrl.render({
+    container: bodyEl,
+    getCurrentBreed: () => settings.catBreed || 'ragdoll',
+    getCurrentRecipe,
+    getMyFriendCode: () => home?.profile.id || summary?.petId || null,
+    onApplyTryOn: async (card: SquareCatCard) => {
+      const prevBreed = settings.catBreed || 'ragdoll';
+      let prevLoadout: AccessoryLoadout = createEmptyLoadout();
+      try {
+        const w = await invoke<WardrobeState>('get_wardrobe_state');
+        if (w?.activeAccessories) prevLoadout = { ...createEmptyLoadout(), ...w.activeAccessories };
+      } catch {
+        try {
+          const cached = window.localStorage.getItem('momoyu_square_last_loadout_v1');
+          if (cached) prevLoadout = { ...createEmptyLoadout(), ...JSON.parse(cached) };
+        } catch {}
+      }
+
+      const nextLoadout = buildLoadoutFromSquareCard(card);
+      await applySettingsPatch({ catBreed: card.breed });
+      try {
+        window.localStorage.setItem('momoyu_square_last_loadout_v1', JSON.stringify(nextLoadout));
+      } catch {}
+      try {
+        await invoke('set_wardrobe_accessories', { loadout: nextLoadout });
+      } catch {}
+      void emit('momoyu-progression-updated', { at: Date.now() }).catch(() => {});
+      renderChrome();
+
+      showToast('已换上同款外观', false, {
+        label: '撤销',
+        durationMs: 4000,
+        onClick: () => {
+          void (async () => {
+            await applySettingsPatch({ catBreed: prevBreed });
+            try {
+              window.localStorage.setItem('momoyu_square_last_loadout_v1', JSON.stringify(prevLoadout));
+            } catch {}
+            try {
+              await invoke('set_wardrobe_accessories', { loadout: prevLoadout });
+            } catch {}
+            void emit('momoyu-progression-updated', { at: Date.now() }).catch(() => {});
+            renderChrome();
+            showToast('已还原原本的小猫外观');
+          })();
+        },
+      });
+    },
+    onPassCard: (friendCode: string, displayName: string) => {
+      pendingAddFriendCode = friendCode;
+      activeView = 'add';
+      renderView();
+      showToast(`已为你填好「${displayName}」的串门码，点添加即可互加搭子`);
+    },
+    onOpenExternal: (url: string) => {
+      void invoke('open_url', { url }).catch(() => {
+        window.open(url, '_blank', 'noopener');
+      });
+    },
+    showToast: (msg, isError) => showToast(msg, isError),
+  });
+}
+
 function renderView(): void {
   prog = loadProgression();
   const switchedView = lastRenderedView !== activeView;
   lastRenderedView = activeView;
+  if (switchedView && activeView !== 'square') {
+    squareCtrl.unmountStages();
+  }
   if (switchedView && activeView !== 'toolbox' && toolboxReorderMode) {
     toolboxReorderMode = false;
   }
@@ -3426,6 +3733,7 @@ function renderView(): void {
   renderChrome();
   renderAutostartNudge();
   if (activeView === 'friends') renderFriendsHub();
+  else if (activeView === 'square') renderSquareView();
   else if (activeView === 'room') renderFriendRoom();
   else if (activeView === 'cats') renderCatsGallery();
   else if (activeView === 'stamps') renderStampBook();
@@ -3447,6 +3755,11 @@ document.getElementById('btn-identity')?.addEventListener('click', () => {
 tabFriendsBtn.addEventListener('click', () => {
   activeView = 'friends';
   trackEvent('tab_switch', { tab: 'friends' });
+  renderView();
+});
+tabSquareBtn.addEventListener('click', () => {
+  activeView = 'square';
+  trackEvent('tab_switch', { tab: 'square' });
   renderView();
 });
 tabCatsBtn.addEventListener('click', () => {
@@ -4008,6 +4321,37 @@ async function boot(): Promise<void> {
       renderView();
     });
   } catch {}
+  void loadOpsMoodPack();
+
+  // Support optional QA query parameters (?tab=square|settings|cats&theme=seaside|dark|light)
+  try {
+    const qp = new URLSearchParams(window.location.search);
+    const qTheme = qp.get('theme') as AppleThemePreference | null;
+    if (qTheme) saveAndBroadcastAppleTheme(qTheme);
+    const qTab = qp.get('tab');
+    if (qTab === 'square' || qTab === 'settings' || qTab === 'cats' || qTab === 'toolbox' || qTab === 'friends') {
+      activeView = qTab;
+      renderView();
+    }
+  } catch {}
+
+  (window as unknown as Record<string, unknown>).__MOMOYU_COMPANION_QA__ = {
+    exportWeeklyReportDataUrl: async () => {
+      const blob = await exportWarmWeeklyReportPng();
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('read failed'));
+        reader.readAsDataURL(blob);
+      });
+    },
+    getCurrentBreed: () => settings.catBreed,
+    setWeeklyExpanded: (exp: boolean) => {
+      weeklyFoldExpanded = exp;
+      renderWeeklyFoldBar(false);
+    },
+  };
+
   void invoke('companion_menu_ready').catch(() => {});
 }
 
