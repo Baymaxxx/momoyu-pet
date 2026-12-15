@@ -334,21 +334,21 @@ let settings: AppSettings = {
   y: null,
   scale: DEFAULT_PET_SCALE,
   opacity: 1,
-  alwaysOnTop: true,
-  yieldOnFullscreen: false,
+  alwaysOnTop: false,
+  yieldOnFullscreen: true,
   clickThroughLocked: false,
   showKeyBubbles: true,
-  soundEnabled: true,
+  soundEnabled: false,
   idlePurrEnabled: false,
-  typingSoundEnabled: true,
-  soundVolume: 1,
+  typingSoundEnabled: false,
+  soundVolume: 0.55,
   soundMuted: false,
-  expressionHotkeys: true,
-  pauseHotkey: 'Alt+Shift+P',
+  expressionHotkeys: false,
+  pauseHotkey: '',
   autostart: false,
   autostartAdmin: false,
   catBreed: 'ragdoll',
-  laoWuHandover: true,
+  laoWuHandover: false,
   mcpEnabled: true,
   mcpPort: 27420,
   keyboardLayout: '65',
@@ -369,7 +369,7 @@ let settings: AppSettings = {
   tabletMode: 'auto',
   gamepadMode: 'auto',
   eyeGazeMode: 'screen',
-  hoverFadeMode: 'off',
+  hoverFadeMode: 'ctrl',
   fpsCap: 0,
   language: 'zh-CN',
   treatFlavor: 'tuna',
@@ -3788,7 +3788,7 @@ function updateOpacitySliderVisual(opacityVal: number | undefined): void {
 }
 
 function normalizeVolume(volumeVal: number | undefined): number {
-  if (typeof volumeVal !== 'number' || !Number.isFinite(volumeVal)) return 1;
+  if (typeof volumeVal !== 'number' || !Number.isFinite(volumeVal)) return 0.55;
   const normalized = volumeVal >= 10 && volumeVal <= 100 ? volumeVal / 100 : volumeVal;
   return Math.max(0, Math.min(1, normalized));
 }
@@ -3952,7 +3952,7 @@ function syncMenuUI(): void {
     setCheck('chk-typing-sound', Boolean(settings.typingSoundEnabled));
     document
       .getElementById('chk-switch-animation')
-      ?.setAttribute('aria-checked', String(settings.laoWuHandover !== false));
+      ?.setAttribute('aria-checked', String(Boolean(settings.laoWuHandover)));
     setCheck('chk-mute', Boolean(settings.soundMuted) || normalizeVolume(settings.soundVolume) <= 0.001);
     setCheck('chk-top', settings.alwaysOnTop);
     setCheck('chk-yield-fullscreen', Boolean(settings.yieldOnFullscreen));
@@ -4093,9 +4093,11 @@ function syncMenuUI(): void {
       btn.classList.toggle('active', btn.dataset.eyegazemode === eyeGazeMode);
     });
     const hoverFadeMode: 'off' | 'ctrl' | 'locked' =
-      settings.hoverFadeMode === 'ctrl' || settings.hoverFadeMode === 'locked'
+      settings.hoverFadeMode === 'off' ||
+      settings.hoverFadeMode === 'ctrl' ||
+      settings.hoverFadeMode === 'locked'
         ? settings.hoverFadeMode
-        : 'off';
+        : 'ctrl';
     menuEl.querySelectorAll<HTMLButtonElement>('[data-hoverfade]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.hoverfade === hoverFadeMode);
     });
@@ -4136,7 +4138,7 @@ function syncMenuUI(): void {
     (engine3d?.getPeekEdge() ?? 'none') !== 'none';
   const fishingNow = Boolean(fishingController?.isActive() || fishingSnapshot.active);
   const allowHandover =
-    settings.laoWuHandover !== false &&
+    Boolean(settings.laoWuHandover) &&
     !privacyActive &&
     !tailPickerOpen &&
     !treatModeActive &&
@@ -7706,7 +7708,7 @@ async function bootstrap(): Promise<void> {
         void applySettingsPatch({ typingSoundEnabled: !settings.typingSoundEnabled });
         break;
       case 'toggle-switch-animation':
-        void applySettingsPatch({ laoWuHandover: settings.laoWuHandover === false });
+        void applySettingsPatch({ laoWuHandover: !settings.laoWuHandover });
         break;
       case 'toggle-mute': {
         const curVol = normalizeVolume(settings.soundVolume);

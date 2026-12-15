@@ -253,10 +253,12 @@ function esc(s: string): string {
 
 let settings: AppSettings = {
   catBreed: 'ragdoll',
-  alwaysOnTop: true,
+  alwaysOnTop: false,
   soundMuted: false,
-  typingSoundEnabled: true,
+  typingSoundEnabled: false,
   autoStart: false,
+  bossHotkey: 'Ctrl+Shift+H',
+  clipboardCompressHotkey: '',
   scale: DEFAULT_PET_SCALE,
   collarColor: 'none',
   whiteKeyboard: true,
@@ -352,7 +354,7 @@ let obsWatermarkPref = true;
 let settingsSectionsExpanded: SettingsCollapsibleState = createDefaultSettingsCollapsibleState();
 
 function formatShortcutDisplay(spec: string | undefined, fallback: string): string {
-  const raw = (spec || fallback || '').trim();
+  const raw = (spec !== undefined ? spec : fallback).trim();
   if (!raw) return '已关闭';
   const isMac = /Mac/i.test(navigator.platform || navigator.userAgent || '');
   return isMac ? raw.replace(/\bCtrl\b/gi, 'Cmd') : raw;
@@ -2322,7 +2324,7 @@ function renderSettingsView(): void {
       <div class="cp-ctrl-row">
         <span>剪贴板一键压图</span>
         <div style="display:flex;align-items:center;gap:6px;">
-          <span class="cp-hotkey-badge">${esc(formatShortcutDisplay(settings.clipboardCompressHotkey, 'Ctrl+Shift+M'))}</span>
+          <span class="cp-hotkey-badge">${esc(formatShortcutDisplay(settings.clipboardCompressHotkey, ''))}</span>
           <button type="button" class="cp-link-btn" id="btn-run-clip-compress" style="font-size:11px;">立即压</button>
         </div>
       </div>

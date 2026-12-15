@@ -1264,7 +1264,7 @@ function applyState(): void {
   const prevObsId = appliedObsCatId;
   const prevObsSkin = appliedObsCatSkin;
   const obsBreedChanged = prevObsId !== null && prevObsId !== nextObsId;
-  const allowObsHandover = currentSettings.laoWuHandover !== false && !privacyActive;
+  const allowObsHandover = Boolean(currentSettings.laoWuHandover) && !privacyActive;
 
   engine.setCatAppearance(nextObsId, activeCat);
   ensureObsWardrobeAssetsLoaded(nextObsId);

@@ -156,7 +156,7 @@ function getVisibleBuiltinCats(): CatSkinConfig[] {
 
 let settings: WardrobeAppSettings = {
   catBreed: 'black',
-  laoWuHandover: true,
+  laoWuHandover: false,
   renderMode: '3d',
   collarColor: 'none',
   catNameTags: {},
