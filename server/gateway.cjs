@@ -5,6 +5,7 @@ const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const { Pool, Client } = require('pg');
 const { createCatSquareService } = require('./catSquare.cjs');
+const { createCommunityService, parseMultipartFormData } = require('./community.cjs');
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const lifetime = 900;
@@ -150,9 +151,28 @@ function createFactionWeeklyStore(maxWeeks = 8) {
   return { applyTick, snapshot };
 }
 
+const COMMUNITY_ALLOWED_ORIGINS = new Set([
+  'https://momoyu.dianmm.site',
+  'https://lingjidan.cn',
+  'https://www.lingjidan.cn',
+  'https://www.dianmm.site',
+  'https://dianmm.site',
+  'tauri://localhost',
+  'http://tauri.localhost',
+  'https://tauri.localhost',
+]);
+
 function resolveWebAnalyticsCorsOrigin(origin) {
   if (typeof origin !== 'string' || !origin) return null;
   if (WEB_ANALYTICS_ALLOWED_ORIGINS.has(origin) || WEB_ANALYTICS_LOCAL_ORIGIN_RE.test(origin)) {
+    return origin;
+  }
+  return null;
+}
+
+function resolveCommunityCorsOrigin(origin) {
+  if (typeof origin !== 'string' || !origin) return null;
+  if (COMMUNITY_ALLOWED_ORIGINS.has(origin) || WEB_ANALYTICS_LOCAL_ORIGIN_RE.test(origin)) {
     return origin;
   }
   return null;
@@ -222,9 +242,25 @@ function rateLimiter() {
   };
 }
 
-async function startGateway({pool,port=0,host='127.0.0.1',trustedProxy=false,download,salt=loadSalt()}) {
+async function startGateway({
+  pool,
+  port=0,
+  host='127.0.0.1',
+  trustedProxy=false,
+  download,
+  salt=loadSalt(),
+  communityDataDir,
+  communityAdminPassword,
+  communityNowFn,
+}) {
   const allow=rateLimiter();
   const catSquare = createCatSquareService({ salt, allow });
+  const community = createCommunityService({
+    dataDir: communityDataDir,
+    adminPassword: communityAdminPassword,
+    salt,
+    nowFn: communityNowFn,
+  });
   const factionStore = createFactionWeeklyStore();
   const waiters = new Map();
   function wakeUser(uid) {
@@ -303,6 +339,17 @@ async function startGateway({pool,port=0,host='127.0.0.1',trustedProxy=false,dow
     return {access_token:access,refresh_token:refresh,expires_in:lifetime};
   }
 
+  async function readBuffer(request, maxBytes = 3_200_000) {
+    let bytes = 0;
+    const chunks = [];
+    for await (const chunk of request) {
+      bytes += chunk.length;
+      if (bytes > maxBytes) throw Object.assign(Error('request too large'), { status: 413 });
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
+  }
+
   async function readJson(request, maxBytes = 32_000) {
     let bytes = 0;
     const chunks = [];
@@ -331,8 +378,173 @@ async function startGateway({pool,port=0,host='127.0.0.1',trustedProxy=false,dow
     try {
       const url = new URL(req.url,'http://127.0.0.1');
       if (req.method==='GET' && url.pathname==='/health') {
-        await pool.query('select 1 from auth.pet_sessions limit 1');
-        return json({status:'ok',service:'black-cat-friends'});
+        if (pool) await pool.query('select 1 from auth.pet_sessions limit 1');
+        return json({status:'ok',service:'black-cat-friends',communityEngine:community.engine});
+      }
+      const rawUrlPath = String(req.url || '/').split('?')[0];
+      const rawCommunitySub = rawUrlPath.replace(/^\/black-cat/, '');
+      const communitySubPath = url.pathname.replace(/^\/black-cat/, '');
+      if (communitySubPath.startsWith('/api/community/') || rawCommunitySub.startsWith('/api/community/')) {
+        const origin = req.headers.origin;
+        if (origin !== undefined) {
+          const allowedOrigin = resolveCommunityCorsOrigin(origin);
+          if (!allowedOrigin) return json({ ok: false, message: 'origin not allowed' }, 403);
+          res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+          res.setHeader('Access-Control-Allow-Credentials', 'true');
+          res.setHeader('Vary', 'Origin');
+          res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
+          res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+          res.setHeader('Access-Control-Max-Age', '86400');
+        }
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204);
+          return res.end();
+        }
+        const rawAddress =
+          (trustedProxy ? req.headers['x-pet-client-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : null) ||
+          req.socket.remoteAddress ||
+          'unknown';
+        const isHttpsReq =
+          req.headers['x-forwarded-proto'] === 'https' ||
+          Boolean(req.socket && req.socket.encrypted);
+
+        if (rawCommunitySub.startsWith('/api/community/qr/')) {
+          if (req.method !== 'GET' && req.method !== 'HEAD') {
+            return json({ ok: false, message: 'method not allowed' }, 405);
+          }
+          const rawTail = rawCommunitySub.slice('/api/community/qr/'.length);
+          if (!rawTail || /(?:^|\/)\.\.(?:\/|$)|%2e|%2f|%5c|\\/i.test(rawTail) || rawTail.includes('/')) {
+            return json({ ok: false, message: 'invalid qr filename' }, 400);
+          }
+          const resolved = community.resolveQrFile(rawTail);
+          if (!resolved.ok) {
+            return json({ ok: false, message: resolved.status === 404 ? 'not found' : 'invalid qr filename' }, resolved.status);
+          }
+          const stat = fs.statSync(resolved.filePath);
+          res.writeHead(200, {
+            'Content-Type': resolved.mime,
+            'Content-Length': stat.size,
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            'X-Content-Type-Options': 'nosniff',
+            'X-Robots-Tag': 'noindex, nofollow',
+          });
+          if (req.method === 'HEAD') return res.end();
+          const stream = fs.createReadStream(resolved.filePath);
+          stream.on('error', () => res.destroy());
+          res.on('close', () => stream.destroy());
+          stream.pipe(res);
+          return;
+        }
+
+        if (communitySubPath === '/api/community/config') {
+          if (req.method !== 'GET') return json({ ok: false, message: 'method not allowed' }, 405);
+          res.setHeader('Cache-Control', 'no-store');
+          return json(community.getConfig(), 200);
+        }
+
+        if (communitySubPath === '/api/community/wishbox') {
+          if (req.method !== 'POST') return json({ ok: false, message: 'method not allowed' }, 405);
+          const body = await readJson(req, 16_384);
+          const result = community.submitWish(body, String(rawAddress));
+          return json(result.body, result.status);
+        }
+
+        if (communitySubPath === '/api/community/admin/login') {
+          if (req.method !== 'POST') return json({ ok: false, message: 'method not allowed' }, 405);
+          const body = await readJson(req, 4_096);
+          const result = community.login(body, String(rawAddress));
+          if (result.status === 200 && result.token) {
+            res.setHeader('Set-Cookie', community.buildSetCookieHeader(result.token, isHttpsReq));
+          }
+          return json(result.body, result.status);
+        }
+
+        if (communitySubPath === '/api/community/admin/logout') {
+          if (req.method !== 'POST') return json({ ok: false, message: 'method not allowed' }, 405);
+          const result = community.logout(req);
+          res.setHeader('Set-Cookie', community.buildClearCookieHeader(isHttpsReq));
+          return json(result.body, result.status);
+        }
+
+        if (communitySubPath === '/api/community/admin/session') {
+          if (req.method !== 'GET') return json({ ok: false, message: 'method not allowed' }, 405);
+          const auth = community.authenticateRequest(req);
+          return json({ ok: true, authenticated: Boolean(auth.ok) }, 200);
+        }
+
+        if (communitySubPath.startsWith('/api/community/admin/')) {
+          const auth = community.authenticateRequest(req);
+          if (!auth.ok) {
+            return json({ ok: false, message: '请先输入站长口令登录' }, 401);
+          }
+
+          if (communitySubPath === '/api/community/admin/config') {
+            if (req.method === 'GET') {
+              return json({ ok: true, config: community.getConfig() }, 200);
+            }
+            if (req.method === 'PUT') {
+              const body = await readJson(req, 16_384);
+              const result = community.updateConfig(body);
+              return json(result.body, result.status);
+            }
+            return json({ ok: false, message: 'method not allowed' }, 405);
+          }
+
+          if (communitySubPath === '/api/community/admin/upload-qr') {
+            if (req.method !== 'POST') return json({ ok: false, message: 'method not allowed' }, 405);
+            const contentType = String(req.headers['content-type'] || '');
+            let slot = String(url.searchParams.get('slot') || '').trim();
+            let fileBuf = null;
+            if (contentType.toLowerCase().includes('multipart/form-data')) {
+              const rawBuf = await readBuffer(req, 3_200_000);
+              const parsed = parseMultipartFormData(rawBuf, contentType);
+              if (!parsed) return json({ ok: false, message: 'multipart 格式解析失败' }, 400);
+              if (!slot && parsed.fields.slot) slot = parsed.fields.slot;
+              const picked = parsed.files.file || Object.values(parsed.files)[0];
+              fileBuf = picked?.buffer || null;
+            } else {
+              const rawBuf = await readBuffer(req, 3_200_000);
+              let body;
+              try {
+                body = JSON.parse(rawBuf.toString('utf8') || '{}');
+              } catch {
+                return json({ ok: false, message: 'invalid JSON' }, 400);
+              }
+              if (!slot && typeof body.slot === 'string') slot = body.slot.trim();
+              const rawB64 = typeof body.dataUrl === 'string' ? body.dataUrl : typeof body.base64 === 'string' ? body.base64 : '';
+              const cleaned = rawB64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+              if (cleaned && /^[A-Za-z0-9+/=]+$/.test(cleaned)) {
+                fileBuf = Buffer.from(cleaned, 'base64');
+              }
+            }
+            const result = community.uploadQr({ slot, buffer: fileBuf });
+            return json(result.body, result.status);
+          }
+
+          if (communitySubPath === '/api/community/admin/wishes') {
+            if (req.method !== 'GET') return json({ ok: false, message: 'method not allowed' }, 405);
+            const result = community.listWishes({
+              category: url.searchParams.get('category') || 'all',
+              status: url.searchParams.get('status') || 'all',
+              q: url.searchParams.get('q') || '',
+              page: url.searchParams.get('page') || '1',
+              pageSize: url.searchParams.get('pageSize') || '20',
+            });
+            return json(result.body, result.status);
+          }
+
+          const wishPatchMatch = communitySubPath.match(/^\/api\/community\/admin\/wishes\/(\d+)$/);
+          if (wishPatchMatch) {
+            if (req.method !== 'PATCH') return json({ ok: false, message: 'method not allowed' }, 405);
+            const body = await readJson(req, 8_192);
+            const result = community.updateWish(wishPatchMatch[1], body);
+            return json(result.body, result.status);
+          }
+
+          return json({ ok: false, message: 'not found' }, 404);
+        }
+
+        return json({ ok: false, message: 'not found' }, 404);
       }
       if (url.pathname.startsWith('/black-cat/square/') || url.pathname.startsWith('/square/')) {
         const origin = req.headers.origin;
@@ -590,8 +802,8 @@ async function startGateway({pool,port=0,host='127.0.0.1',trustedProxy=false,dow
   server.headersTimeout = 66000;
   await new Promise((resolve,reject)=>server.listen(port,host,resolve).once('error',reject));
   return {
-    url:'http://127.0.0.1:'+server.address().port, pool,
-    close:async()=>{closing=true;if(listenClient){try{await listenClient.end();}catch{}}await new Promise(resolve=>server.close(resolve));if(pool?.end)await pool.end();}
+    url:'http://127.0.0.1:'+server.address().port, pool, community,
+    close:async()=>{closing=true;community.close();if(listenClient){try{await listenClient.end();}catch{}}await new Promise(resolve=>server.close(resolve));if(pool?.end)await pool.end();}
   };
 }
 

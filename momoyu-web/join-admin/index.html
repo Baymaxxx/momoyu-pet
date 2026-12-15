@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#faf6ef" />
+    <title>摸摸鱼 · 站长 5 秒换码与私密许愿收件箱</title>
+    <link rel="icon" href="../../src/landing-v2/thumb/ragdoll.webp" />
+    <script type="module" src="../../src/community/adminMain.ts"></script>
+  </head>
+  <body>
+    <header class="admin-bar">
+      <div class="admin-bar-inner">
+        <div class="brand">
+          <img class="brand-cat" id="brandCatImg" alt="奶盖布偶猫" />
+          <div>
+            <strong>摸摸鱼 · 站长轻后台</strong>
+            <small>5 秒换群码 · 猫管家兜底 · 私密许愿收件箱</small>
+          </div>
+        </div>
+        <div class="bar-actions">
+          <a class="btn-secondary" href="../join/" target="_blank" rel="noreferrer" style="min-height:38px;padding:7px 12px;font-size:12.5px;">打开 /join/ 预览</a>
+          <button type="button" class="btn-danger-ghost hidden" id="btnLogout">退出登录</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="shell">
+      <!-- Login Gate -->
+      <section class="login-wrap" id="loginSection">
+        <div class="card login-card">
+          <div class="login-art">
+            <img id="loginArtImg" alt="暖纸火漆猫爪信封" />
+          </div>
+          <h1>站长口令验证</h1>
+          <p>仅用于更换桌角养猫群活码与私密拆阅小猫许愿纸条。连续输错 5 次将自动锁定 15 分钟。</p>
+          <form class="login-form" id="loginForm">
+            <label for="loginPassword" style="font-size:12.5px;font-weight:700;">站长口令</label>
+            <input
+              type="password"
+              id="loginPassword"
+              class="input"
+              autocomplete="current-password"
+              placeholder="请输入站长口令"
+            />
+            <div class="error-box hidden" id="loginErrorBox" role="alert"></div>
+            <button type="submit" class="btn-primary" id="btnLoginSubmit">进入站长工作台</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Authenticated Workspace -->
+      <div class="admin-stack hidden" id="dashboardSection">
+        <div class="alert-banner hidden" id="expiryBanner" role="status"></div>
+
+        <section class="card section-card">
+          <div class="section-head">
+            <div>
+              <h2>5 秒换群码 · 全网即时生效</h2>
+              <span class="section-meta" id="adminVersionMeta">版本 v1</span>
+            </div>
+            <a class="btn-secondary" href="../join/" target="_blank" rel="noreferrer" style="min-height:38px;padding:7px 12px;font-size:12.5px;">查看前台实时效果 →</a>
+          </div>
+
+          <div class="swap-grid">
+            <div class="upload-stack">
+              <div class="drop-card" id="groupDropZone">
+                <input type="file" id="groupFileInput" accept="image/png,image/jpeg,image/webp" class="hidden" />
+                <span class="drop-title">主群二维码（PNG / JPG / WebP ≤ 2MB）</span>
+                <div class="drop-preview" id="groupQrPreview">
+                  <span class="drop-empty">暂未上传主群二维码</span>
+                </div>
+                <div class="drop-actions">
+                  <button type="button" class="btn-primary" id="btnPickGroupQr" style="min-height:38px;padding:7px 12px;font-size:12.5px;">选图 / 拖入群码</button>
+                  <button type="button" class="btn-danger-ghost hidden" id="btnClearGroupQr">清空</button>
+                </div>
+              </div>
+
+              <div class="drop-card" id="keeperDropZone">
+                <input type="file" id="keeperFileInput" accept="image/png,image/jpeg,image/webp" class="hidden" />
+                <span class="drop-title">猫管家好友二维码（可选兜底图）</span>
+                <div class="drop-preview" id="keeperQrPreview">
+                  <span class="drop-empty">可选上传猫管家好友码</span>
+                </div>
+                <div class="drop-actions">
+                  <button type="button" class="btn-secondary" id="btnPickKeeperQr" style="min-height:38px;padding:7px 12px;font-size:12.5px;">上传好友码</button>
+                  <button type="button" class="btn-danger-ghost hidden" id="btnClearKeeperQr">清空</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-stack">
+              <div>
+                <div class="field-label">
+                  <span>群码模式</span>
+                  <small>未来随时一键切换企微永久活码</small>
+                </div>
+                <div class="mode-seg">
+                  <button type="button" class="seg-btn active" data-mode-opt="wechat_group">
+                    <strong>普通微信群</strong>
+                    <small>7 天换新 · 48h/12h 到期提醒</small>
+                  </button>
+                  <button type="button" class="seg-btn" data-mode-opt="wecom_live">
+                    <strong>企微永久活码</strong>
+                    <small>满 200 人自动换新 · 自动隐藏倒计时</small>
+                  </button>
+                </div>
+              </div>
+
+              <div class="two-col">
+                <div>
+                  <div class="field-label"><label for="cfgGroupName">群名称</label></div>
+                  <input type="text" id="cfgGroupName" class="input" maxlength="60" />
+                </div>
+                <div>
+                  <div class="field-label"><label for="cfgBadgeText">状态徽章文案</label></div>
+                  <input type="text" id="cfgBadgeText" class="input" maxlength="30" />
+                </div>
+              </div>
+
+              <div id="expiryControlsBlock">
+                <div class="field-label">
+                  <label for="cfgExpiresAt">当前群码到期时间</label>
+                  <small>过期后前台自动切猫管家兜底</small>
+                </div>
+                <input type="datetime-local" id="cfgExpiresAt" class="input" />
+                <div class="quick-days">
+                  <button type="button" class="btn-chip" data-quick-days="7">快捷 +7 天</button>
+                  <button type="button" class="btn-chip" data-quick-days="5">快捷 +5 天</button>
+                  <button type="button" class="btn-chip" data-quick-days="1">仅剩 1 天</button>
+                </div>
+              </div>
+
+              <label class="toggle-row" id="fullToggleWrap">
+                <div>
+                  <strong>标记当前群已满 200 人</strong>
+                  <small>勾选后前台立刻展示猫管家微信号一键复制与好友码，零流失接住新猫友</small>
+                </div>
+                <input type="checkbox" id="cfgIsFull" />
+              </label>
+
+              <div>
+                <div class="field-label"><label for="cfgNotice">顶部一句话小公告</label></div>
+                <input type="text" id="cfgNotice" class="input" maxlength="160" />
+              </div>
+
+              <div class="two-col">
+                <div>
+                  <div class="field-label"><label for="cfgKeeperWechatId">猫管家微信号（兜底一键复制）</label></div>
+                  <input type="text" id="cfgKeeperWechatId" class="input" maxlength="50" placeholder="例如：momoyu_keeper" />
+                </div>
+                <div>
+                  <div class="field-label"><label for="cfgKeeperNote">加好友备注提示</label></div>
+                  <input type="text" id="cfgKeeperNote" class="input" maxlength="140" />
+                </div>
+              </div>
+
+              <div class="save-bar">
+                <button type="button" class="btn-primary" id="btnSaveConfig">保存并立刻全网生效</button>
+              </div>
+
+              <details class="config-details">
+                <summary>查看当前公开配置 JSON（/api/community/config）</summary>
+                <pre class="config-pre" id="cfgJsonPreview"></pre>
+              </details>
+            </div>
+          </div>
+        </section>
+
+        <section class="card section-card">
+          <div class="section-head">
+            <div>
+              <h2>私密许愿收件箱（仅站长可见）</h2>
+              <span class="section-meta" id="inboxSummaryMeta">加载中…</span>
+            </div>
+            <button type="button" class="btn-secondary" id="btnExportMd" style="min-height:38px;padding:7px 12px;font-size:12.5px;">复制汇总 Markdown</button>
+          </div>
+
+          <div class="inbox-toolbar">
+            <div class="filter-pills" id="inboxCategoryPills"></div>
+            <div class="search-row">
+              <select id="inboxStatusSelect" class="input" style="min-width:120px;width:auto;">
+                <option value="all">全部状态</option>
+                <option value="unread">未读</option>
+                <option value="read">已读</option>
+                <option value="planned">已排进下版</option>
+                <option value="done">已完成</option>
+              </select>
+              <input type="search" id="inboxSearchInput" class="input" placeholder="搜索纸条 / 联系方式" />
+              <button type="button" class="btn-secondary" id="btnSearchWishes" style="min-height:40px;padding:6px 12px;">筛选</button>
+            </div>
+          </div>
+
+          <div class="inbox-list" id="inboxList">
+            <div class="inbox-empty">正在加载私密许愿收件箱…</div>
+          </div>
+
+          <div class="pager">
+            <span id="pagerInfo">第 1 / 1 页</span>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn-secondary" id="btnPrevPage" style="min-height:36px;padding:5px 12px;">上一页</button>
+              <button type="button" class="btn-secondary" id="btnNextPage" style="min-height:36px;padding:5px 12px;">下一页</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
