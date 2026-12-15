@@ -136,7 +136,15 @@ export function resolveCommunityApiBase(): string {
       return custom.trim().replace(/\/+$/, '');
     }
     const proto = window.location.protocol;
-    if (proto === 'tauri:' || proto === 'file:' || window.location.hostname === 'tauri.localhost') {
+    const host = window.location.hostname.toLowerCase();
+    if (
+      proto === 'tauri:' ||
+      proto === 'file:' ||
+      host === 'tauri.localhost' ||
+      host === 'momoyu.dianmm.site' ||
+      host === 'lingjidan.cn' ||
+      host === 'www.lingjidan.cn'
+    ) {
       return COMMUNITY_REMOTE_FALLBACK_BASE;
     }
   } catch {
