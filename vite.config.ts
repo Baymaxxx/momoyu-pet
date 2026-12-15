@@ -5,7 +5,7 @@ import { defineConfig, normalizePath, type Plugin } from 'vite';
 const pkgJson = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'),
 ) as { version?: string };
-const appVersion = String(pkgJson.version || '0.6.4').trim();
+const appVersion = String(pkgJson.version || '0.6.5').trim();
 const hotBundleVersion = String(process.env.MOMOYU_HOT_BUNDLE_VERSION || '').trim();
 
 // Both prebuilt entry points embed the same classic worker as a string.

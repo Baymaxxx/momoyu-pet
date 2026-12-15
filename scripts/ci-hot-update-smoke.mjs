@@ -135,7 +135,7 @@ let browser;
 try {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const version = process.env.MOMOYU_HOT_BUNDLE_VERSION || '0.6.3-hot.1';
-  publishWeb(parseArgs(['--bundle-version', version, '--min-native', '0.6.2', '--max-native', '0.6.4',
+  publishWeb(parseArgs(['--bundle-version', version, '--min-native', '0.6.2', '--max-native', '0.6.5',
     '--primary', 'momoyu-cn', '--disable-versions', '0.6.2-hot.1']), privateKey, root);
   for (const name of fs.readdirSync(root)) files.set('/hot-update/' + name, path.join(root, name));
   server.listen(0, '127.0.0.1');

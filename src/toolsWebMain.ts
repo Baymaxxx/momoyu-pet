@@ -356,12 +356,12 @@ function setupDesktopLinks(): void {
       href = `https://apps.microsoft.com/detail/${MICROSOFT_STORE_PRODUCT_ID}?mode=mini`;
       ctaLabel = '微软商店领回桌面';
     } else {
-      href = __MOMOYU_DOWNLOAD_BASE__ + 'Momoyu_0.6.4_windows_x64.zip';
+      href = __MOMOYU_DOWNLOAD_BASE__ + 'Momoyu_0.6.5_windows_x64.zip';
       ctaLabel = '领 Windows 桌面猫';
     }
     nudgeSubEl.textContent = '领回桌面常驻（4.5MB · 拖文件直接喂猫 · Windows 免费版）';
   } else if (isMac) {
-    href = __MOMOYU_DOWNLOAD_BASE__ + 'Momoyu_0.6.4_macos.dmg';
+    href = __MOMOYU_DOWNLOAD_BASE__ + 'Momoyu_0.6.5_macos.dmg';
     ctaLabel = '领 Mac 桌面猫';
     nudgeSubEl.textContent = '领回桌面常驻（4.5MB · 拖文件直接喂猫 · macOS 永久免费）';
   }
