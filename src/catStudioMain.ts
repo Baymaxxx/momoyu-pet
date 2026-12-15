@@ -4,7 +4,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { initAppleTheme } from './appleTheme';
 import { KuroCatEngine } from './catEngine';
 import {
+  computeStudioHeadWidth,
   DEFAULT_BUILTIN_CATS,
+  getDefaultJawSquarenessForFaceShape,
   type CatEarShape,
   type CatEyeCatchlightStyle,
   type CatEyebrowStyle,
@@ -409,6 +411,7 @@ function encodeCatRecipe(d: StudioDraft): string {
       blushScale: d.skin.blushScale,
       bodyChubbiness: d.skin.bodyChubbiness,
       headWidth: d.skin.headWidth,
+      jawSquareness: d.skin.jawSquareness,
     },
     a: {
       headTop: d.accessories.headTop,
@@ -447,9 +450,21 @@ function decodeCatRecipe(raw: string): StudioDraft | null {
     if (!obj || !obj.s || typeof obj.s.furColor !== 'string') return null;
     const next = cloneDraft(draft);
     if (typeof obj.n === 'string' && obj.n.trim()) next.name = obj.n.trim().slice(0, 12);
+    const importedFaceShape = (obj.s.faceShape || 'round') as CatFaceShape;
+    const importedHeadWidth =
+      typeof obj.s.headWidth === 'number' && Number.isFinite(obj.s.headWidth)
+        ? obj.s.headWidth
+        : undefined;
+    const importedJawSquareness =
+      typeof obj.s.jawSquareness === 'number' && Number.isFinite(obj.s.jawSquareness)
+        ? obj.s.jawSquareness
+        : undefined;
     next.skin = {
       ...next.skin,
       ...obj.s,
+      faceShape: importedFaceShape,
+      headWidth: importedHeadWidth,
+      jawSquareness: importedJawSquareness,
       id: 'momoyu-custom-cat-2d',
       name: next.name,
       builtin: false,
@@ -725,7 +740,10 @@ function renderPicker(): void {
 
     pickerBody.querySelectorAll<HTMLButtonElement>('[data-face]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        draft.skin.faceShape = btn.dataset.face as CatFaceShape;
+        const nextFace = (btn.dataset.face as CatFaceShape) || 'round';
+        draft.skin.faceShape = nextFace;
+        draft.skin.headWidth = computeStudioHeadWidth(nextFace, draft.skin.bodyChubbiness ?? 1.0);
+        draft.skin.jawSquareness = getDefaultJawSquarenessForFaceShape(nextFace);
         applyDraftToStage();
         renderPicker();
       });
@@ -740,19 +758,10 @@ function renderPicker(): void {
     pickerBody.querySelectorAll<HTMLButtonElement>('[data-chubby]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const k = btn.dataset.chubby;
-        if (k === 'slim') {
-          draft.skin.bodyChubbiness = 0.84;
-          draft.skin.headWidth = 0.94;
-        } else if (k === 'standard') {
-          draft.skin.bodyChubbiness = 1.0;
-          draft.skin.headWidth = 1.0;
-        } else if (k === 'round') {
-          draft.skin.bodyChubbiness = 1.12;
-          draft.skin.headWidth = 1.08;
-        } else {
-          draft.skin.bodyChubbiness = 1.24;
-          draft.skin.headWidth = 1.14;
-        }
+        const nextChubby =
+          k === 'slim' ? 0.84 : k === 'standard' ? 1.0 : k === 'round' ? 1.12 : 1.24;
+        draft.skin.bodyChubbiness = nextChubby;
+        draft.skin.headWidth = computeStudioHeadWidth(draft.skin.faceShape || 'round', nextChubby);
         applyDraftToStage();
         renderPicker();
       });
@@ -1538,7 +1547,7 @@ async function exportIdentityCard(): Promise<void> {
 
 function rollCuratedCat(): void {
   const combo = pick(CURATED_ROLL_COMBOS);
-  const face = pick(['round', 'wide', 'fox', 'yuumi', 'oval'] as CatFaceShape[]);
+  const face = pick(['round', 'square', 'wide', 'fox', 'yuumi', 'oval'] as CatFaceShape[]);
   const ear = pick(['cat', 'round', 'tall', 'folded', 'small'] as CatEarShape[]);
   const pupil = pick(['oval', 'round', 'slit', 'star'] as CatPupilShape[]);
   const mouth = pick(['w', 'smile', 'blep', 'w'] as CatMouthShape[]);
@@ -1578,7 +1587,8 @@ function rollCuratedCat(): void {
     blushAlways: Math.random() < 0.55,
     blushScale: 1.08,
     bodyChubbiness: chub,
-    headWidth: chub > 1.08 ? 1.08 : 1.0,
+    headWidth: computeStudioHeadWidth(face, chub),
+    jawSquareness: getDefaultJawSquarenessForFaceShape(face),
     tailFluffy: Math.random() < 0.65,
     tailStyle: Math.random() < 0.65 ? 'plume' : 'classic',
     tailStripes: combo.pattern === 'tabby',

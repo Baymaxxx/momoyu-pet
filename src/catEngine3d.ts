@@ -3412,24 +3412,24 @@ export class KuroCatEngine3D {
           [0.76 * chubby, 0.67],
           [0.68 * chubby, 0.91],
           [(isSmoothDome ? 0.65 : 0.60) * mix(chubby, hw, 0.25), 1.12],
-          [(isSmoothDome ? 0.655 : 0.57) * mix(chubby, hw, 0.55) * (1 + jawSq * 0.06 - (isFox ? 0.08 : 0)), 1.32],
+          [(isSmoothDome ? 0.655 : 0.57) * mix(chubby, hw, 0.55) * (1 + jawSq * 0.10 - (isFox ? 0.08 : 0)) * (isWide ? 1.04 : 1.0), 1.32],
           [
-            (isSmoothDome ? 0.665 : 0.65) * hw * (isFox ? 0.90 : isWide ? 1.04 : 1.0) * (1 + jawSq * 0.05),
+            (isSmoothDome ? 0.665 : 0.65) * hw * (isFox ? 0.90 : isWide ? 1.08 : 1.0) * (1 + jawSq * 0.09),
             1.50,
           ],
           [
-            (isSmoothDome ? 0.61 : 0.61) * hw * (1 + jawSq * 0.08) * (isOval ? 0.96 : 1.0),
-            isSmoothDome ? 1.71 : 1.69,
+            (isSmoothDome ? 0.61 : 0.61) * hw * (1 + jawSq * 0.10) * (isOval ? 0.96 : isWide ? 1.05 : 1.0),
+            isSmoothDome ? 1.71 : isWide ? 1.67 : 1.69,
           ],
           [
-            (isSmoothDome ? 0.46 : 0.52) * hw * (1 + jawSq * 0.18) * (isOval ? 0.95 : 1.0),
-            isSmoothDome ? 1.90 : 1.87,
+            (isSmoothDome ? 0.46 : 0.52) * hw * (1 + jawSq * 0.20) * (isOval ? 0.95 : isWide ? 1.04 : 1.0),
+            isSmoothDome ? 1.90 : isWide ? 1.83 : 1.87,
           ],
           [
-            (isSmoothDome ? 0.24 : 0.34) * hw * (1 + jawSq * 0.38),
-            isSmoothDome ? 2.005 : 1.948 - jawSq * 0.018 + (isOval ? 0.025 : 0),
+            (isSmoothDome ? 0.24 : 0.34) * hw * (1 + jawSq * 0.42) * (isWide ? 1.03 : 1.0),
+            isSmoothDome ? 2.005 : 1.948 - jawSq * 0.024 + (isOval ? 0.025 : 0) - (isWide ? 0.055 : 0),
           ],
-          [0.0, isSmoothDome ? BODY_H + 0.064 : BODY_H - jawSq * 0.022 + (isOval ? 0.04 : 0)],
+          [0.0, isSmoothDome ? BODY_H + 0.064 : BODY_H - jawSq * 0.030 + (isOval ? 0.04 : 0) - (isWide ? 0.068 : 0)],
         ];
 
     const bodyCurve = new THREE.CatmullRomCurve3(
@@ -3510,9 +3510,10 @@ export class KuroCatEngine3D {
     this.earGeo = nextEarGeo;
     this.earMountX =
       (contour.earShape === 'floppy'
-        ? 0.56 * hw + jawSq * 0.055
+        ? 0.56 * hw + jawSq * 0.055 + (isWide ? 0.03 : 0)
         : 0.295 * mix(1.0, hw, 0.78) +
           jawSq * 0.075 +
+          (isWide ? 0.03 : 0) +
           (contour.earShape === 'round'
             ? 0.05
             : contour.earShape === 'folded'
@@ -3521,9 +3522,9 @@ export class KuroCatEngine3D {
       contour.earSpacing;
     this.earMountY =
       (contour.earShape === 'floppy'
-        ? 0.22 + jawSq * 0.04
+        ? 0.22 + jawSq * 0.02
         : 0.255 +
-          jawSq * 0.105 +
+          jawSq * 0.055 +
           (contour.earShape === 'round'
             ? 0.068
             : contour.earShape === 'small'
@@ -3531,7 +3532,8 @@ export class KuroCatEngine3D {
               : contour.earShape === 'folded'
                 ? 0.030
                 : 0)) +
-      (isOval ? 0.028 : 0);
+      (isOval ? 0.028 : 0) -
+      (isWide ? 0.045 : 0);
     this.earMountZ =
       contour.earShape === 'floppy'
         ? 0.04

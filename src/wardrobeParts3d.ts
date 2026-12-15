@@ -1367,10 +1367,12 @@ export class CustomParts3DStage {
     const jawSq = contour.jawSquareness;
     const isOval = contour.faceShape === 'oval';
     const isFox = contour.faceShape === 'fox';
+    const isWide = contour.faceShape === 'wide';
     const isYuumi = contour.faceShape === 'yuumi';
     const effHeadW =
-      contour.headWidth * (isFox ? 0.92 : 1.0) * (1 + jawSq * 0.08);
-    const crownY = 1.98 - jawSq * (isYuumi ? 0.02 : 0.022) + (isOval ? 0.04 : 0);
+      contour.headWidth * (isFox ? 0.92 : isWide ? 1.07 : 1.0) * (1 + jawSq * 0.09);
+    const crownY =
+      1.98 - jawSq * (isYuumi ? 0.02 : 0.03) + (isOval ? 0.04 : 0) - (isWide ? 0.068 : 0);
 
     for (const mat of [this.bodyMat, this.cheekTuftsMat, this.neckRuffMat]) {
       if (!mat) continue;

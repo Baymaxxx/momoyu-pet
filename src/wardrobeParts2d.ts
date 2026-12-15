@@ -1491,6 +1491,7 @@ export function drawCustomParts2D(
   const chubby = isNativeBuiltin ? 1 : contour.bodyChubbiness;
   const isFox = !isNativeBuiltin && contour.faceShape === 'fox';
   const isOval = !isNativeBuiltin && contour.faceShape === 'oval';
+  const isWide = !isNativeBuiltin && contour.faceShape === 'wide';
   const isYuumi = isRagdollBuiltin || (!isNativeBuiltin && contour.faceShape === 'yuumi');
   const effHwScale = isRagdollBuiltin ? 1.01 : hwScale;
 
@@ -1508,13 +1509,16 @@ export function drawCustomParts2D(
       if (isNativeBuiltin && !isYuumi) {
         mult = slice.t > 0.45 ? bellySwell : 1.0;
       } else if (slice.t <= 0.14) {
-        mult = effHwScale * (1 + jawSq * 0.08) * (isYuumi ? 0.98 : isOval ? 0.94 : 1.0);
+        mult = effHwScale * (1 + jawSq * 0.14) * (isYuumi ? 0.98 : isOval ? 0.94 : isWide ? 1.04 : 1.0);
       } else if (slice.t <= 0.24) {
-        mult = effHwScale * (1 + jawSq * 0.1) * (isYuumi ? 1.03 : isOval ? 0.96 : 1.0);
+        mult = effHwScale * (1 + jawSq * 0.1) * (isYuumi ? 1.03 : isOval ? 0.96 : isWide ? 1.06 : 1.0);
       } else if (slice.t <= 0.33) {
-        mult = effHwScale * (1 + jawSq * 0.11) * (isYuumi ? 1.08 : isFox ? 0.88 : 1.0);
+        mult = effHwScale * (1 + jawSq * 0.13) * (isYuumi ? 1.08 : isFox ? 0.88 : isWide ? 1.08 : 1.0);
       } else if (slice.t <= 0.4) {
-        mult = (effHwScale * 0.48 + chubby * 0.52) * (1 + jawSq * 0.08) * (isYuumi ? 1.02 : isFox ? 0.9 : 1.0);
+        mult =
+          (effHwScale * 0.48 + chubby * 0.52) *
+          (1 + jawSq * 0.09) *
+          (isYuumi ? 1.02 : isFox ? 0.9 : isWide ? 1.05 : 1.0);
       } else {
         mult = chubby * (slice.t > 0.45 ? bellySwell : 1) * (isYuumi && slice.t <= 0.5 ? 1.05 : 1.0);
       }
@@ -1542,7 +1546,9 @@ export function drawCustomParts2D(
   const { leftPts: exactLeftPts, rightPts: exactRightPts } = buildBodyPts(0);
 
   const crownRelY =
-    raw.spinePoint(0.11, breath).y - hcy - (isNativeBuiltin ? 0 : jawSq * 1.5 + (isOval ? 6.0 : 0));
+    raw.spinePoint(0.11, breath).y -
+    hcy +
+    (isNativeBuiltin ? 0 : jawSq * 2.4 + (isWide ? 5.5 : 0) - (isOval ? 6.0 : 0));
   const crownPt = {
     x: hcx - crownRelY * Math.sin(headTilt),
     y: hcy + crownRelY * Math.cos(headTilt),
@@ -1556,9 +1562,9 @@ export function drawCustomParts2D(
     if (beginNew) ctx.beginPath();
     const crownCos = Math.cos(headTilt);
     const crownSin = Math.sin(headTilt);
-    const shoulderInset = 14 * (1 - jawSq * 0.35);
-    const shoulderLift = 6 * (1 - jawSq * 0.3) + (isOval ? 3 : 0);
-    const crownArch = -2 + jawSq * 1.4 - (isOval ? 4 : 0) - pad;
+    const shoulderInset = 14 * (1 - jawSq * 0.58) * (isWide ? 0.82 : 1.0);
+    const shoulderLift = 6 * (1 - jawSq * 0.65) - (isWide ? 2.5 : 0) + (isOval ? 3 : 0);
+    const crownArch = -2 + jawSq * 5.2 + (isWide ? 2.5 : 0) - (isOval ? 4 : 0) - pad;
     ctx.moveTo(
       lPts[0].x + shoulderInset * crownCos + shoulderLift * crownSin,
       lPts[0].y + shoulderInset * crownSin - shoulderLift * crownCos,

@@ -1690,15 +1690,22 @@ export function drawAccessories2D(
   const scruffSlim = Math.min(1, raw.scruffAmount || 0) * 0.14;
   let neckMult = 1 - scruffSlim * 0.45;
   const contour = raw.customSkin?.contour;
+  let headTopCrownOffsetY = 0;
+  let headWidthScale2d = 1;
   if (contour) {
     const hwScale = contour.headWidth ?? 1;
     const chubby = contour.bodyChubbiness ?? 1;
     const jawSq = contour.jawSquareness ?? 0;
     const isFox = contour.faceShape === 'fox';
+    const isWide = contour.faceShape === 'wide';
+    const isOval = contour.faceShape === 'oval';
+    const isYuumi = contour.faceShape === 'yuumi';
+    headWidthScale2d = hwScale;
+    headTopCrownOffsetY = jawSq * 2.2 + (isWide ? 5.5 : 0) - (isOval ? 5.0 : 0);
     neckMult =
       (hwScale * 0.48 + chubby * 0.52) *
-      (1 + jawSq * 0.08) *
-      (isFox ? 0.9 : 1.0) *
+      (1 + jawSq * 0.09) *
+      (isYuumi ? 1.02 : isFox ? 0.9 : isWide ? 1.05 : 1.0) *
       (1 - scruffSlim * 0.45);
   }
   const neckHw = clampNum(52.5 * neckMult, 40, 72);
@@ -1795,9 +1802,10 @@ export function drawAccessories2D(
     ctx.restore();
   } else if (loadout.face) {
     const ft = getSlotTransform(loadout, 'face');
+    const faceWidthScale = 1 + (headWidthScale2d - 1) * 0.35;
     ctx.save();
     ctx.translate(turnX * 0.5 + ft.x * 48, -ft.y * 44);
-    ctx.scale(ft.scale, ft.scale);
+    ctx.scale(ft.scale * faceWidthScale, ft.scale);
     drawFace2D(ctx, loadout.face, 0);
     ctx.restore();
   }
@@ -1811,7 +1819,7 @@ export function drawAccessories2D(
   if (customHeadTop?.dataUrl) {
     const ht = getSlotTransform(loadout, 'headTop');
     ctx.save();
-    ctx.translate(ht.x * 56, -54 - ht.y * 56);
+    ctx.translate(ht.x * 56, -54 + headTopCrownOffsetY - ht.y * 56);
     ctx.scale(ht.scale, ht.scale);
     drawCustomImage2D(ctx, customHeadTop.dataUrl, 0, 0, 68, wake2d);
     ctx.restore();
@@ -1821,7 +1829,7 @@ export function drawAccessories2D(
     const ox = (communityHeadSpec?.sticker?.offsetX ?? 0) * 60;
     const oy = -(communityHeadSpec?.sticker?.offsetY ?? 0) * 60;
     ctx.save();
-    ctx.translate(ht.x * 56, -54 - ht.y * 56);
+    ctx.translate(ht.x * 56, -54 + headTopCrownOffsetY - ht.y * 56);
     ctx.scale(ht.scale, ht.scale);
     drawCustomImage2D(ctx, communityHeadUrl, ox, oy, 68 * sMult, wake2d);
     ctx.restore();
@@ -1831,7 +1839,7 @@ export function drawAccessories2D(
     const col = loadout.headTopColor || meta?.defaultColor || '#2d214a';
     const acc = loadout.headTopAccent || meta?.defaultAccent || '#f5c842';
     ctx.save();
-    ctx.translate(ht.x * 56, -48 - ht.y * 56);
+    ctx.translate(ht.x * 56, -48 + headTopCrownOffsetY - ht.y * 56);
     ctx.scale(ht.scale, ht.scale);
     ctx.translate(0, 48);
     drawHeadTop2D(ctx, loadout.headTop, col, acc, timeSec);

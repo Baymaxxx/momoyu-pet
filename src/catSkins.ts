@@ -193,6 +193,44 @@ function clampNum(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
+export function getDefaultHeadWidthForFaceShape(faceShape: CatFaceShape): number {
+  switch (faceShape) {
+    case 'yuumi':
+      return 1.01;
+    case 'fox':
+      return 0.98;
+    case 'oval':
+      return 0.93;
+    case 'square':
+      return 1.04;
+    case 'wide':
+      return 1.16;
+    case 'round':
+    default:
+      return 1.0;
+  }
+}
+
+export function getDefaultJawSquarenessForFaceShape(faceShape: CatFaceShape): number {
+  return faceShape === 'square' ? 0.72 : 0.0;
+}
+
+export function getChubbyHeadWidthFactor(bodyChubbiness = 1.0): number {
+  if (bodyChubbiness <= 0.88) return 0.96;
+  if (bodyChubbiness <= 1.04) return 1.0;
+  if (bodyChubbiness <= 1.16) return 1.04;
+  return 1.08;
+}
+
+export function computeStudioHeadWidth(
+  faceShape: CatFaceShape,
+  bodyChubbiness = 1.0,
+): number {
+  const base = getDefaultHeadWidthForFaceShape(faceShape);
+  const factor = getChubbyHeadWidthFactor(bodyChubbiness);
+  return Math.round(clampNum(base * factor, 0.78, 1.32) * 1000) / 1000;
+}
+
 export function resolveCatContour(raw?: Partial<CatSkinConfig> | null): CatContourResolved {
   const fsRaw = (raw?.faceShape || 'round').toLowerCase();
   const faceShape: CatFaceShape =
@@ -239,16 +277,9 @@ export function resolveCatContour(raw?: Partial<CatSkinConfig> | null): CatConto
   const numOr = (val: number | undefined, lo: number, hi: number, fallback: number): number =>
     typeof val === 'number' && Number.isFinite(val) ? clampNum(val, lo, hi) : fallback;
 
-  const defaultHeadWidth =
-    faceShape === 'yuumi'
-      ? 1.01
-      : faceShape === 'fox'
-        ? 0.98
-        : faceShape === 'oval'
-          ? 0.93
-          : 1.0;
+  const defaultHeadWidth = getDefaultHeadWidthForFaceShape(faceShape);
 
-  const defaultJawSquareness = 0.0;
+  const defaultJawSquareness = getDefaultJawSquarenessForFaceShape(faceShape);
 
   return {
     faceShape,

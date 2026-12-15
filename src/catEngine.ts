@@ -11664,19 +11664,23 @@ export class KuroCatEngine {
     const chubby = contour.bodyChubbiness;
     const isFox = contour.faceShape === 'fox';
     const isOval = contour.faceShape === 'oval';
+    const isWide = contour.faceShape === 'wide';
     const isYuumi = contour.faceShape === 'yuumi';
 
     for (const slice of BODY_SLICES) {
       const sp = this.spinePoint(slice.t, breath);
       let mult = 1.0;
       if (slice.t <= 0.14) {
-        mult = hwScale * (1 + jawSq * 0.08) * (isYuumi ? 0.98 : isOval ? 0.94 : 1.0);
+        mult = hwScale * (1 + jawSq * 0.14) * (isYuumi ? 0.98 : isOval ? 0.94 : isWide ? 1.04 : 1.0);
       } else if (slice.t <= 0.24) {
-        mult = hwScale * (1 + jawSq * 0.10) * (isYuumi ? 1.03 : isOval ? 0.96 : 1.0);
+        mult = hwScale * (1 + jawSq * 0.10) * (isYuumi ? 1.03 : isOval ? 0.96 : isWide ? 1.06 : 1.0);
       } else if (slice.t <= 0.33) {
-        mult = hwScale * (1 + jawSq * 0.11) * (isYuumi ? 1.08 : isFox ? 0.88 : 1.0);
+        mult = hwScale * (1 + jawSq * 0.13) * (isYuumi ? 1.08 : isFox ? 0.88 : isWide ? 1.08 : 1.0);
       } else if (slice.t <= 0.40) {
-        mult = (hwScale * 0.48 + chubby * 0.52) * (1 + jawSq * 0.08) * (isYuumi ? 1.02 : isFox ? 0.90 : 1.0);
+        mult =
+          (hwScale * 0.48 + chubby * 0.52) *
+          (1 + jawSq * 0.09) *
+          (isYuumi ? 1.02 : isFox ? 0.90 : isWide ? 1.05 : 1.0);
       } else {
         mult = chubby * (slice.t > 0.45 ? bellySwell : 1) * (isYuumi && slice.t <= 0.50 ? 1.05 : 1.0);
       }
@@ -11699,7 +11703,7 @@ export class KuroCatEngine {
     }
 
     const crownRelY =
-      this.spinePoint(0.11, breath).y - hcy - jawSq * 1.5 - (isOval ? 6.0 : 0);
+      this.spinePoint(0.11, breath).y - hcy + jawSq * 2.4 + (isWide ? 5.5 : 0) - (isOval ? 6.0 : 0);
     const crownPt = {
       x: hcx - crownRelY * Math.sin(this.headTilt),
       y: hcy + crownRelY * Math.cos(this.headTilt),
@@ -11765,9 +11769,9 @@ export class KuroCatEngine {
       ctx.beginPath();
       const crownCos = Math.cos(this.headTilt);
       const crownSin = Math.sin(this.headTilt);
-      const shoulderInset = 14 * (1 - jawSq * 0.35);
-      const shoulderLift = 6 * (1 - jawSq * 0.30) + (isOval ? 3 : 0);
-      const crownArch = -2 + jawSq * 1.4 - (isOval ? 4 : 0);
+      const shoulderInset = 14 * (1 - jawSq * 0.58) * (isWide ? 0.82 : 1.0);
+      const shoulderLift = 6 * (1 - jawSq * 0.65) - (isWide ? 2.5 : 0) + (isOval ? 3 : 0);
+      const crownArch = -2 + jawSq * 5.2 + (isWide ? 2.5 : 0) - (isOval ? 4 : 0);
       ctx.moveTo(
         leftPts[0].x + shoulderInset * crownCos + shoulderLift * crownSin,
         leftPts[0].y + shoulderInset * crownSin - shoulderLift * crownCos,
@@ -12055,13 +12059,15 @@ export class KuroCatEngine {
     const earScale = contour.earScale;
     const earMountX =
       (33 * (0.45 + 0.55 * hwScale) +
-        jawSq * 5.0 +
+        jawSq * 5.2 +
+        (isWide ? 3.5 : 0) +
         (earShape === 'floppy' ? 6.5 : earShape === 'folded' ? 3.5 : 0)) *
       contour.earSpacing *
       (0.85 + 0.15 * this.agilityTuning.slimFactor);
     const earMountY =
-      -28 -
-      jawSq * 2.5 -
+      -28 +
+      jawSq * 1.8 +
+      (isWide ? 4.5 : 0) -
       (isOval ? 3.5 : 0) +
       (earShape === 'floppy' ? 11.5 : earShape === 'folded' ? 5.5 : 0);
     const baseEarRot =
