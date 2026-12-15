@@ -140,6 +140,7 @@ export default defineConfig({
         seoOffice: path.resolve(__dirname, 'momoyu-web/office-typing-cat/index.html'),
         seoDual: path.resolve(__dirname, 'momoyu-web/dual-cat-visit/index.html'),
         seoBreed: path.resolve(__dirname, 'momoyu-web/breed-cats/index.html'),
+        play: path.resolve(__dirname, 'momoyu-web/play/index.html'),
         previewAstra: path.resolve(__dirname, 'momoyu-web/preview/astra/index.html'),
         tools: path.resolve(__dirname, 'momoyu-web/tools/index.html'),
         toolsPdf: path.resolve(__dirname, 'momoyu-web/tools/pdf/index.html'),

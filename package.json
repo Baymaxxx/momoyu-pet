@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:landing": "vite build --config vite.landing.config.ts",
+    "build:wechat-game": "node scripts/build-wechat-game.mjs",
     "build:linux": "tsc && vite build --config src-kylin/vite.linux.config.ts",
     "build:android-web": "vite build --config android/vite.android.config.ts",
     "preview": "vite preview",
