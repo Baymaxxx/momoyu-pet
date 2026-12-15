@@ -319,6 +319,14 @@ let hoverFadeRestoreTimer: number | null = null;
 let previewOpacityOverride: number | null = null;
 let opacityPreviewDragTimer: number | null = null;
 let displaySleeping = false;
+let fullscreenYielded = false;
+function isQuietModeEnabled(): boolean {
+  try {
+    return window.localStorage.getItem('momoyu_quiet_mode') === '1';
+  } catch {
+    return false;
+  }
+}
 let lastKnownLockState: boolean | null = null;
 let syncWin7OverlayFn: ((focusMenu?: boolean) => void) | null = null;
 let tailPickerOpen = false;
@@ -5336,9 +5344,14 @@ async function bootstrap(): Promise<void> {
         panel.append(topRow, sliderRow, actRow);
         document.body.appendChild(panel);
       }
+      initAppleTheme();
       friendStageCtrl = await initPetFriendStage({
         getTarget: () => ({ target: engine, is3d: false }),
         isPrivacyActive: () => privacyActive,
+        isFullscreenYielded: () => fullscreenYielded,
+        isDisplaySleeping: () => displaySleeping,
+        isQuietMode: isQuietModeEnabled,
+        isMuted: () => settings.soundMuted === true,
         onGuestKeySlap: (vk) => {
           if (settings.typingSoundEnabled) {
             try {
@@ -5385,6 +5398,22 @@ async function bootstrap(): Promise<void> {
           friendStageCtrl?.triggerVisit({ kind: qVisit, sender: qSender, breed: qGuest, preview: true });
         }, 280);
       }
+      (window as unknown as Record<string, unknown>).__momoyuStickerMorph = {
+        trigger: (payload: {
+          stickerId: string;
+          role?: 'self' | 'guest';
+          senderName?: string;
+          source?: 'incoming' | 'outgoing' | 'manual_replay';
+        }) =>
+          friendStageCtrl?.triggerStickerMorph({
+            stickerId: payload.stickerId,
+            role: payload.role ?? 'self',
+            senderName: payload.senderName,
+            source: payload.source ?? 'manual_replay',
+          }) ?? false,
+        cancel: () => friendStageCtrl?.cancelStickerMorph(),
+        isActive: () => friendStageCtrl?.isStickerMorphActive() ?? false,
+      };
       if (q.get('cafe') === '1') {
         void startCafeDesktop();
       }
@@ -6007,6 +6036,9 @@ async function bootstrap(): Promise<void> {
     const now = performance.now();
     if (now - lastCatTapAt < 140) return;
     lastCatTapAt = now;
+    if (friendStageCtrl?.tryHandleStickerClick(clientX, clientY)) {
+      return;
+    }
     if (isChankeActive() && chankeEngine) {
       const kind = chankeEngine.onCanvasClick(clientX, clientY);
       if (kind === 'key' && settings.typingSoundEnabled) {
@@ -6284,6 +6316,7 @@ async function bootstrap(): Promise<void> {
       if (cafeModeActive) {
         stopCafeDesktop();
       }
+      friendStageCtrl?.cancelStickerMorph();
     }
     chankeEngine?.setPrivacyMode(privacyActive);
     engine?.setPrivacyMode(privacyActive);
@@ -6311,16 +6344,21 @@ async function bootstrap(): Promise<void> {
     if (menuEl && !menuEl.classList.contains('hidden')) {
       closeContextMenu();
     }
+    friendStageCtrl?.cancelStickerMorph();
   };
 
   await listen<boolean>('kuro-pet-visibility', (ev) => {
-    if (!Boolean(ev.payload)) {
+    const visible = Boolean(ev.payload);
+    fullscreenYielded = !visible;
+    if (!visible) {
       cleanupTransientPetOverlays();
     }
   });
 
   await listen<boolean>('kuro-pause-guard', (ev) => {
-    if (Boolean(ev.payload)) {
+    const paused = Boolean(ev.payload);
+    fullscreenYielded = paused;
+    if (paused) {
       cleanupTransientPetOverlays();
     }
   });
@@ -6329,6 +6367,9 @@ async function bootstrap(): Promise<void> {
     const sleeping = Boolean(ev.payload);
     if (displaySleeping === sleeping) return;
     displaySleeping = sleeping;
+    if (sleeping) {
+      friendStageCtrl?.cancelStickerMorph();
+    }
     fishingController?.onDisplaySleep?.(sleeping);
     chankeEngine?.setDisplaySleeping(sleeping);
     engine?.setDisplaySleeping(sleeping);
@@ -6381,6 +6422,9 @@ async function bootstrap(): Promise<void> {
       is3d: !isChankeActive() && Boolean(active3d && engine3d),
     }),
     isPrivacyActive: () => privacyActive,
+    isFullscreenYielded: () => fullscreenYielded,
+    isDisplaySleeping: () => displaySleeping,
+    isQuietMode: isQuietModeEnabled,
     isMuted: () => settings.soundMuted === true,
     onGuestKeySlap: (vk) => {
       if (settings.typingSoundEnabled) {
@@ -6589,6 +6633,7 @@ async function bootstrap(): Promise<void> {
       if (performance.now() - lastVirtualKeyDownAt < 380) return;
       if (desktopPresenceCtrl?.tryHandleClick(cx, cy)) return;
       if (desktopDropzoneGiftCtrl?.tryHandleClick(cx, cy)) return;
+      if (friendStageCtrl?.tryHandleStickerClick(cx, cy)) return;
       const onboardEl = document.getElementById('momoyu-onboard-pill');
       if (onboardEl && !onboardEl.classList.contains('hidden')) {
         const hitBtn = Array.from(onboardEl.querySelectorAll<HTMLButtonElement>('button:not(.hidden)')).find((b) => {

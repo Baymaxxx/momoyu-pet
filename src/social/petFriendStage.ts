@@ -14,6 +14,12 @@ import {
   resolveFriendDisplayName,
 } from './progression';
 import { trackEvent } from '../analytics/telemetry';
+import { decodeStickerMessage } from '../stickers/stickerProtocol';
+import {
+  initStickerMorphStage,
+  type StickerMorphTriggerPayload,
+} from '../stickers/stickerMorphStage';
+import { shouldSuppressStickerMorph } from '../stickers/stickerMorphLogic';
 
 export interface FriendInteractionEvent {
   kind:
@@ -42,6 +48,9 @@ export interface FriendInteractionEvent {
 export interface FriendStageOptions {
   getTarget: () => { target: PetInteractionTarget | null; is3d: boolean };
   isPrivacyActive: () => boolean;
+  isFullscreenYielded?: () => boolean;
+  isDisplaySleeping?: () => boolean;
+  isQuietMode?: () => boolean;
   isMuted?: () => boolean;
   onAudioFeedback?: (kind: string) => void;
   onCustomPlay?: (kind: string) => boolean;
@@ -92,10 +101,14 @@ export interface OutgoingInteractionEvent {
 export interface FriendStageController {
   triggerVisit: (payload: FriendInteractionEvent) => void;
   triggerOutgoing: (payload: OutgoingInteractionEvent) => void;
+  triggerStickerMorph: (payload: StickerMorphTriggerPayload) => boolean;
+  cancelStickerMorph: () => void;
+  isStickerMorphActive: () => boolean;
   showNotice: (breed: string, text: string, actions?: CounterActionDef[], durationMs?: number) => void;
   onPointerMove: (clientX: number, clientY: number) => void;
   onUserActivity: () => void;
   tryHandleClick: (clientX: number, clientY: number) => boolean;
+  tryHandleStickerClick: (clientX: number, clientY: number) => boolean;
   setLocalDnd: (dnd: boolean) => void;
 }
 
@@ -142,6 +155,19 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     }
   };
   syncUnreadBadge();
+
+  const getSuppressionState = () => ({
+    dnd: localDnd,
+    quietMode: opts.isQuietMode?.() ?? false,
+    privacyActive: opts.isPrivacyActive(),
+    fullscreenYielded: opts.isFullscreenYielded?.() ?? false,
+    displaySleeping: opts.isDisplaySleeping?.() ?? false,
+  });
+
+  const stickerMorphStage = initStickerMorphStage({
+    getSuppressionState,
+    isMuted: opts.isMuted,
+  });
 
   const guestStage = guestCanvas
     ? new GuestCatStage(guestCanvas, {
@@ -310,13 +336,50 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
   };
 
   const triggerVisit = (payload: FriendInteractionEvent) => {
-    if (!payload || opts.isPrivacyActive()) return;
+    if (!payload) return;
 
     const prog = loadProgression();
     const senderId = payload.senderId?.trim() || null;
     const rawSender = (payload.sender || '工位搭子').trim();
     const sender = senderId ? resolveFriendDisplayName(prog, senderId, rawSender) : rawSender;
     const breed = payload.breed || 'calico';
+
+    // Partner Sticker Morph (incoming guest performance)
+    const decodedSticker = decodeStickerMessage(payload.kind, payload.body);
+    if (decodedSticker) {
+      const source = payload.replayed ? 'manual_replay' : 'incoming';
+      const suppressed = shouldSuppressStickerMorph({
+        ...getSuppressionState(),
+        source,
+      });
+      if (suppressed) {
+        if (!payload.preview && !payload.replayed) {
+          queueMissedVisit({
+            senderId: senderId || '',
+            senderName: sender,
+            breed,
+            kind: payload.kind,
+            body: decodedSticker.fallbackText,
+          });
+          syncUnreadBadge();
+        }
+        return;
+      }
+      lastSenderId = senderId;
+      lastSenderName = sender;
+      lastSenderBreed = breed;
+      guestStage?.clear();
+      hideBubble();
+      stickerMorphStage.trigger({
+        stickerId: decodedSticker.id,
+        role: 'guest',
+        senderName: sender,
+        source,
+      });
+      return;
+    }
+
+    if (opts.isPrivacyActive()) return;
 
     // Away (>=60s idle) or DND: store into Unread Fish Badge so user NEVER misses a visit!
     const isAway = Date.now() - lastUserActiveAt >= 60_000;
@@ -478,7 +541,28 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
   };
 
   const triggerOutgoing = (payload: OutgoingInteractionEvent) => {
-    if (!payload || opts.isPrivacyActive()) return;
+    if (!payload) return;
+
+    // Partner Sticker Morph (outgoing self performance)
+    const decodedSticker = decodeStickerMessage(payload.kind, payload.body);
+    if (decodedSticker) {
+      const suppressed = shouldSuppressStickerMorph({
+        ...getSuppressionState(),
+        source: 'outgoing',
+      });
+      if (!suppressed) {
+        guestStage?.clear();
+        hideBubble();
+        stickerMorphStage.trigger({
+          stickerId: decodedSticker.id,
+          role: 'self',
+          source: 'outgoing',
+        });
+      }
+      return;
+    }
+
+    if (opts.isPrivacyActive()) return;
     const meta = OUTGOING_COPY[payload.kind] || {
       verb: '出发去串门啦 ✓',
       emotion: 'happy' as const,
@@ -549,8 +633,20 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       localDnd = Boolean(ev.payload?.dnd);
       if (localDnd) {
         guestStage?.clear();
+        stickerMorphStage.cancel();
         hideBubble();
       }
+    });
+  } catch {
+    // non-Tauri browser preview
+  }
+
+  try {
+    await listen<StickerMorphTriggerPayload>('momoyu-sticker-morph', (ev) => {
+      if (!ev.payload?.stickerId) return;
+      guestStage?.clear();
+      hideBubble();
+      stickerMorphStage.trigger(ev.payload);
     });
   } catch {
     // non-Tauri browser preview
@@ -563,6 +659,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
         sender: ev.payload?.sender || '工位搭子',
         senderId: ev.payload?.senderId || '__coach__',
         breed: ev.payload?.breed || 'calico',
+        body: ev.payload?.body,
         preview: ev.payload?.preview !== false,
       });
     });
@@ -611,7 +708,12 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     });
   } catch {}
 
+  const tryHandleStickerClick = (clientX: number, clientY: number): boolean => {
+    return stickerMorphStage.tryHandleClick(clientX, clientY);
+  };
+
   const tryHandleClick = (clientX: number, clientY: number): boolean => {
+    if (stickerMorphStage.tryHandleClick(clientX, clientY)) return true;
     if (!guestStage) return false;
     const hit = guestStage.tryHandleClientClick(clientX, clientY);
     if (!hit.hit) return false;
@@ -641,6 +743,13 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
   return {
     triggerVisit,
     triggerOutgoing,
+    triggerStickerMorph: (payload) => {
+      guestStage?.clear();
+      hideBubble();
+      return stickerMorphStage.trigger(payload);
+    },
+    cancelStickerMorph: () => stickerMorphStage.cancel(),
+    isStickerMorphActive: () => stickerMorphStage.isActive(),
     showNotice: (breed, text, actions = [], durationMs = 4800) => renderBubble(breed, text, durationMs, actions),
     onPointerMove: (clientX: number, clientY: number) => {
       lastUserActiveAt = Date.now();
@@ -650,10 +759,12 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       lastUserActiveAt = Date.now();
     },
     tryHandleClick,
+    tryHandleStickerClick,
     setLocalDnd: (dnd: boolean) => {
       localDnd = dnd;
       if (localDnd) {
         guestStage?.clear();
+        stickerMorphStage.cancel();
         hideBubble();
       }
     },
