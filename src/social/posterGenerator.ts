@@ -3,7 +3,8 @@
  * Uses real hand-painted watercolor cat & stamp assets + ISO/IEC 18004 scannable QR codes
  * (verified via Apple Vision), ready for WeChat / Xiaohongshu Cmd+V sharing.
  */
-import { ATELIER_CAT_ART, ATELIER_STAMP_ART } from './catIcons';
+import { ATELIER_STAMP_ART } from './catIcons';
+import { renderLiveCatPortraitDataUrl } from './liveCatAvatar';
 import { encodeQrMatrix } from './qrMatrix';
 
 export interface PostcardCatSpec {
@@ -248,8 +249,8 @@ async function drawWatercolorCatMedallion(
   ctx.setLineDash([]);
   ctx.restore();
 
-  // Hand-painted watercolor plush cat portrait
-  const catUrl = ATELIER_CAT_ART[cat.breedId] || ATELIER_CAT_ART.ragdoll;
+  // Track 0 live 2D cat portrait
+  const catUrl = renderLiveCatPortraitDataUrl(cat.breedId, { sizePx: 256, framing: 'head' });
   const catImg = await loadImage(catUrl);
   if (catImg) {
     const drawSz = radius * 1.62;
@@ -506,7 +507,7 @@ export async function generateWeeklyReportBlob(opts: WeeklyReportOptions): Promi
     opts.cat.breedId === 'ragdoll' || opts.cat.breedId === 'calico' || opts.cat.breedId === 'black'
       ? opts.cat.breedId
       : 'ragdoll';
-  const catUrl = ATELIER_CAT_ART[allowedBreed] || ATELIER_CAT_ART.ragdoll;
+  const catUrl = renderLiveCatPortraitDataUrl(allowedBreed, { sizePx: 256, framing: 'head' });
   const catImg = await loadImage(catUrl);
   if (catImg) {
     const pad = 20;
@@ -700,8 +701,8 @@ export async function generateSavingsReportBlob(opts: SavingsReportOptions): Pro
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Upper half: left watercolor cat (h:240) + right 2 big stat blocks
-  const catUrl = ATELIER_CAT_ART[opts.cat.breedId] || ATELIER_CAT_ART.ragdoll;
+  // Upper half: left live 2D cat (h:240) + right 2 big stat blocks
+  const catUrl = renderLiveCatPortraitDataUrl(opts.cat.breedId, { sizePx: 280, framing: 'head' });
   const catImg = await loadImage(catUrl);
   // Subtle warm circular halo behind cat
   ctx.save();

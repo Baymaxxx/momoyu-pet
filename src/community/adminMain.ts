@@ -1,5 +1,4 @@
 import './admin.css';
-import ragdollUrl from '../assets/atelier/cats/ragdoll.webp';
 import envelopeUrl from '../assets/atelier/props/envelope.webp';
 import {
   WISH_CATEGORY_META,
@@ -545,7 +544,12 @@ async function handleLoginSubmit(e: Event): Promise<void> {
 }
 
 function init(): void {
-  el<HTMLImageElement>('brandCatImg').src = ragdollUrl;
+  void import('../social/liveCatAvatar').then((mod) => {
+    el<HTMLImageElement>('brandCatImg').src = mod.renderLiveCatPortraitDataUrl('ragdoll', {
+      sizePx: 128,
+      framing: 'head',
+    });
+  });
   el<HTMLImageElement>('loginArtImg').src = envelopeUrl;
 
   el<HTMLFormElement>('loginForm').addEventListener('submit', (e) => void handleLoginSubmit(e));

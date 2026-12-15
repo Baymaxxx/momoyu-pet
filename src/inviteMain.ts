@@ -1,4 +1,4 @@
-import { ATELIER_CAT_ART, ATELIER_STAMP_ART, getBreedMeta } from './social/catIcons';
+import { ATELIER_STAMP_ART, getBreedMeta } from './social/catIcons';
 import { initWebAnalytics, trackDownloadClick } from './analytics/webAnalytics';
 
 initWebAnalytics({ pagePath: '/invite/' });
@@ -12,7 +12,6 @@ initWebAnalytics({ pagePath: '/invite/' });
   const rawBreed = (params.get('b') || params.get('breed') || 'calico').trim().toLowerCase();
   const rawName = (params.get('n') || params.get('from') || '').trim().slice(0, 14);
   const breedMeta = getBreedMeta(rawBreed);
-  const catImgSrc = ATELIER_CAT_ART[breedMeta.id] || ATELIER_CAT_ART.calico;
 
   const catImgEl = document.getElementById('invite-cat-img') as HTMLImageElement | null;
   const giftIconEl = document.getElementById('gift-hp-img') as HTMLImageElement | null;
@@ -26,8 +25,10 @@ initWebAnalytics({ pagePath: '/invite/' });
   const miniHint = document.getElementById('mobile-miniapp-tip');
 
   if (catImgEl) {
-    catImgEl.src = catImgSrc;
     catImgEl.alt = breedMeta.name;
+    void import('./social/liveCatAvatar').then((mod) => {
+      catImgEl.src = mod.renderLiveCatPortraitDataUrl(breedMeta.id, { sizePx: 192, framing: 'head' });
+    });
   }
   if (giftIconEl) {
     giftIconEl.src = ATELIER_STAMP_ART.headphones;

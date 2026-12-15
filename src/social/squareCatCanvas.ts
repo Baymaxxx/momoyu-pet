@@ -1,6 +1,8 @@
 import { KuroCatEngine } from '../catEngine';
+import type { CatSkinConfig } from '../catSkins';
 import { drawAccessories2D } from '../wardrobeAccessories';
 import { drawHeterochromiaEyeOverlay2D } from '../wardrobeParts2d';
+import type { AccessoryLoadout } from '../wardrobeTypes';
 import {
   buildLoadoutFromSquareCard,
   buildSkinConfigFromSquareCard,
@@ -9,18 +11,25 @@ import {
 
 export interface SquareCatStageHandle {
   triggerPurrSmile: () => void;
+  refresh: () => void;
+  isRunning: () => boolean;
   destroy: () => void;
 }
 
 export interface SquareCatStageOptions {
-  /** 'animated' for /square/ web cards (IntersectionObserver gated rAF); 'compact' for 76x76 companion cards (first frame + 1.2s burst on hover/pet) */
+  /** 'animated' for /square/ web cards (IntersectionObserver gated rAF); 'compact' for avatar/companion cards (first frame synchronous + 1.2s burst on hover/pet) */
   mode?: 'animated' | 'compact';
   sizeCss?: number;
+  /** 'head' for head close-up avatars (hides desk/keyboard); 'bust' for upper-body portrait; 'none' for full mini-desk stage */
+  framing?: 'none' | 'head' | 'bust';
+  renderScale?: number;
+  skinOverride?: CatSkinConfig;
+  loadoutOverride?: AccessoryLoadout;
 }
 
 /**
- * Shared 1:1 square 2D live cat mini-stage renderer for both /square/ and Companion Panel.
- * Uses KuroCatEngine + drawAccessories2D with strict 1:1 DPR-aware sizing (zero stretching).
+ * Shared 1:1 square 2D live cat mini-stage renderer for /square/, Companion Panel, and Landing Page.
+ * Uses KuroCatEngine + drawAccessories2D + drawHeterochromiaEyeOverlay2D with strict 1:1 DPR-aware sizing (zero stretching).
  */
 export function mountSquareCatStage(
   canvas: HTMLCanvasElement,
@@ -28,8 +37,9 @@ export function mountSquareCatStage(
   opts: SquareCatStageOptions = {},
 ): SquareCatStageHandle {
   const mode = opts.mode || 'animated';
-  const skin = buildSkinConfigFromSquareCard(card);
-  const loadout = buildLoadoutFromSquareCard(card);
+  const framing = opts.framing || 'none';
+  const skin = opts.skinOverride || buildSkinConfigFromSquareCard(card);
+  const loadout = opts.loadoutOverride || buildLoadoutFromSquareCard(card);
   const hasAcc = Boolean(loadout.headTop || loadout.face || loadout.neck || loadout.deskProp || loadout.headset);
 
   const cssSize = opts.sizeCss || canvas.clientWidth || 112;
@@ -38,7 +48,8 @@ export function mountSquareCatStage(
 
   const engine = new KuroCatEngine(canvas, { embedded: true, allowDeepSleepFreeze: false });
   engine.setFpsCap(mode === 'compact' ? 24 : 30);
-  engine.setRenderScale(0.95);
+  engine.setAvatarFraming(framing);
+  engine.setRenderScale(opts.renderScale ?? (framing === 'head' ? 1.04 : 0.95));
   engine.setMouseVisible(false);
   engine.setKeyboardConfig('65', 'cat', true);
   engine.setCatAppearance(skin.id || card.breed, skin);
@@ -76,15 +87,17 @@ export function mountSquareCatStage(
     engine.stop();
   };
 
+  const renderSingleFrame = () => {
+    if (destroyed) return;
+    lastTs = performance.now();
+    engine.renderOnce();
+  };
+
   let observer: IntersectionObserver | null = null;
 
   if (mode === 'compact') {
-    // Render crisp first frame, then pause to save CPU in companion panel
-    startLoop();
-    compactStopTimer = window.setTimeout(() => {
-      compactStopTimer = null;
-      stopLoop();
-    }, 180);
+    // Render crisp first frame synchronously with 0 active rAF loops to save CPU
+    renderSingleFrame();
   } else if (typeof IntersectionObserver !== 'undefined') {
     observer = new IntersectionObserver(
       (entries) => {
@@ -116,6 +129,8 @@ export function mountSquareCatStage(
 
   return {
     triggerPurrSmile,
+    refresh: renderSingleFrame,
+    isRunning: () => running,
     destroy: () => {
       destroyed = true;
       if (compactStopTimer !== null) {
@@ -124,8 +139,8 @@ export function mountSquareCatStage(
       }
       observer?.disconnect();
       observer = null;
-      stopLoop();
-      engine.onAfterRender = null;
+      running = false;
+      engine.destroy();
     },
   };
 }

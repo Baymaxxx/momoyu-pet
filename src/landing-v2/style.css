@@ -490,12 +490,19 @@ h1 span {
   box-shadow: 0 3px var(--ink);
   transition: transform 0.16s;
   position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  overflow: hidden;
 }
-#breeds img {
-  width: 90%;
-  height: 90%;
+#breeds img,
+#breeds canvas.breed-live-canvas {
+  width: 92%;
+  height: 92%;
+  aspect-ratio: 1 / 1;
   object-fit: contain;
-  vertical-align: middle;
+  display: block;
+  pointer-events: none;
 }
 #breeds button[aria-pressed='true'] {
   background: var(--gold);
@@ -752,9 +759,16 @@ h2 sup {
   justify-content: center;
   align-items: center;
 }
-.diary img {
+.diary img,
+.diary canvas.diary-live-cat {
   width: 39%;
   filter: drop-shadow(0 5px 2px #89592f1c);
+}
+.diary canvas.diary-live-cat {
+  width: 112px;
+  height: 112px;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
 }
 .pals img:nth-child(2),
 .helper img:last-child {

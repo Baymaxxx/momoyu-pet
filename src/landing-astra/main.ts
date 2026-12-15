@@ -5,10 +5,10 @@ import { catAudio } from '../audio';
 import { GuestCatStage } from '../social/guestCatStage';
 import { playWarmAtelierSound } from '../social/progression';
 import {
-  ATELIER_CAT_ART as cats,
   ATELIER_PROP_ART as props,
   ATELIER_TOOL_ART as items,
 } from '../social/catIcons';
+import { renderLiveCatPortraitDataUrl } from '../social/liveCatAvatar';
 import { home, makeCard, rank, type RecordCard } from './card';
 import { icon } from './icons';
 import { seaside } from './scene';
@@ -50,8 +50,14 @@ const postcards = Object.values(
   })
 );
 const art = (src: string) => '<img loading="lazy" alt="" src="' + src + '">';
-document.querySelector('.pals')!.innerHTML = art(cats.calico) + art(props.coffee) + art(cats.black);
-document.querySelector('.helper')!.innerHTML = art(items.lamp) + art(cats.ragdoll) + art(props.fish);
+document.querySelector('.pals')!.innerHTML =
+  art(renderLiveCatPortraitDataUrl('calico', { sizePx: 192, framing: 'head' })) +
+  art(props.coffee) +
+  art(renderLiveCatPortraitDataUrl('black', { sizePx: 192, framing: 'head' }));
+document.querySelector('.helper')!.innerHTML =
+  art(items.lamp) +
+  art(renderLiveCatPortraitDataUrl('ragdoll', { sizePx: 192, framing: 'head' })) +
+  art(props.fish);
 const photos = document.querySelector('.photos')!;
 photos.innerHTML = art(postcards[0]) + art(postcards[1]) + art(items.backpack);
 let city = 1;
@@ -136,7 +142,8 @@ function choose(i: number) {
 }
 breeds.forEach(([id, name], i) => {
   const button = document.createElement('button');
-  button.innerHTML = '<img src="' + cats[id] + '" alt="' + name + '">';
+  button.innerHTML =
+    '<img src="' + renderLiveCatPortraitDataUrl(id, { sizePx: 160, framing: 'head' }) + '" alt="' + name + '">';
   button.title = name;
   button.onclick = () => {
     choose(i);

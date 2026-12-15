@@ -6,9 +6,6 @@ import {
   trackWebEvent,
 } from '../analytics/webAnalytics';
 import { seaside } from '../landing-astra/scene';
-import ragdollArt from '../assets/atelier/cats/ragdoll.webp';
-import calicoArt from '../assets/atelier/cats/calico.webp';
-import blackArt from '../assets/atelier/cats/black.webp';
 
 type CatId = 'ragdoll' | 'calico' | 'black';
 
@@ -25,7 +22,7 @@ const CATS: Record<CatId, CatProfile> = {
     id: 'ragdoll',
     title: '布偶 · 奶盖',
     nickname: '奶盖',
-    art: ragdollArt,
+    art: '',
     lines: [
       '呼噜噜…今天也趴在桌角陪你敲键盘喵',
       '摸摸我的头，把开会的坏心情都拍走',
@@ -36,7 +33,7 @@ const CATS: Record<CatId, CatProfile> = {
     id: 'calico',
     title: '三花 · 花卷',
     nickname: '花卷',
-    art: calicoArt,
+    art: '',
     lines: [
       '喵呜～快叫工位搭子来，我要去她屏幕串门！',
       '你敲一行我拍两下，摸鱼节奏绝不能断',
@@ -47,7 +44,7 @@ const CATS: Record<CatId, CatProfile> = {
     id: 'black',
     title: '小黑 · 黑米',
     nickname: '黑米',
-    art: blackArt,
+    art: '',
     lines: [
       '哼…才不是特地陪你加班的喵',
       '大绿眼睛盯紧了，今天记得准点下班',
@@ -74,11 +71,19 @@ function paintCoast() {
 paintCoast();
 window.addEventListener('resize', paintCoast, { passive: true });
 
-// 绑定静态图资源（确保构建后由 Vite 统一哈希输出）
-document.querySelectorAll<HTMLImageElement>('img[data-cat-art]').forEach((img) => {
-  const key = img.dataset.catArt as CatId;
-  if (CATS[key]) {
-    img.src = CATS[key].art;
+// 绑定 0 轨实时活猫渲染图（懒加载活猫引擎，严格守住落地页冷启动预算）
+void import('../social/liveCatAvatar').then((mod) => {
+  (['ragdoll', 'calico', 'black'] as const).forEach((id) => {
+    CATS[id].art = mod.renderLiveCatPortraitDataUrl(id, { sizePx: 220, framing: 'head' });
+  });
+  document.querySelectorAll<HTMLImageElement>('img[data-cat-art]').forEach((img) => {
+    const key = img.dataset.catArt as CatId;
+    if (CATS[key]) {
+      img.src = CATS[key].art;
+    }
+  });
+  if (stageImg && CATS[currentCat]?.art) {
+    stageImg.src = CATS[currentCat].art;
   }
 });
 

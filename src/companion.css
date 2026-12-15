@@ -312,13 +312,14 @@ body {
   overflow: hidden;
 }
 
-/* Spec R5/R6: Direction B transparent cat portraits — adaptive light/dark disc + dark-coat glow */
+/* IP 2.0 Track 0 live 2D cat avatars — adaptive light/dark/seaside disc + dark-coat glow */
 .cp-cat-portrait {
   background: var(--cp-avatar-bg);
   box-shadow: inset 0 0 0 1px var(--cp-avatar-ring);
 }
 
-.cp-cat-portrait-img {
+.cp-cat-portrait-img,
+.cp-live-cat-canvas {
   filter: drop-shadow(0 1.5px 2.5px rgba(58, 38, 20, 0.11));
 }
 
@@ -333,14 +334,18 @@ body {
 :root[data-momoyu-theme="dark"] .cp-cat-portrait.is-dark-coat,
 :root[data-momoyu-theme="midnight"] .cp-cat-portrait.is-dark-coat,
 :root[data-momoyu-theme="forest"] .cp-cat-portrait.is-dark-coat {
-  background: radial-gradient(circle at 50% 42%, rgba(255, 239, 220, 0.30), rgba(255, 226, 198, 0.13) 68%, rgba(255, 220, 190, 0.05) 100%);
+  background: radial-gradient(circle at 50% 42%, rgba(255, 239, 220, 0.34), rgba(255, 226, 198, 0.15) 68%, rgba(255, 220, 190, 0.06) 100%);
 }
 
 :root[data-momoyu-dark="1"] .cp-cat-portrait.is-dark-coat .cp-cat-portrait-img,
 :root[data-momoyu-theme="dark"] .cp-cat-portrait.is-dark-coat .cp-cat-portrait-img,
 :root[data-momoyu-theme="midnight"] .cp-cat-portrait.is-dark-coat .cp-cat-portrait-img,
-:root[data-momoyu-theme="forest"] .cp-cat-portrait.is-dark-coat .cp-cat-portrait-img {
-  filter: drop-shadow(0 0 2.5px rgba(255, 238, 216, 0.34)) drop-shadow(0 1.5px 3px rgba(0, 0, 0, 0.30));
+:root[data-momoyu-theme="forest"] .cp-cat-portrait.is-dark-coat .cp-cat-portrait-img,
+:root[data-momoyu-dark="1"] .cp-cat-portrait.is-dark-coat .cp-live-cat-canvas,
+:root[data-momoyu-theme="dark"] .cp-cat-portrait.is-dark-coat .cp-live-cat-canvas,
+:root[data-momoyu-theme="midnight"] .cp-cat-portrait.is-dark-coat .cp-live-cat-canvas,
+:root[data-momoyu-theme="forest"] .cp-cat-portrait.is-dark-coat .cp-live-cat-canvas {
+  filter: drop-shadow(0 0 2.5px rgba(255, 238, 216, 0.42)) drop-shadow(0 1.5px 3px rgba(0, 0, 0, 0.32));
 }
 
 .cp-title-col {
@@ -6983,6 +6988,15 @@ body.has-autostart-nudge .cp-mycat-studio-cta {
   color: #242537;
   border: 1.5px solid #242537;
   box-shadow: 0 1.5px 0 #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .cp-cat-portrait {
+  background: radial-gradient(circle at 50% 35%, rgba(255, 252, 245, 0.92), rgba(224, 244, 255, 0.72) 100%);
+  box-shadow: inset 0 0 0 1px rgba(42, 136, 194, 0.22);
+}
+
+:root[data-momoyu-theme="seaside"] .cp-cat-portrait.is-dark-coat {
+  background: radial-gradient(circle at 50% 40%, rgba(255, 248, 236, 0.94), rgba(206, 236, 252, 0.8) 100%);
 }
 
 /* ─── 海边贝壳盲盒 + 3 合 1 熔炉 + 三猫周阵营 ─── */

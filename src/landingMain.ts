@@ -3,12 +3,12 @@ import { DEFAULT_BUILTIN_CATS } from './catSkins';
 import { catAudio } from './audio';
 import { GuestCatStage } from './social/guestCatStage';
 import {
-  ATELIER_CAT_ART,
   ATELIER_PROP_ART,
   ATELIER_STAMP_ART,
   ATELIER_TOOL_ART,
   renderCatPortraitSvg,
 } from './social/catIcons';
+import { LiveCatAvatarScope, renderLiveCatPortraitDataUrl } from './social/liveCatAvatar';
 import postcardKyotoUrl from './assets/atelier/postcards/kyoto-bamboo.webp';
 import postcardWukangUrl from './assets/atelier/postcards/shanghai-wukang.webp';
 import postcardErhaiUrl from './assets/atelier/postcards/dali-erhai.webp';
@@ -30,7 +30,7 @@ const MICROSOFT_STORE_PRODUCT_ID: string | null = null;
 // Render watercolor brand mark + postcard gallery + stamp teaser strip
 (function renderAtelierShowcase() {
   const brandImg = document.getElementById('brand-cat-img') as HTMLImageElement | null;
-  if (brandImg) brandImg.src = ATELIER_CAT_ART.ragdoll;
+  if (brandImg) brandImg.src = renderLiveCatPortraitDataUrl('ragdoll', { sizePx: 128, framing: 'head' });
 
   const pcStrip = document.getElementById('landing-postcard-strip');
   if (pcStrip) {
@@ -161,6 +161,8 @@ function applyBreed(breedId: string): void {
 let bubbleTimer: number | null = null;
 function showBubble(breed: string, text: string): void {
   bubbleIcon.innerHTML = renderCatPortraitSvg(breed, 20, 'none');
+  const scope = new LiveCatAvatarScope();
+  scope.hydrate(bubbleIcon, () => ({ interactive: false, framing: 'head' }));
   bubbleText.textContent = text;
   bubble.classList.remove('hidden');
   if (bubbleTimer !== null) window.clearTimeout(bubbleTimer);

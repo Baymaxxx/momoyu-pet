@@ -4,9 +4,6 @@ import {
   trackWebEvent,
 } from '../analytics/webAnalytics';
 import { seaside } from '../landing-astra/scene';
-import blackArt from '../assets/atelier/cats/black.webp';
-import calicoArt from '../assets/atelier/cats/calico.webp';
-import ragdollArt from '../assets/atelier/cats/ragdoll.webp';
 
 export type CatId = 'black' | 'calico' | 'ragdoll';
 
@@ -33,7 +30,7 @@ export const CATS: Record<CatId, CatMeta> = {
     fullTitle: '黑米（小黑）',
     shortLabel: '黑米 · 小黑',
     vibe: '慢热护主 · 暖夜守望',
-    art: blackArt,
+    art: '',
     purrStyle: '低沉慵懒呼噜',
     purrDesc: '24–28Hz 低频暖共振，配缓慢舒展的吸呼节奏，像一只窝在桌角打盹的小黑猫。',
     purrFreqLabel: '25 Hz · 慢节拍深呼噜',
@@ -45,7 +42,7 @@ export const CATS: Record<CatId, CatMeta> = {
     fullTitle: '花卷（三花）',
     shortLabel: '花卷 · 三花',
     vibe: '元气话痨 · 阳光贴贴',
-    art: calicoArt,
+    art: '',
     purrStyle: '轻快呼噜',
     purrDesc: '温暖活泼的中频呼噜纹理，呼吸轻巧舒展，像晒满午后太阳的三花猫在你手边咕噜。',
     purrFreqLabel: '29 Hz · 轻快暖呼噜',
@@ -57,7 +54,7 @@ export const CATS: Record<CatId, CatMeta> = {
     fullTitle: '奶盖（布偶）',
     shortLabel: '奶盖 · 布偶',
     vibe: '软糯黏人 · 温柔治愈',
-    art: ragdollArt,
+    art: '',
     purrStyle: '细腻暖呼噜',
     purrDesc: '丝绒般柔和绵密的呼噜声，温润轻缓地起伏，像软乎乎的大布偶靠在键盘旁陪你。',
     purrFreqLabel: '26.5 Hz · 丝绒绵密呼噜',
@@ -77,11 +74,16 @@ export function mountSeasideCanvas(canvas: HTMLCanvasElement | null): void {
 }
 
 export function bindStaticCatArts(): void {
-  document.querySelectorAll<HTMLImageElement>('img[data-cat-art]').forEach((img) => {
-    const key = img.dataset.catArt as CatId | undefined;
-    if (key && CATS[key]) {
-      img.src = CATS[key].art;
-    }
+  void import('../social/liveCatAvatar').then((mod) => {
+    CAT_ORDER.forEach((id) => {
+      CATS[id].art = mod.renderLiveCatPortraitDataUrl(id, { sizePx: 192, framing: 'head' });
+    });
+    document.querySelectorAll<HTMLImageElement>('img[data-cat-art]').forEach((img) => {
+      const key = img.dataset.catArt as CatId | undefined;
+      if (key && CATS[key]) {
+        img.src = CATS[key].art;
+      }
+    });
   });
 }
 

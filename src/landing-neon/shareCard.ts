@@ -1,4 +1,5 @@
-import { ATELIER_CAT_ART, ATELIER_PROP_ART, ATELIER_STAMP_ART } from '../social/catIcons';
+import { ATELIER_PROP_ART, ATELIER_STAMP_ART } from '../social/catIcons';
+import { renderLiveCatPortraitDataUrl } from '../social/liveCatAvatar';
 import { encodeQrMatrix } from '../social/qrMatrix';
 
 export type NeonBreedId = 'ragdoll' | 'calico' | 'black';
@@ -247,7 +248,7 @@ async function drawLicenseStyle(
 ): Promise<void> {
   const meta = NEON_BREED_META[payload.breedId];
   const [catImg, coffeeImg, headphonesImg] = await Promise.all([
-    loadAssetImage(ATELIER_CAT_ART[payload.breedId]),
+    loadAssetImage(renderLiveCatPortraitDataUrl(payload.breedId, { sizePx: 256, framing: 'head' })),
     loadAssetImage(ATELIER_PROP_ART.coffee),
     loadAssetImage(ATELIER_STAMP_ART.headphones),
   ]);
@@ -478,7 +479,9 @@ async function drawReceiptStyle(
   rank: RankProfile,
 ): Promise<void> {
   const meta = NEON_BREED_META[payload.breedId];
-  const [catImg] = await Promise.all([loadAssetImage(ATELIER_CAT_ART[payload.breedId])]);
+  const [catImg] = await Promise.all([
+    loadAssetImage(renderLiveCatPortraitDataUrl(payload.breedId, { sizePx: 256, framing: 'head' })),
+  ]);
 
   // Warm kraft table background
   const bg = ctx.createLinearGradient(0, 0, w, h);

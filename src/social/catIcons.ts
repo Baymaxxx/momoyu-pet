@@ -1,11 +1,3 @@
-import catRagdollUrl from '../assets/atelier/cats/ragdoll.webp';
-import catCalicoUrl from '../assets/atelier/cats/calico.webp';
-import catBlackUrl from '../assets/atelier/cats/black.webp';
-import catOrangeUrl from '../assets/atelier/cats/orange-tabby.webp';
-import catTuxedoUrl from '../assets/atelier/cats/tuxedo.webp';
-import catSiameseUrl from '../assets/atelier/cats/siamese.webp';
-import catGoldenUrl from '../assets/atelier/cats/golden-chinchilla.webp';
-import catSakuraUrl from '../assets/atelier/cats/sakura-mochi.webp';
 import itemBackpackUrl from '../assets/atelier/items/backpack.webp';
 import itemFocusTimerUrl from '../assets/atelier/items/focus-timer.webp';
 import itemStampBoxUrl from '../assets/atelier/items/stamp-box.webp';
@@ -27,17 +19,6 @@ import propCoffeeUrl from '../assets/atelier/props/coffee.webp';
 import propPawUrl from '../assets/atelier/props/paw.webp';
 import propEnvelopeUrl from '../assets/atelier/props/envelope.webp';
 import stageTheaterDeskUrl from '../assets/atelier/stages/theater-desk.webp';
-
-export const ATELIER_CAT_ART: Record<string, string> = {
-  ragdoll: catRagdollUrl,
-  calico: catCalicoUrl,
-  black: catBlackUrl,
-  'orange-tabby': catOrangeUrl,
-  tuxedo: catTuxedoUrl,
-  siamese: catSiameseUrl,
-  'golden-chinchilla': catGoldenUrl,
-  'sakura-mochi': catSakuraUrl,
-};
 
 export const ATELIER_TOOL_ART = {
   backpack: itemBackpackUrl,
@@ -255,21 +236,29 @@ export const ATELIER_ICONS = {
   backpack: `<svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M5.2 8.2C5.2 5.9 7.1 4.4 10 4.4C12.9 4.4 14.8 5.9 14.8 8.2V15.4C14.8 16.3 14.1 17 13.2 17H6.8C5.9 17 5.2 16.3 5.2 15.4V8.2Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/><path d="M7.6 4.5V3.6A2.4 2.4 0 0 1 12.4 3.6V4.5" stroke="currentColor" stroke-width="1.4"/><rect x="7.2" y="10.8" width="5.6" height="3.4" rx="1.2" stroke="currentColor" stroke-width="1.35"/></svg>`,
 };
 
-export function renderCatPortraitSvg(breedId: string | undefined, size = 44, collarColor = 'none'): string {
+export interface RenderCatPortraitOptions {
+  syncMine?: boolean;
+  framing?: 'head' | 'bust';
+}
+
+export function renderCatPortraitSvg(
+  breedId: string | undefined,
+  size = 44,
+  collarColor = 'none',
+  opts: RenderCatPortraitOptions = {},
+): string {
   const b = getBreedMeta(breedId);
-  const customThumb = isCustomCatId(breedId) ? getCustomCatThumb() : null;
-  const imgUrl = customThumb || ATELIER_CAT_ART[b.id] || ATELIER_CAT_ART.ragdoll;
-  const isDarkCoat = !customThumb && (b.id === 'black' || b.id === 'tuxedo');
+  const isCustom = isCustomCatId(breedId);
+  const isDarkCoat = !isCustom && (b.id === 'black' || b.id === 'tuxedo');
+  const framing = opts.framing || 'head';
   const cls = [
     'cp-cat-portrait',
     isDarkCoat ? 'is-dark-coat' : '',
-    customThumb ? 'is-custom' : '',
+    'is-live-avatar',
+    isCustom ? 'is-custom' : '',
   ]
     .filter(Boolean)
     .join(' ');
-  const imgStyle = customThumb
-    ? `width:${size}px;height:${size}px;object-fit:cover;border-radius:50%;display:block;pointer-events:none;user-select:none;`
-    : `width:${size}px;height:${size}px;object-fit:contain;display:block;pointer-events:none;user-select:none;`;
   const collarHex: Record<string, string> = {
     red: '#e46835',
     blue: '#3b8df5',
@@ -282,5 +271,6 @@ export function renderCatPortraitSvg(breedId: string | undefined, size = 44, col
     strap && size >= 28
       ? `<span class="cp-cat-bell-dot" style="position:absolute;bottom:1px;left:50%;transform:translateX(-50%);width:${bellSize}px;height:${bellSize}px;border-radius:50%;background:${strap};border:1.5px solid var(--cp-avatar-bell-rim, var(--cp-card, #faf6ef));box-shadow:0 1px 3px rgba(45,28,14,0.28);pointer-events:none;z-index:2;"></span>`
       : '';
-  return `<span class="${cls}" data-breed="${b.id}" style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:50%;flex-shrink:0;vertical-align:middle;" aria-hidden="true"><img src="${imgUrl}" alt="" width="${size}" height="${size}" draggable="false" class="cp-cat-portrait-img" style="${imgStyle}"/>${bellDot}</span>`;
+  const syncAttr = opts.syncMine ? ' data-sync-mine="1"' : '';
+  return `<span class="${cls}" data-live-cat-avatar="1" data-breed="${b.id}" data-size="${size}" data-collar="${collarColor}" data-framing="${framing}"${syncAttr} style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:50%;flex-shrink:0;vertical-align:middle;overflow:hidden;" aria-hidden="true"><canvas class="cp-live-cat-canvas" width="${size}" height="${size}" style="width:${size}px;height:${size}px;display:block;border-radius:50%;pointer-events:none;user-select:none;" aria-hidden="true"></canvas>${bellDot}</span>`;
 }

@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { applyPetInteraction, type PetInteractionTarget } from '../petInteraction';
 import { GuestCatStage } from './guestCatStage';
 import { renderCatPortraitSvg } from './catIcons';
+import { LiveCatAvatarScope } from './liveCatAvatar';
 import { publishDesktopMail, PLUGIN_PENDING_OPEN_KEY } from '../plugins/desktopPresenceBridge';
 import {
   awardInteractionPoints,
@@ -185,7 +186,10 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       })
     : null;
 
+  const bubbleAvatarScope = new LiveCatAvatarScope();
+
   const hideBubble = () => {
+    bubbleAvatarScope.disposeAll();
     if (hideTimer !== null) {
       window.clearTimeout(hideTimer);
       hideTimer = null;
@@ -306,7 +310,9 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
 
   const renderBubble = (breedId: string, text: string, durationMs: number, actions: CounterActionDef[] = []) => {
     if (!bubble || !iconEl || !textEl) return;
+    bubbleAvatarScope.disposeAll();
     iconEl.innerHTML = renderCatPortraitSvg(breedId, 24, 'none');
+    bubbleAvatarScope.hydrate(iconEl, () => ({ interactive: false, framing: 'head' }));
     textEl.textContent = text;
     if (actionsEl) {
       actionsEl.innerHTML = '';

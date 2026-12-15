@@ -1,9 +1,6 @@
 import './style.css';
 import { initWebAnalytics, trackBadgeShare, trackWebEvent } from '../analytics/webAnalytics';
 import { seaside } from '../landing-astra/scene';
-import ragdollArt from '../assets/atelier/cats/ragdoll.webp';
-import calicoArt from '../assets/atelier/cats/calico.webp';
-import blackArt from '../assets/atelier/cats/black.webp';
 import type { AdoptBreedId, AdoptCardTheme } from './card';
 
 initWebAnalytics({ pagePath: '/cat/' });
@@ -21,7 +18,7 @@ const BREEDS: BreedSpec[] = [
     id: 'ragdoll',
     name: '奶盖（布偶猫）',
     trait: '温柔治愈派',
-    art: ragdollArt,
+    art: '',
     purrLines: [
       '呼噜噜…今天也在认真陪你喵',
       '被你摸头啦，奶盖给你呼噜充电 +100%',
@@ -33,7 +30,7 @@ const BREEDS: BreedSpec[] = [
     id: 'calico',
     name: '花卷（三花猫）',
     trait: '搞事社牛派',
-    art: calicoArt,
+    art: '',
     purrLines: [
       '喵呜～再坚持一下就到饭点啦！',
       '快去叫工位搭子，我要去她屏幕串门',
@@ -45,7 +42,7 @@ const BREEDS: BreedSpec[] = [
     id: 'black',
     name: '黑米（小黑猫）',
     trait: '体面摆烂派',
-    art: blackArt,
+    art: '',
     purrLines: [
       '哼…才不是因为喜欢才呼噜的喵',
       '别怕，这班有我蹲桌角替你扛着',
@@ -268,7 +265,7 @@ BREEDS.forEach((b, idx) => {
   btn.className = 'breed-card';
   btn.setAttribute('role', 'radio');
   btn.setAttribute('aria-checked', String(idx === 0));
-  btn.innerHTML = `<img src="${b.art}" alt="${b.name}" decoding="async" /><b>${b.name}</b><span>${b.trait}</span>`;
+  btn.innerHTML = `<img data-adopt-breed="${b.id}" src="${b.art}" alt="${b.name}" decoding="async" /><b>${b.name}</b><span>${b.trait}</span>`;
   btn.addEventListener('click', () => {
     selectBreed(idx);
     playPurrSound();
@@ -516,10 +513,26 @@ function initBadgeStudio(): void {
   const exportPendantBtn = document.getElementById('exportPendantBtn') as HTMLButtonElement | null;
 
   const sampleArts = [
-    { name: '奶盖样例', src: ragdollArt },
-    { name: '花卷样例', src: calicoArt },
-    { name: '黑米样例', src: blackArt },
+    { name: '奶盖样例', id: 'ragdoll' as const, src: '' },
+    { name: '花卷样例', id: 'calico' as const, src: '' },
+    { name: '黑米样例', id: 'black' as const, src: '' },
   ];
+  void import('../social/liveCatAvatar').then((mod) => {
+    BREEDS.forEach((b) => {
+      b.art = mod.renderLiveCatPortraitDataUrl(b.id, { sizePx: 256, framing: 'head' });
+    });
+    sampleArts.forEach((s) => {
+      s.src = BREEDS.find((b) => b.id === s.id)?.art || '';
+    });
+    document.querySelectorAll<HTMLImageElement>('img[data-adopt-breed]').forEach((img) => {
+      const id = img.dataset.adoptBreed;
+      const found = BREEDS.find((b) => b.id === id);
+      if (found?.art) img.src = found.art;
+    });
+    if (BREEDS[selectedIndex]?.art) {
+      catImg.src = BREEDS[selectedIndex].art;
+    }
+  });
   let sampleIdx = 0;
   let activeTemplate: 'polaroid' | 'shell' | 'starlight' = 'polaroid';
   let previewMode: 'poster' | 'pendant-dark' | 'pendant-light' = 'poster';

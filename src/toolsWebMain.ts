@@ -6,10 +6,6 @@
  * - 出结果后仅在结果卡下方温和展开 68px 暖纸引导条（绝不做遮罩弹窗）
  */
 import type { KuroCatEngine } from './catEngine';
-import ragdollThumb from './landing-v2/thumb/ragdoll.webp';
-import calicoThumb from './landing-v2/thumb/calico.webp';
-import blackThumb from './landing-v2/thumb/black.webp';
-import { ATELIER_CAT_ART } from './social/catIcons';
 import { playWarmAtelierSound } from './social/warmSound';
 import { createWave1StudioController } from './toolsWave1Panels';
 import { createWave2StudioController } from './toolsWave2Panels';
@@ -40,12 +36,33 @@ type GroupId = 'office' | 'share' | 'life' | 'print';
 type ImageModeId = '200k' | 'watermark' | 'idcardA4';
 type PdfModeId = 'invoice' | 'merge' | 'split';
 
-// 品牌猫种硬锁：仅允许【小黑猫、布偶猫、三花猫】，严禁大橘/奶牛/暹罗
+// 品牌猫种硬锁：仅允许【黑米（小黑）、奶盖（布偶）、花卷（三花）】，通过 0 轨活猫引擎动态渲染
 const APPROVED_CAT_ART: Record<'black' | 'ragdoll' | 'calico', string> = {
-  black: ATELIER_CAT_ART.black,
-  ragdoll: ATELIER_CAT_ART.ragdoll,
-  calico: ATELIER_CAT_ART.calico,
+  black: '',
+  ragdoll: '',
+  calico: '',
 };
+
+let liveCatArtReady: Promise<void> | null = null;
+function ensureApprovedCatArt(): Promise<void> {
+  if (!liveCatArtReady) {
+    liveCatArtReady = import('./social/liveCatAvatar')
+      .then((mod) => {
+        APPROVED_CAT_ART.black = mod.renderLiveCatPortraitDataUrl('black', { sizePx: 256, framing: 'head' });
+        APPROVED_CAT_ART.ragdoll = mod.renderLiveCatPortraitDataUrl('ragdoll', { sizePx: 256, framing: 'head' });
+        APPROVED_CAT_ART.calico = mod.renderLiveCatPortraitDataUrl('calico', { sizePx: 256, framing: 'head' });
+        if (brandImgEl) brandImgEl.src = APPROVED_CAT_ART.ragdoll;
+        if (mobileCatImgEl) mobileCatImgEl.src = APPROVED_CAT_ART.calico;
+        if (nudgeCatImgEl) nudgeCatImgEl.src = APPROVED_CAT_ART.black;
+        document.querySelectorAll<HTMLImageElement>('img[data-tw-live-cat]').forEach((img) => {
+          const id = img.dataset.twLiveCat as 'black' | 'ragdoll' | 'calico' | undefined;
+          if (id && APPROVED_CAT_ART[id]) img.src = APPROVED_CAT_ART[id];
+        });
+      })
+      .catch(() => {});
+  }
+  return liveCatArtReady;
+}
 
 interface ToolCatalogItem {
   id: Exclude<WorkshopId, 'hub'>;
@@ -338,10 +355,8 @@ const allToolsBtnEl = document.getElementById('tw-all-tools-btn');
 const allToolsDrawerEl = document.getElementById('tw-all-drawer');
 const brandLinkEl = document.getElementById('tw-brand-link') as HTMLAnchorElement | null;
 
-// Populate brand & cat images (strictly locked to ragdoll / calico / black)
-if (brandImgEl) brandImgEl.src = ragdollThumb;
-if (mobileCatImgEl) mobileCatImgEl.src = calicoThumb;
-if (nudgeCatImgEl) nudgeCatImgEl.src = blackThumb;
+// Populate brand & cat images via Track 0 live cat renderer (strictly locked to ragdoll / calico / black)
+void ensureApprovedCatArt();
 
 // Platform-smart desktop download link (auto macOS vs Windows / Microsoft Store)
 function setupDesktopLinks(): void {
@@ -1182,7 +1197,7 @@ function renderHubWall(container: HTMLElement): void {
 
     <div class="tw-hub-quickdrop">
       <div class="tw-hub-qd-left">
-        <img decoding="async" src="${calicoThumb}" alt="" width="38" height="38" />
+        <img decoding="async" data-tw-live-cat="calico" src="${APPROVED_CAT_ART.calico}" alt="" width="38" height="38" />
         <div>
           <strong>全站 8 款工具 100% 免费、零水印、断网照常可用</strong>
           <span>文件与薪资简历均留在你的本机浏览器里，也可直接把图片或 PDF 拖到页面秒速处理</span>

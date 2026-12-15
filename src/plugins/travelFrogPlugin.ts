@@ -10,7 +10,7 @@ import snackDorayakiUrl from '../assets/atelier/items/snack-dorayaki.webp';
 import gearCameraUrl from '../assets/atelier/items/gear-camera.webp';
 import gearUmbrellaUrl from '../assets/atelier/items/gear-umbrella.webp';
 import gearBellUrl from '../assets/atelier/items/gear-bell.webp';
-import { ATELIER_CAT_ART } from '../social/catIcons';
+import { renderLiveCatPortraitDataUrl } from '../social/liveCatAvatar';
 import { drawRealQrCode } from '../social/posterGenerator';
 import type {
   CloudTravelPostcardRecord,
@@ -596,9 +596,11 @@ async function renderTravelPostcardBlob(
   ctx.fillText(`${petCtx.petName}（${petCtx.breedName}）的采风明信片`, artX + 26, artY + artH - 18);
 
   const myBreedId = card.myBreed || petCtx.breed || 'ragdoll';
-  const myCatImg = await loadImageElement(ATELIER_CAT_ART[myBreedId] || ATELIER_CAT_ART.ragdoll);
+  const myCatImg = await loadImageElement(renderLiveCatPortraitDataUrl(myBreedId, { sizePx: 192, framing: 'head' }));
   const friendCatImg = card.friendCameo
-    ? await loadImageElement(ATELIER_CAT_ART[card.friendCameoBreed || 'calico'] || ATELIER_CAT_ART.calico)
+    ? await loadImageElement(
+        renderLiveCatPortraitDataUrl(card.friendCameoBreed || 'calico', { sizePx: 192, framing: 'head' }),
+      )
     : null;
   const drawStampAvatar = (im: HTMLImageElement | null, cx: number, cy: number, r: number) => {
     if (!im) return;
@@ -680,9 +682,9 @@ async function renderTravelPostcardBlob(
 function renderPostcardArtworkHtml(pc: TravelPostcard, fallbackBreed: string): string {
   const artUrl = resolvePostcardArtUrl(pc);
   const myBreed = pc.myBreed || fallbackBreed || 'ragdoll';
-  const myCatSrc = ATELIER_CAT_ART[myBreed] || ATELIER_CAT_ART.ragdoll;
+  const myCatSrc = renderLiveCatPortraitDataUrl(myBreed, { sizePx: 128, framing: 'head' });
   const friendCatSrc = pc.friendCameo
-    ? ATELIER_CAT_ART[pc.friendCameoBreed || 'calico'] || ATELIER_CAT_ART.calico
+    ? renderLiveCatPortraitDataUrl(pc.friendCameoBreed || 'calico', { sizePx: 128, framing: 'head' })
     : '';
   return `
     <div class="cp-postcard-photo-wrap">

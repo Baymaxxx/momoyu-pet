@@ -20,6 +20,13 @@ import {
   shouldRenderWeeklyFoldBar,
 } from './social/opsMoodPack';
 import { createEmptyLoadout, type AccessoryLoadout, type WardrobeState } from './wardrobeTypes';
+import type { CatSkinConfig } from './catSkins';
+import {
+  LiveCatAvatarScope,
+  normalizeLiveLoadout,
+  type HydrateAvatarContext,
+  type LiveCatAvatarOptions,
+} from './social/liveCatAvatar';
 watchErrors();
 let scaleReport: number | undefined;
 import { invoke } from '@tauri-apps/api/core';
@@ -801,6 +808,102 @@ async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
   renderChrome();
 }
 
+const headerAvatarScope = new LiveCatAvatarScope();
+const bodyAvatarScope = new LiveCatAvatarScope();
+let cachedWardrobeState: WardrobeState | null = null;
+let cachedPreviewSkins: CatSkinConfig[] = [];
+
+function readPreviewWardrobeState(): { state: WardrobeState; extraSkins: CatSkinConfig[] } | null {
+  try {
+    const raw = window.localStorage.getItem('momoyu_wardrobe_preview_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<WardrobeState> & { skins?: CatSkinConfig[] };
+      return {
+        state: {
+          plazaBaseUrl: parsed.plazaBaseUrl || '',
+          activeAccessories: normalizeLiveLoadout(parsed.activeAccessories),
+          activeAssetSkinId: parsed.activeAssetSkinId ?? null,
+          skinAccessories: parsed.skinAccessories,
+          importedSkins: Array.isArray(parsed.importedSkins) ? parsed.importedSkins : [],
+          importedAccessories: Array.isArray(parsed.importedAccessories) ? parsed.importedAccessories : [],
+        },
+        extraSkins: Array.isArray(parsed.skins) ? parsed.skins : [],
+      };
+    }
+    const rawAcc = window.localStorage.getItem('momoyu_square_last_loadout_v1');
+    if (rawAcc) {
+      return {
+        state: {
+          plazaBaseUrl: '',
+          activeAccessories: normalizeLiveLoadout(JSON.parse(rawAcc) as Partial<AccessoryLoadout>),
+          importedSkins: [],
+          importedAccessories: [],
+        },
+        extraSkins: [],
+      };
+    }
+  } catch {}
+  return null;
+}
+
+async function refreshWardrobeState(): Promise<void> {
+  try {
+    const state = await invoke<WardrobeState>('get_wardrobe_state');
+    if (state) {
+      cachedWardrobeState = {
+        ...state,
+        activeAccessories: normalizeLiveLoadout(state.activeAccessories),
+      };
+      return;
+    }
+  } catch {
+    // Browser preview fallback
+  }
+  const preview = readPreviewWardrobeState();
+  if (preview) {
+    cachedWardrobeState = preview.state;
+    cachedPreviewSkins = preview.extraSkins;
+  }
+}
+
+function getEffectiveMyLoadout(): AccessoryLoadout {
+  const skinSpecific = cachedWardrobeState?.skinAccessories?.[settings.catBreed];
+  const base = normalizeLiveLoadout(skinSpecific ?? cachedWardrobeState?.activeAccessories);
+  if (prog.equipped.sunglasses && !base.face) {
+    base.face = 'sunglasses';
+  }
+  if (prog.equipped.headphones) {
+    base.headset = true;
+  }
+  if (prog.equipped.crown && !base.headTop) {
+    base.headTop = 'crown';
+  }
+  return base;
+}
+
+function getEffectiveCustomSkins(): readonly CatSkinConfig[] {
+  const fromImported = (cachedWardrobeState?.importedSkins ?? [])
+    .map((entry) => entry?.skin)
+    .filter((s): s is CatSkinConfig => Boolean(s));
+  return [...cachedPreviewSkins, ...fromImported];
+}
+
+function resolveCompanionAvatarOptions(ctx: HydrateAvatarContext): Partial<LiveCatAvatarOptions> {
+  const customSkins = getEffectiveCustomSkins();
+  if (ctx.syncMine) {
+    return {
+      customSkins,
+      loadout: getEffectiveMyLoadout(),
+      framing: ctx.framing,
+    };
+  }
+  return {
+    customSkins: isCustomCatId(ctx.breedId) ? customSkins : undefined,
+    loadout: createEmptyLoadout(),
+    framing: ctx.framing,
+  };
+}
+
 function renderChrome(): void {
   const b = getBreedMeta(settings.catBreed);
   const myDisplayName = (home?.profile.name || summary?.petName || '').trim();
@@ -811,7 +914,11 @@ function renderChrome(): void {
   };
   const safeBreedLabel =
     officialNameMap[settings.catBreed] || (b.name && b.name !== '摸摸鱼' ? b.name : '奶盖');
-  headerSwatch.innerHTML = renderCatPortraitSvg(settings.catBreed, 30, settings.collarColor || 'none');
+  headerAvatarScope.disposeAll();
+  headerSwatch.innerHTML = renderCatPortraitSvg(settings.catBreed, 30, settings.collarColor || 'none', {
+    syncMine: true,
+  });
+  headerAvatarScope.hydrate(headerSwatch, resolveCompanionAvatarOptions);
   headerTitle.textContent =
     myDisplayName && myDisplayName !== '摸摸鱼' ? `摸摸鱼 · ${myDisplayName}` : `摸摸鱼 · ${safeBreedLabel}`;
 
@@ -2511,7 +2618,7 @@ function renderCatsGallery(): void {
     <div class="cp-profile-card">
       <div class="cp-profile-top">
         <div class="cp-profile-avatar">
-          ${renderCatPortraitSvg(settings.catBreed, 44, settings.collarColor || 'none')}
+          ${renderCatPortraitSvg(settings.catBreed, 44, settings.collarColor || 'none', { syncMine: true })}
         </div>
         <div class="cp-profile-meta">
           ${
@@ -2560,7 +2667,7 @@ function renderCatsGallery(): void {
             const sel = settings.catBreed === qb.id;
             return `
               <button type="button" class="cp-qbreed-btn ${sel ? 'selected' : ''}" data-pick-breed="${qb.id}">
-                ${renderCatPortraitSvg(qb.id, 34, sel ? settings.collarColor || 'none' : 'none')}
+                ${renderCatPortraitSvg(qb.id, 34, sel ? settings.collarColor || 'none' : 'none', { syncMine: sel })}
                 <span>${esc(qb.label)}</span>
               </button>`;
           })
@@ -2581,7 +2688,7 @@ function renderCatsGallery(): void {
                    return `
                      <button type="button" class="cp-cat-tile ${selected ? 'selected' : ''} ${locked ? 'locked' : ''}" data-pick-breed="${c.id}" title="${esc(c.unlockHint || c.vibe)}">
                        ${locked ? `<span class="cp-lock-badge">${ATELIER_ICONS.lock}</span>` : ''}
-                       ${renderCatPortraitSvg(c.id, 40, selected ? settings.collarColor || 'none' : 'none')}
+                       ${renderCatPortraitSvg(c.id, 40, selected ? settings.collarColor || 'none' : 'none', { syncMine: selected })}
                        <strong>${esc(c.name.replace('猫', ''))}</strong>
                        <small>${esc(c.vibe)}</small>
                      </button>`;
@@ -4093,6 +4200,7 @@ function renderView(): void {
   if (switchedView && activeView !== 'room') {
     stickerController?.close();
   }
+  bodyAvatarScope.disposeAll();
   renderChrome();
   renderAutostartNudge();
   if (activeView === 'friends') renderFriendsHub();
@@ -4104,6 +4212,7 @@ function renderView(): void {
   else if (activeView === 'toolbox') renderToolboxView();
   else if (activeView === 'plugin') renderPluginView();
   else renderSettingsView();
+  bodyAvatarScope.hydrate(bodyEl, resolveCompanionAvatarOptions);
   if (switchedView) {
     bodyEl.scrollTop = 0;
   }
@@ -4731,6 +4840,7 @@ async function boot(): Promise<void> {
         const loaded = await invoke<Partial<AppSettings>>('get_settings');
         if (loaded) settings = { ...settings, ...loaded };
       } catch {}
+      await refreshWardrobeState();
       await refreshHome(true);
       renderView();
     });
@@ -4750,9 +4860,20 @@ async function boot(): Promise<void> {
 
   try {
     await listen('momoyu-progression-updated', () => {
-      renderView();
+      void refreshWardrobeState().then(() => renderView());
     });
   } catch {}
+  await refreshWardrobeState();
+  renderView();
+  window.addEventListener('storage', (ev) => {
+    if (
+      ev.key === 'momoyu_wardrobe_preview_v1' ||
+      ev.key === 'momoyu_square_last_loadout_v1' ||
+      ev.key === 'momoyu_progression_v1'
+    ) {
+      void refreshWardrobeState().then(() => renderView());
+    }
+  });
   void loadOpsMoodPack();
 
   // Support optional QA query parameters (?tab=square|settings|cats&theme=seaside|dark|light)
@@ -4782,6 +4903,36 @@ async function boot(): Promise<void> {
       weeklyFoldExpanded = exp;
       renderWeeklyFoldBar(false);
     },
+    setPreviewWardrobe: (patch: {
+      activeAccessories?: Partial<AccessoryLoadout>;
+      skins?: CatSkinConfig[];
+      breedId?: string;
+    }) => {
+      if (patch.breedId) {
+        settings = { ...settings, catBreed: patch.breedId };
+      }
+      if (patch.skins) {
+        cachedPreviewSkins = patch.skins;
+      }
+      cachedWardrobeState = {
+        plazaBaseUrl: cachedWardrobeState?.plazaBaseUrl || '',
+        importedSkins: cachedWardrobeState?.importedSkins ?? [],
+        importedAccessories: cachedWardrobeState?.importedAccessories ?? [],
+        activeAccessories: normalizeLiveLoadout(
+          patch.activeAccessories ?? cachedWardrobeState?.activeAccessories,
+        ),
+      };
+      renderView();
+    },
+    setShowAllBreeds: (show: boolean) => {
+      showAllBreeds = Boolean(show);
+      renderView();
+    },
+    getLiveAvatarStats: () => ({
+      headerCount: headerAvatarScope.count,
+      bodyCount: bodyAvatarScope.count,
+      activeRunningCount: headerAvatarScope.activeRunningCount + bodyAvatarScope.activeRunningCount,
+    }),
   };
 
   void invoke('companion_menu_ready').catch(() => {});

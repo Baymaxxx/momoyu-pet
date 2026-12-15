@@ -1,7 +1,4 @@
 import './join.css';
-import ragdollUrl from '../assets/atelier/cats/ragdoll.webp';
-import calicoUrl from '../assets/atelier/cats/calico.webp';
-import blackUrl from '../assets/atelier/cats/black.webp';
 import envelopeUrl from '../assets/atelier/props/envelope.webp';
 import pawUrl from '../assets/atelier/props/paw.webp';
 import fishUrl from '../assets/atelier/props/fish.webp';
@@ -22,17 +19,39 @@ import {
   type WishSource,
 } from './api';
 
-const ASSETS = {
-  ragdoll: ragdollUrl,
-  calico: calicoUrl,
-  black: blackUrl,
+const ASSETS: Record<
+  'ragdoll' | 'calico' | 'black' | 'envelope' | 'paw' | 'fish' | 'headset' | 'beret' | 'hairpin',
+  string
+> = {
+  ragdoll: '',
+  calico: '',
+  black: '',
   envelope: envelopeUrl,
   paw: pawUrl,
   fish: fishUrl,
   headset: headsetUrl,
   beret: beretUrl,
   hairpin: hairpinUrl,
-} as const;
+};
+
+const liveCatsReady = import('../social/liveCatAvatar')
+  .then((mod) => {
+    ASSETS.ragdoll = mod.renderLiveCatPortraitDataUrl('ragdoll', { sizePx: 192, framing: 'head' });
+    ASSETS.calico = mod.renderLiveCatPortraitDataUrl('calico', { sizePx: 192, framing: 'head' });
+    ASSETS.black = mod.renderLiveCatPortraitDataUrl('black', { sizePx: 192, framing: 'head' });
+    document.querySelectorAll<HTMLImageElement>('img[data-asset]').forEach((img) => {
+      const key = img.dataset.asset as keyof typeof ASSETS | undefined;
+      if (key && ASSETS[key]) {
+        img.src = ASSETS[key];
+      }
+    });
+    const helperImg = document.getElementById('wishHelperCatImg') as HTMLImageElement | null;
+    if (helperImg && helperImg.dataset.catKey) {
+      const k = helperImg.dataset.catKey as 'ragdoll' | 'calico' | 'black';
+      if (ASSETS[k]) helperImg.src = ASSETS[k];
+    }
+  })
+  .catch(() => {});
 
 let activeTab: 'join' | 'wish' = 'join';
 let activeCategory: WishCategory = 'hat';
@@ -315,7 +334,15 @@ function renderWishCategoryUI(cat: WishCategory): void {
     btn.setAttribute('aria-checked', active ? 'true' : 'false');
   });
 
-  el<HTMLImageElement>('wishHelperCatImg').src = ASSETS[meta.catKey];
+  const helperImg = el<HTMLImageElement>('wishHelperCatImg');
+  helperImg.dataset.catKey = meta.catKey;
+  if (ASSETS[meta.catKey]) {
+    helperImg.src = ASSETS[meta.catKey];
+  } else {
+    void liveCatsReady.then(() => {
+      if (ASSETS[meta.catKey]) helperImg.src = ASSETS[meta.catKey];
+    });
+  }
   el<HTMLElement>('wishHelperName').textContent = meta.helperName;
   el<HTMLElement>('wishHelperTip').textContent = meta.helperTip;
   el<HTMLTextAreaElement>('wishContent').placeholder = meta.placeholder;

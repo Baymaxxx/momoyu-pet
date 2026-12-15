@@ -511,6 +511,10 @@ export class KuroCatEngine {
   private chromaKeyBg: string | null = null;
   private embedded = false;
   private allowDeepSleepFreeze = true;
+  private avatarFraming: 'none' | 'head' | 'bust' = 'none';
+  private hideDeskPeripherals = false;
+  private readonly onWindowResize = () => this.resize();
+  private resizeObserver: ResizeObserver | null = null;
   private dafeiyu = new DaFeiYuRenderer();
   private readonly animeChibi = new AnimeChibi2DRenderer();
   private readonly plazaSprite2d = new PlazaSprite2DRenderer();
@@ -687,6 +691,38 @@ export class KuroCatEngine {
   public setRenderScale(scale: number): void {
     this.renderScale = Math.max(0.2, Math.min(1.5, scale));
     this.wakeAction();
+  }
+
+  public setAvatarFraming(mode: 'none' | 'head' | 'bust'): void {
+    this.avatarFraming = mode;
+    this.hideDeskPeripherals = mode === 'head';
+    if (mode === 'head') {
+      this.mouseVisible = false;
+      this.showKeyBubbles = false;
+    }
+    this.wakeAction();
+  }
+
+  public renderOnce(): void {
+    this.resize();
+    const now = performance.now();
+    if (this.lastTime <= 0) this.lastTime = now;
+    this.update(0.016, now);
+    this.render();
+    this.onAfterRender?.();
+  }
+
+  public destroy(): void {
+    this.stop();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('resize', this.onWindowResize);
+    }
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+      this.resizeObserver = null;
+    }
+    this.releaseOffscreenCaches();
+    this.onAfterRender = null;
   }
 
   public setChromaKeyBg(hex: string | null): void {
@@ -1299,6 +1335,29 @@ export class KuroCatEngine {
     const cw = this.canvas.width;
     const ch = this.canvas.height;
     if (this.embedded) {
+      if (this.avatarFraming === 'head') {
+        // Close-up framing centered on head + ears + top accessories (hat/crown/headset) + collar/bowtie
+        const boxSize = 236;
+        const uniformScale = (Math.min(cw, ch) / boxSize) * Math.max(0.6, Math.min(1.35, this.renderScale));
+        const focusX = this.catCenterX;
+        const focusY = this.catBaseY - 122;
+        return {
+          offsetX: cw * 0.5 - focusX * uniformScale,
+          offsetY: ch * 0.54 - focusY * uniformScale,
+          uniformScale,
+        };
+      }
+      if (this.avatarFraming === 'bust') {
+        const boxSize = 312;
+        const uniformScale = (Math.min(cw, ch) / boxSize) * Math.max(0.6, Math.min(1.35, this.renderScale));
+        const focusX = this.catCenterX;
+        const focusY = this.catBaseY - 82;
+        return {
+          offsetX: cw * 0.5 - focusX * uniformScale,
+          offsetY: ch * 0.52 - focusY * uniformScale,
+          uniformScale,
+        };
+      }
       const baseFit = Math.min((cw * 0.86) / this.logicalW, (ch * 0.86) / this.logicalH);
       const effectiveMul =
         this.renderScale <= 1.0 ? this.renderScale : 1.0 + (this.renderScale - 1.0) * 0.30;
@@ -2725,10 +2784,10 @@ export class KuroCatEngine {
     this.animeChibi.setOnImageReady(() => this.wakeAction());
 
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('resize', this.onWindowResize);
     if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(() => this.resize());
-      ro.observe(this.canvas);
+      this.resizeObserver = new ResizeObserver(() => this.resize());
+      this.resizeObserver.observe(this.canvas);
     }
   }
 
@@ -6892,7 +6951,7 @@ export class KuroCatEngine {
         },
       };
       this.fishing2dHook.drawBackground(fishingRc);
-    } else if (peekP < 0.78) {
+    } else if (peekP < 0.78 && !this.hideDeskPeripherals) {
       if (this.gamepadActive) {
         this.drawGamepad2D(ctx, peekP);
       } else {

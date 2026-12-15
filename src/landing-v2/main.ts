@@ -3,14 +3,10 @@ import type { KuroCatEngine } from '../catEngine';
 import type { GuestCatStage } from '../social/guestCatStage';
 import { playWarmAtelierSound } from '../social/warmSound';
 import {
-  ATELIER_CAT_ART as cats,
   ATELIER_PROP_ART as props,
   ATELIER_TOOL_ART as items,
 } from '../social/catIcons';
 import { home, nextLevel, rank, seconds, type RecordCard } from './scoring';
-import ragdollThumb from './thumb/ragdoll.webp';
-import calicoThumb from './thumb/calico.webp';
-import blackThumb from './thumb/black.webp';
 import { icon } from '../landing-astra/icons';
 import { seaside } from '../landing-astra/scene';
 import {
@@ -118,23 +114,81 @@ const postcards = Object.values(
     import: 'default',
   })
 );
+type LiveAvatarMod = typeof import('../social/liveCatAvatar');
+let liveAvatarModPromise: Promise<LiveAvatarMod> | null = null;
+function loadLiveAvatarMod(): Promise<LiveAvatarMod> {
+  if (!liveAvatarModPromise) {
+    liveAvatarModPromise = import('../social/liveCatAvatar');
+  }
+  return liveAvatarModPromise;
+}
+
+type SceneEntry = { kind: 'img'; src: string } | { kind: 'cat'; breed: 'ragdoll' | 'calico' | 'black' };
+const diaryAvatarHandles: Array<import('../social/liveCatAvatar').LiveCatAvatarHandle> = [];
+
 // Native lazy loading can fetch 1,250+ px ahead, including both large postcards.
 const photos = document.querySelector('.photos')!;
-const scenes = new Map<Element, string[]>([
-  [document.querySelector('.pals')!, [cats.calico, props.coffee, cats.black]],
-  [document.querySelector('.helper')!, [items.lamp, cats.ragdoll, props.fish]],
-  [photos, [postcards[0], postcards[1], items.backpack]],
+const scenes = new Map<Element, SceneEntry[]>([
+  [
+    document.querySelector('.pals')!,
+    [
+      { kind: 'cat', breed: 'calico' },
+      { kind: 'img', src: props.coffee },
+      { kind: 'cat', breed: 'black' },
+    ],
+  ],
+  [
+    document.querySelector('.helper')!,
+    [
+      { kind: 'img', src: items.lamp },
+      { kind: 'cat', breed: 'ragdoll' },
+      { kind: 'img', src: props.fish },
+    ],
+  ],
+  [
+    photos,
+    [
+      { kind: 'img', src: postcards[0] },
+      { kind: 'img', src: postcards[1] },
+      { kind: 'img', src: items.backpack },
+    ],
+  ],
 ]);
 function mountScene(target: Element) {
-  const sources = scenes.get(target);
-  if (!sources) return;
-  for (const src of sources) {
-    const img = new Image();
-    img.alt = '';
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    img.src = src;
-    target.append(img);
+  const entries = scenes.get(target);
+  if (!entries) return;
+  const pendingCats: Array<{ canvas: HTMLCanvasElement; breed: 'ragdoll' | 'calico' | 'black' }> = [];
+  for (const entry of entries) {
+    if (entry.kind === 'img') {
+      const img = new Image();
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.src = entry.src;
+      target.append(img);
+    } else {
+      const canvas = document.createElement('canvas');
+      canvas.className = 'diary-live-cat';
+      canvas.width = 112;
+      canvas.height = 112;
+      canvas.setAttribute('aria-hidden', 'true');
+      target.append(canvas);
+      pendingCats.push({ canvas, breed: entry.breed });
+    }
+  }
+  if (pendingCats.length > 0) {
+    void loadLiveAvatarMod().then((mod) => {
+      for (const item of pendingCats) {
+        diaryAvatarHandles.push(
+          mod.mountLiveCatAvatar(item.canvas, {
+            breedId: item.breed,
+            sizeCss: 112,
+            framing: 'head',
+            interactive: true,
+          }),
+        );
+      }
+    });
   }
   scenes.delete(target);
   artObserver.unobserve(target);
@@ -174,7 +228,23 @@ function syncVisibility() {
   if (visible && !hidden && !document.hidden) engine?.start();
   else engine?.stop();
 }
+let pendingRelayPortrait: { img: HTMLImageElement; id: 'ragdoll' | 'calico' | 'black' } | null = null;
+function scheduleLiveAvatarsMount(): void {
+  if (liveAvatarScheduled) return;
+  liveAvatarScheduled = true;
+  mountOrRefreshBreedAvatars();
+  if (pendingRelayPortrait) {
+    const target = pendingRelayPortrait;
+    pendingRelayPortrait = null;
+    void loadLiveAvatarMod().then((mod) => {
+      target.img.src = mod.renderLiveCatPortraitDataUrl(target.id, { sizePx: 128, framing: 'head' });
+    });
+  }
+}
+let liveAvatarScheduled = false;
+
 function wake() {
+  scheduleLiveAvatarsMount();
   if (engine || loading) return;
   loading = import('./liveCat').then(mod => {
     live = mod;
@@ -209,10 +279,10 @@ let total = 0;
 let deadline = 0;
 let active = 0;
 const breeds = [
-  ['ragdoll', '布偶猫'],
-  ['calico', '三花猫'],
-  ['black', '小黑猫'],
-];
+  ['ragdoll', '奶盖（布偶）'],
+  ['calico', '花卷（三花）'],
+  ['black', '黑米（小黑）'],
+] as const;
 const dialog = document.querySelector('dialog')!;
 const nickname = el<HTMLInputElement>('name');
 const tip = el('tip');
@@ -250,8 +320,8 @@ if (score && /^\d{1,7}$/.test(score)) {
   const name = adoptName || '搭子';
   if (timedRelay) target = Number(score);
   const portrait = relay.querySelector('img')!;
-  portrait.src = cats[id];
   portrait.alt = breed;
+  pendingRelayPortrait = { img: portrait, id };
   const mode = !timedRelay ? '累计' : params.has('score') ? seconds + ' 秒' : '上局';
   relay.querySelector('strong')!.textContent = `${name} · ${mode}拍了 ${Number(score)} 爪`;
   relay.querySelector('p')!.textContent = clean(params.get('quote'), quote.maxLength) || '轮到你了，敢来接爪吗？';
@@ -267,8 +337,8 @@ if (score && /^\d{1,7}$/.test(score)) {
   const petName = adoptName || breed;
   if (adoptName) nickname.value = adoptName;
   const portrait = relay.querySelector('img')!;
-  portrait.src = cats[id];
   portrait.alt = breed;
+  pendingRelayPortrait = { img: portrait, id };
   relay.querySelector('strong')!.textContent = `你的工位守护猫「${petName}」来报到啦`;
   relay.querySelector('p')!.textContent = mobile
     ? `${breed}已在海边工位等你，点下方复制网址发给电脑，每天陪你敲键盘、摸头呼噜。`
@@ -331,21 +401,80 @@ function choose(i: number) {
     .querySelectorAll('button')
     .forEach((btn, index) => btn.setAttribute('aria-pressed', String(i === index)));
   if (hidden) conceal(false);
+  if (glasses) mountOrRefreshBreedAvatars();
   if (i || total) say(name + '，打卡上班！');
 }
-const thumbs = [ragdollThumb, calicoThumb, blackThumb];
+const breedAvatarButtons: Array<{
+  id: 'ragdoll' | 'calico' | 'black';
+  button: HTMLButtonElement;
+  canvas: HTMLCanvasElement;
+  handle: import('../social/liveCatAvatar').LiveCatAvatarHandle | null;
+}> = [];
+
+function getBreedAvatarCssSize(button: HTMLButtonElement): number {
+  const rect = button.getBoundingClientRect();
+  const base = Math.min(rect.width || button.clientWidth || 64, rect.height || button.clientHeight || 64);
+  return Math.max(36, Math.round(base * 0.92));
+}
+
+function mountOrRefreshBreedAvatars(): void {
+  void loadLiveAvatarMod().then((mod) => {
+    breedAvatarButtons.forEach((item, idx) => {
+      item.handle?.destroy();
+      const sizeCss = getBreedAvatarCssSize(item.button);
+      item.handle = mod.mountLiveCatAvatar(item.canvas, {
+        breedId: item.id,
+        sizeCss,
+        framing: 'head',
+        interactive: true,
+        interactionTarget: item.button,
+        loadout: glasses && idx === active ? { face: 'sunglasses' } : undefined,
+      });
+    });
+  });
+}
+
 breeds.forEach(([id, name], i) => {
   const button = document.createElement('button');
-  button.innerHTML = '<img decoding="async" src="' + thumbs[i] + '" alt="' + name + '">';
+  button.dataset.breed = id;
   button.title = name;
+  button.setAttribute('aria-label', name);
+  const avCanvas = document.createElement('canvas');
+  avCanvas.className = 'breed-live-canvas';
+  avCanvas.setAttribute('aria-hidden', 'true');
+  button.append(avCanvas);
   button.onclick = () => {
     choose(i);
+    breedAvatarButtons[i]?.handle?.triggerPurrSmile();
     chime();
   };
   el('breeds').append(button);
+  breedAvatarButtons.push({ id, button, canvas: avCanvas, handle: null });
 });
 choose(adoptIndex >= 0 ? adoptIndex : 0);
-if (adoptIndex > 0) wake();
+if (isAdoptWelcome && adoptIndex > 0) wake();
+// Mount Track 0 live cat avatars after initial networkidle window (or immediately on first interaction)
+// so cold-start budget & zero-engine-on-load invariants remain 100% intact.
+const deferMountTimer = window.setTimeout(() => scheduleLiveAvatarsMount(), 750);
+window.addEventListener('pointerdown', () => {
+  clearTimeout(deferMountTimer);
+  scheduleLiveAvatarsMount();
+}, { once: true, passive: true });
+let breedResizeTimer = 0;
+window.addEventListener('resize', () => {
+  if (!liveAvatarScheduled) return;
+  clearTimeout(breedResizeTimer);
+  breedResizeTimer = window.setTimeout(() => mountOrRefreshBreedAvatars(), 120);
+});
+(window as unknown as Record<string, unknown>).__MOMOYU_LANDING_LIVE_AVATARS__ = {
+  getStats: () => ({
+    breedCount: breedAvatarButtons.filter((b) => b.handle !== null).length,
+    diaryCount: diaryAvatarHandles.length,
+    activeRunningCount:
+      breedAvatarButtons.filter((b) => b.handle?.isRunning()).length +
+      diaryAvatarHandles.filter((h) => h.isRunning()).length,
+  }),
+};
 let visible = true;
 new IntersectionObserver(([entry]) => {
   visible = entry.isIntersecting;
@@ -632,6 +761,7 @@ on('shades', () => {
   engine?.setSunglassesVisible(glasses);
   el('shades').setAttribute('aria-pressed', String(glasses));
   el('shades').lastChild!.textContent = glasses ? '摘墨镜' : '戴墨镜';
+  mountOrRefreshBreedAvatars();
   chime();
 });
 function updateKeyboard() {
@@ -716,10 +846,16 @@ function draw() {
   el<HTMLAnchorElement>('save').href = url;
 }
 async function showCard(timed: boolean) {
-  // Export uses the original 512px portraits, never the switcher thumbnails.
+  let liveMod: LiveAvatarMod;
+  try {
+    liveMod = await loadLiveAvatarMod();
+  } catch {
+    say('工牌还没加载好，请再试一次');
+    return;
+  }
   const portraits = breeds.map(([id]) => {
     const img = new Image();
-    img.src = cats[id];
+    img.src = liveMod.renderLiveCatPortraitDataUrl(id, { sizePx: 320, framing: 'head' });
     return img;
   });
   portraits.unshift(...portraits.splice(active, 1));

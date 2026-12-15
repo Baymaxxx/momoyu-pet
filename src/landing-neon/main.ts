@@ -4,12 +4,12 @@ import { DEFAULT_BUILTIN_CATS } from '../catSkins';
 import { catAudio } from '../audio';
 import { GuestCatStage } from '../social/guestCatStage';
 import {
-  ATELIER_CAT_ART,
   ATELIER_PROP_ART,
   ATELIER_STAMP_ART,
   ATELIER_TOOL_ART,
   renderCatPortraitSvg,
 } from '../social/catIcons';
+import { LiveCatAvatarScope, renderLiveCatPortraitDataUrl } from '../social/liveCatAvatar';
 import { playWarmAtelierSound } from '../social/progression';
 import postcardKyotoUrl from '../assets/atelier/postcards/kyoto-bamboo.webp';
 import postcardWukangUrl from '../assets/atelier/postcards/shanghai-wukang.webp';
@@ -129,6 +129,8 @@ function playSafeSound(kind: 'bell' | 'boop' | 'unlock'): void {
 let bubbleTimer: number | null = null;
 function showStageBubble(breed: NeonBreedId, text: string): void {
   bubbleIconEl.innerHTML = renderCatPortraitSvg(breed, 22, 'none');
+  const scope = new LiveCatAvatarScope();
+  scope.hydrate(bubbleIconEl, () => ({ interactive: false, framing: 'head' }));
   bubbleTextEl.textContent = text;
   bubbleEl.classList.remove('hidden');
   if (bubbleTimer !== null) window.clearTimeout(bubbleTimer);
@@ -137,12 +139,12 @@ function showStageBubble(breed: NeonBreedId, text: string): void {
 
 function hydrateArtwork(): void {
   const brandImg = document.getElementById('brand-cat-img') as HTMLImageElement | null;
-  if (brandImg) brandImg.src = ATELIER_CAT_ART.ragdoll;
+  if (brandImg) brandImg.src = renderLiveCatPortraitDataUrl('ragdoll', { sizePx: 128, framing: 'head' });
 
   document.querySelectorAll<HTMLImageElement>('[data-breed-img]').forEach((img) => {
     const id = (img.dataset.breedImg || 'ragdoll') as NeonBreedId;
     const safeId: NeonBreedId = id === 'calico' || id === 'black' ? id : 'ragdoll';
-    img.src = ATELIER_CAT_ART[safeId];
+    img.src = renderLiveCatPortraitDataUrl(safeId, { sizePx: 160, framing: 'head' });
   });
 
   document.querySelectorAll<HTMLImageElement>('[data-prop-img]').forEach((img) => {
