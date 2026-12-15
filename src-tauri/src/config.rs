@@ -9,7 +9,7 @@ fn default_cat_breed() -> String {
 }
 
 fn default_lao_wu_handover() -> bool {
-    true
+    false
 }
 
 fn default_mcp_enabled() -> bool {
@@ -21,11 +21,11 @@ fn default_privacy_password_guard() -> bool {
 }
 
 fn default_expression_hotkeys() -> bool {
-    true
+    false
 }
 
 pub fn default_pause_hotkey() -> String {
-    "Alt+Shift+P".to_string()
+    String::new()
 }
 
 pub fn default_boss_hotkey() -> String {
@@ -33,7 +33,23 @@ pub fn default_boss_hotkey() -> String {
 }
 
 pub fn default_clipboard_compress_hotkey() -> String {
-    "Ctrl+Shift+M".to_string()
+    String::new()
+}
+
+fn default_always_on_top() -> bool {
+    false
+}
+
+fn default_yield_on_fullscreen() -> bool {
+    true
+}
+
+fn default_show_key_bubbles() -> bool {
+    true
+}
+
+fn default_sound_enabled() -> bool {
+    false
 }
 
 fn default_auto_hide_on_meeting() -> bool {
@@ -281,7 +297,7 @@ pub fn normalize_opacity(raw: f64) -> f64 {
 }
 
 pub fn default_sound_volume() -> f64 {
-    1.0
+    0.55
 }
 
 pub fn normalize_sound_volume(raw: f64) -> f64 {
@@ -320,7 +336,7 @@ pub fn normalize_render_mode(raw: &str) -> String {
 }
 
 fn default_typing_sound_enabled() -> bool {
-    true
+    false
 }
 
 pub fn default_collar_color() -> String {
@@ -481,14 +497,15 @@ pub fn normalize_eye_gaze_mode(raw: &str) -> String {
 }
 
 pub fn default_hover_fade_mode() -> String {
-    "off".to_string()
+    "ctrl".to_string()
 }
 
 pub fn normalize_hover_fade_mode(raw: &str) -> String {
     match raw.trim().to_ascii_lowercase().as_str() {
+        "off" => "off".to_string(),
         "ctrl" => "ctrl".to_string(),
         "locked" => "locked".to_string(),
-        _ => "off".to_string(),
+        _ => default_hover_fade_mode(),
     }
 }
 
@@ -651,11 +668,14 @@ pub struct AppSettings {
     pub scale: f64,
     #[serde(default = "default_opacity")]
     pub opacity: f64,
+    #[serde(default = "default_always_on_top")]
     pub always_on_top: bool,
-    #[serde(default)]
+    #[serde(default = "default_yield_on_fullscreen")]
     pub yield_on_fullscreen: bool,
     pub click_through_locked: bool,
+    #[serde(default = "default_show_key_bubbles")]
     pub show_key_bubbles: bool,
+    #[serde(default = "default_sound_enabled")]
     pub sound_enabled: bool,
     #[serde(default)]
     pub idle_purr_enabled: bool,
@@ -756,11 +776,11 @@ impl Default for AppSettings {
             windows_display_id: None,
             scale: default_pet_scale(),
             opacity: default_opacity(),
-            always_on_top: true,
-            yield_on_fullscreen: false,
+            always_on_top: default_always_on_top(),
+            yield_on_fullscreen: default_yield_on_fullscreen(),
             click_through_locked: false,
-            show_key_bubbles: true,
-            sound_enabled: true,
+            show_key_bubbles: default_show_key_bubbles(),
+            sound_enabled: default_sound_enabled(),
             idle_purr_enabled: false,
             typing_sound_enabled: default_typing_sound_enabled(),
             sound_volume: default_sound_volume(),
@@ -1173,7 +1193,7 @@ mod tests {
         let parsed: AppSettings = serde_json::from_str(legacy).expect("legacy json should parse");
         assert_eq!(parsed.tail_key_mode, "smart");
         assert_eq!(parsed.tail_key_ids, default_tail_key_ids());
-        assert!(parsed.typing_sound_enabled);
+        assert!(!parsed.typing_sound_enabled);
     }
 
     #[test]
@@ -1305,7 +1325,7 @@ mod tests {
             "autostart": false
         }"#;
         let parsed: AppSettings = serde_json::from_str(legacy).expect("legacy json should parse");
-        assert!((parsed.sound_volume - 1.0).abs() < 1e-6);
+        assert!((parsed.sound_volume - 0.55).abs() < 1e-6);
         assert!(!parsed.sound_muted);
         assert!(!parsed.idle_purr_enabled);
 
@@ -1315,7 +1335,7 @@ mod tests {
         assert!((normalize_sound_volume(-0.2) - 0.0).abs() < 1e-6);
         assert!((normalize_sound_volume(1.8) - 1.0).abs() < 1e-6);
         assert!((normalize_sound_volume(150.0) - 1.0).abs() < 1e-6);
-        assert!((normalize_sound_volume(f64::NAN) - 1.0).abs() < 1e-6);
+        assert!((normalize_sound_volume(f64::NAN) - 0.55).abs() < 1e-6);
 
         let mut s = AppSettings::default();
         assert!(!s.idle_purr_enabled);
@@ -1342,9 +1362,9 @@ mod tests {
         assert_eq!(normalize_keyboard_layout("unknown"), "65");
 
         let mut s = AppSettings::default();
-        assert!(!s.yield_on_fullscreen);
+        assert!(s.yield_on_fullscreen);
         s.keyboard_layout = normalize_keyboard_layout("98");
-        s.yield_on_fullscreen = true;
+        s.yield_on_fullscreen = false;
         let serialized = serde_json::to_value(&s).expect("settings should serialize");
         assert_eq!(
             serialized.get("keyboardLayout").and_then(|v| v.as_str()),
@@ -1352,12 +1372,12 @@ mod tests {
         );
         assert_eq!(
             serialized.get("yieldOnFullscreen").and_then(|v| v.as_bool()),
-            Some(true)
+            Some(false)
         );
         let round_tripped: AppSettings =
             serde_json::from_value(serialized).expect("round-trip should parse");
         assert_eq!(round_tripped.keyboard_layout, "98");
-        assert!(round_tripped.yield_on_fullscreen);
+        assert!(!round_tripped.yield_on_fullscreen);
     }
 
     #[test]
@@ -1449,9 +1469,9 @@ mod tests {
     }
 
     #[test]
-    fn lao_wu_handover_defaults_true_and_round_trips() {
+    fn lao_wu_handover_defaults_false_and_round_trips() {
         let fresh = AppSettings::default();
-        assert!(fresh.lao_wu_handover);
+        assert!(!fresh.lao_wu_handover);
         let mut legacy = serde_json::to_value(fresh).unwrap();
         legacy.as_object_mut().unwrap().remove("laoWuHandover");
         legacy["scale"] = serde_json::json!(0.8);
@@ -1460,7 +1480,7 @@ mod tests {
                 legacy["switchAnimation"] = serde_json::json!(previous);
             }
             let mut settings: AppSettings = serde_json::from_value(legacy.clone()).unwrap();
-            assert!(settings.lao_wu_handover);
+            assert!(!settings.lao_wu_handover);
             for chosen in [false, true] {
                 settings.lao_wu_handover = chosen;
                 let saved = serde_json::to_value(&settings).unwrap();
@@ -1478,7 +1498,7 @@ mod tests {
 
     #[test]
     fn pause_hotkey_normalizes_parses_and_round_trips() {
-        assert_eq!(default_pause_hotkey(), "Alt+Shift+P");
+        assert_eq!(default_pause_hotkey(), "");
         assert_eq!(normalize_pause_hotkey("shift+alt+p"), "Alt+Shift+P");
         assert_eq!(normalize_pause_hotkey("ctrl + alt + KeyH"), "Ctrl+Alt+H");
         assert_eq!(normalize_pause_hotkey("f9"), "F9");
@@ -1490,10 +1510,11 @@ mod tests {
         assert_eq!(parse_pause_hotkey_vk(""), None);
 
         let mut s = AppSettings::default();
-        assert_eq!(s.pause_hotkey, "Alt+Shift+P");
+        assert_eq!(s.pause_hotkey, "");
         assert_eq!(s.boss_hotkey, "Ctrl+Shift+H");
         assert!(s.auto_hide_on_meeting);
-        assert_eq!(s.clipboard_compress_hotkey, "Ctrl+Shift+M");
+        assert_eq!(s.clipboard_compress_hotkey, "");
+        assert!(!s.expression_hotkeys);
         s.pause_hotkey = normalize_pause_hotkey("ctrl+shift+k");
         s.boss_hotkey = normalize_pause_hotkey("cmd+shift+b");
         s.clipboard_compress_hotkey = normalize_pause_hotkey("alt+shift+m");
@@ -1601,23 +1622,48 @@ mod tests {
     }
 
     #[test]
-    fn hover_fade_mode_normalizes_and_defaults_to_off() {
-        assert_eq!(default_hover_fade_mode(), "off");
+    fn hover_fade_mode_normalizes_and_defaults_to_ctrl() {
+        assert_eq!(default_hover_fade_mode(), "ctrl");
         assert_eq!(normalize_hover_fade_mode("ctrl"), "ctrl");
         assert_eq!(normalize_hover_fade_mode(" CTRL "), "ctrl");
         assert_eq!(normalize_hover_fade_mode("locked"), "locked");
         assert_eq!(normalize_hover_fade_mode("LOCKED"), "locked");
         assert_eq!(normalize_hover_fade_mode("off"), "off");
-        assert_eq!(normalize_hover_fade_mode("invalid"), "off");
-        assert_eq!(normalize_hover_fade_mode(""), "off");
+        assert_eq!(normalize_hover_fade_mode("invalid"), "ctrl");
+        assert_eq!(normalize_hover_fade_mode(""), "ctrl");
 
         let s = AppSettings::default();
-        assert_eq!(s.hover_fade_mode, "off");
+        assert_eq!(s.hover_fade_mode, "ctrl");
         let mut json_val = serde_json::to_value(&s).unwrap();
-        assert_eq!(json_val["hoverFadeMode"].as_str(), Some("off"));
+        assert_eq!(json_val["hoverFadeMode"].as_str(), Some("ctrl"));
         json_val.as_object_mut().unwrap().remove("hoverFadeMode");
         let legacy: AppSettings = serde_json::from_value(json_val).unwrap();
-        assert_eq!(legacy.hover_fade_mode, "off");
+        assert_eq!(legacy.hover_fade_mode, "ctrl");
+    }
+
+    #[test]
+    fn quiet_defaults_match_spec_and_keep_key_bubbles() {
+        let s = AppSettings::default();
+        // 8 quiet-by-default settings
+        assert!(!s.typing_sound_enabled);
+        assert!(!s.always_on_top);
+        assert!(!s.sound_enabled);
+        assert_eq!(s.clipboard_compress_hotkey, "");
+        assert!(!s.expression_hotkeys);
+        assert_eq!(s.pause_hotkey, "");
+        assert_eq!(s.boss_hotkey, "Ctrl+Shift+H");
+        assert_eq!(s.hover_fade_mode, "ctrl");
+        assert!(s.yield_on_fullscreen);
+        assert!((s.sound_volume - 0.55).abs() < 1e-6);
+        assert!(!s.lao_wu_handover);
+
+        // Explicitly preserved defaults
+        assert!(s.show_key_bubbles);
+        assert!(!s.autostart);
+        assert!(!s.idle_purr_enabled);
+        assert!(s.privacy_password_guard);
+        assert!(s.auto_hide_on_meeting);
+        assert!((s.scale - 0.44).abs() < 1e-6);
     }
 
     #[test]

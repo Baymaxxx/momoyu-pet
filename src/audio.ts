@@ -47,10 +47,10 @@ function getTypingSoundUrl(slot: TypingSoundSlot): string | undefined {
 
 class CatAudio {
   private ctx: AudioContext | null = null;
-  private enabled = true;
+  private enabled = false;
   private idlePurrEnabled = false;
   private typingSoundEnabled = false;
-  private masterVolume = 1.0;
+  private masterVolume = 0.55;
   private muted = false;
   private graphReady = false;
   private outputGain: GainNode | null = null;
@@ -143,7 +143,7 @@ class CatAudio {
     const normalized =
       typeof volume === 'number' && Number.isFinite(volume)
         ? Math.max(0, Math.min(1, volume >= 10 && volume <= 100 ? volume / 100 : volume))
-        : 1.0;
+        : 0.55;
     this.masterVolume = normalized;
     this.syncOutputGain();
     if (this.isEffectivelyMuted()) {
