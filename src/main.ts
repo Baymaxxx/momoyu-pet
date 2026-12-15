@@ -30,6 +30,8 @@ import {
   type ActiveDesktopTopOverlay,
 } from './topOverlayLayout';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
+import { createPetQuietOpsController, type PetQuietOpsController } from './social/petQuietOpsOverlay';
+import { setQuietCatMode } from './social/opsMoodPack';
 import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
 import { syncNativeAnalyticsPreference, trackEvent } from './analytics/telemetry';
 import { countInput, reportHealthyBundle, startHeartbeat, watchErrors } from './analytics/clientSignals';
@@ -749,6 +751,9 @@ let nameTagComposing = false;
 let nameTagDebounceTimer: number | null = null;
 let lastSyncedTagBreed = '';
 const petStageEl = document.getElementById('pet-stage') as HTMLDivElement | null;
+let petQuietOpsCtrl: PetQuietOpsController | null = petStageEl
+  ? createPetQuietOpsController(petStageEl, () => engine)
+  : null;
 const agentBubbleEl = document.getElementById('agent-bubble') as HTMLDivElement | null;
 const santaHatBubbleEl = document.getElementById('santa-hat-bubble') as HTMLDivElement | null;
 const btnSantaHatBubbleCloseEl = document.getElementById(
@@ -1278,7 +1283,9 @@ function hasAnyActiveWardrobeAccessory(lo: AccessoryLoadout): boolean {
     (lo.communitySlotAccessories && Object.values(lo.communitySlotAccessories).some((x) => Boolean(x?.spec))) ||
       (lo.communitySlotMeta && Object.keys(lo.communitySlotMeta).length > 0),
   );
-  return Boolean(lo.headTop || lo.face || lo.neck || hasCustomSlot || hasCommunitySlot || lo.customSticker?.dataUrl);
+  return Boolean(
+    lo.headTop || lo.face || lo.neck || lo.deskProp || hasCustomSlot || hasCommunitySlot || lo.customSticker?.dataUrl,
+  );
 }
 
 function getActiveCustomParts2D(): CustomCatParts2D | null {
@@ -6033,6 +6040,9 @@ async function bootstrap(): Promise<void> {
       active3d && engine3d
         ? engine3d.onCatTapAtClientPoint(clientX, clientY)
         : engine?.onCatTapAtClientPoint(clientX, clientY) ?? null;
+    if (zone === 'head') {
+      petQuietOpsCtrl?.onHeadTouched();
+    }
     if (zone && !privacyActive) {
       syncPetInteractionToLive({ kind: 'tap', zone });
     }
@@ -6485,6 +6495,21 @@ async function bootstrap(): Promise<void> {
   try {
     await listen<{ dnd?: boolean }>('momoyu-social-dnd-changed', (ev) => {
       engine?.setDndMoonVisible(Boolean(ev.payload?.dnd));
+    });
+  } catch {}
+  if (petStageEl && !petQuietOpsCtrl) {
+    petQuietOpsCtrl = createPetQuietOpsController(petStageEl, () => engine);
+  }
+  try {
+    await listen<{ enabled?: boolean }>('momoyu-quiet-mode-updated', (ev) => {
+      const enabled = Boolean(ev.payload?.enabled);
+      setQuietCatMode(enabled);
+      if (enabled) petQuietOpsCtrl?.clearActiveVisuals();
+    });
+  } catch {}
+  try {
+    await listen<{ delta?: number }>('momoyu-square-cloud-pet', (ev) => {
+      petQuietOpsCtrl?.onCloudPetDelta(Math.max(1, Number(ev.payload?.delta) || 1));
     });
   } catch {}
   startAtelierCadenceAndPomodoroLoop();

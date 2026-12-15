@@ -102,6 +102,7 @@ function landingHtml(): Plugin {
         const inlineRoutes = new Set([
           '/index.html',
           '/cat/index.html',
+          '/square/index.html',
           '/mac-desktop-cat/index.html',
           '/office-typing-cat/index.html',
           '/dual-cat-visit/index.html',
@@ -136,6 +137,7 @@ export default defineConfig({
       input: {
         index: path.resolve(__dirname, 'momoyu-web/index.html'),
         cat: path.resolve(__dirname, 'momoyu-web/cat/index.html'),
+        square: path.resolve(__dirname, 'momoyu-web/square/index.html'),
         seoMac: path.resolve(__dirname, 'momoyu-web/mac-desktop-cat/index.html'),
         seoOffice: path.resolve(__dirname, 'momoyu-web/office-typing-cat/index.html'),
         seoDual: path.resolve(__dirname, 'momoyu-web/dual-cat-visit/index.html'),

@@ -15,9 +15,22 @@ import {
   type CatPupilShape,
   type CatSkinConfig,
 } from './catSkins';
-import { drawAccessories2D } from './wardrobeAccessories';
+import { drawAccessories2D, renderAccessoryThumbSvg } from './wardrobeAccessories';
 import { drawHeterochromiaEyeOverlay2D } from './wardrobeParts2d';
-import { createEmptyLoadout, type AccessoryLoadout, type WardrobeState } from './wardrobeTypes';
+import {
+  cloneWardrobeData,
+  createEmptyLoadout,
+  type AccessoryCatalogItem,
+  type AccessoryLoadout,
+  type WardrobeState,
+} from './wardrobeTypes';
+import {
+  DEFAULT_OPS_MOOD_PACK,
+  getCachedOpsMoodPack,
+  loadOpsMoodPack,
+  type OpsMoodPack,
+  type SeasonalAccessoryItem,
+} from './social/opsMoodPack';
 import {
   ATELIER_ICONS,
   CUSTOM_CAT_NAME_STORAGE_KEY,
@@ -236,6 +249,9 @@ const CURATED_ROLL_COMBOS: Array<{
 
 let prog: ProgressionState = loadProgression();
 let activePart: StudioPart = 'coat';
+let opsMoodPack: OpsMoodPack = DEFAULT_OPS_MOOD_PACK;
+let snapshotBeforeGift: AccessoryLoadout | null = null;
+let tryingGiftItem: SeasonalAccessoryItem | null = null;
 let coatColorTarget: CoatColorTarget = 'main';
 let eyeColorTarget: EyeColorTarget = 'left';
 let syncBothEyes = true;
@@ -1023,12 +1039,77 @@ function renderPicker(): void {
     return;
   }
 
-  // Tab 5: Wearables (supports live try-on preview of locked Growth Reward items!)
+  // Tab 5: Wearables (supports live try-on preview of locked Growth Reward items + Seasonal Gift Box!)
   const hasCrown = isRewardUnlocked(prog, 'crown');
   const hasSunglasses = isRewardUnlocked(prog, 'sunglasses');
   const hasHeadphones = isRewardUnlocked(prog, 'headphones');
+  const seasonalGifts = (opsMoodPack?.seasonalAccessories || DEFAULT_OPS_MOOD_PACK.seasonalAccessories)
+    .filter((item) => item.enabled)
+    .slice(0, 4);
+
+  const isGiftActive = (item: SeasonalAccessoryItem): boolean => {
+    if (item.slot === 'headTop') return !draft.tryCrown && draft.accessories.headTop === item.id;
+    if (item.slot === 'face') return !draft.trySunglasses && draft.accessories.face === item.id;
+    if (item.slot === 'neck') return draft.accessories.neck === item.id;
+    if (item.slot === 'deskProp') return draft.accessories.deskProp === item.id;
+    return false;
+  };
+
+  const renderGiftThumb = (item: SeasonalAccessoryItem): string => {
+    const pseudo: AccessoryCatalogItem = {
+      id: item.id,
+      slot: item.slot === 'deskProp' ? 'neck' : item.slot,
+      name: item.name,
+      author: '摸摸鱼',
+      description: '',
+      defaultColor: item.defaultColor || '#d94f38',
+      defaultAccent: item.defaultAccent || '#faf0dc',
+      recolorable: false,
+      tags: [],
+      adopts: 0,
+      emoji: '',
+    };
+    return renderAccessoryThumbSvg(pseudo);
+  };
 
   pickerBody.innerHTML = `
+    <div class="st-group is-seasonal-gift" id="st-seasonal-gift-box">
+      <div class="st-group-head">
+        <strong class="st-gift-title">
+          <svg class="st-gift-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="8" width="18" height="4" rx="1"></rect>
+            <path d="M12 8v13"></path>
+            <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"></path>
+            <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"></path>
+          </svg>
+          当季小礼盒
+        </strong>
+        <small>免费试戴 · 不改原装扮</small>
+        <span class="st-gift-count">${seasonalGifts.length} 件限时</span>
+      </div>
+      <div class="st-gift-grid-4">
+        ${seasonalGifts
+          .map((item) => {
+            const active = isGiftActive(item);
+            return `
+              <button type="button" class="st-gift-card ${active ? 'active' : ''}" data-seasonal-gift="${item.id}" data-seasonal-slot="${item.slot}">
+                <span class="st-gift-badge ${active ? 'is-worn' : ''}">${active ? '✓' : item.badge || '免费'}</span>
+                <span class="st-gift-thumb">${renderGiftThumb(item)}</span>
+                <span class="st-gift-name">${item.name}</span>
+              </button>`;
+          })
+          .join('')}
+      </div>
+      ${
+        tryingGiftItem
+          ? `<div class="st-gift-trybar" id="st-gift-trybar">
+              <span>正在试戴「${tryingGiftItem.name}」</span>
+              <button type="button" class="st-gift-restore-btn" id="btn-gift-restore">还原原搭配</button>
+            </div>`
+          : ''
+      }
+    </div>
+
     <div class="st-group">
       <div class="st-group-head">
         <strong>头顶帽饰</strong>
@@ -1101,6 +1182,51 @@ function renderPicker(): void {
       </div>
     </div>
   `;
+
+  pickerBody.querySelectorAll<HTMLButtonElement>('[data-seasonal-gift]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.seasonalGift || '';
+      const slot = btn.dataset.seasonalSlot as SeasonalAccessoryItem['slot'] | undefined;
+      const item = seasonalGifts.find((g) => g.id === id);
+      if (!item || !slot) return;
+      if (!snapshotBeforeGift) {
+        snapshotBeforeGift = cloneWardrobeData(draft.accessories);
+      }
+      const already = isGiftActive(item);
+      if (slot === 'headTop') {
+        draft.tryCrown = false;
+        draft.accessories.headTop = already ? null : item.id;
+        draft.accessories.headTopColor = already ? undefined : item.defaultColor;
+        draft.accessories.headTopAccent = already ? undefined : item.defaultAccent;
+      } else if (slot === 'face') {
+        draft.trySunglasses = false;
+        draft.accessories.face = already ? null : item.id;
+      } else if (slot === 'neck') {
+        draft.accessories.neck = already ? null : item.id;
+        draft.accessories.neckColor = already ? undefined : item.defaultColor;
+        draft.accessories.neckAccent = already ? undefined : item.defaultAccent;
+        if (!already) draft.collarColor = 'none';
+      } else if (slot === 'deskProp') {
+        draft.accessories.deskProp = already ? null : item.id;
+      }
+      tryingGiftItem = already ? null : item;
+      applyDraftToStage();
+      renderPicker();
+    });
+  });
+
+  document.getElementById('btn-gift-restore')?.addEventListener('click', () => {
+    if (snapshotBeforeGift) {
+      draft.accessories = cloneWardrobeData(snapshotBeforeGift);
+    }
+    draft.collarColor = initialDraft.collarColor;
+    draft.tryCrown = initialDraft.tryCrown;
+    draft.trySunglasses = initialDraft.trySunglasses;
+    draft.tryHeadphones = initialDraft.tryHeadphones;
+    tryingGiftItem = null;
+    applyDraftToStage();
+    renderPicker();
+  });
 
   pickerBody.querySelectorAll<HTMLButtonElement>('[data-wear-head]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1664,6 +1790,37 @@ async function boot(): Promise<void> {
     tryHeadphones: Boolean(prog.equipped.headphones),
   };
   initialDraft = cloneDraft(draft);
+  snapshotBeforeGift = cloneWardrobeData(draft.accessories);
+  opsMoodPack = getCachedOpsMoodPack();
+  void loadOpsMoodPack().then((pack) => {
+    opsMoodPack = pack;
+    if (activePart === 'wear') renderPicker();
+  });
+
+  // Optional preview query params for QA verification (?tab=wear&breed=ragdoll&gift=winter-scarf)
+  const studioParams = new URLSearchParams(window.location.search);
+  const qTab = studioParams.get('tab') as StudioPart | null;
+  if (qTab && ['coat', 'contour', 'eyes', 'face', 'wear'].includes(qTab)) {
+    activePart = qTab;
+  }
+  const qBreed = studioParams.get('breed');
+  if (qBreed) {
+    const matchedCat = DEFAULT_BUILTIN_CATS.find((c) => c.id === qBreed);
+    if (matchedCat) {
+      draft.skin = cloneWardrobeData(matchedCat);
+    }
+  }
+  const qGift = studioParams.get('gift');
+  if (qGift) {
+    const giftItem = opsMoodPack.seasonalAccessories.find((g) => g.id === qGift);
+    if (giftItem) {
+      if (giftItem.slot === 'headTop') draft.accessories.headTop = giftItem.id;
+      else if (giftItem.slot === 'face') draft.accessories.face = giftItem.id;
+      else if (giftItem.slot === 'neck') draft.accessories.neck = giftItem.id;
+      else if (giftItem.slot === 'deskProp') draft.accessories.deskProp = giftItem.id;
+      tryingGiftItem = giftItem;
+    }
+  }
   nameInput.value = draft.name;
 
   // Boot embedded live 40FPS KuroCatEngine on the left stage
@@ -1680,7 +1837,9 @@ async function boot(): Promise<void> {
     const dt = Math.min(0.05, Math.max(0, (now - lastFrameTs) / 1000));
     lastFrameTs = now;
     animPhase = (animPhase + dt) % 628;
-    const hasAcc = Boolean(draft.accessories.headTop || draft.accessories.face || draft.accessories.neck);
+    const hasAcc = Boolean(
+      draft.accessories.headTop || draft.accessories.face || draft.accessories.neck || draft.accessories.deskProp,
+    );
     if (hasAcc) {
       drawAccessories2D(ctx, engine, draft.accessories, animPhase, false, false);
     }

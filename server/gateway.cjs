@@ -4,6 +4,7 @@ const { createHash, randomBytes } = require('node:crypto');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const { Pool, Client } = require('pg');
+const { createCatSquareService } = require('./catSquare.cjs');
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const lifetime = 900;
@@ -140,6 +141,7 @@ function rateLimiter() {
 
 async function startGateway({pool,port=0,host='127.0.0.1',trustedProxy=false,download,salt=loadSalt()}) {
   const allow=rateLimiter();
+  const catSquare = createCatSquareService({ salt, allow });
   const waiters = new Map();
   function wakeUser(uid) {
     const set = waiters.get(uid);
@@ -150,7 +152,7 @@ async function startGateway({pool,port=0,host='127.0.0.1',trustedProxy=false,dow
   let listenClient = null;
   let closing = false;
   async function startListener() {
-    if (closing) return;
+    if (closing || !pool?.options) return;
     try {
       const c = new Client({ password: pool.options.password, connectionTimeoutMillis: 4000 });
       listenClient = c;
@@ -247,6 +249,51 @@ async function startGateway({pool,port=0,host='127.0.0.1',trustedProxy=false,dow
       if (req.method==='GET' && url.pathname==='/health') {
         await pool.query('select 1 from auth.pet_sessions limit 1');
         return json({status:'ok',service:'black-cat-friends'});
+      }
+      if (url.pathname.startsWith('/black-cat/square/') || url.pathname.startsWith('/square/')) {
+        const origin = req.headers.origin;
+        if (origin !== undefined) {
+          const allowedOrigin = resolveWebAnalyticsCorsOrigin(origin);
+          if (!allowedOrigin) return json({ message: 'origin not allowed' }, 403);
+          res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+          res.setHeader('Vary', 'Origin');
+          res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+          res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Square-Token');
+          res.setHeader('Access-Control-Max-Age', '86400');
+        }
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204);
+          return res.end();
+        }
+        const subPath = url.pathname.replace(/^\/black-cat/, '');
+        const rawAddress = (trustedProxy ? req.headers['x-pet-client-ip'] : null) || req.socket.remoteAddress || 'unknown';
+        if (subPath === '/square/list') {
+          if (req.method !== 'GET') return json({ message: 'method not allowed' }, 405);
+          const sort = url.searchParams.get('sort') || 'popular';
+          const breed = url.searchParams.get('breed') || 'all';
+          return json(catSquare.list({ sort, breed }), 200);
+        }
+        if (subPath === '/square/publish') {
+          if (req.method === 'POST') {
+            const body = await readJson(req, 8_192);
+            const result = catSquare.publish(body, String(rawAddress));
+            return json(result.body, result.status);
+          }
+          if (req.method === 'DELETE') {
+            const body = await readJson(req, 4_096);
+            const headerToken = req.headers['x-square-token'];
+            const result = catSquare.unpublish(body, typeof headerToken === 'string' ? headerToken : '');
+            return json(result.body, result.status);
+          }
+          return json({ message: 'method not allowed' }, 405);
+        }
+        if (subPath === '/square/pet') {
+          if (req.method !== 'POST') return json({ message: 'method not allowed' }, 405);
+          const body = await readJson(req, 2_048);
+          const result = catSquare.pet(body, String(rawAddress));
+          return json(result.body, result.status);
+        }
+        return json({ message: 'not found' }, 404);
       }
       if (url.pathname==='/analytics/web') {
         const origin = req.headers.origin;
@@ -423,7 +470,7 @@ async function startGateway({pool,port=0,host='127.0.0.1',trustedProxy=false,dow
   await new Promise((resolve,reject)=>server.listen(port,host,resolve).once('error',reject));
   return {
     url:'http://127.0.0.1:'+server.address().port, pool,
-    close:async()=>{closing=true;if(listenClient){try{await listenClient.end();}catch{}}await new Promise(resolve=>server.close(resolve));await pool.end();}
+    close:async()=>{closing=true;if(listenClient){try{await listenClient.end();}catch{}}await new Promise(resolve=>server.close(resolve));if(pool?.end)await pool.end();}
   };
 }
 
