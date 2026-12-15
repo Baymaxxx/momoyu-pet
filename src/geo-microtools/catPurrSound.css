@@ -12,14 +12,14 @@
 .purr-stage {
   position: relative;
   isolation: isolate;
-  padding: 28px 24px 26px;
+  padding: 20px 24px 22px;
   background: linear-gradient(180deg, #fff5df 0%, #fffdf7 68%, #faf2e3 100%);
   border-bottom: 2.5px solid var(--line);
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 16px;
+  gap: 12px;
   --breath-sec: 4.2s;
 }
 
@@ -72,12 +72,65 @@
 /* 居中呼吸态完整三猫立绘舞台 */
 .cat-halo-wrap {
   position: relative;
-  width: min(300px, 72vw);
-  height: min(270px, 64vw);
+  width: min(290px, 72vw);
+  height: min(236px, 60vw);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 4px 0;
+  margin: 0;
+}
+
+.cat-shadow-pad {
+  position: absolute;
+  bottom: 10px;
+  width: 168px;
+  height: 28px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(130, 82, 46, 0.28) 0%,
+    rgba(196, 134, 78, 0.14) 55%,
+    rgba(196, 134, 78, 0) 76%
+  );
+  z-index: 1;
+  pointer-events: none;
+  transition: transform 0.35s ease, opacity 0.35s ease;
+}
+
+.purr-stage.is-playing .cat-shadow-pad {
+  animation: padBreath var(--breath-sec) ease-in-out infinite;
+}
+
+.purr-wave-arc {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-top: 2px solid rgba(228, 104, 53, 0.55);
+  border-right: 2px solid rgba(228, 104, 53, 0.55);
+  border-radius: 0 18px 0 0;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.purr-wave-arc-1 {
+  top: 42px;
+  right: 28px;
+  transform: rotate(12deg);
+}
+
+.purr-wave-arc-2 {
+  top: 64px;
+  left: 26px;
+  transform: rotate(-102deg);
+}
+
+.purr-stage.is-playing .purr-wave-arc-1 {
+  animation: arcFloatA var(--breath-sec) ease-in-out infinite;
+}
+
+.purr-stage.is-playing .purr-wave-arc-2 {
+  animation: arcFloatB var(--breath-sec) ease-in-out infinite;
 }
 
 .warm-ring {
@@ -449,6 +502,42 @@
   }
   50% {
     transform: scale(1.25);
+  }
+}
+
+@keyframes padBreath {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.9;
+  }
+  48% {
+    transform: scaleX(1.08);
+    opacity: 0.72;
+  }
+}
+
+@keyframes arcFloatA {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(0, 6px) rotate(12deg) scale(0.86);
+  }
+  45% {
+    opacity: 0.78;
+    transform: translate(6px, -4px) rotate(12deg) scale(1.06);
+  }
+}
+
+@keyframes arcFloatB {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(0, 6px) rotate(-102deg) scale(0.86);
+  }
+  55% {
+    opacity: 0.68;
+    transform: translate(-6px, -5px) rotate(-102deg) scale(1.06);
   }
 }
 

@@ -66,7 +66,7 @@
               "支持 1–240 个月龄滑块与岁+月双模式切换",
               "依据猫科发育阶段科学换算人类对应年龄与阶段称号",
               "可选黑米（小黑）、花卷（三花）、奶盖（布偶）陪伴主角猫",
-              "本地 Canvas 实时绘制 3:4 高清摸摸鱼海边拍立得性格签并一键保存 PNG"
+              "本地即刻生成 3:4 高清摸摸鱼海边拍立得性格签并一键保存"
             ]
           },
           {
@@ -101,7 +101,7 @@
                 "name": "除了测年龄，还能在电脑桌角养一只会呼噜的小猫吗？",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "可以。摸摸鱼 Momoyu 是一款免费开源的电脑桌面小猫，支持 macOS 与 Windows。安装后就能把黑米（小黑）、花卷（三花）或奶盖（布偶）请到屏幕角落，敲键盘时同步拍爪，累了摸摸猫头就会温柔呼噜。"
+                  "text": "可以。摸摸鱼 Momoyu 是一款免费无广告、安静不打扰的电脑桌面小猫，支持 macOS 与 Windows。安装后就能把黑米（小黑）、花卷（三花）或奶盖（布偶）请到屏幕角落，敲键盘时同步拍爪，累了摸摸猫头就会温柔呼噜。"
                 }
               }
             ]
@@ -187,9 +187,9 @@
               />
               <div class="range-scale">
                 <span>1个月</span>
-                <span>1岁</span>
                 <span>5岁</span>
-                <span>12岁</span>
+                <span>10岁</span>
+                <span>15岁</span>
                 <span>20岁</span>
               </div>
             </div>
@@ -255,9 +255,9 @@
           </div>
           <div class="polaroid-actions">
             <button id="downloadPolaroidBtn" class="btn btn-gold" type="button">
-              保存拍立得晒图（高清 PNG）
+              保存拍立得晒图
             </button>
-            <p class="polaroid-hint">纯本地 Canvas 实时绘制，零上传，900×1200 清晰适合发群或晒小红书。</p>
+            <p class="polaroid-hint">本地即刻生成，不上传任何隐私，900×1200 高清适合发群或晒小红书。</p>
           </div>
         </aside>
       </section>
@@ -340,13 +340,13 @@
           <details class="faq-item">
             <summary>拍立得性格签是怎么保存的？会上传我的信息吗？</summary>
             <div class="faq-body">
-              所有换算与 900×1200 高清拍立得排版都在你的浏览器本地 Canvas 实时完成，不会上传任何文字或图片。点击「保存拍立得晒图」即可下载 PNG，直接发给朋友或晒图都很清晰。
+              所有换算与 900×1200 高清拍立得排版都在你的设备本地即刻完成，不会上传任何文字或图片。点击「保存拍立得晒图」即可保存高清图片，直接发给朋友或晒图都很清晰。
             </div>
           </details>
           <details class="faq-item">
             <summary>平时在电脑前想念小猫，能把黑米、花卷、奶盖养在桌角吗？</summary>
             <div class="faq-body">
-              当然可以。摸摸鱼 Momoyu 是免费开源的桌面小猫，支持 macOS 与 Windows。安装后黑米（小黑）、花卷（三花）、奶盖（布偶）都能免费切换，平时安静趴在屏幕角落，摸摸猫头就会呼噜回应你。
+              当然可以。摸摸鱼 Momoyu 是免费无广告、安静不打扰的桌面小猫，支持 macOS 与 Windows。安装后黑米（小黑）、花卷（三花）、奶盖（布偶）都能免费切换，平时安静趴在屏幕角落，摸摸猫头就会呼噜回应你。
             </div>
           </details>
         </div>
@@ -356,48 +356,62 @@
         <div>
           <h2 id="adopt-title">把这份海边陪伴，请回你的电脑桌角</h2>
           <p>
-            写完性格签还意犹未尽？摸摸鱼 Momoyu 让黑米（小黑）、花卷（三花）、奶盖（布偶）住进你的 Mac 或 Windows 桌角——你敲键盘它跟着轻轻拍爪，累了摸摸头就呼噜安慰你，免费开源、无广告、不打扰。
+            写完性格签还意犹未尽？摸摸鱼 Momoyu 让黑米（小黑）、花卷（三花）、奶盖（布偶）住进你的 Mac 或 Windows 桌角——你敲键盘它跟着轻轻拍爪，累了摸摸头就呼噜安慰你，免费无广告、安静不打扰。
           </p>
           <div class="adopt-actions">
             <a
-              class="btn btn-gold"
+              class="btn btn-gold adopt-desktop-btn"
               href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.5_macos.dmg"
               data-download-placement="geo_catage_bottom_dmg"
             >
-              下载 macOS 版（Apple 公证 DMG）
+              下载 macOS 版
             </a>
             <a
-              class="btn"
+              class="btn adopt-desktop-btn"
               href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.5_windows_x64.zip"
               data-download-placement="geo_catage_bottom_win_zip"
             >
-              下载 Windows 版（ZIP）
+              下载 Windows 版
             </a>
             <a class="btn" href="../?src=geo_catage">去官网首页在线撸猫</a>
-            <button id="copyDesktopBtn" class="btn" type="button">手机复制链接发给电脑</button>
+            <button id="copyDesktopBtn" class="btn adopt-mobile-primary" type="button">手机复制链接发给电脑</button>
           </div>
           <div class="adopt-sub">
-            <span>当前版本 v0.6.5 · 免费开源</span>
+            <span>当前版本 v0.6.5 · Apple 官方公证 · 免费无广告</span>
+            <a
+              class="mobile-dl-link"
+              href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.5_macos.dmg"
+              data-download-placement="geo_catage_mobile_dmg"
+            >
+              macOS 版下载
+            </a>
+            <a
+              class="mobile-dl-link"
+              href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.5_windows_x64.zip"
+              data-download-placement="geo_catage_mobile_win_zip"
+            >
+              Windows 版下载
+            </a>
             <a
               href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.5_x64-setup.exe"
               data-download-placement="geo_catage_bottom_win_exe"
             >
-              Windows 直装 .exe
+              Windows 直装版
             </a>
             <a href="../cat-purr-sound/?src=geo_catage">去听三猫呼噜白噪音</a>
           </div>
         </div>
         <div class="adopt-trio" aria-hidden="true">
           <img data-cat-art="black" alt="" />
-          <img data-cat-art="ragdoll" alt="" />
           <img data-cat-art="calico" alt="" />
+          <img data-cat-art="ragdoll" alt="" />
         </div>
       </section>
 
       <nav class="cluster-nav" aria-label="更多纯爱猫小角落">
         <strong>更多爱猫小角落：</strong>
         <a href="../cat-purr-sound/?src=geo_catage">电脑桌面呼噜白噪音试听器</a>
-        <a href="../cat/?src=geo_catage">领养专属工位养猫证</a>
+        <a href="../cat/?src=geo_catage">领养专属海边养猫证</a>
         <a href="../breed-cats/?src=geo_catage">黑米 · 花卷 · 奶盖三猫图鉴</a>
         <a href="../mac-desktop-cat/?src=geo_catage">Mac 桌面养猫</a>
         <a href="../?src=geo_catage">摸摸鱼官网首页</a>
@@ -406,7 +420,7 @@
 
     <footer class="geo-footer">
       <div class="wrap geo-footer-inner">
-        <b>摸摸鱼 Momoyu · 陪你安静待在桌角的免费开源小猫</b>
+        <b>摸摸鱼 Momoyu · 陪你安静待在桌角的海边小猫</b>
         <div class="geo-footer-links">
           <a href="../?src=geo_catage">官网首页</a>
           <a href="../cat-purr-sound/?src=geo_catage">呼噜白噪音</a>

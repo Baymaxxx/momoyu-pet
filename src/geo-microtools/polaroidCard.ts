@@ -10,6 +10,7 @@ export interface CatAgeResult {
   humanDisplay: string;
   stageTitle: string;
   stagePeriod: string;
+  stageSummary: string;
   defaultBlessing: string;
 }
 
@@ -63,15 +64,15 @@ export function calculateCatAge(rawMonths: number): CatAgeResult {
   if (months <= 1) {
     humanExact = 1;
   } else if (months <= 3) {
-    humanExact = 1 + ((months - 1) / 2) * 3; // 1->1, 2->2.5, 3->4
+    humanExact = 1 + ((months - 1) / 2) * 3;
   } else if (months <= 6) {
-    humanExact = 4 + ((months - 3) / 3) * 6; // 3->4, 6->10
+    humanExact = 4 + ((months - 3) / 3) * 6;
   } else if (months <= 12) {
-    humanExact = 10 + ((months - 6) / 6) * 5; // 6->10, 12->15
+    humanExact = 10 + ((months - 6) / 6) * 5;
   } else if (months <= 24) {
-    humanExact = 15 + ((months - 12) / 12) * 9; // 12->15, 24->24
+    humanExact = 15 + ((months - 12) / 12) * 9;
   } else {
-    humanExact = 24 + ((months - 24) / 12) * 4; // 24+ 每+12月 +4岁
+    humanExact = 24 + ((months - 24) / 12) * 4;
   }
 
   const humanYears = Math.round(humanExact);
@@ -88,35 +89,43 @@ export function calculateCatAge(rawMonths: number): CatAgeResult {
 
   let stageTitle: string;
   let stagePeriod: string;
+  let stageNote: string;
   let bucket: keyof typeof SEASIDE_BLESSINGS;
 
   if (months <= 6) {
     stageTitle = '奶声奶气小毛团';
     stagePeriod = '幼猫探索期';
+    stageNote = '正处在飞速长个儿的奶猫阶段，每天都在好奇地探索世界';
     bucket = 'kitten';
   } else if (months <= 12) {
     stageTitle = '好奇心满格少年喵';
     stagePeriod = '活力成长期';
+    stageNote = '精力旺盛又黏人，最爱追着光影奔跑和钻纸箱';
     bucket = 'junior';
   } else if (months <= 24) {
     stageTitle = '初长成元气大猫';
     stagePeriod = '青春轻熟期';
+    stageNote = '身形舒展、性格渐稳，开始慢慢读懂你的喜怒哀乐';
     bucket = 'junior';
   } else if (months <= 72) {
     stageTitle = '稳重贴心陪伴官';
     stagePeriod = '黄金盛年期';
+    stageNote = '已步入稳重贴心的黄金盛年期，偏爱安静窝在桌角陪你';
     bucket = 'prime';
   } else if (months <= 120) {
     stageTitle = '温柔沉静老友喵';
     stagePeriod = '从容熟龄期';
+    stageNote = '进入温柔从容的熟龄阶段，呼噜声更沉稳，最享受晒太阳与贴贴';
     bucket = 'mature';
   } else if (months <= 180) {
     stageTitle = '慢悠悠晒太阳大师';
     stagePeriod = '优雅长辈期';
+    stageNote = '节奏慢了下来，更喜欢暖烘烘的角落与轻柔抚摸';
     bucket = 'senior';
   } else {
     stageTitle = '岁月珍宝守护猫';
     stagePeriod = '长寿珍宝期';
+    stageNote = '是被时光细心宠爱的长寿小珍宝，安静打盹就是最美的陪伴';
     bucket = 'senior';
   }
 
@@ -130,6 +139,7 @@ export function calculateCatAge(rawMonths: number): CatAgeResult {
     humanDisplay,
     stageTitle,
     stagePeriod,
+    stageSummary: `${ageDisplay}的小猫${stageNote}，相当于人类${humanDisplay}。`,
     defaultBlessing: pool[0],
   };
 }
@@ -201,7 +211,7 @@ function wrapLines(
 }
 
 /**
- * 在指定 900x1200 (严格 3:4) Canvas 上实时绘制摸摸鱼海边拍立得性格签
+ * 在指定 900x1200 (严格 3:4) 画布上实时绘制摸摸鱼海边拍立得性格签
  */
 export function drawPolaroidSign(canvas: HTMLCanvasElement, input: PolaroidRenderInput): void {
   if (canvas.width !== 900) canvas.width = 900;
@@ -239,7 +249,6 @@ export function drawPolaroidSign(canvas: HTMLCanvasElement, input: PolaroidRende
   c.fillStyle = bg;
   c.fillRect(0, 0, 900, 1200);
 
-  // 相纸外框柔边
   roundRect(c, 26, 26, 848, 1148, 30);
   c.fillStyle = paper;
   c.fill();
@@ -253,44 +262,60 @@ export function drawPolaroidSign(canvas: HTMLCanvasElement, input: PolaroidRende
   drawText(`陪伴主角 · ${input.cat.fullTitle}`, 836, 84, 22, 800, inkSoft);
   c.textAlign = 'left';
 
-  // 3. 拍立得相片窗（像素海边晴空 + 完整三猫立绘）
+  // 3. 拍立得相片窗（像素海边晴空 + 坐实木桌的完整三猫立绘）
   const photoX = 64;
   const photoY = 112;
   const photoW = 772;
-  const photoH = 520;
+  const photoH = 532;
 
   c.save();
   roundRect(c, photoX, photoY, photoW, photoH, 24);
   c.clip();
 
   const shore = document.createElement('canvas');
-  seaside(shore, 258, 174, 152, 108);
+  seaside(shore, 258, 178, 152, 108);
   c.imageSmoothingEnabled = false;
   c.drawImage(shore, photoX, photoY, photoW, photoH);
 
   // 柔和落日暖光晕
-  const glow = c.createRadialGradient(450, 410, 30, 450, 410, 290);
+  const glow = c.createRadialGradient(450, 396, 32, 450, 396, 305);
   glow.addColorStop(0, 'rgba(255, 253, 247, 0.78)');
-  glow.addColorStop(0.55, 'rgba(255, 226, 173, 0.32)');
+  glow.addColorStop(0.56, 'rgba(255, 226, 173, 0.32)');
   glow.addColorStop(1, 'rgba(255, 226, 173, 0)');
   c.fillStyle = glow;
   c.fillRect(photoX, photoY, photoW, photoH);
 
-  // 真实完整三猫立绘（保持原始比例完整入镜）
+  // 主角猫放大 ~11% 并下沉坐实木桌，爪底配柔暖椭圆投影消除悬空感
   const img = input.portrait;
   if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
     c.imageSmoothingEnabled = true;
     c.imageSmoothingQuality = 'high';
-    const maxW = 420;
-    const maxH = 390;
+    const maxW = 468;
+    const maxH = 434;
     const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
     const dw = img.naturalWidth * scale;
     const dh = img.naturalHeight * scale;
+    const catY = photoY + photoH - dh - 14;
+
+    // 木桌上的柔和暖棕椭圆投影
     c.save();
-    c.shadowColor = 'rgba(39, 32, 27, 0.22)';
-    c.shadowBlur = 18;
-    c.shadowOffsetY = 12;
-    c.drawImage(img, 450 - dw / 2, photoY + photoH - dh - 26, dw, dh);
+    c.translate(450, photoY + photoH - 22);
+    c.scale(1, 0.24);
+    const padGrad = c.createRadialGradient(0, 0, 12, 0, 0, dw * 0.44);
+    padGrad.addColorStop(0, 'rgba(92, 58, 32, 0.34)');
+    padGrad.addColorStop(0.65, 'rgba(92, 58, 32, 0.14)');
+    padGrad.addColorStop(1, 'rgba(92, 58, 32, 0)');
+    c.fillStyle = padGrad;
+    c.beginPath();
+    c.arc(0, 0, dw * 0.44, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+
+    c.save();
+    c.shadowColor = 'rgba(39, 32, 27, 0.16)';
+    c.shadowBlur = 14;
+    c.shadowOffsetY = 8;
+    c.drawImage(img, 450 - dw / 2, catY, dw, dh);
     c.restore();
   }
   c.restore();
@@ -301,47 +326,47 @@ export function drawPolaroidSign(canvas: HTMLCanvasElement, input: PolaroidRende
   c.strokeStyle = ink;
   c.stroke();
 
-  // 右上角阶段暖橘邮戳
+  // 右上角成长阶段暖橘斜贴纸（仅留阶段称号，避免与下方年龄胶囊重复）
   c.save();
-  c.translate(744, 206);
-  c.rotate(0.11);
-  roundRect(c, -94, -36, 188, 72, 16);
-  c.fillStyle = 'rgba(255, 253, 247, 0.94)';
+  c.translate(736, 198);
+  c.rotate(0.1);
+  roundRect(c, -96, -34, 192, 68, 16);
+  c.fillStyle = 'rgba(255, 253, 247, 0.95)';
   c.fill();
   c.lineWidth = 3.5;
   c.strokeStyle = accentDeep;
   c.stroke();
   c.textAlign = 'center';
-  drawText(input.age.stagePeriod, 0, -4, 19, 900, accentDeep, 172);
-  drawText(`人类 ${input.age.humanDisplay}`, 0, 23, 21, 900, ink, 172);
+  drawText(input.age.stagePeriod, 0, -2, 21, 900, accentDeep, 174);
+  drawText('海边纪念签', 0, 22, 16, 800, inkSoft, 174);
   c.restore();
   c.textAlign = 'left';
 
   // 4. 拍立得下半部手写档案区
   const displayName = input.catName.trim() || input.cat.name;
-  drawText(displayName, 66, 704, 54, 900, ink, 430);
+  drawText(displayName, 66, 718, 56, 900, ink, 420);
 
-  // 年龄换算暖金徽章
-  const agePill = `${input.age.ageDisplay}  →  人类 ${input.age.humanDisplay}`;
+  // 年龄换算暖金胶囊（紧凑自然：人类约 28 岁，无多余空格）
+  const agePill = `${input.age.ageDisplay}  →  人类${input.age.humanDisplay}`;
   c.font = '900 24px "PingFang SC","Microsoft YaHei",sans-serif';
-  const pillW = Math.min(390, c.measureText(agePill).width + 40);
-  roundRect(c, 836 - pillW, 654, pillW, 56, 28);
+  const pillW = Math.min(396, c.measureText(agePill).width + 42);
+  roundRect(c, 836 - pillW, 666, pillW, 56, 28);
   c.fillStyle = gold;
   c.fill();
   c.lineWidth = 3;
   c.strokeStyle = ink;
   c.stroke();
   c.textAlign = 'center';
-  drawText(agePill, 836 - pillW / 2, 691, 24, 900, ink, pillW - 24);
+  drawText(agePill, 836 - pillW / 2, 703, 24, 900, ink, pillW - 24);
   c.textAlign = 'left';
 
-  // 阶段称号副标题
-  drawText(`阶段称号：${input.age.stageTitle}`, 66, 756, 26, 800, accentDeep, 760);
+  // 直接展示温柔称号（去除「阶段称号：」表单腔前缀）
+  drawText(input.age.stageTitle, 66, 770, 27, 900, accentDeep, 760);
 
   // 选中的性格标签胶囊（1–3个）
   const activeTags = input.tags.length > 0 ? input.tags.slice(0, 3) : ['键盘守护神'];
   let tagX = 66;
-  const tagY = 786;
+  const tagY = 798;
   c.font = '800 22px "PingFang SC","Microsoft YaHei",sans-serif';
   for (const tag of activeTags) {
     const label = `# ${tag}`;
@@ -357,29 +382,36 @@ export function drawPolaroidSign(canvas: HTMLCanvasElement, input: PolaroidRende
     tagX += w + 14;
   }
 
-  // 5. 海边签语暖纸框
-  roundRect(c, 64, 862, 772, 186, 22);
+  // 5. 海边签语暖纸框（去除表单腔标签，轻引号垂直居中排版，充实平衡）
+  const boxX = 64;
+  const boxY = 874;
+  const boxW = 772;
+  const boxH = 176;
+  roundRect(c, boxX, boxY, boxW, boxH, 22);
   c.fillStyle = '#fff7e6';
   c.fill();
   c.lineWidth = 3;
   c.strokeStyle = ink;
   c.stroke();
 
-  drawText('海边性格签语', 92, 904, 21, 900, accentDeep);
-  c.font = '800 29px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
-  const lines = wrapLines(c, input.blessing, 710, 3);
+  c.font = '800 30px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
+  const quoted = `「${input.blessing}」`;
+  const lines = wrapLines(c, quoted, 686, 3);
+  const lineH = 44;
+  const totalTextH = lines.length * lineH;
+  const firstBaselineY = boxY + (boxH - totalTextH) / 2 + 32;
   lines.forEach((line, i) => {
-    drawText(line, 92, 952 + i * 40, 29, 800, ink, 716);
+    drawText(line, boxX + 42, firstBaselineY + i * lineH, 30, 800, ink, 692);
   });
 
   // 6. 底部极轻水印与海边装饰线
   for (let x = 66; x < 832; x += 22) {
     c.fillStyle = 'rgba(39, 32, 27, 0.25)';
-    c.fillRect(x, 1084, 12, 2.5);
+    c.fillRect(x, 1086, 12, 2.5);
   }
 
-  drawText('愿每一只小猫都被温柔以待', 66, 1134, 23, 800, inkSoft, 440);
+  drawText('愿每一只小猫都被温柔以待', 66, 1136, 23, 800, inkSoft, 440);
   c.textAlign = 'right';
-  drawText('momoyu.dianmm.site', 834, 1134, 24, 900, accent, 320);
+  drawText('momoyu.dianmm.site', 834, 1136, 24, 900, accent, 320);
   c.textAlign = 'left';
 }

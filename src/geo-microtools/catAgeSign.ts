@@ -231,7 +231,7 @@ function renderAll() {
   humanAgeNum.textContent = age.humanDisplay;
   stagePeriodEl.textContent = age.stagePeriod;
   stageTitleEl.textContent = `${catName.trim() || CATS[selectedCat].name} · ${age.stageTitle}`;
-  stageDescEl.textContent = `${age.ageDisplay}的小猫，相当于人类 ${age.humanDisplay}。${blessing}`;
+  stageDescEl.textContent = age.stageSummary;
 
   monthsSlider.value = String(age.months);
   monthsValueText.textContent = `${age.months} 个月（${age.ageDisplay}）`;

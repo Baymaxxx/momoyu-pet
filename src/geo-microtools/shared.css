@@ -74,7 +74,7 @@ summary:focus-visible {
   background: var(--sky);
   border-bottom: 2.5px solid var(--line);
   overflow: hidden;
-  padding-bottom: 34px;
+  padding-bottom: 24px;
 }
 
 .coast-bg {
@@ -91,7 +91,7 @@ summary:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 0 16px;
+  padding: 14px 0 12px;
 }
 
 .brand {
@@ -160,22 +160,22 @@ summary:focus-visible {
   border: 2.5px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 24px 28px;
-  margin-top: 6px;
+  padding: 18px 24px;
+  margin-top: 4px;
 }
 
 .eyebrow {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 12px;
+  padding: 4px 12px;
   border-radius: 999px;
   border: 2px solid var(--line);
   background: var(--paper-warm);
   font-size: 12px;
   font-weight: 800;
   color: var(--accent-deep);
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .eyebrow-dot {
@@ -393,6 +393,10 @@ summary:focus-visible {
   color: var(--accent-deep);
 }
 
+.mobile-dl-link {
+  display: none;
+}
+
 .adopt-trio {
   display: flex;
   align-items: flex-end;
@@ -532,6 +536,20 @@ summary:focus-visible {
 
   .adopt-actions {
     flex-direction: column;
+  }
+
+  .adopt-desktop-btn {
+    display: none;
+  }
+
+  .adopt-mobile-primary {
+    order: -1;
+    background: var(--gold);
+    color: var(--ink);
+  }
+
+  .mobile-dl-link {
+    display: inline;
   }
 
   .adopt-trio img {
