@@ -127,6 +127,15 @@ import {
   publishCatPresence,
   publishDesktopMail,
 } from './plugins/desktopPresenceBridge';
+import { getStickerById, type StickerCatalogEntry } from './stickers/stickerCatalog';
+import { STICKER_ICONS } from './stickers/stickerIcons';
+import {
+  decodeStickerMessage,
+  encodeStickerWireMessage,
+  getReadableStickerFallbackText,
+  pickCoachReplySticker,
+} from './stickers/stickerProtocol';
+import { CompanionStickerController } from './stickers/stickerPanelUI';
 import {
   buildMergedToolboxCatalog,
   clearToolboxPluginFault,
@@ -285,8 +294,79 @@ let selectedPeerId: string | null = null;
 let editingAliasPeerId: string | null = null;
 let roomMessages: ChatMessage[] = [];
 let coachMessages: ChatMessage[] = [
-  { id: 'c1', mine: false, body: '嗨！我是小橘官猫，先拿我练练手：点上方「捣蛋」或「投喂」，凑满 30 互动值免费戴墨镜！', kind: 'text', createdAt: '' },
+  { id: 'c1', mine: false, body: '嗨！我是小橘官猫，先拿我练练手：点上方「捣蛋」或「投喂」，或者点左下角表情钮发张贴纸让小猫变身吧！', kind: 'text', createdAt: '' },
 ];
+const freshStickerMsgIds = new Set<string>();
+let stickerController: CompanionStickerController | null = null;
+
+function getStickerController(): CompanionStickerController {
+  if (!stickerController) {
+    stickerController = new CompanionStickerController({
+      onSendSticker: (sticker: StickerCatalogEntry) => {
+        const peer = getSelectedContact();
+        if (!peer) return;
+        void sendStickerMessage(peer, sticker);
+      },
+      onToast: (msg, isError) => showToast(msg, isError),
+      onStateMutated: () => {
+        if (activeView === 'room') {
+          syncChatStickerCollectButtons();
+        }
+      },
+    });
+  }
+  return stickerController;
+}
+
+function syncChatStickerCollectButtons(): void {
+  const ctrl = getStickerController();
+  document.querySelectorAll<HTMLButtonElement>('[data-sticker-collect]').forEach((btn) => {
+    const sid = btn.dataset.stickerCollect;
+    if (!sid) return;
+    const collected = ctrl.isCollected(sid);
+    btn.classList.toggle('is-collected', collected);
+    const ic = btn.querySelector('.cp-sma-ic');
+    if (ic) {
+      ic.innerHTML = collected ? STICKER_ICONS.starFilled : STICKER_ICONS.starOutline;
+    }
+  });
+}
+
+async function replayStickerOnDesktop(
+  peer: ContactCard,
+  stickerId: string,
+  mine: boolean,
+): Promise<void> {
+  const entry = getStickerById(stickerId);
+  if (!entry) return;
+  const displayName = resolveFriendDisplayName(prog, peer.id, peer.name);
+  const dndOn = Boolean(home?.profile.dnd ?? summary?.dnd ?? localDndFallback);
+  const quietOn = (() => {
+    try {
+      return window.localStorage.getItem('momoyu_quiet_mode') === '1';
+    } catch {
+      return false;
+    }
+  })();
+  trackEvent('sticker_morph_replay', { stickerId: entry.id, mine });
+  await emit('momoyu-sticker-morph', {
+    stickerId: entry.id,
+    role: mine ? 'self' : 'guest',
+    senderName: mine ? undefined : displayName,
+    source: 'manual_replay',
+  }).catch(() => {});
+  showToast(
+    dndOn || quietOn
+      ? '免打扰/安静模式已开，已为你本机预览变身'
+      : `小猫正在桌面变身「${entry.label}」`,
+  );
+}
+
+async function sendStickerMessage(peer: ContactCard, sticker: StickerCatalogEntry): Promise<void> {
+  const wire = encodeStickerWireMessage(sticker);
+  getStickerController().recordSent(sticker.id);
+  await sendAction(peer, wire.kind, wire.body);
+}
 let editingMyName = false;
 let localDndFallback = (() => {
   try {
@@ -901,6 +981,7 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
 
   // Official Starter Coach Cat runs locally with playful instant reply!
   if (peer.id === COACH_PEER_ID) {
+    const sentSticker = decodeStickerMessage(kind, body);
     const labelMap: Record<string, string> = {
       peek: '派自家小猫去「小橘官猫」屏边探头 · 已送达 ✓',
       mischief: '派自家小猫钻上「小橘官猫」键盘捣蛋 · 已送达 ✓',
@@ -910,14 +991,48 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
       fireworks: '和小橘官猫同屏放暖金烟花 ✓',
       pomodoro: '和小橘官猫开启 25m 番茄专注 ✓',
     };
+    const msgId = `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    if (sentSticker) {
+      freshStickerMsgIds.add(msgId);
+      window.setTimeout(() => freshStickerMsgIds.delete(msgId), 650);
+    }
     coachMessages.push({
-      id: `m_${Date.now()}`,
+      id: msgId,
       mine: true,
       kind: kind === 'whisper' ? 'whisper' : kind,
       body: kind === 'whisper' ? body : labelMap[kind] || '已发送串门互动 ✓',
       createdAt: '',
     });
     renderView();
+    if (sentSticker) {
+      // Coach playfully replies with an official sticker & triggers guest morph on desktop!
+      const replyMeta = pickCoachReplySticker(sentSticker.id);
+      const replyWire = encodeStickerWireMessage(replyMeta);
+      window.setTimeout(() => {
+        const replyId = `m_${Date.now()}_coach`;
+        freshStickerMsgIds.add(replyId);
+        window.setTimeout(() => freshStickerMsgIds.delete(replyId), 650);
+        coachMessages.push({
+          id: replyId,
+          mine: false,
+          kind: replyWire.kind,
+          body: replyWire.body,
+          createdAt: '',
+        });
+        if (activeView === 'room' && selectedPeerId === COACH_PEER_ID) {
+          renderView();
+        }
+        void emit('momoyu-preview-friend-visit', {
+          kind: replyWire.kind,
+          sender: '小橘官猫',
+          senderId: COACH_PEER_ID,
+          breed: 'orange-tabby',
+          body: replyWire.body,
+          preview: false,
+        }).catch(() => {});
+      }, 1900);
+      return;
+    }
     // Coach playfully visits back after 1.6s so user immediately experiences direct-click bonk!
     window.setTimeout(() => {
       void emit('momoyu-preview-friend-visit', {
@@ -1452,9 +1567,34 @@ function renderFriendRoom(): void {
           ? `<div class="cp-msg event">点上方招式派猫去串门，或发一句悄悄话吧</div>`
           : msgs
               .map((m, idx) => {
-                const isText = m.kind === 'text' || m.kind === 'whisper';
+                const decodedSticker = decodeStickerMessage(m.kind, m.body);
+                if (decodedSticker) {
+                  const stickerEntry = getStickerById(decodedSticker.id);
+                  if (stickerEntry) {
+                    const sideCls = m.mine ? 'mine' : 'theirs';
+                    const isFresh = freshStickerMsgIds.has(m.id);
+                    const collected = getStickerController().isCollected(stickerEntry.id);
+                    const actionsHtml = `<div class="cp-sticker-msg-actions" role="group" aria-label="表情快捷操作">
+                      <button type="button" class="cp-sma-btn ${collected ? 'is-collected' : ''}" data-sticker-collect="${stickerEntry.id}" title="收藏或收进合集">
+                        <span class="cp-sma-ic">${collected ? STICKER_ICONS.starFilled : STICKER_ICONS.starOutline}</span>
+                        <span>收藏</span>
+                      </button>
+                      <button type="button" class="cp-sma-btn" data-sticker-replay="${stickerEntry.id}" data-sticker-mine="${m.mine ? '1' : '0'}" title="让桌面小猫重演这个表情变身">
+                        <span class="cp-sma-ic">${STICKER_ICONS.sparkle}</span>
+                        <span>再看变身</span>
+                      </button>
+                    </div>`;
+                    const artHtml = `<div class="cp-msg-sticker-art">
+                      <img class="cp-msg-sticker-img" src="${stickerEntry.url}" alt="${esc(stickerEntry.label)}" title="${esc(stickerEntry.label)}" width="104" height="104" draggable="false" />
+                    </div>`;
+                    return `<div class="cp-msg-sticker-row ${sideCls}${isFresh ? ' is-fresh' : ''}" data-sticker-msg="${stickerEntry.id}" data-msg-idx="${idx}">
+                      ${m.mine ? `${actionsHtml}${artHtml}` : `${artHtml}${actionsHtml}`}
+                    </div>`;
+                  }
+                }
+                const isText = m.kind === 'text' || m.kind === 'whisper' || m.kind === 'sticker';
                 const cls = !isText ? 'event' : m.mine ? 'mine' : 'theirs';
-                let displayText = m.body;
+                let displayText = getReadableStickerFallbackText(m.kind, m.body);
                 if (m.kind === 'travel_postcard' || m.kind === 'travel_reply') {
                   try {
                     const p = JSON.parse(m.body);
@@ -1491,6 +1631,7 @@ function renderFriendRoom(): void {
     </div>
 
     <div class="cp-room-action-dock">
+      <div id="cp-sticker-popover-host" class="cp-sticker-popover-host hidden"></div>
       <div class="cp-chips cp-chips-scroll" style="flex-shrink:0;">
         <button type="button" class="cp-chip" data-quick-msg="喝杯冰拿铁歇五分钟？">喝咖啡?</button>
         <button type="button" class="cp-chip" data-quick-msg="干饭时间到，楼下集合！">干饭了</button>
@@ -1501,6 +1642,7 @@ function renderFriendRoom(): void {
           .join('')}
       </div>
       <form class="cp-composer" id="cp-whisper-form">
+        <button type="button" class="cp-sticker-trigger-btn" id="btn-sticker-picker" title="发送猫咪表情包（触发桌面变身）" aria-label="表情包" aria-expanded="false">${STICKER_ICONS.catFace}</button>
         <input class="cp-input" id="cp-whisper-input" placeholder="发一句悄悄话（打字同步拍键）" maxlength="160" />
         <button type="submit" class="cp-send-btn">发送</button>
       </form>
@@ -1508,6 +1650,7 @@ function renderFriendRoom(): void {
   `;
 
   document.getElementById('btn-room-back')?.addEventListener('click', () => {
+    getStickerController().close();
     editingAliasPeerId = null;
     activeView = 'friends';
     renderView();
@@ -1582,6 +1725,30 @@ function renderFriendRoom(): void {
 
   const chatBox = document.getElementById('cp-chat-box');
   if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-sticker-collect]').forEach((btn) => {
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const sid = btn.dataset.stickerCollect;
+      if (!sid) return;
+      getStickerController().handleChatCollectClick(sid);
+    });
+  });
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-sticker-replay]').forEach((btn) => {
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const sid = btn.dataset.stickerReplay;
+      if (!sid) return;
+      const mine = btn.dataset.stickerMine === '1';
+      void replayStickerOnDesktop(peer, sid, mine);
+    });
+  });
+
+  getStickerController().mount(
+    document.getElementById('cp-sticker-popover-host'),
+    document.getElementById('btn-sticker-picker') as HTMLButtonElement | null,
+  );
 }
 
 function renderStampBook(): void {
@@ -3250,6 +3417,9 @@ function renderView(): void {
   }
   if (switchedView && activeView !== 'settings') {
     settingsSectionsExpanded = createDefaultSettingsCollapsibleState();
+  }
+  if (switchedView && activeView !== 'room') {
+    stickerController?.close();
   }
   renderChrome();
   renderAutostartNudge();
