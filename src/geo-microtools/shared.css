@@ -1,0 +1,559 @@
+:root {
+  --bg: #faf6ef;
+  --paper: #fffdf7;
+  --paper-warm: #fff6e4;
+  --paper-deep: #f5ead6;
+  --sky: #bdeafa;
+  --ink: #27201b;
+  --ink-soft: #594b40;
+  --ink-mute: #66574c;
+  --accent: #e46835;
+  --accent-deep: #b84214;
+  --gold: #ffcf45;
+  --line: #27201b;
+  --shadow: 0 5px 0 #27201b;
+  --shadow-sm: 0 3px 0 #27201b;
+  --radius: 22px;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  line-height: 1.6;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  overflow-x: hidden;
+}
+
+img,
+canvas,
+svg {
+  max-width: 100%;
+}
+
+a,
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+a,
+button {
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--accent-deep);
+  outline-offset: 3px;
+}
+
+.wrap {
+  width: min(92%, 1120px);
+  margin: 0 auto;
+}
+
+/* 海边奶油玻璃风 Hero 顶栏 */
+.geo-hero {
+  position: relative;
+  isolation: isolate;
+  background: var(--sky);
+  border-bottom: 2.5px solid var(--line);
+  overflow: hidden;
+  padding-bottom: 24px;
+}
+
+.coast-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  z-index: -1;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0 12px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: -0.4px;
+  white-space: nowrap;
+}
+
+.brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: var(--paper);
+  object-fit: cover;
+  box-shadow: 0 2px 0 var(--line);
+}
+
+.brand span {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+.top-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pill-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 2px solid var(--line);
+  background: rgba(255, 253, 247, 0.92);
+  backdrop-filter: blur(8px);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 2px 0 var(--line);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  white-space: nowrap;
+}
+
+.pill-link:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 0 var(--line);
+}
+
+.pill-link.primary {
+  background: var(--ink);
+  color: #fffdf7;
+}
+
+.hero-banner {
+  background: rgba(255, 253, 247, 0.92);
+  backdrop-filter: blur(12px);
+  border: 2.5px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 18px 24px;
+  margin-top: 4px;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 2px solid var(--line);
+  background: var(--paper-warm);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--accent-deep);
+  margin-bottom: 8px;
+}
+
+.eyebrow-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 1.5px solid var(--line);
+  flex-shrink: 0;
+}
+
+.hero-banner h1 {
+  margin: 0 0 10px;
+  font-size: clamp(26px, 3.4vw, 40px);
+  line-height: 1.2;
+  letter-spacing: -0.5px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.hero-banner h1 em {
+  font-style: normal;
+  color: var(--accent-deep);
+}
+
+.hero-lead {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink-soft);
+  max-width: 760px;
+}
+
+/* 主体容器与通用奶油卡片 */
+.geo-main {
+  padding: 28px 0 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.cream-card {
+  background: var(--paper);
+  border: 2.5px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 24px;
+}
+
+.section-head {
+  margin-bottom: 18px;
+}
+
+.section-head h2 {
+  margin: 0 0 6px;
+  font-size: clamp(21px, 2.4vw, 28px);
+  font-weight: 900;
+  line-height: 1.28;
+  color: var(--ink);
+}
+
+.section-head p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+/* 通用按钮 */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 20px;
+  border-radius: 14px;
+  border: 2.5px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 800;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+  text-align: center;
+}
+
+.btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 0 var(--line);
+}
+
+.btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 2px 0 var(--line);
+}
+
+.btn-gold {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+.btn-accent {
+  background: var(--accent-deep);
+  color: #fffdf7;
+}
+
+.btn-ink {
+  background: var(--ink);
+  color: #fffdf7;
+}
+
+/* FAQ 折叠问答 */
+.faq-list {
+  display: grid;
+  gap: 12px;
+}
+
+.faq-item {
+  background: var(--paper);
+  border: 2.5px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.faq-item summary {
+  list-style: none;
+  padding: 16px 20px;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-item summary::after {
+  content: '+';
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: var(--paper-warm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.faq-item[open] summary::after {
+  content: '−';
+  background: var(--gold);
+}
+
+.faq-body {
+  padding: 0 20px 18px;
+  font-size: 14px;
+  color: var(--ink-soft);
+  line-height: 1.72;
+}
+
+/* 底部桌面端自然承接领养区 */
+.adopt-banner {
+  background: linear-gradient(135deg, #fff5df 0%, #fffdf7 55%, #ffe9d6 100%);
+  border: 2.5px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 28px 30px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: center;
+}
+
+.adopt-banner h2 {
+  margin: 0 0 8px;
+  font-size: clamp(20px, 2.5vw, 28px);
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.adopt-banner p {
+  margin: 0 0 18px;
+  font-size: 14px;
+  color: var(--ink-soft);
+  max-width: 620px;
+}
+
+.adopt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.adopt-sub {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.adopt-sub a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--accent-deep);
+}
+
+.mobile-dl-link {
+  display: none;
+}
+
+.adopt-trio {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.adopt-trio img {
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 8px rgba(39, 32, 27, 0.16));
+}
+
+/* 相关主题内链 */
+.cluster-nav {
+  background: var(--paper-warm);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  padding: 16px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  font-size: 13px;
+}
+
+.cluster-nav strong {
+  color: var(--ink);
+  font-weight: 900;
+}
+
+.cluster-nav a {
+  color: var(--accent-deep);
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* 页脚 */
+.geo-footer {
+  border-top: 2.5px solid var(--line);
+  background: var(--paper);
+  padding: 24px 0 36px;
+}
+
+.geo-footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.geo-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.geo-footer-links a {
+  font-weight: 800;
+  color: var(--ink);
+}
+
+/* 底部轻提示 */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 16px);
+  max-width: min(90vw, 440px);
+  padding: 11px 18px;
+  border-radius: 14px;
+  border: 2px solid var(--line);
+  background: var(--ink);
+  color: #fffdf7;
+  font-size: 13px;
+  font-weight: 800;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 90;
+  text-align: center;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@media (max-width: 820px) {
+  .adopt-banner {
+    grid-template-columns: 1fr;
+    padding: 22px 20px;
+  }
+
+  .adopt-trio {
+    justify-content: center;
+  }
+}
+
+@media (max-width: 600px) {
+  .wrap {
+    width: min(93%, 1120px);
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    padding: 14px 0 12px;
+  }
+
+  .brand {
+    font-size: 18px;
+  }
+
+  .pill-link {
+    padding: 6px 11px;
+    font-size: 12px;
+  }
+
+  .hero-banner {
+    padding: 18px 16px;
+  }
+
+  .cream-card {
+    padding: 18px 16px;
+  }
+
+  .btn {
+    width: 100%;
+    padding: 0 16px;
+    font-size: 14px;
+  }
+
+  .adopt-actions {
+    flex-direction: column;
+  }
+
+  .adopt-desktop-btn {
+    display: none;
+  }
+
+  .adopt-mobile-primary {
+    order: -1;
+    background: var(--gold);
+    color: var(--ink);
+  }
+
+  .mobile-dl-link {
+    display: inline;
+  }
+
+  .adopt-trio img {
+    width: 66px;
+    height: 66px;
+  }
+}

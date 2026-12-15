@@ -107,6 +107,8 @@ function landingHtml(): Plugin {
           '/office-typing-cat/index.html',
           '/dual-cat-visit/index.html',
           '/breed-cats/index.html',
+          '/cat-age-sign/index.html',
+          '/cat-purr-sound/index.html',
         ]);
         if (!ctx.bundle || (!inlineRoutes.has(ctx.path) && !ctx.path.startsWith('/tools/'))) return html;
         return html.replace(/<link rel="stylesheet"[^>]+href="([^"]+)"[^>]*>/g, (tag, href) => {
@@ -142,6 +144,8 @@ export default defineConfig({
         seoOffice: path.resolve(__dirname, 'momoyu-web/office-typing-cat/index.html'),
         seoDual: path.resolve(__dirname, 'momoyu-web/dual-cat-visit/index.html'),
         seoBreed: path.resolve(__dirname, 'momoyu-web/breed-cats/index.html'),
+        catAgeSign: path.resolve(__dirname, 'momoyu-web/cat-age-sign/index.html'),
+        catPurrSound: path.resolve(__dirname, 'momoyu-web/cat-purr-sound/index.html'),
         play: path.resolve(__dirname, 'momoyu-web/play/index.html'),
         previewAstra: path.resolve(__dirname, 'momoyu-web/preview/astra/index.html'),
         tools: path.resolve(__dirname, 'momoyu-web/tools/index.html'),

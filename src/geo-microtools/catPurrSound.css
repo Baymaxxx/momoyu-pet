@@ -1,0 +1,570 @@
+@import './shared.css';
+
+/* 居中海边暖光呼噜舞台 */
+.purr-stage-card {
+  background: var(--paper);
+  border: 2.5px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.purr-stage {
+  position: relative;
+  isolation: isolate;
+  padding: 20px 24px 22px;
+  background: linear-gradient(180deg, #fff5df 0%, #fffdf7 68%, #faf2e3 100%);
+  border-bottom: 2.5px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  --breath-sec: 4.2s;
+}
+
+.stage-status-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 2px solid var(--line);
+  background: var(--paper);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line);
+  background: #c7b8a8;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.purr-stage.is-playing .status-dot {
+  background: var(--accent);
+  animation: dotPulse var(--breath-sec) ease-in-out infinite;
+}
+
+.freq-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 2px solid var(--line);
+  background: var(--paper-warm);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--accent-deep);
+}
+
+/* 居中呼吸态完整三猫立绘舞台 */
+.cat-halo-wrap {
+  position: relative;
+  width: min(290px, 72vw);
+  height: min(236px, 60vw);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+}
+
+.cat-shadow-pad {
+  position: absolute;
+  bottom: 10px;
+  width: 168px;
+  height: 28px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(130, 82, 46, 0.28) 0%,
+    rgba(196, 134, 78, 0.14) 55%,
+    rgba(196, 134, 78, 0) 76%
+  );
+  z-index: 1;
+  pointer-events: none;
+  transition: transform 0.35s ease, opacity 0.35s ease;
+}
+
+.purr-stage.is-playing .cat-shadow-pad {
+  animation: padBreath var(--breath-sec) ease-in-out infinite;
+}
+
+.purr-wave-arc {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-top: 2px solid rgba(228, 104, 53, 0.55);
+  border-right: 2px solid rgba(228, 104, 53, 0.55);
+  border-radius: 0 18px 0 0;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.purr-wave-arc-1 {
+  top: 42px;
+  right: 28px;
+  transform: rotate(12deg);
+}
+
+.purr-wave-arc-2 {
+  top: 64px;
+  left: 26px;
+  transform: rotate(-102deg);
+}
+
+.purr-stage.is-playing .purr-wave-arc-1 {
+  animation: arcFloatA var(--breath-sec) ease-in-out infinite;
+}
+
+.purr-stage.is-playing .purr-wave-arc-2 {
+  animation: arcFloatB var(--breath-sec) ease-in-out infinite;
+}
+
+.warm-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid rgba(228, 104, 53, 0.24);
+  background: radial-gradient(circle, rgba(255, 224, 152, 0.42) 0%, rgba(255, 224, 152, 0) 72%);
+  pointer-events: none;
+  transition: transform 0.35s ease, opacity 0.35s ease;
+}
+
+.warm-ring-1 {
+  width: 210px;
+  height: 210px;
+  opacity: 0.72;
+}
+
+.warm-ring-2 {
+  width: 268px;
+  height: 268px;
+  opacity: 0.42;
+}
+
+.purr-stage.is-playing .warm-ring-1 {
+  animation: ringBreath var(--breath-sec) ease-in-out infinite;
+}
+
+.purr-stage.is-playing .warm-ring-2 {
+  animation: ringBreathOuter var(--breath-sec) ease-in-out infinite;
+}
+
+.stage-cat-img {
+  position: relative;
+  z-index: 2;
+  width: min(220px, 56vw);
+  height: min(220px, 56vw);
+  object-fit: contain;
+  filter: drop-shadow(0 12px 16px rgba(39, 32, 27, 0.16));
+  transform-origin: center bottom;
+  transition: opacity 0.22s ease, transform 0.28s ease;
+}
+
+.purr-stage.is-playing .stage-cat-img {
+  animation: catBreath var(--breath-sec) ease-in-out infinite;
+}
+
+.stage-cat-img.switching {
+  opacity: 0.35;
+  transform: scale(0.95);
+}
+
+.stage-cat-title {
+  margin: 0;
+  font-size: clamp(22px, 2.6vw, 28px);
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.stage-cat-desc {
+  margin: 0;
+  max-width: 560px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+/* 主播放控制按钮 */
+.play-main-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.play-btn {
+  min-width: 220px;
+  min-height: 54px;
+  padding: 0 28px;
+  border-radius: 999px;
+  border: 2.5px solid var(--line);
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 900;
+  box-shadow: var(--shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.16s ease;
+}
+
+.play-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 7px 0 var(--line);
+}
+
+.play-btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 2px 0 var(--line);
+}
+
+.play-btn.is-playing {
+  background: var(--ink);
+  color: #fffdf7;
+}
+
+.play-icon {
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 下方控制区 */
+.purr-controls {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.ctrl-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.ctrl-label {
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.ctrl-note {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-mute);
+}
+
+/* 三猫音色切换卡片 */
+.voice-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.voice-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 2.5px solid var(--line);
+  background: var(--paper);
+  box-shadow: var(--shadow-sm);
+  text-align: left;
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+.voice-card:hover {
+  transform: translateY(-2px);
+}
+
+.voice-card.active {
+  background: var(--paper-warm);
+  border-color: var(--accent-deep);
+  box-shadow: 0 3px 0 var(--accent-deep);
+}
+
+.voice-card img {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.voice-card-body {
+  min-width: 0;
+}
+
+.voice-card-body strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.voice-card-body span {
+  display: block;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--accent-deep);
+  margin-top: 2px;
+}
+
+.voice-card-body small {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-soft);
+  margin-top: 2px;
+}
+
+/* 音量 + 海风远浪 + 定时关闭网格 */
+.mixer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.mixer-box {
+  background: var(--paper-warm);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.volume-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.volume-slider {
+  flex: 1;
+  accent-color: var(--accent-deep);
+  height: 8px;
+  cursor: pointer;
+}
+
+.volume-val {
+  min-width: 46px;
+  text-align: right;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.ocean-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 2px solid var(--line);
+  background: var(--paper);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.toggle-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--line);
+  background: var(--bg);
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--ink-soft);
+  flex-shrink: 0;
+}
+
+.ocean-toggle[aria-pressed='true'] .toggle-pill {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+.timer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.timer-btn {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 2px solid var(--line);
+  background: var(--paper);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.timer-btn.active {
+  background: var(--ink);
+  color: #fffdf7;
+}
+
+.countdown-box {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--accent-deep);
+}
+
+/* 科普三卡 */
+.science-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.science-card {
+  background: var(--paper-warm);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.science-card h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.science-card p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+@keyframes catBreath {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  48% {
+    transform: translateY(-4px) scale(1.032, 1.024);
+  }
+}
+
+@keyframes ringBreath {
+  0%,
+  100% {
+    transform: scale(0.95);
+    opacity: 0.52;
+  }
+  48% {
+    transform: scale(1.08);
+    opacity: 0.88;
+  }
+}
+
+@keyframes ringBreathOuter {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.22;
+  }
+  48% {
+    transform: scale(1.13);
+    opacity: 0.56;
+  }
+}
+
+@keyframes dotPulse {
+  0%,
+  100% {
+    transform: scale(0.9);
+  }
+  50% {
+    transform: scale(1.25);
+  }
+}
+
+@keyframes padBreath {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.9;
+  }
+  48% {
+    transform: scaleX(1.08);
+    opacity: 0.72;
+  }
+}
+
+@keyframes arcFloatA {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(0, 6px) rotate(12deg) scale(0.86);
+  }
+  45% {
+    opacity: 0.78;
+    transform: translate(6px, -4px) rotate(12deg) scale(1.06);
+  }
+}
+
+@keyframes arcFloatB {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(0, 6px) rotate(-102deg) scale(0.86);
+  }
+  55% {
+    opacity: 0.68;
+    transform: translate(-6px, -5px) rotate(-102deg) scale(1.06);
+  }
+}
+
+@media (max-width: 860px) {
+  .voice-grid,
+  .mixer-grid,
+  .science-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .purr-stage {
+    padding: 20px 16px 22px;
+  }
+
+  .purr-controls {
+    padding: 18px 16px;
+  }
+
+  .play-btn {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .voice-card img {
+    width: 58px;
+    height: 58px;
+  }
+}

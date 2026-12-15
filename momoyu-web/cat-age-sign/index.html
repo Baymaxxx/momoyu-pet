@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#faf6ef" />
+    <meta
+      name="description"
+      content="猫咪1岁等于人类多少岁？输入猫咪月龄或岁数，即时科学换算对应人类年龄与成长阶段，选黑米（小黑）、花卷（三花）或奶盖（布偶）一键生成 3:4 摸摸鱼海边拍立得性格签。"
+    />
+    <meta
+      name="keywords"
+      content="猫咪年龄换算,猫年龄对应人类年龄,猫咪1岁等于人类多少岁,幼猫月龄换算,猫咪性格签,拍立得猫签,摸摸鱼Momoyu"
+    />
+    <link rel="canonical" href="https://momoyu.dianmm.site/cat-age-sign/" />
+    <meta itemprop="name" content="猫咪年龄换算与海边性格签 · 摸摸鱼 Momoyu" />
+    <meta
+      itemprop="description"
+      content="输入小猫月龄或岁数，科学换算对应人类年龄，选黑米、花卷或奶盖实时生成 3:4 摸摸鱼海边拍立得性格签。"
+    />
+    <meta itemprop="image" content="https://momoyu.dianmm.site/og-cat-desk.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:site_name" content="摸摸鱼 Momoyu" />
+    <meta property="og:url" content="https://momoyu.dianmm.site/cat-age-sign/" />
+    <meta property="og:title" content="猫咪年龄换算与海边性格签 · 摸摸鱼 Momoyu" />
+    <meta
+      property="og:description"
+      content="支持 1–240 个月幼猫与成年猫科学换算人类年龄，选性格标签并实时生成 3:4 海边拍立得性格签保存晒图。"
+    />
+    <meta property="og:image" content="https://momoyu.dianmm.site/og-cat-desk.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="摸摸鱼 Momoyu 猫咪年龄换算与海边拍立得性格签" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="猫咪年龄换算与海边性格签 · 摸摸鱼 Momoyu" />
+    <meta
+      name="twitter:description"
+      content="科学换算猫咪对应人类年龄，一键生成黑米、花卷、奶盖海边拍立得性格签。"
+    />
+    <meta name="twitter:image" content="https://momoyu.dianmm.site/og-cat-desk.png" />
+    <title>猫咪年龄换算与海边性格签 · 摸摸鱼 Momoyu</title>
+    <link rel="icon" href="../../src/landing-v2/thumb/ragdoll.webp" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "摸摸鱼猫咪年龄换算与海边性格签",
+            "alternateName": ["猫咪年龄计算器", "猫咪对应人类年龄换算", "摸摸鱼海边拍立得猫签"],
+            "applicationCategory": "LifestyleApplication",
+            "operatingSystem": "Web, macOS, Windows",
+            "url": "https://momoyu.dianmm.site/cat-age-sign/",
+            "image": "https://momoyu.dianmm.site/og-cat-desk.png",
+            "description": "面向爱猫人的纯前端猫咪年龄换算与海边拍立得性格签生成页。支持 1–240 个月幼猫与成年猫科学换算人类年龄，内置黑米（小黑）、花卷（三花）、奶盖（布偶）三只主角猫与 3:4 高清拍立得性格签导出。",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "CNY"
+            },
+            "featureList": [
+              "支持 1–240 个月龄滑块与岁+月双模式切换",
+              "依据猫科发育阶段科学换算人类对应年龄与阶段称号",
+              "可选黑米（小黑）、花卷（三花）、奶盖（布偶）陪伴主角猫",
+              "本地即刻生成 3:4 高清摸摸鱼海边拍立得性格签并一键保存"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "猫咪1岁等于人类多少岁？为什么不是简单乘以7？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "猫咪前两年的发育速度远远快于人类，并不是简单乘以 7。按照国际猫科医学会（AAHA）常用标准：猫咪满 1 岁约等于人类 15 岁，满 2 岁约等于人类 24 岁；从 2 岁之后步入稳定成年期，每多 1 岁大约相当于人类增加 4 岁。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "不到1岁的幼猫按月龄怎么换算人类年龄？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "幼猫每个月的变化都很大：1 个月大的奶猫约等于人类 1 岁，3 个月约等于 4 岁，6 个月约等于 10 岁，9 个月约等于 12 至 13 岁，满 12 个月即相当于人类 15 岁的少年期。你可以直接拖动页面中的月龄滑块查看精确对应。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "生成的 3:4 海边拍立得性格签怎么保存和分享？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "填好猫咪昵称、年龄与 1 至 3 个性格标签后，右侧拍立得会实时绘制完成。点击「保存拍立得晒图」即可在本地导出 900×1200 高清 PNG 图片，不上传任何照片或隐私，适合直接发朋友圈、小红书或群聊晒猫。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "除了测年龄，还能在电脑桌角养一只会呼噜的小猫吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "可以。摸摸鱼 Momoyu 是一款免费无广告、安静不打扰的电脑桌面小猫，支持 macOS 与 Windows。安装后就能把黑米（小黑）、花卷（三花）或奶盖（布偶）请到屏幕角落，敲键盘时同步拍爪，累了摸摸猫头就会温柔呼噜。"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+    <script type="module" src="../../src/geo-microtools/catAgeSign.ts"></script>
+  </head>
+  <body>
+    <section class="geo-hero">
+      <canvas id="geoCoast" class="coast-bg" aria-hidden="true"></canvas>
+      <div class="wrap">
+        <header class="topbar">
+          <a class="brand" href="../?src=geo_catage">
+            <img class="brand-mark" data-cat-art="ragdoll" alt="摸摸鱼 Momoyu" />
+            摸摸鱼 <span>Momoyu</span>
+          </a>
+          <nav class="top-nav" aria-label="主导航">
+            <a class="pill-link" href="../?src=geo_catage">官网首页</a>
+            <a class="pill-link" href="../cat-purr-sound/?src=geo_catage">呼噜白噪音</a>
+            <a class="pill-link" href="../cat/?src=geo_catage">领养猫证</a>
+            <a class="pill-link primary" href="#adopt">领养桌面小猫</a>
+          </nav>
+        </header>
+
+        <div class="hero-banner">
+          <div class="eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            爱猫人的海边小仪式 · 科学换算 · 本地实时出图
+          </div>
+          <h1>猫咪年龄换算与<em>海边性格签</em></h1>
+          <p class="hero-lead">
+            想知道家里的小毛团现在相当于人类几岁？拖动月龄或输入岁数，挑一只主角小猫和专属性格标签，实时生成一张 3:4 摸摸鱼海边拍立得性格签保存留念。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <main class="wrap geo-main">
+      <section class="age-workspace" aria-label="猫咪年龄换算与拍立得定制">
+        <div class="cream-card panel-stack">
+          <div class="result-summary" aria-live="polite">
+            <div class="result-age-badge">
+              <span>对应人类年龄</span>
+              <strong id="humanAgeNum">约 20 岁</strong>
+            </div>
+            <div class="result-meta">
+              <span id="stagePeriod" class="result-stage-pill">青春轻熟期</span>
+              <h2 id="stageTitle">小泡芙 · 初长成元气大猫</h2>
+              <p id="stageDesc">1 岁 6 个月的小猫，相当于人类约 20 岁。</p>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <div class="field-head">
+              <span class="field-label">1. 设定猫咪年龄</span>
+              <div class="mode-tabs" role="group" aria-label="年龄输入方式切换">
+                <button id="modeMonthsBtn" class="mode-tab active" type="button" aria-pressed="true">按月龄滑块</button>
+                <button id="modeYmBtn" class="mode-tab" type="button" aria-pressed="false">按岁 + 月</button>
+              </div>
+            </div>
+
+            <div id="monthsPanel" class="slider-box">
+              <div class="slider-top">
+                <span id="monthsValueText" class="slider-val">18 个月（1 岁 6 个月）</span>
+                <div class="stepper-row">
+                  <button class="mini-btn" type="button" data-age-preset="3">3个月</button>
+                  <button class="mini-btn" type="button" data-age-preset="12">1岁</button>
+                  <button class="mini-btn" type="button" data-age-preset="36">3岁</button>
+                  <button class="mini-btn" type="button" data-age-preset="96">8岁</button>
+                </div>
+              </div>
+              <input
+                id="monthsSlider"
+                class="range-input"
+                type="range"
+                min="1"
+                max="240"
+                step="1"
+                value="18"
+                aria-label="拖动选择猫咪月龄（1到240个月）"
+              />
+              <div class="range-scale">
+                <span>1个月</span>
+                <span>5岁</span>
+                <span>10岁</span>
+                <span>15岁</span>
+                <span>20岁</span>
+              </div>
+            </div>
+
+            <div id="ymPanel" class="ym-grid hidden">
+              <div class="ym-card">
+                <label for="yearsInput">整岁（0–20 岁）</label>
+                <input id="yearsInput" type="number" min="0" max="20" value="1" inputmode="numeric" />
+              </div>
+              <div class="ym-card">
+                <label for="remMonthsInput">零头月数（0–11 个月）</label>
+                <input id="remMonthsInput" type="number" min="0" max="11" value="6" inputmode="numeric" />
+              </div>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <div class="field-head">
+              <label for="catNameInput">2. 给小猫写个昵称</label>
+              <span class="field-note">最多 8 字，可点下方快捷填入</span>
+            </div>
+            <input
+              id="catNameInput"
+              class="text-input"
+              type="text"
+              maxlength="8"
+              autocomplete="off"
+              placeholder="例如：小泡芙"
+            />
+            <div id="quickNameRow" class="chip-row" aria-label="快捷猫咪昵称"></div>
+          </div>
+
+          <div class="field-group">
+            <div class="field-head">
+              <span class="field-label">3. 选择海边陪伴主角猫</span>
+              <span class="field-note">真实完整三猫立绘入镜</span>
+            </div>
+            <div id="catPicker" class="cat-picker" role="group" aria-label="选择陪伴主角猫"></div>
+          </div>
+
+          <div class="field-group">
+            <div class="field-head">
+              <span class="field-label">4. 挑几个像它的性格关键词</span>
+              <span id="tagCountHint" class="field-note">已选 2 / 3 个</span>
+            </div>
+            <div id="tagPicker" class="chip-row" role="group" aria-label="多选性格关键词"></div>
+          </div>
+        </div>
+
+        <aside class="cream-card polaroid-panel" aria-label="实时拍立得性格签预览">
+          <div class="polaroid-head">
+            <h2>3:4 海边拍立得实时预览</h2>
+            <button id="shuffleBlessingBtn" class="mini-btn" type="button">换一句海边签语</button>
+          </div>
+          <div class="polaroid-frame">
+            <canvas
+              id="polaroidCanvas"
+              class="polaroid-canvas"
+              width="900"
+              height="1200"
+              aria-label="摸摸鱼海边拍立得性格签预览画布"
+            ></canvas>
+          </div>
+          <div class="polaroid-actions">
+            <button id="downloadPolaroidBtn" class="btn btn-gold" type="button">
+              保存拍立得晒图
+            </button>
+            <p class="polaroid-hint">本地即刻生成，不上传任何隐私，900×1200 高清适合发群或晒小红书。</p>
+          </div>
+        </aside>
+      </section>
+
+      <section class="cream-card" aria-labelledby="age-chart-title">
+        <div class="section-head">
+          <h2 id="age-chart-title">猫咪年龄与人类年龄对照速查表</h2>
+          <p>依据国际猫科医学会（AAHA）常见换算阶梯整理，前两年成长最快，两岁后稳步陪伴。</p>
+        </div>
+        <div class="age-table-wrap">
+          <table class="age-table">
+            <thead>
+              <tr>
+                <th>猫咪实际年龄</th>
+                <th>对应人类年龄</th>
+                <th>成长阶段</th>
+                <th>日常陪伴小特点</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>1 个月 – 3 个月</td>
+                <td>约 1 – 4 岁</td>
+                <td>幼猫探索期</td>
+                <td>奶声奶气、好奇满格，最爱钻纸箱和踩奶</td>
+              </tr>
+              <tr>
+                <td>6 个月 – 1 岁</td>
+                <td>约 10 – 15 岁</td>
+                <td>活力成长期</td>
+                <td>半夜跑酷小马达，黏人又充满探索欲</td>
+              </tr>
+              <tr>
+                <td>2 岁</td>
+                <td>约 24 岁</td>
+                <td>青春轻熟期</td>
+                <td>身形舒展、性格稳定，开始懂你的喜怒哀乐</td>
+              </tr>
+              <tr>
+                <td>3 岁 – 6 岁</td>
+                <td>约 28 – 40 岁</td>
+                <td>黄金盛年期</td>
+                <td>稳重贴心的陪伴官，最爱蹲在窗台或桌角晒太阳</td>
+              </tr>
+              <tr>
+                <td>7 岁 – 10 岁</td>
+                <td>约 44 – 56 岁</td>
+                <td>从容熟龄期</td>
+                <td>温柔沉静的老友，呼噜声低沉治愈、偏爱安静贴贴</td>
+              </tr>
+              <tr>
+                <td>12 岁 – 18 岁</td>
+                <td>约 64 – 88 岁</td>
+                <td>长辈珍宝期</td>
+                <td>慢悠悠晒太阳大师，喜欢暖和角落与轻柔抚摸</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="age-faq-title">
+        <div class="section-head">
+          <h2 id="age-faq-title">关于猫咪年龄换算与拍立得签的常见问题</h2>
+          <p>铲屎官最常问的几件小事，都在这里慢慢讲给你听。</p>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>猫咪 1 岁等于人类多少岁？为什么不是简单乘以 7？</summary>
+            <div class="faq-body">
+              猫咪前两年的发育速度远快于人类，不是简单乘以 7。按国际猫科医学会（AAHA）共识，满 1 岁约等于人类 15 岁，满 2 岁约等于人类 24 岁；2 岁之后进入稳定成年期，每多 1 岁约相当于人类增加 4 岁。
+            </div>
+          </details>
+          <details class="faq-item">
+            <summary>不到 1 岁的幼猫按月龄怎么换算人类年龄？</summary>
+            <div class="faq-body">
+              幼猫每个月成长都很快：1 个月约等于人类 1 岁，3 个月约等于 4 岁，6 个月约等于 10 岁，满 12 个月就是 15 岁的元气少年喵。直接拖动上方月龄滑块，就能实时看到对应岁数与阶段称号。
+            </div>
+          </details>
+          <details class="faq-item">
+            <summary>拍立得性格签是怎么保存的？会上传我的信息吗？</summary>
+            <div class="faq-body">
+              所有换算与 900×1200 高清拍立得排版都在你的设备本地即刻完成，不会上传任何文字或图片。点击「保存拍立得晒图」即可保存高清图片，直接发给朋友或晒图都很清晰。
+            </div>
+          </details>
+          <details class="faq-item">
+            <summary>平时在电脑前想念小猫，能把黑米、花卷、奶盖养在桌角吗？</summary>
+            <div class="faq-body">
+              当然可以。摸摸鱼 Momoyu 是免费无广告、安静不打扰的桌面小猫，支持 macOS 与 Windows。安装后黑米（小黑）、花卷（三花）、奶盖（布偶）都能免费切换，平时安静趴在屏幕角落，摸摸猫头就会呼噜回应你。
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="adopt" class="adopt-banner" aria-labelledby="adopt-title">
+        <div>
+          <h2 id="adopt-title">把这份海边陪伴，请回你的电脑桌角</h2>
+          <p>
+            写完性格签还意犹未尽？摸摸鱼 Momoyu 让黑米（小黑）、花卷（三花）、奶盖（布偶）住进你的 Mac 或 Windows 桌角——你敲键盘它跟着轻轻拍爪，累了摸摸头就呼噜安慰你，免费无广告、安静不打扰。
+          </p>
+          <div class="adopt-actions">
+            <a
+              class="btn btn-gold adopt-desktop-btn"
+              href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.5_macos.dmg"
+              data-download-placement="geo_catage_bottom_dmg"
+            >
+              下载 macOS 版
+            </a>
+            <a
+              class="btn adopt-desktop-btn"
+              href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.5_windows_x64.zip"
+              data-download-placement="geo_catage_bottom_win_zip"
+            >
+              下载 Windows 版
+            </a>
+            <a class="btn" href="../?src=geo_catage">去官网首页在线撸猫</a>
+            <button id="copyDesktopBtn" class="btn adopt-mobile-primary" type="button">手机复制链接发给电脑</button>
+          </div>
+          <div class="adopt-sub">
+            <span>当前版本 v0.6.5 · Apple 官方公证 · 免费无广告</span>
+            <a
+              class="mobile-dl-link"
+              href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.5_macos.dmg"
+              data-download-placement="geo_catage_mobile_dmg"
+            >
+              macOS 版下载
+            </a>
+            <a
+              class="mobile-dl-link"
+              href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.5_windows_x64.zip"
+              data-download-placement="geo_catage_mobile_win_zip"
+            >
+              Windows 版下载
+            </a>
+            <a
+              href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.5_x64-setup.exe"
+              data-download-placement="geo_catage_bottom_win_exe"
+            >
+              Windows 直装版
+            </a>
+            <a href="../cat-purr-sound/?src=geo_catage">去听三猫呼噜白噪音</a>
+          </div>
+        </div>
+        <div class="adopt-trio" aria-hidden="true">
+          <img data-cat-art="black" alt="" />
+          <img data-cat-art="calico" alt="" />
+          <img data-cat-art="ragdoll" alt="" />
+        </div>
+      </section>
+
+      <nav class="cluster-nav" aria-label="更多纯爱猫小角落">
+        <strong>更多爱猫小角落：</strong>
+        <a href="../cat-purr-sound/?src=geo_catage">电脑桌面呼噜白噪音试听器</a>
+        <a href="../cat/?src=geo_catage">领养专属海边养猫证</a>
+        <a href="../breed-cats/?src=geo_catage">黑米 · 花卷 · 奶盖三猫图鉴</a>
+        <a href="../mac-desktop-cat/?src=geo_catage">Mac 桌面养猫</a>
+        <a href="../?src=geo_catage">摸摸鱼官网首页</a>
+      </nav>
+    </main>
+
+    <footer class="geo-footer">
+      <div class="wrap geo-footer-inner">
+        <b>摸摸鱼 Momoyu · 陪你安静待在桌角的海边小猫</b>
+        <div class="geo-footer-links">
+          <a href="../?src=geo_catage">官网首页</a>
+          <a href="../cat-purr-sound/?src=geo_catage">呼噜白噪音</a>
+          <a href="../cat/?src=geo_catage">养猫证</a>
+          <a href="../privacy/">隐私政策</a>
+        </div>
+      </div>
+    </footer>
+
+    <div id="geoToast" class="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
