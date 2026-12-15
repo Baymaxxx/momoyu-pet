@@ -89,6 +89,21 @@ function renderExpiryBanner(cfg: CommunityConfig): void {
     box.classList.add('hidden');
     return;
   }
+  if (cfg.isFull) {
+    box.className = 'alert-banner warn-48';
+    box.innerHTML = `
+      <span>当前群已标为满 200 人，访客正通过猫管家兜底进群，换新群码后请取消满员勾选。</span>
+      <button type="button" class="btn-primary" id="btnBannerClearFull" style="min-height:36px;padding:6px 12px;font-size:12.5px;">取消满员勾选</button>
+    `;
+    const clearBtn = document.getElementById('btnBannerClearFull');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        el<HTMLInputElement>('cfgIsFull').checked = false;
+        void saveConfigFromForm({ isFull: false });
+      });
+    }
+    return;
+  }
   if (!cfg.expiresAt) {
     box.className = 'alert-banner ok-live';
     box.innerHTML = `<span>当前未设置到期倒计时（配置群码与有效期后会自动在 48h / 12h 前提醒换码）</span>`;

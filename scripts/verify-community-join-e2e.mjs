@@ -508,8 +508,19 @@ async function main() {
 
       await cpPage.goto(`${appSrv.url}/menu.html`, { waitUntil: 'networkidle' });
       await cpPage.waitForSelector('#btn-friends-community-entry');
+      assert.equal(await cpPage.locator('#btn-friends-community-entry').count(), 1, 'Exactly one nudge button on Friends tab');
       await assertCleanViewport(cpPage, 'companion-friends');
       await snap(cpPage, '17-companion-friends-nudge.png', { fullPage: false });
+
+      // Verify zero duplicate nudge buttons on Toolbox & Cats tabs (R1 P0 regression guard)
+      await cpPage.click('#tab-btn-toolbox');
+      await cpPage.waitForTimeout(120);
+      assert.equal(await cpPage.locator('#btn-friends-community-entry').count(), 0, 'Toolbox tab must have zero community nudge buttons');
+      await cpPage.click('#tab-btn-cats');
+      await cpPage.waitForTimeout(120);
+      assert.equal(await cpPage.locator('#btn-friends-community-entry').count(), 0, 'Cats tab must have zero community nudge buttons');
+      await cpPage.click('#tab-btn-friends');
+      await cpPage.waitForSelector('#btn-friends-community-entry');
 
       // Entry A -> Slide-up sheet (Live QR)
       await cpPage.click('#btn-friends-community-entry');
@@ -565,9 +576,11 @@ async function main() {
       await cpPage.close();
     }
 
-    // ===== 9. Verify Admin Inbox received both web & desktop wishes with XSS escaped =====
+    // ===== 9. Verify Admin Inbox received both web & desktop wishes with XSS escaped & full-group banner =====
     await adminPage.reload({ waitUntil: 'networkidle' });
     await adminPage.waitForSelector('#inboxList .wish-item');
+    await adminPage.waitForSelector('#expiryBanner.warn-48');
+    assert.match(await adminPage.locator('#expiryBanner').innerText(), /满 200 人/);
     const xssTriggered = await adminPage.evaluate(() => Boolean(window.__xss));
     assert.equal(xssTriggered, false, 'XSS payload must NEVER execute in admin inbox');
     const inboxText = await adminPage.locator('#inboxList').innerText();

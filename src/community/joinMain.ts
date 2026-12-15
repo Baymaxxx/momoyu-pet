@@ -414,6 +414,10 @@ function initAntiZoomGuard(): void {
   document.addEventListener(
     'touchend',
     (e) => {
+      if (e.target instanceof Element && e.target.closest('button,input,textarea,a,label')) {
+        lastTouchEnd = 0;
+        return;
+      }
       const now = Date.now();
       if (now - lastTouchEnd <= 300) {
         e.preventDefault();

@@ -29,14 +29,21 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-html,
-body {
+html {
   margin: 0;
   padding: 0;
   min-height: 100%;
+  background: var(--paper);
+}
+
+body {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
   color: var(--ink);
-  background: radial-gradient(circle at 14% 10%, #fffaf2 0%, #faf6ef 50%, #f0e6d6 100%);
+  background: var(--paper);
   -webkit-font-smoothing: antialiased;
   touch-action: manipulation;
   overflow-x: clip;
@@ -44,11 +51,13 @@ body {
 
 body::before {
   content: "";
-  position: fixed;
+  position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: radial-gradient(rgba(114, 86, 56, 0.055) 1px, transparent 1px);
-  background-size: 22px 22px;
+  background-image:
+    radial-gradient(rgba(114, 86, 56, 0.055) 1px, transparent 1px),
+    radial-gradient(circle at 14% 10%, #fffaf2 0%, #faf6ef 52%, #f0e6d6 100%);
+  background-size: 22px 22px, 100% 100%;
   z-index: 0;
 }
 

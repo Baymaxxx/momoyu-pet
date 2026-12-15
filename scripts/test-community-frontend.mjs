@@ -127,10 +127,22 @@ test('join-admin page enforces noindex,nofollow and zero forbidden branding/colo
   }
 });
 
-test('companion panel keeps both community entry points cleanly wired', () => {
+test('companion panel keeps exactly two community entry points (friends hub & settings) with zero dead duplicates', () => {
   const companion = fs.readFileSync(path.join(repoRoot, 'src/companionMain.ts'), 'utf8');
-  assert.ok(companion.includes('id="btn-friends-community-entry"'));
-  assert.ok(companion.includes('id="btn-settings-community-entry"'));
+  const friendsBtnMatches = companion.match(/id="btn-friends-community-entry"/g) || [];
+  const settingsBtnMatches = companion.match(/id="btn-settings-community-entry"/g) || [];
+  const nudgeClassMatches = companion.match(/class="cp-community-nudge"/g) || [];
+  assert.equal(friendsBtnMatches.length, 1, 'btn-friends-community-entry must appear exactly once (in renderFriendsHub)');
+  assert.equal(settingsBtnMatches.length, 1, 'btn-settings-community-entry must appear exactly once (in renderSettingsView)');
+  assert.equal(nudgeClassMatches.length, 1, 'cp-community-nudge must appear exactly once');
   assert.ok(companion.includes("communitySheet.open('join')"));
   assert.ok(companion.includes("communitySheet.open('wish')"));
+
+  // Verify R1 P1 fixes stay intact
+  const joinHtml = fs.readFileSync(path.join(repoRoot, 'momoyu-web/join/index.html'), 'utf8');
+  assert.ok(joinHtml.includes('placeholder="微信号或邮箱，不填也能直接投"'));
+  const joinMain = fs.readFileSync(path.join(repoRoot, 'src/community/joinMain.ts'), 'utf8');
+  assert.ok(joinMain.includes("target.closest('button,input,textarea,a,label')"));
+  const adminMain = fs.readFileSync(path.join(repoRoot, 'src/community/adminMain.ts'), 'utf8');
+  assert.ok(adminMain.includes('if (cfg.isFull)'));
 });

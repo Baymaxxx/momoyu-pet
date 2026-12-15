@@ -677,15 +677,6 @@ function renderWeeklyFoldBar(autostartVisible = false): void {
         <button type="button" class="cp-link-btn" id="btn-wf-collapse">收起</button>
       </div>
     </div>
-
-    <button type="button" class="cp-community-nudge" id="btn-friends-community-entry">
-      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
-      <span class="cp-community-nudge-copy">
-        <strong>身边没人养猫？来猫友群领一个搭子</strong>
-        <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
-      </span>
-      <span class="cp-enter-pill">进群 ›</span>
-    </button>
   `;
 
   document.getElementById('btn-wf-collapse')?.addEventListener('click', () => {
@@ -1919,15 +1910,6 @@ function renderFriendRoom(): void {
         <button type="submit" class="cp-send-btn">发送</button>
       </form>
     </div>
-
-    <button type="button" class="cp-community-nudge" id="btn-friends-community-entry">
-      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
-      <span class="cp-community-nudge-copy">
-        <strong>身边没人养猫？来猫友群领一个搭子</strong>
-        <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
-      </span>
-      <span class="cp-enter-pill">进群 ›</span>
-    </button>
   `;
 
   document.getElementById('btn-room-back')?.addEventListener('click', () => {
@@ -2301,15 +2283,6 @@ function renderStampBook(): void {
         })
         .join('')}
     </div>
-
-    <button type="button" class="cp-community-nudge" id="btn-friends-community-entry">
-      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
-      <span class="cp-community-nudge-copy">
-        <strong>身边没人养猫？来猫友群领一个搭子</strong>
-        <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
-      </span>
-      <span class="cp-enter-pill">进群 ›</span>
-    </button>
   `;
 
   document.getElementById('btn-stamps-back')?.addEventListener('click', () => {
@@ -2715,15 +2688,6 @@ function renderCatsGallery(): void {
         </span>
       </button>
     </div>
-
-    <button type="button" class="cp-community-nudge" id="btn-friends-community-entry">
-      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
-      <span class="cp-community-nudge-copy">
-        <strong>身边没人养猫？来猫友群领一个搭子</strong>
-        <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
-      </span>
-      <span class="cp-enter-pill">进群 ›</span>
-    </button>
   `;
 
   // Wire Profile Card events
@@ -2958,15 +2922,6 @@ function renderAddFriendView(): void {
         <button type="button" class="cp-link-btn" id="btn-copy-my-id">复制我的 ID</button>
       </div>
     </div>
-
-    <button type="button" class="cp-community-nudge" id="btn-friends-community-entry">
-      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
-      <span class="cp-community-nudge-copy">
-        <strong>身边没人养猫？来猫友群领一个搭子</strong>
-        <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
-      </span>
-      <span class="cp-enter-pill">进群 ›</span>
-    </button>
   `;
 
   document.getElementById('btn-add-back')?.addEventListener('click', () => {
@@ -3905,15 +3860,6 @@ function renderToolboxView(): void {
     <div id="cp-tb-list-host" class="cp-tb-list-host">
       ${buildToolboxListHtml()}
     </div>
-
-    <button type="button" class="cp-community-nudge" id="btn-friends-community-entry">
-      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
-      <span class="cp-community-nudge-copy">
-        <strong>身边没人养猫？来猫友群领一个搭子</strong>
-        <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
-      </span>
-      <span class="cp-enter-pill">进群 ›</span>
-    </button>
   `;
 
   document.getElementById('btn-tb-arrange')?.addEventListener('click', () => {
