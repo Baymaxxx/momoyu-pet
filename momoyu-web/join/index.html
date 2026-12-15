@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#faf6ef" />
+    <meta
+      name="description"
+      content="加入摸摸鱼桌角养猫搭子群，和同样爱猫的工位搭子互牵解锁降噪耳机、投票下周免费新帽子，或通过私密小猫许愿箱给猫管家投递小纸条。"
+    />
+    <link rel="canonical" href="https://momoyu.dianmm.site/join/" />
+    <title>桌角养猫搭子群 &amp; 小猫许愿箱 · 摸摸鱼 Momoyu</title>
+    <link rel="icon" href="../../src/landing-v2/thumb/ragdoll.webp" />
+    <script type="module" src="../../src/community/joinMain.ts"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="../" aria-label="返回摸摸鱼官网">
+          <img class="brand-cat" data-asset="ragdoll" alt="奶盖布偶猫" />
+          <div class="brand-text">
+            <strong>摸摸鱼 · 桌角养猫群</strong>
+            <small>找工位搭子 · 投票新帽子 · 私密许愿箱</small>
+          </div>
+        </a>
+
+        <nav class="mode-tabs" role="tablist" aria-label="猫友群与许愿箱切换">
+          <button
+            type="button"
+            class="mode-tab active"
+            data-mode-tab="join"
+            role="tab"
+            aria-selected="true"
+            aria-controls="panel-join"
+          >
+            桌角养猫群
+          </button>
+          <button
+            type="button"
+            class="mode-tab"
+            data-mode-tab="wish"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-wish"
+          >
+            小猫许愿箱
+          </button>
+        </nav>
+
+        <a class="home-link" href="../">返回官网首页</a>
+      </div>
+    </header>
+
+    <main class="stage-shell">
+      <!-- Panel 1: Dynamic Community QR -->
+      <section class="panel" id="panel-join" role="tabpanel">
+        <div class="join-grid">
+          <div class="join-story-col">
+            <article class="card join-hero">
+              <div class="eyebrow-tag">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.3l7.8-7.8 1-1.1a5.5 5.5 0 0 0 0-7.8z" />
+                </svg>
+                摸摸鱼 · 桌角养猫搭子群
+              </div>
+              <h1>给工位找个一起<span>摸鱼养猫</span>的搭子</h1>
+              <p>
+                上班不能养真猫？来猫友群领一个工位搭子、晒出你的桌角小猫，顺便投票决定下周奶盖、花卷和黑米的新帽子。
+              </p>
+
+              <div class="trio-stage" aria-label="摸摸鱼官方三猫欢迎你">
+                <div class="trio-item">
+                  <img data-asset="ragdoll" alt="奶盖布偶猫" />
+                  <strong>奶盖 · 布偶</strong>
+                  <span>温柔呼噜派</span>
+                </div>
+                <div class="trio-item">
+                  <img data-asset="calico" alt="花卷三花猫" />
+                  <strong>花卷 · 三花</strong>
+                  <span>搞事社牛派</span>
+                </div>
+                <div class="trio-item">
+                  <img data-asset="black" alt="黑米小黑猫" />
+                  <strong>黑米 · 小黑</strong>
+                  <span>体面摸鱼派</span>
+                </div>
+              </div>
+            </article>
+
+            <div class="perk-list">
+              <div class="perk-card">
+                <div class="perk-icon-box">
+                  <img data-asset="headset" alt="落日猫耳降噪耳机" />
+                </div>
+                <div class="perk-copy">
+                  <strong>领一个工位猫搭子 · 解锁降噪耳机</strong>
+                  <p>发一句领养口令互牵搭子，双猫跨桌面串门拍键盘，牵手即送落日猫耳耳机。</p>
+                </div>
+              </div>
+
+              <div class="perk-card">
+                <div class="perk-icon-box">
+                  <img data-asset="beret" alt="焦糖贝雷帽" />
+                </div>
+                <div class="perk-copy">
+                  <strong>晒桌角小猫 · 投票下周免费新帽子</strong>
+                  <p>每周五在群里晒自家桌角，得票最高的小配饰直接画进下一版免费送大家。</p>
+                </div>
+              </div>
+
+              <div class="perk-card">
+                <div class="perk-icon-box">
+                  <img data-asset="hairpin" alt="小鱼干发夹" />
+                </div>
+                <div class="perk-copy">
+                  <strong>报个小毛病速修 · 抢先领节日限定码</strong>
+                  <p>遇到卡顿或小毛病直接喊猫管家修，中秋冬至春节还会先在群里发限定小挂件。</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="card qr-card" id="qrStateMount" aria-label="猫友群动态活码卡片">
+            <div class="loading-skeleton">正在拉取最新猫友群活码…</div>
+          </aside>
+        </div>
+
+        <div class="eco-bar" aria-label="摸摸鱼生态温和导流">
+          <a class="eco-card" href="../">
+            <img data-asset="ragdoll" alt="电脑桌面小猫奶盖" />
+            <div>
+              <strong>还没领桌面小猫？</strong>
+              <span>免费领养 Mac / Windows 电脑桌角小猫，陪你敲键盘 →</span>
+            </div>
+          </a>
+          <button class="eco-card" type="button" id="btnMiniappGuide">
+            <img data-asset="calico" alt="桌角有只猫小程序花卷" />
+            <div>
+              <strong>微信里先云吸一只</strong>
+              <span>微信搜一搜「桌角有只猫」小程序，手机上随时摸头呼噜 →</span>
+            </div>
+          </button>
+        </div>
+      </section>
+
+      <!-- Panel 2: Private Kitten Wishbox -->
+      <section class="panel hidden" id="panel-wish" role="tabpanel">
+        <div class="wish-wrap">
+          <div class="card wish-sheet">
+            <div id="wishFormSection">
+              <div class="wish-head">
+                <img class="wish-envelope-img" data-asset="envelope" alt="暖纸火漆猫爪信封" />
+                <div>
+                  <h2>小猫许愿箱</h2>
+                  <p>想给小猫戴什么新帽子、遇到任何小毛病，或者想找搭子夸夸小猫，写张小纸条投进来。</p>
+                </div>
+              </div>
+
+              <form id="wishForm" novalidate>
+                <div class="wish-tags" role="radiogroup" aria-label="许愿纸条类型">
+                  <button type="button" class="wish-tag-btn active" data-wish-cat="hat" role="radio" aria-checked="true">
+                    <img data-asset="beret" alt="许愿新帽子" />
+                    <strong>许愿新帽子</strong>
+                    <small>配饰 / 桌搭灵感</small>
+                  </button>
+                  <button type="button" class="wish-tag-btn" data-wish-cat="bug" role="radio" aria-checked="false">
+                    <img data-asset="fish" alt="报个小毛病" />
+                    <strong>报个小毛病</strong>
+                    <small>卡顿 / 位置不对</small>
+                  </button>
+                  <button type="button" class="wish-tag-btn" data-wish-cat="buddy" role="radio" aria-checked="false">
+                    <img data-asset="headset" alt="找搭子夸夸" />
+                    <strong>找搭子 / 夸夸</strong>
+                    <small>留口令 / 聊两句</small>
+                  </button>
+                </div>
+
+                <div class="wish-cat-helper">
+                  <img id="wishHelperCatImg" data-asset="ragdoll" alt="陪写小猫" />
+                  <div>
+                    <strong id="wishHelperName">奶盖正在竖起耳朵听～</strong>
+                    <span id="wishHelperTip">呼声最高的小帽子和桌角挂件，会优先画进下一版免费送大家！</span>
+                  </div>
+                </div>
+
+                <div class="quick-prompts" id="wishQuickPrompts" aria-label="快捷灵感泡泡"></div>
+
+                <!-- Honeypot field (hidden from human visitors) -->
+                <div class="hp-field" aria-hidden="true">
+                  <label for="wishWebsiteHp">留空即可</label>
+                  <input id="wishWebsiteHp" name="website" type="text" tabindex="-1" autocomplete="off" />
+                </div>
+
+                <div class="field-block">
+                  <div class="field-label-row">
+                    <label for="wishContent">写下你的小纸条</label>
+                    <span id="wishCharCount">0 / 300</span>
+                  </div>
+                  <textarea
+                    class="wish-textarea"
+                    id="wishContent"
+                    maxlength="300"
+                    placeholder="想给奶盖戴个小草莓发卡，或者冬天能围条毛绒小红围巾…"
+                  ></textarea>
+                </div>
+
+                <div class="field-block">
+                  <div class="field-label-row">
+                    <label for="wishContact">留个微信号或邮箱（选填）</label>
+                    <span>做好新帽子 / 修好后悄悄叫你</span>
+                  </div>
+                  <input
+                    class="inline-input"
+                    id="wishContact"
+                    type="text"
+                    maxlength="60"
+                    autocomplete="off"
+                    placeholder="例如：微信号或常用邮箱，不填也能直接投递"
+                  />
+                </div>
+
+                <div class="privacy-pledge">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="4" y="11" width="16" height="10" rx="2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                  </svg>
+                  <span>只进不出 · 仅猫管家私密拆阅，绝不在页面公开展示</span>
+                </div>
+
+                <div class="wish-error hidden" id="wishErrorBox" role="alert"></div>
+
+                <div class="wish-submit-bar">
+                  <button type="submit" class="btn-primary" id="wishSubmitBtn">封口并投递给猫管家</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="wish-receipt hidden" id="wishReceiptSection">
+              <div class="stamp-stage">
+                <img class="stamp-env" data-asset="envelope" alt="已封口火漆信封" />
+                <img class="stamp-paw" data-asset="paw" alt="猫爪印章" />
+              </div>
+              <span class="receipt-code" id="receiptCode">回执 #W-20261215-01 · 已私密入箱</span>
+              <h3>猫管家盖章收下啦！</h3>
+              <p>
+                你的小纸条已经悄悄送进猫管家信箱，不会对外公开展示。下周画新帽子或修小毛病时，我们会第一时间翻开看。
+              </p>
+              <div class="receipt-actions">
+                <button type="button" class="btn-primary" id="wishAnotherBtn">再写一张小纸条</button>
+                <button type="button" class="btn-secondary" id="receiptBackJoinBtn">去猫友群逛逛</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="page-footer">
+      <strong>摸摸鱼 Momoyu · 免费电脑桌角小猫</strong>
+      <div class="footer-links">
+        <a href="../">官网首页</a>
+        <a href="../cat/">领养养猫证</a>
+        <a href="../play/">合成大摸鱼</a>
+        <a href="../privacy/">隐私政策</a>
+      </div>
+    </footer>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

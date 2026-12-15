@@ -2,6 +2,7 @@ import { newClientId } from './social/clientId';
 import { DEFAULT_PET_SCALE, scaleToSliderPct, sliderPctToScale } from './petScale';
 import { updateResult, watchErrors, workshopAction } from './analytics/clientSignals';
 import { CompanionSquareController } from './social/companionSquareView';
+import { CompanionCommunitySheet } from './social/companionCommunitySheet';
 import {
   buildLoadoutFromSquareCard,
   type SquareCatCard,
@@ -327,6 +328,11 @@ let activeView: 'friends' | 'square' | 'room' | 'cats' | 'stamps' | 'add' | 'set
 let pendingAddFriendCode = '';
 let weeklyFoldExpanded = false;
 const squareCtrl = new CompanionSquareController();
+const communitySheet = new CompanionCommunitySheet({
+  shellEl: document.getElementById('companion-shell') as HTMLElement,
+  getAppVersion: () => appVersion,
+  onNotify: (msg) => showToast(msg),
+});
 const SQUARE_TAB_ICON =
   '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
   '<rect x="2" y="2" width="5" height="5" rx="1.2"/><rect x="9" y="2" width="5" height="5" rx="1.2"/>' +
@@ -671,6 +677,15 @@ function renderWeeklyFoldBar(autostartVisible = false): void {
         <button type="button" class="cp-link-btn" id="btn-wf-collapse">收起</button>
       </div>
     </div>
+
+    <button type="button" class="cp-community-nudge" id="btn-friends-community-entry">
+      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
+      <span class="cp-community-nudge-copy">
+        <strong>身边没人养猫？来猫友群领一个搭子</strong>
+        <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
+      </span>
+      <span class="cp-enter-pill">进群 ›</span>
+    </button>
   `;
 
   document.getElementById('btn-wf-collapse')?.addEventListener('click', () => {
@@ -1589,6 +1604,15 @@ function renderFriendsHub(): void {
                 .join('')
       }
     </div>
+
+    <button type="button" class="cp-community-nudge" id="btn-friends-community-entry">
+      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
+      <span class="cp-community-nudge-copy">
+        <strong>身边没人养猫？来猫友群领一个搭子</strong>
+        <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
+      </span>
+      <span class="cp-enter-pill">进群 ›</span>
+    </button>
   `;
 
   // Wire events
@@ -1648,6 +1672,9 @@ function renderFriendsHub(): void {
   document.getElementById('btn-empty-invite')?.addEventListener('click', () => {
     activeView = 'add';
     renderView();
+  });
+  document.getElementById('btn-friends-community-entry')?.addEventListener('click', () => {
+    communitySheet.open('join');
   });
 
   bodyEl.querySelectorAll<HTMLElement>('[data-stop-click]').forEach((el) => {
@@ -1892,6 +1919,15 @@ function renderFriendRoom(): void {
         <button type="submit" class="cp-send-btn">发送</button>
       </form>
     </div>
+
+    <button type="button" class="cp-community-nudge" id="btn-friends-community-entry">
+      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
+      <span class="cp-community-nudge-copy">
+        <strong>身边没人养猫？来猫友群领一个搭子</strong>
+        <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
+      </span>
+      <span class="cp-enter-pill">进群 ›</span>
+    </button>
   `;
 
   document.getElementById('btn-room-back')?.addEventListener('click', () => {
@@ -2265,6 +2301,15 @@ function renderStampBook(): void {
         })
         .join('')}
     </div>
+
+    <button type="button" class="cp-community-nudge" id="btn-friends-community-entry">
+      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
+      <span class="cp-community-nudge-copy">
+        <strong>身边没人养猫？来猫友群领一个搭子</strong>
+        <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
+      </span>
+      <span class="cp-enter-pill">进群 ›</span>
+    </button>
   `;
 
   document.getElementById('btn-stamps-back')?.addEventListener('click', () => {
@@ -2670,6 +2715,15 @@ function renderCatsGallery(): void {
         </span>
       </button>
     </div>
+
+    <button type="button" class="cp-community-nudge" id="btn-friends-community-entry">
+      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
+      <span class="cp-community-nudge-copy">
+        <strong>身边没人养猫？来猫友群领一个搭子</strong>
+        <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
+      </span>
+      <span class="cp-enter-pill">进群 ›</span>
+    </button>
   `;
 
   // Wire Profile Card events
@@ -2904,6 +2958,15 @@ function renderAddFriendView(): void {
         <button type="button" class="cp-link-btn" id="btn-copy-my-id">复制我的 ID</button>
       </div>
     </div>
+
+    <button type="button" class="cp-community-nudge" id="btn-friends-community-entry">
+      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
+      <span class="cp-community-nudge-copy">
+        <strong>身边没人养猫？来猫友群领一个搭子</strong>
+        <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
+      </span>
+      <span class="cp-enter-pill">进群 ›</span>
+    </button>
   `;
 
   document.getElementById('btn-add-back')?.addEventListener('click', () => {
@@ -3081,6 +3144,15 @@ function renderSettingsView(): void {
     </div>`;
     })()}
 
+    <button type="button" class="cp-card cp-community-settings-row" id="btn-settings-community-entry">
+      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
+      <span class="cp-community-settings-copy">
+        <strong>猫友群 &amp; 小猫许愿箱</strong>
+        <small>找工位搭子 · 许愿新帽子 · 报小毛病</small>
+      </span>
+      <span class="cp-enter-pill">打开 ›</span>
+    </button>
+
     <section class="cp-card cp-collapse-card ${passportOpen ? 'is-open' : ''}" id="${passportMeta.cardId}" data-settings-section="passport">
       <button
         type="button"
@@ -3198,6 +3270,9 @@ function renderSettingsView(): void {
   document.getElementById('btn-set-back')?.addEventListener('click', () => {
     activeView = 'friends';
     renderView();
+  });
+  document.getElementById('btn-settings-community-entry')?.addEventListener('click', () => {
+    communitySheet.open('wish');
   });
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -3830,6 +3905,15 @@ function renderToolboxView(): void {
     <div id="cp-tb-list-host" class="cp-tb-list-host">
       ${buildToolboxListHtml()}
     </div>
+
+    <button type="button" class="cp-community-nudge" id="btn-friends-community-entry">
+      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
+      <span class="cp-community-nudge-copy">
+        <strong>身边没人养猫？来猫友群领一个搭子</strong>
+        <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
+      </span>
+      <span class="cp-enter-pill">进群 ›</span>
+    </button>
   `;
 
   document.getElementById('btn-tb-arrange')?.addEventListener('click', () => {

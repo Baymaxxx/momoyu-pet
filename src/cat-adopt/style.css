@@ -745,6 +745,55 @@ input[type="text"]:focus {
   gap: 10px;
 }
 
+.cert-community-strip {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #fff7ee;
+  border: 1px solid rgba(228, 104, 53, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.cert-community-copy {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #524338;
+  font-weight: 600;
+  flex: 1 1 180px;
+}
+
+.cert-community-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cert-comm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 11px;
+  min-height: 32px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  border: 1px solid rgba(114, 86, 56, 0.24);
+  background: #ffffff;
+  color: #27201b;
+}
+
+.cert-comm-btn.primary {
+  background: #e46835;
+  border-color: #e46835;
+  color: #ffffff;
+}
+
 .toast {
   position: fixed;
   left: 50%;

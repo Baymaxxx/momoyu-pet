@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /join-admin/
 
 Sitemap: https://momoyu.dianmm.site/sitemap.xml
