@@ -97,18 +97,34 @@ import {
   getSoloKeyProgress,
   loadSoloRewards,
   markAutostartNudgeEligible,
+  openAllGiftBoxesInState,
   openGiftBoxInState,
-  recordDailyToolboxGiftInState,
-  recordPomodoroGiftInState,
+  recordCoTypingGiftInState,
   saveSoloRewards,
+  SHELL_RARITY_META,
+  SHELL_SHARDS_PER_SMELT,
   shouldShowAutostartNudge,
-  SOLO_REWARD_CATALOG,
+  smeltShellShardsInState,
+  type OpenShellBoxResult,
 } from './social/soloRewards';
+import {
+  getShellLootItemById,
+  resolveShellLootPool,
+  type ShellLootItem,
+} from './social/shellLootPool';
+import {
+  canClaimWeeklyChampionSticker,
+  CAT_FACTIONS,
+  getCurrentFactionBoard,
+  markWeeklyChampionStickerClaimed,
+  resolveCatFaction,
+  syncFactionWeeklyTick,
+  type FactionWeeklyBoard,
+} from './social/catFactions';
 import {
   PLUGIN_PENDING_DROP_KEY,
   readDroppedFileToBrowserFile,
   runClipboardImageCompress,
-  SOLO_GIFT_UPDATED_EVENT,
   type PendingDropJob,
 } from './plugins/dropzoneHost';
 import {
@@ -297,7 +313,15 @@ let prog: ProgressionState = loadProgression();
 let summary: SocialSummary | null = null;
 let home: HomePayload | null = loadCachedHomeSnapshot();
 let homeHydrated = Boolean(home);
-let activeView: 'friends' | 'square' | 'room' | 'cats' | 'stamps' | 'add' | 'settings' | 'toolbox' | 'plugin' = 'friends';
+let activeView: 'friends' | 'square' | 'room' | 'cats' | 'stamps' | 'add' | 'settings' | 'toolbox' | 'plugin' = (() => {
+  try {
+    const v = new URLSearchParams(window.location.search).get('view');
+    if (v === 'stamps' || v === 'cats' || v === 'friends' || v === 'square' || v === 'toolbox' || v === 'settings') {
+      return v;
+    }
+  } catch {}
+  return 'friends';
+})();
 let pendingAddFriendCode = '';
 let weeklyFoldExpanded = false;
 const squareCtrl = new CompanionSquareController();
@@ -308,6 +332,10 @@ const SQUARE_TAB_ICON =
 const WEEKLY_ENV_ICON =
   '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
   '<rect x="1.8" y="3.2" width="12.4" height="9.6" rx="2"/><path d="M2.2 4.4L8 8.8l5.8-4.4"/></svg>';
+let lastShellBatchResults: OpenShellBoxResult[] = [];
+let lastSmeltBanner: { item: ShellLootItem; isDuplicate: boolean } | null = null;
+let cachedFactionBoard: FactionWeeklyBoard | null = null;
+let lastBattlePosterUrl: string | null = null;
 let activePluginId: string | null = null;
 let pluginSnapshot: PluginSystemSnapshot = {
   isStorePackaged: false,
@@ -669,7 +697,7 @@ async function syncTrustStripMetrics(): Promise<void> {
   try {
     const res = await invoke<{ memoryMb?: number }>('get_runtime_trust_metrics');
     if (res && typeof res.memoryMb === 'number' && res.memoryMb > 0) {
-      trustStripEl.title = `当前本机常驻 ${res.memoryMb.toFixed(1)} MB · 办公文件 0 字节上传`;
+      trustStripEl.title = `当前本机常驻 ${res.memoryMb.toFixed(1)} MB · 本地静默陪伴 · 0 打扰 0 上传`;
     }
   } catch {
     // browser preview fallback keeps default clean tooltip
@@ -765,7 +793,13 @@ async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
 function renderChrome(): void {
   const b = getBreedMeta(settings.catBreed);
   const myDisplayName = (home?.profile.name || summary?.petName || '').trim();
-  const safeBreedLabel = b.name && b.name !== '摸摸鱼' ? b.name : '定制小猫';
+  const officialNameMap: Record<string, string> = {
+    ragdoll: '奶盖',
+    calico: '花卷',
+    black: '黑米',
+  };
+  const safeBreedLabel =
+    officialNameMap[settings.catBreed] || (b.name && b.name !== '摸摸鱼' ? b.name : '奶盖');
   headerSwatch.innerHTML = renderCatPortraitSvg(settings.catBreed, 30, settings.collarColor || 'none');
   headerTitle.textContent =
     myDisplayName && myDisplayName !== '摸摸鱼' ? `摸摸鱼 · ${myDisplayName}` : `摸摸鱼 · ${safeBreedLabel}`;
@@ -870,20 +904,11 @@ function createPluginHost(pluginId: string): MomoyuPluginHost {
         prog.score += safeDelta;
         broadcastProgression();
 
-        // Track local-only anti-membership savings & daily/pomodoro solo gift drops
+        // Track local-only savings (no office-tool gift box drops; shell boxes only drop from pure cat emotion triggers)
         if (pluginId === 'cat-image-studio') {
           recordToolboxSavingsOp('image', 1);
         } else if (pluginId === 'paper-pdf-workshop') {
           recordToolboxSavingsOp('pdf', 1);
-        }
-        const solo = loadSoloRewards();
-        let droppedBox = recordDailyToolboxGiftInState(solo);
-        if (!droppedBox && pluginId === 'focus-timer' && /专注/.test(reason || '')) {
-          droppedBox = recordPomodoroGiftInState(solo);
-        }
-        if (droppedBox) {
-          saveSoloRewards(solo);
-          void emit(SOLO_GIFT_UPDATED_EVENT, droppedBox).catch(() => {});
         }
         markAutostartNudgeEligible();
         renderAutostartNudge();
@@ -1113,8 +1138,11 @@ function stopSyncSession(completed: boolean): void {
     const displayName = peer ? resolveFriendDisplayName(prog, peer.id, peer.name) : '工位搭子';
     const res = awardInteractionPoints(prog, { peerId, peerDisplayName: displayName, kind: 'sync_complete' });
     broadcastProgression();
+    const solo = loadSoloRewards();
+    recordCoTypingGiftInState(solo);
+    saveSoloRewards(solo);
     playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
-    showToast(`同频 60s 完成！双猫合击 ${syncCombo} 键，互动值 +${res.awarded}`);
+    showToast(`同频 60s 完成！双猫合击 ${syncCombo} 键，互动值 +${res.awarded}，额外攒入 1 枚双人海边贝壳`);
     if (res.newlyUnlocked.length > 0) {
       showToast(`恭喜解锁新成长奖励：${res.newlyUnlocked[0].title}！`);
     }
@@ -1961,45 +1989,228 @@ function renderStampBook(): void {
   const unlockedCount = getUnlockedCount(prog);
   const items = UNLOCK_MILESTONES.filter((m) => m.track === stampTrack);
   const solo = loadSoloRewards();
+  const lootPool = resolveShellLootPool(hotContentPack);
   const keyProg = getSoloKeyProgress(solo);
   const ownedSolo = new Set(solo.unlockedIds);
+  const myFaction = resolveCatFaction(settings.catBreed);
+  const myFactionMeta = CAT_FACTIONS[myFaction];
+  const board = cachedFactionBoard || getCurrentFactionBoard();
+  const champClaim = canClaimWeeklyChampionSticker(myFaction);
+  const latestDrop = solo.recentDrops[0] || null;
+  const latestRewardItem = latestDrop ? getShellLootItemById(latestDrop.itemId, lootPool) || null : null;
+  const canSmelt = solo.shellShards >= SHELL_SHARDS_PER_SMELT;
+
+  const renderRarityTag = (rarity: ShellLootItem['rarity']) => {
+    const meta = SHELL_RARITY_META[rarity];
+    return `<span class="cp-rarity-pill r-${rarity}" style="background:${meta.softBg};color:${meta.color};border-color:${meta.border};">${meta.label}</span>`;
+  };
+  const rarityRank: Record<ShellLootItem['rarity'], number> = {
+    common: 1,
+    rare: 2,
+    epic: 3,
+    legendary: 4,
+  };
+  const batchTopRarity: ShellLootItem['rarity'] | null = lastShellBatchResults.reduce<ShellLootItem['rarity'] | null>(
+    (best, r) => {
+      if (!r.reward) return best;
+      if (!best || rarityRank[r.reward.rarity] > rarityRank[best]) return r.reward.rarity;
+      return best;
+    },
+    null,
+  );
+  const batchTopReward: ShellLootItem | null =
+    lastShellBatchResults.find((r) => r.reward && r.reward.rarity === batchTopRarity)?.reward ||
+    lastShellBatchResults[0]?.reward ||
+    null;
 
   bodyEl.innerHTML = `
     <div class="cp-room-bar">
       <button type="button" class="cp-back-btn" id="btn-stamps-back">‹ 返回我的猫咪</button>
-      <span class="cp-stamp">${ATELIER_ICONS.gift} 成长奖励 ${unlockedCount} / 9</span>
+      <span class="cp-stamp">${ATELIER_ICONS.gift} 海边贝壳 · 三猫阵营</span>
     </div>
 
-    <div class="cp-card" style="gap:7px;">
+    <!-- 海边贝壳盲盒 + 3 合 1 熔炉 -->
+    <div class="cp-card cp-shell-card" style="gap:9px;">
       <div class="cp-sec-head" style="padding:0;">
-        <span>单机敲键掉礼盒（${solo.unlockedIds.length}/${SOLO_REWARD_CATALOG.length}）</span>
+        <span>海边贝壳礼盒（${solo.unlockedIds.length}/${lootPool.length}）</span>
         <span style="font-size:10.5px;color:var(--cp-ink-2);">${keyProg.inCycle}/${keyProg.target} 键</span>
       </div>
       <div class="cp-mile-bar"><div class="cp-mile-fill" style="width:${keyProg.pct}%"></div></div>
+      <div class="cp-shell-pity-note">
+        <span>桌面活猫静默记账 · 每 1,000 键 / 同频 60s / 每日摸头攒贝壳</span>
+        <span>保底：${keyProg.toEpicPity} 抽史诗 · ${keyProg.toLegendaryPity} 抽传说</span>
+      </div>
+
+      <div class="cp-shell-stats">
+        <div class="cp-shell-stat">
+          <b id="cp-shell-pending-count">${solo.pendingBoxes.length}</b>
+          <span>待开贝壳</span>
+        </div>
+        <div class="cp-shell-stat">
+          <b id="cp-shell-shards-count">${solo.shellShards}/${SHELL_SHARDS_PER_SMELT}</b>
+          <span>贝壳碎片</span>
+        </div>
+        <div class="cp-shell-stat">
+          <b>${solo.todayKeys.toLocaleString('zh-CN')}</b>
+          <span>今日敲击</span>
+        </div>
+      </div>
+
+      <div class="cp-shell-actions">
+        <button type="button" class="cp-shell-btn primary" id="btn-solo-open-box" ${solo.pendingBoxes.length === 0 ? 'disabled' : ''}>
+          单开 1 枚${solo.pendingBoxes.length > 0 ? ` (${solo.pendingBoxes.length})` : ''}
+        </button>
+        <button type="button" class="cp-shell-btn sea" id="btn-solo-open-all" ${solo.pendingBoxes.length === 0 ? 'disabled' : ''}>
+          一键连开
+        </button>
+        <button type="button" class="cp-shell-btn gold ${canSmelt ? 'ready' : ''}" id="btn-shell-smelt" ${canSmelt ? '' : 'disabled'}>
+          3合1 熔炉${canSmelt ? ' · 可熔炼' : ''}
+        </button>
+      </div>
+
       ${
-        solo.pendingBoxes.length > 0
-          ? `<div class="cp-solo-banner">
-               <span style="font-size:11.5px;font-weight:700;color:var(--cp-ink);">你有 ${solo.pendingBoxes.length} 颗待拆暖纸小礼盒</span>
-               <button type="button" class="cp-as-btn" id="btn-solo-open-box">拆开礼盒</button>
+        lastSmeltBanner
+          ? `<div class="cp-shell-result cp-shell-smelt-result">
+               <div class="cp-shell-result-head">
+                 <span>贝壳熔炉出炉</span>
+                 ${renderRarityTag(lastSmeltBanner.item.rarity)}
+               </div>
+               <div class="cp-shell-result-body">
+                 ${
+                   lastSmeltBanner.item.imageUrl
+                     ? `<div class="cp-shell-thumb dark"><img src="${lastSmeltBanner.item.imageUrl}" alt="${esc(lastSmeltBanner.item.name)}" /></div>`
+                     : ''
+                 }
+                 <div class="cp-shell-result-meta">
+                   <strong>${esc(lastSmeltBanner.item.name)}</strong>
+                   <small>${esc(lastSmeltBanner.item.subtitle)}</small>
+                 </div>
+               </div>
+               <div class="cp-shell-result-foot">
+                 <button type="button" class="cp-link-btn" data-equip-shell="${esc(lastSmeltBanner.item.id)}">佩戴预览</button>
+                 <button type="button" class="cp-link-btn" id="btn-shell-export-poster-inline">导出 3:4 晒图卡</button>
+               </div>
              </div>`
-          : `<div style="font-size:10.5px;color:var(--cp-ink-2);">每敲满 1,000 下、每日首用百宝箱或完成番茄专注，小猫头顶自动掉礼盒。</div>`
+          : lastShellBatchResults.length > 0
+            ? `<div class="cp-shell-result">
+                 <div class="cp-shell-result-head">
+                   <span>${lastShellBatchResults.length > 1 ? `本次连开 ${lastShellBatchResults.length} 枚贝壳` : '拆开 1 枚海边贝壳'}</span>
+                   ${batchTopRarity ? renderRarityTag(batchTopRarity) : ''}
+                 </div>
+                 <div class="cp-shell-drop-list">
+                   ${lastShellBatchResults
+                     .slice(0, 5)
+                     .map((r) => {
+                       if (!r.reward) return '';
+                       return `
+                         <div class="cp-shell-drop-row">
+                           ${
+                             r.reward.imageUrl
+                               ? `<img class="cp-shell-mini-img" src="${r.reward.imageUrl}" alt="${esc(r.reward.name)}" />`
+                               : ''
+                           }
+                           <span class="cp-shell-drop-name">${esc(r.reward.name)}</span>
+                           ${renderRarityTag(r.reward.rarity)}
+                           <small>${r.isDuplicate ? '重复 → 碎片 +1' : '新收入'}</small>
+                         </div>`;
+                     })
+                     .join('')}
+                 </div>
+                 <div class="cp-shell-result-foot">
+                   ${
+                     batchTopReward
+                       ? `<button type="button" class="cp-link-btn" data-equip-shell="${esc(batchTopReward.id)}">佩戴最佳配饰</button>`
+                       : ''
+                   }
+                   <button type="button" class="cp-link-btn" id="btn-shell-export-poster-inline">导出 3:4 晒图卡</button>
+                 </div>
+               </div>`
+            : `<div class="cp-shell-empty-hint">攒满 1,000 键或摸猫头呼噜后，回来这里集中拆开，重复自动变碎片 3 合 1 必出史诗/传说。</div>`
       }
+
       <div class="cp-solo-grid">
-        ${SOLO_REWARD_CATALOG.slice(0, 8)
+        ${lootPool
           .map((item) => {
             const has = ownedSolo.has(item.id);
-            const tag = item.category === 'wearable' ? '配饰' : item.category === 'keycap' ? '键帽' : '节气';
+            const equipped =
+              solo.equippedWearable === item.id ||
+              solo.equippedBadge === item.id ||
+              solo.equippedKeycap === item.id;
             return `
-              <div class="cp-solo-tile ${has ? '' : 'locked'}">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+              <div class="cp-solo-tile ${has ? 'owned' : 'locked'} r-${item.rarity}">
+                <div class="cp-solo-tile-top">
                   <strong>${esc(item.name)}</strong>
-                  <span style="font-size:9.5px;font-weight:700;color:${has ? item.accentHex : 'var(--cp-ink-3)'};">${has ? '已获' : tag}</span>
+                  ${renderRarityTag(item.rarity)}
                 </div>
+                ${
+                  item.imageUrl
+                    ? `<div class="cp-solo-art-preview"><img src="${item.imageUrl}" alt="${esc(item.name)}" loading="lazy" /></div>`
+                    : ''
+                }
                 <small>${esc(item.subtitle)}</small>
+                <div class="cp-solo-tile-foot">
+                  <span>${has ? (equipped ? '佩戴中' : '已收藏') : '未获得'}</span>
+                  ${
+                    has
+                      ? `<button type="button" class="cp-link-btn" style="font-size:10px;" data-equip-shell="${esc(item.id)}">${equipped ? '已戴' : '佩戴'}</button>`
+                      : ''
+                  }
+                </div>
               </div>`;
           })
           .join('')}
       </div>
+    </div>
+
+    <!-- 三猫极轻周阵营赛 -->
+    <div class="cp-card cp-faction-card" style="gap:9px;">
+      <div class="cp-sec-head" style="padding:0;">
+        <span>三猫周阵营赛 · ${esc(board.weekKey)}</span>
+        <button type="button" class="cp-link-btn" id="btn-faction-refresh" style="font-size:10.5px;">刷新榜</button>
+      </div>
+      <div class="cp-faction-mine">
+        <span>当前归属：<strong>${esc(myFactionMeta.catName)}（${esc(myFactionMeta.factionTitle)}）</strong></span>
+        <small>换猫自动切换派系 · 仅匿名聚合敲击数</small>
+      </div>
+      <div class="cp-faction-rows">
+        ${board.factions
+          .map((row) => {
+            const meta = CAT_FACTIONS[row.id];
+            const isMine = row.id === myFaction;
+            return `
+              <div class="cp-faction-row ${isMine ? 'mine' : ''}">
+                <div class="cp-faction-row-head">
+                  <span>#${row.rank} ${esc(meta.catName)} · ${esc(meta.factionTitle)}${isMine ? '（我）' : ''}</span>
+                  <b>${row.sharePct}% · ${row.keys.toLocaleString('zh-CN')}</b>
+                </div>
+                <div class="cp-faction-track">
+                  <div class="cp-faction-fill" style="width:${Math.max(6, row.sharePct)}%;background:${meta.barColor};"></div>
+                </div>
+              </div>`;
+          })
+          .join('')}
+      </div>
+      ${
+        champClaim.eligible && champClaim.weekKey
+          ? `<div class="cp-solo-banner">
+               <span style="font-size:11px;font-weight:700;color:var(--cp-ink);">上周 ${esc(myFactionMeta.catName)} 派夺冠！免费领冠军海边限定贴纸</span>
+               <button type="button" class="cp-as-btn" id="btn-claim-champ" data-week="${esc(champClaim.weekKey)}">免费领取</button>
+             </div>`
+          : ''
+      }
+      <div class="cp-faction-actions">
+        <button type="button" class="cp-shell-btn primary" id="btn-shell-export-poster" style="flex:1;">
+          导出 900×1200 战报晒图卡
+        </button>
+      </div>
+      ${
+        lastBattlePosterUrl
+          ? `<div class="cp-poster-preview">
+               <img src="${lastBattlePosterUrl}" alt="3:4 海边贝壳战报晒图卡预览" />
+               <a class="cp-link-btn" href="${lastBattlePosterUrl}" download="momoyu-shell-battle-poster.png">保存战报 PNG</a>
+             </div>`
+          : ''
+      }
     </div>
 
     <div class="cp-mini-seg" style="width:100%;display:grid;grid-template-columns:1fr 1fr;padding:3px;">
@@ -2049,23 +2260,137 @@ function renderStampBook(): void {
     activeView = 'cats';
     renderView();
   });
+
   document.getElementById('btn-solo-open-box')?.addEventListener('click', () => {
     const s = loadSoloRewards();
-    const res = openGiftBoxInState(s);
+    const res = openGiftBoxInState(s, undefined, new Date(), lootPool);
     if (!res.opened) return;
     saveSoloRewards(s);
+    lastSmeltBanner = null;
+    lastShellBatchResults = [res];
     if (res.stampPointsAwarded > 0) {
       prog.score += res.stampPointsAwarded;
       broadcastProgression();
     }
     playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
-    showToast(
-      res.reward
-        ? `拆出限定奖励「${res.reward.name}」！互动值 +${res.stampPointsAwarded}`
-        : `全套已集齐！奖励邮票积分 +${res.stampPointsAwarded}`,
-    );
+    if (res.reward) {
+      const rLabel = SHELL_RARITY_META[res.reward.rarity].label;
+      showToast(
+        res.isDuplicate
+          ? `拆出重复【${rLabel}】${res.reward.name} → 自动转为贝壳碎片 +1`
+          : `拆出【${rLabel}】${res.reward.name}！互动值 +${res.stampPointsAwarded}`,
+      );
+    }
     renderView();
   });
+
+  document.getElementById('btn-solo-open-all')?.addEventListener('click', () => {
+    const s = loadSoloRewards();
+    const results = openAllGiftBoxesInState(s, new Date(), lootPool);
+    if (results.length === 0) return;
+    saveSoloRewards(s);
+    lastSmeltBanner = null;
+    lastShellBatchResults = results;
+    const totalPts = results.reduce((acc, r) => acc + r.stampPointsAwarded, 0);
+    const totalShards = results.reduce((acc, r) => acc + r.shardsAwarded, 0);
+    if (totalPts > 0) {
+      prog.score += totalPts;
+      broadcastProgression();
+    }
+    playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
+    showToast(`连开 ${results.length} 枚海边贝壳！互动值 +${totalPts}${totalShards > 0 ? ` · 碎片 +${totalShards}` : ''}`);
+    renderView();
+  });
+
+  document.getElementById('btn-shell-smelt')?.addEventListener('click', () => {
+    const s = loadSoloRewards();
+    const res = smeltShellShardsInState(s, new Date(), lootPool);
+    if (!res.smelted || !res.reward) {
+      showToast(`还差 ${Math.max(0, SHELL_SHARDS_PER_SMELT - s.shellShards)} 枚贝壳碎片才可 3 合 1 熔炼`, true);
+      return;
+    }
+    saveSoloRewards(s);
+    lastSmeltBanner = { item: res.reward, isDuplicate: res.isDuplicate };
+    lastShellBatchResults = [];
+    if (res.stampPointsAwarded > 0) {
+      prog.score += res.stampPointsAwarded;
+      broadcastProgression();
+    }
+    playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
+    const rLabel = SHELL_RARITY_META[res.reward.rarity].label;
+    showToast(`3 合 1 贝壳熔炉出炉！【${rLabel}】${res.reward.name}`);
+    renderView();
+  });
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-equip-shell]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.equipShell || '';
+      const item = getShellLootItemById(id, lootPool);
+      if (!item) return;
+      const s = loadSoloRewards();
+      if (item.slot === 'keycap') s.equippedKeycap = item.id;
+      else if (item.slot === 'badge' || item.slot === 'frame') s.equippedBadge = item.id;
+      else s.equippedWearable = item.id;
+      saveSoloRewards(s);
+      if (item.id === 'l01_pearl_starfish_crown' || item.id === 'pearl-starfish-crown') prog.equipped.crown = true;
+      else if (item.id === 'r02_retro_sunglasses' || item.id === 'retro-round-sunglasses') prog.equipped.sunglasses = true;
+      else if (item.id === 'e02_sunset_cat_headset' || item.id === 'sunset-cat-headphones') prog.equipped.headphones = true;
+      broadcastProgression();
+      playWarmAtelierSound('bell', Boolean(settings.soundMuted));
+      showToast(`已给 ${myFactionMeta.catName} 佩戴「${item.name}」！`);
+      renderView();
+    });
+  });
+
+  document.getElementById('btn-faction-refresh')?.addEventListener('click', async () => {
+    const nextBoard = await syncFactionWeeklyTick({ faction: myFaction, delta: 0 });
+    cachedFactionBoard = nextBoard;
+    showToast(nextBoard.source === 'remote' ? '三猫周阵营榜已同步最新战况' : '离线模式：展示本地三猫阵营累计');
+    renderView();
+  });
+
+  document.getElementById('btn-claim-champ')?.addEventListener('click', (ev) => {
+    const wk = (ev.currentTarget as HTMLButtonElement).dataset.week || '';
+    if (!wk) return;
+    markWeeklyChampionStickerClaimed(wk);
+    const s = loadSoloRewards();
+    if (!s.unlockedIds.includes('l02_seaside_purr_plaque')) {
+      s.unlockedIds = [...s.unlockedIds, 'l02_seaside_purr_plaque'];
+    }
+    saveSoloRewards(s);
+    prog.score += 15;
+    broadcastProgression();
+    playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
+    showToast(`已领取 ${wk} 冠军海边限定贴纸！`);
+    renderView();
+  });
+
+  const handleExportPoster = async () => {
+    try {
+      const { renderShellBattlePoster } = await import('./social/shellPoster');
+      const canvas = await renderShellBattlePoster({
+        faction: myFaction,
+        todayKeys: solo.todayKeys,
+        totalKeys: solo.totalKeys,
+        unlockedCount: solo.unlockedIds.length,
+        totalPoolCount: lootPool.length,
+        latestReward: latestRewardItem,
+        board,
+      });
+      lastBattlePosterUrl = canvas.toDataURL('image/png');
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (blob) {
+        const mode = await copyOrDownloadPoster(blob, `momoyu-shell-battle-${board.weekKey}.png`);
+        showToast(mode === 'copied' ? '已复制 900×1200 战报晒图卡到剪贴板' : '已导出 900×1200 战报晒图卡 PNG');
+      }
+      renderView();
+    } catch (err) {
+      showToast(`生成战报晒图卡失败：${String(err)}`, true);
+    }
+  };
+  document.getElementById('btn-shell-export-poster')?.addEventListener('click', () => void handleExportPoster());
+  document.getElementById('btn-shell-export-poster-inline')?.addEventListener('click', () => void handleExportPoster());
+
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-track]').forEach((btn) => {
     btn.addEventListener('click', () => {
       stampTrack = (btn.dataset.track as UnlockTrack) || 'invite';
@@ -2128,17 +2453,14 @@ function renderCatsGallery(): void {
   const quickBreeds: Array<{ id: string; label: string }> = hasCustomThumb
     ? [
         { id: CUSTOM_CAT_ID, label: '专属猫' },
-        { id: 'ragdoll', label: '布偶' },
-        { id: 'calico', label: '三花' },
-        { id: 'black', label: '小黑' },
-        { id: 'orange-tabby', label: '大橘' },
+        { id: 'ragdoll', label: '奶盖' },
+        { id: 'calico', label: '花卷' },
+        { id: 'black', label: '黑米' },
       ]
     : [
-        { id: 'ragdoll', label: '布偶' },
-        { id: 'calico', label: '三花' },
-        { id: 'black', label: '小黑' },
-        { id: 'orange-tabby', label: '大橘' },
-        { id: 'siamese', label: '暹罗' },
+        { id: 'ragdoll', label: '奶盖' },
+        { id: 'calico', label: '花卷' },
+        { id: 'black', label: '黑米' },
       ];
   const pendingBoxCount = loadSoloRewards().pendingBoxes.length;
 
@@ -2326,12 +2648,12 @@ function renderCatsGallery(): void {
       <button type="button" class="cp-growth-entry-btn" id="btn-open-growth">
         <span class="cp-growth-entry-left">
           ${ATELIER_ICONS.gift}
-          <span>成长奖励（已解锁 ${unlockedCount}/9）</span>
+          <span>海边贝壳礼盒 · 三猫阵营</span>
         </span>
         <span class="cp-growth-entry-right">
           ${
             pendingBoxCount > 0
-              ? `<span class="cp-growth-box-pill">${pendingBoxCount} 礼盒待拆</span><span class="cp-growth-chevron">›</span>`
+              ? `<span class="cp-growth-box-pill">${pendingBoxCount} 枚贝壳待拆</span><span class="cp-growth-chevron">›</span>`
               : `<span class="cp-growth-more">查看图鉴 ›</span>`
           }
         </span>

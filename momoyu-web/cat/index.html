@@ -9,11 +9,11 @@
     <meta name="theme-color" content="#faf6ef" />
     <meta
       name="description"
-      content="在公司不能养真猫？来领养一只专属工位守护猫！选布偶、三花或小黑猫，戳猫头听呼噜冒爱心，一键领高清 3:4 工位养猫证发群 @ 搭子。"
+      content="来摸摸鱼领养官方三猫（奶盖、花卷、黑米），或上传自家猫咪照片纯本地生成海边工牌与 512 透明桌面挂件，把主子请回电脑桌角。"
     />
     <meta
       name="keywords"
-      content="工位守护猫,工位养猫证,免费电脑桌面养猫,打字猫,摸摸鱼桌面小猫,办公室云养猫"
+      content="工位守护猫,自家猫海边工牌,透明桌面挂件,摸摸鱼桌面小猫,奶盖,花卷,黑米"
     />
     <link rel="canonical" href="https://momoyu.dianmm.site/cat/" />
     <meta itemprop="name" content="领养你的工位守护猫 · 摸摸鱼 Momoyu" />
@@ -67,6 +67,17 @@
     </header>
 
     <main class="shell">
+      <nav class="mode-tabs" role="tablist" aria-label="功能切换">
+        <button id="tabAdopt" class="mode-tab active" type="button" role="tab" aria-selected="true" aria-controls="panelAdopt">
+          领养官方三猫
+        </button>
+        <button id="tabBadge" class="mode-tab" type="button" role="tab" aria-selected="false" aria-controls="panelBadge">
+          <span>自家猫工牌</span>
+          <span class="mode-tab-tag">0上传</span>
+        </button>
+      </nav>
+
+      <div id="panelAdopt" class="tab-panel active" role="tabpanel" aria-labelledby="tabAdopt">
       <section class="hero-card" aria-label="领养工位守护猫">
         <div class="hero-head">
           <p class="eyebrow">办公室云养猫 · 纯治愈 0 打扰</p>
@@ -146,7 +157,7 @@
           <h2>明天去公司，把 <b id="handoverName">冰美式</b> 养在电脑桌角</h2>
           <p>
             复制下方专属领养口令发给微信<strong>「文件传输助手」</strong>，电脑点开即自动唤醒你选好的
-            <b id="handoverBreed">布偶猫</b>，免费开源、陪你敲键盘还能和工位搭子双猫串门。
+            <b id="handoverBreed">奶盖（布偶猫）</b>，免费陪你敲键盘，还能和工位搭子双猫串门。
           </p>
         </div>
 
@@ -161,10 +172,138 @@
           </a>
         </div>
       </section>
+      </div>
+
+      <div id="panelBadge" class="tab-panel" role="tabpanel" aria-labelledby="tabBadge" hidden>
+        <section class="badge-hero-card" aria-label="自家猫海边工牌与透明挂件">
+          <div class="hero-head">
+            <p class="eyebrow">照片 100% 不离本机 · 纯本地合成 0 上传</p>
+            <h1>把自家猫请回<span>电脑桌角</span></h1>
+            <p class="lead">上传自家真猫或思念的毛孩子照片，一键做 3:4 小红书海边工牌与 512×512 真透明底桌面挂件。</p>
+          </div>
+
+          <div class="badge-studio-grid">
+            <div class="badge-controls">
+              <div class="field">
+                <div class="field-row">
+                  <label for="badgePhotoInput">1. 选择自家猫咪照片</label>
+                  <button id="badgeSampleBtn" class="ghost-btn" type="button">一键试玩样例猫</button>
+                </div>
+                <label class="upload-drop" for="badgePhotoInput">
+                  <input id="badgePhotoInput" type="file" accept="image/*" hidden />
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="17 8 12 3 7 8"></polyline>
+                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                  </svg>
+                  <span id="badgeUploadLabel">点击上传猫咪照片（本地处理，绝不上传服务器）</span>
+                </label>
+              </div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label>2. 选择海边工牌模板</label>
+                  <span class="field-hint">3 套暖纸 / 星光纪念风</span>
+                </div>
+                <div class="tpl-grid" role="radiogroup" aria-label="海边工牌模板">
+                  <button type="button" class="tpl-btn active" data-badge-tpl="polaroid" aria-pressed="true">
+                    <b>松木拍立得</b>
+                    <span>3:4 暖纸直发</span>
+                  </button>
+                  <button type="button" class="tpl-btn" data-badge-tpl="shell" aria-pressed="false">
+                    <b>奶油贝壳</b>
+                    <span>圆润花边徽章</span>
+                  </button>
+                  <button type="button" class="tpl-btn" data-badge-tpl="starlight" aria-pressed="false">
+                    <b>星光纪念卡</b>
+                    <span>温柔星湾留念</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="badge-input-row">
+                <div class="field">
+                  <div class="field-row">
+                    <label for="badgeCatName">主子名字</label>
+                  </div>
+                  <input id="badgeCatName" type="text" maxlength="10" autocomplete="off" value="咪宝" placeholder="例如：咪宝 / 团子" />
+                </div>
+                <div class="field">
+                  <div class="field-row">
+                    <label for="badgeDate">纪念 / 打卡日期</label>
+                  </div>
+                  <input id="badgeDate" type="text" maxlength="20" autocomplete="off" value="2026.12.15" placeholder="例如：2020 - 2026" />
+                </div>
+              </div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label for="badgeMotto">专属一句话</label>
+                </div>
+                <input id="badgeMotto" type="text" maxlength="26" autocomplete="off" value="今日已呼噜，准点下班喵" placeholder="写给主子或自己的话" />
+              </div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label>3. 叠加真透明海边贴纸</label>
+                  <span class="field-hint">明暗底零白边</span>
+                </div>
+                <div class="sticker-checks">
+                  <label class="sticker-opt">
+                    <input id="chkBadgeCrown" type="checkbox" checked />
+                    <span>珍珠海星小皇冠</span>
+                  </label>
+                  <label class="sticker-opt">
+                    <input id="chkBadgeCn" type="checkbox" checked />
+                    <span>「海边摸鱼·今日已呼噜」挂牌</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label for="badgeZoom">画面构图缩放</label>
+                  <span id="badgeZoomVal" class="field-hint">1.05×</span>
+                </div>
+                <input id="badgeZoom" class="zoom-range" type="range" min="1" max="1.6" step="0.05" value="1.05" />
+              </div>
+            </div>
+
+            <div class="badge-preview-col">
+              <div class="preview-mode-bar" role="tablist" aria-label="预览模式">
+                <button type="button" class="pm-btn active" data-preview-mode="poster" aria-pressed="true">3:4 晒图卡</button>
+                <button type="button" class="pm-btn" data-preview-mode="pendant-dark" aria-pressed="false">深底挂件</button>
+                <button type="button" class="pm-btn" data-preview-mode="pendant-light" aria-pressed="false">浅底挂件</button>
+              </div>
+
+              <div id="badgePreviewStage" class="badge-preview-stage mode-poster">
+                <img id="badgePreviewImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E" alt="自家猫海边工牌预览" />
+              </div>
+
+              <div class="badge-export-actions">
+                <button id="exportPosterBtn" class="primary-btn export-single-line" type="button">
+                  导出 3:4 晒图卡
+                </button>
+                <button id="exportPendantBtn" class="outline-btn export-single-line" type="button">
+                  导出 512 透明挂件
+                </button>
+              </div>
+
+              <div class="badge-guide-box">
+                <strong>怎么把这张 512 透明挂件挂到电脑桌角？</strong>
+                <p>
+                  1. 点击上方导出 <b>512×512 真透明 PNG</b>；2. 打开摸摸鱼桌面端，右键小猫进入<b>「换装衣柜 → 自定义贴纸」</b>导入即可直接贴在桌角陪伴，支持缩放与角度微调。
+                </p>
+                <a class="desktop-go" href="../?src=cat_badge">免费领摸摸鱼电脑端（Mac / Windows）→</a>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
     </main>
 
     <footer class="footer">
-      <span>摸摸鱼 Momoyu · 免费开源桌面小猫</span>
+      <span>摸摸鱼 Momoyu · 免费桌面小猫</span>
       <a href="../">官网首页</a>
       <a href="../privacy/">隐私政策</a>
       <div class="footer-topics" aria-label="更多主题">
@@ -186,7 +325,7 @@
           <button id="closeDialog" class="close-btn" type="button" aria-label="关闭弹窗">×</button>
         </div>
         <div class="cert-preview-wrap">
-          <img id="certImg" alt="专属 3:4 工位养猫证，长按可保存" />
+          <img id="certImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E" alt="专属 3:4 工位养猫证，长按可保存" />
         </div>
         <div class="cert-actions">
           <a id="downloadCert" class="primary-btn" download="工位养猫证.png">保存养猫证 PNG</a>

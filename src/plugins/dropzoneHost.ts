@@ -432,21 +432,9 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
     syncCornerPinVisibility();
   };
 
-  const showGiftBox = (box: PendingGiftBox) => {
-    if (!giftPillEl || !giftTextEl) return;
-    if (activeBatch) return; // Don't overlap active dropzone popover
-    activeGiftBox = box;
-    giftPillEl.classList.remove('is-revealed');
-    giftTextEl.textContent = box.shortLabel.slice(0, 14);
-    giftOpenBtn?.classList.remove('hidden');
-    giftPillEl.classList.remove('hidden');
-    syncCornerPinVisibility();
-    playWarmAtelierSound('bell', opts.isMuted?.());
-
-    if (giftAutoHideTimer !== null) window.clearTimeout(giftAutoHideTimer);
-    giftAutoHideTimer = window.setTimeout(() => {
-      hideGiftPill();
-    }, 12000);
+  const showGiftBox = (_box: PendingGiftBox) => {
+    // 桌面活猫绝对静默红线：0 红点、0 弹窗、0 强制气泡；所有海边贝壳盲盒均收进伴侣面板拆开
+    hideGiftPill();
   };
 
   const triggerSparks = () => {
@@ -580,8 +568,9 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
         isMuted: opts.isMuted,
       });
     });
-    await listen<PendingGiftBox>(SOLO_GIFT_UPDATED_EVENT, (ev) => {
-      if (ev.payload?.id) showGiftBox(ev.payload);
+    // SOLO_GIFT_UPDATED_EVENT 不再在桌面活猫侧触发任何悬浮气泡，所有贝壳开盒收进伴侣面板
+    await listen<PendingGiftBox>(SOLO_GIFT_UPDATED_EVENT, () => {
+      hideGiftPill();
     });
   } catch {
     // browser preview
