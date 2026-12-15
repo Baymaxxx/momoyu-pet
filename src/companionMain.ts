@@ -144,6 +144,8 @@ import {
   evaluateManualUpdateCheck,
   FALLBACK_APP_VERSION,
   normalizeUpdateInfo,
+  sanitizeDomesticReleaseUrl,
+  toRustUpdateInfoPayload,
   type NormalizedUpdateInfo,
   type RawUpdateInfo,
   type UpdateCheckFeedback,
@@ -448,7 +450,7 @@ let appVersion = FALLBACK_APP_VERSION;
 let pendingUpdate: NormalizedUpdateInfo | null = null;
 let hotStatus: HotUpdateStatus | null = null;
 let hotContentPack: HotContentPack | null = null;
-let updateBusyMode: 'none' | 'checking' | 'applying' = 'none';
+let updateBusyMode: 'none' | 'checking' | 'applying' | 'downloading' = 'none';
 let updateFeedback: UpdateCheckFeedback | null = null;
 let pendingInvitePreview: PendingInvitePreview | null = null;
 let previewingInviteToken = '';
@@ -4182,8 +4184,48 @@ async function triggerManualUpdateAction(): Promise<void> {
     return;
   }
 
+  if (ctrl.action === 'install-update' && pendingUpdate) {
+    const targetVer = cleanVersionString(pendingUpdate.latestVersion);
+    const payload = toRustUpdateInfoPayload(pendingUpdate);
+    const fallbackUrl = sanitizeDomesticReleaseUrl(pendingUpdate.releaseUrl);
+    updateBusyMode = 'downloading';
+    updateFeedback = {
+      kind: 'native-update',
+      message: `正在下载 v${targetVer} 安装包…`,
+      tone: 'accent',
+      checkedAt: Date.now(),
+    };
+    refreshUpdateViews();
+    showToast(`正在下载 v${targetVer} 安装包，请稍候…`);
+    try {
+      await invoke('install_update', { info: payload });
+      window.setTimeout(() => {
+        if (updateBusyMode === 'downloading') {
+          updateBusyMode = 'none';
+          refreshUpdateViews();
+        }
+      }, 3000);
+    } catch {
+      updateBusyMode = 'none';
+      updateFeedback = {
+        kind: 'error',
+        message: '自动下载未成功，已为你打开国内官网下载页',
+        tone: 'error',
+        checkedAt: Date.now(),
+      };
+      refreshUpdateViews();
+      showToast('自动下载未成功，已为你打开国内官网下载页', true);
+      void invoke('open_release_page', { url: fallbackUrl }).catch(() => {
+        try {
+          window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+        } catch {}
+      });
+    }
+    return;
+  }
+
   if (ctrl.action === 'open-release') {
-    const targetUrl = pendingUpdate?.releaseUrl || 'https://lingjidan.cn/';
+    const targetUrl = sanitizeDomesticReleaseUrl(pendingUpdate?.releaseUrl);
     void invoke('open_release_page', { url: targetUrl }).catch(() => {
       try {
         window.open(targetUrl, '_blank', 'noopener,noreferrer');
@@ -4528,6 +4570,18 @@ async function boot(): Promise<void> {
       }
       if (payload.stage === 'checking') {
         updateBusyMode = 'checking';
+      } else if (
+        payload.stage === 'downloading' ||
+        payload.stage === 'verifying' ||
+        payload.stage === 'installing'
+      ) {
+        updateBusyMode = 'downloading';
+        updateFeedback = {
+          kind: 'native-update',
+          message: payload.message || '正在下载最新版本…',
+          tone: 'accent',
+          checkedAt: Date.now(),
+        };
       } else if (payload.stage === 'available') {
         updateBusyMode = 'none';
         const targetVer = pendingUpdate?.latestVersion || '';

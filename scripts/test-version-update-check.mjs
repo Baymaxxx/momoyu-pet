@@ -300,3 +300,89 @@ test('deriveUpdateControlState synchronizes settings button and footer pill acro
   assert.equal(retryOnErr.settingsButtonLabel, '重试检查');
   assert.equal(retryOnErr.feedbackTone, 'error');
 });
+
+test('direct install update preserves full UpdateInfo payload, switches action to install-update, and sanitizes GitHub URLs', async () => {
+  const mod = await loadUpdateModel();
+
+  const norm = mod.normalizeUpdateInfo({
+    currentVersion: '0.6.4',
+    latestVersion: '0.6.5',
+    hasUpdate: true,
+    releaseUrl: 'https://github.com/Baymaxxx/momoyu-pet/releases/tag/v0.6.5',
+    changelogUrl: 'https://github.com/Baymaxxx/momoyu-pet/releases/tag/v0.6.5',
+    assetName: 'Momoyu_0.6.5-macos-universal.dmg',
+    downloadUrl: 'https://momoyu.dianmm.site/downloads/Momoyu_0.6.5_macos.dmg',
+    downloadUrls: [
+      'https://momoyu.dianmm.site/downloads/Momoyu_0.6.5_macos.dmg',
+      'https://www.dianmm.site/momoyu/downloads/Momoyu_0.6.5_macos.dmg',
+    ],
+    assetSha256: '0fdbdd8d44a9ba216be6f44bd49643bff18796fa6c401e8bd78602d84c2a3d23',
+    assetSize: 17324815,
+    installKind: 'macos-dmg',
+    notesSummary: '防打扰默认设置优化',
+    releaseNotes: ['8项防打扰默认设置优化'],
+  });
+
+  assert.equal(norm.assetName, 'Momoyu_0.6.5-macos-universal.dmg');
+  assert.equal(norm.downloadUrl, 'https://momoyu.dianmm.site/downloads/Momoyu_0.6.5_macos.dmg');
+  assert.equal(norm.downloadUrls.length, 2);
+  assert.equal(norm.assetSha256, '0fdbdd8d44a9ba216be6f44bd49643bff18796fa6c401e8bd78602d84c2a3d23');
+  assert.equal(norm.assetSize, 17324815);
+  assert.deepEqual(norm.releaseNotes, ['8项防打扰默认设置优化']);
+  assert.equal(norm.rawInfo.assetName, 'Momoyu_0.6.5-macos-universal.dmg');
+
+  assert.equal(mod.canDirectInstallUpdate(makeHotStatus(), norm), true);
+  assert.equal(
+    mod.canDirectInstallUpdate(makeHotStatus({ isStorePackaged: true }), norm),
+    false,
+  );
+
+  const directCtrl = mod.deriveUpdateControlState({
+    busy: 'none',
+    hotStatus: makeHotStatus(),
+    pendingUpdate: norm,
+    contentPack: null,
+    feedback: null,
+  });
+  assert.equal(directCtrl.action, 'install-update');
+  assert.equal(directCtrl.disabled, false);
+  assert.equal(directCtrl.settingsButtonLabel, '立即更新');
+  assert.equal(directCtrl.footerButtonLabel, '新版 v0.6.5 →');
+  assertNoBannedCopy('directCtrl.footer', directCtrl.footerButtonLabel);
+
+  const downloadingCtrl = mod.deriveUpdateControlState({
+    busy: 'downloading',
+    hotStatus: makeHotStatus(),
+    pendingUpdate: norm,
+    contentPack: null,
+    feedback: { kind: 'native-update', message: '正在下载 v0.6.5 安装包…', tone: 'accent' },
+  });
+  assert.equal(downloadingCtrl.action, 'none');
+  assert.equal(downloadingCtrl.disabled, true);
+  assert.equal(downloadingCtrl.settingsButtonLabel, '下载中…');
+  assert.equal(downloadingCtrl.footerButtonLabel, '下载中…');
+
+  const payload = mod.toRustUpdateInfoPayload(norm);
+  assert.equal(payload.releaseUrl, 'https://www.dianmm.site/momoyu/');
+  assert.equal(payload.changelogUrl, 'https://www.dianmm.site/momoyu/');
+  assert.equal(payload.downloadUrl, 'https://momoyu.dianmm.site/downloads/Momoyu_0.6.5_macos.dmg');
+  assert.equal(payload.assetSize, 17324815);
+
+  assert.equal(
+    mod.sanitizeDomesticReleaseUrl('https://github.com/Baymaxxx/momoyu-pet/releases/tag/v0.6.5'),
+    'https://www.dianmm.site/momoyu/',
+  );
+  assert.equal(
+    mod.sanitizeDomesticReleaseUrl('https://momoyu.dianmm.site/'),
+    'https://www.dianmm.site/momoyu/',
+  );
+  assert.equal(
+    mod.sanitizeDomesticReleaseUrl('https://www.dianmm.site/momoyu/'),
+    'https://www.dianmm.site/momoyu/',
+  );
+  assert.equal(
+    mod.sanitizeDomesticReleaseUrl('https://lingjidan.cn/'),
+    'https://lingjidan.cn/',
+  );
+  assert.equal(mod.sanitizeDomesticReleaseUrl(''), 'https://www.dianmm.site/momoyu/');
+});

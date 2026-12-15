@@ -1,6 +1,7 @@
 import type { HotContentPack, HotUpdateStatus } from './hotUpdateClient';
 
 export const FALLBACK_APP_VERSION = '0.6.5';
+export const DEFAULT_DOMESTIC_RELEASE_URL = 'https://www.dianmm.site/momoyu/';
 
 export interface RawUpdateInfo {
   currentVersion?: string;
@@ -8,16 +9,28 @@ export interface RawUpdateInfo {
   hasUpdate?: boolean;
   releaseUrl?: string;
   changelogUrl?: string;
+  assetName?: string | null;
+  downloadUrl?: string | null;
+  downloadUrls?: string[];
+  assetSha256?: string | null;
+  assetSize?: number | null;
   installKind?: string;
   notesSummary?: string;
+  releaseNotes?: string[];
   // Backward compatibility if a caller provides snake_case fields
   current_version?: string;
   latest_version?: string;
   has_update?: boolean;
   release_url?: string;
   changelog_url?: string;
+  asset_name?: string | null;
+  download_url?: string | null;
+  download_urls?: string[];
+  asset_sha256?: string | null;
+  asset_size?: number | null;
   install_kind?: string;
   notes_summary?: string;
+  release_notes?: string[];
 }
 
 export interface NormalizedUpdateInfo {
@@ -26,8 +39,31 @@ export interface NormalizedUpdateInfo {
   hasUpdate: boolean;
   releaseUrl: string;
   changelogUrl: string;
+  assetName: string | null;
+  downloadUrl: string | null;
+  downloadUrls: string[];
+  assetSha256: string | null;
+  assetSize: number | null;
   installKind: string;
   notesSummary: string;
+  releaseNotes: string[];
+  rawInfo: RawUpdateInfo;
+}
+
+export interface RustUpdateInfoPayload {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  changelogUrl: string;
+  assetName: string | null;
+  downloadUrl: string | null;
+  downloadUrls: string[];
+  assetSha256: string | null;
+  assetSize: number | null;
+  installKind: string;
+  notesSummary: string;
+  releaseNotes: string[];
 }
 
 export type UpdateFeedbackKind =
@@ -61,7 +97,7 @@ export interface VersionOverview {
 }
 
 export interface UpdateControlState {
-  action: 'none' | 'apply-staged' | 'open-release' | 'check';
+  action: 'none' | 'apply-staged' | 'install-update' | 'open-release' | 'check';
   disabled: boolean;
   highlight: boolean;
   settingsButtonLabel: string;
@@ -75,6 +111,50 @@ export function cleanVersionString(raw: string | null | undefined, fallback = FA
   return trimmed || fallback;
 }
 
+export function sanitizeDomesticReleaseUrl(rawUrl: string | null | undefined): string {
+  const trimmed = String(rawUrl ?? '').trim();
+  if (!trimmed || !/^https:\/\//i.test(trimmed)) {
+    return DEFAULT_DOMESTIC_RELEASE_URL;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    // Never jump to GitHub; also redirect momoyu.dianmm.site to www.dianmm.site/momoyu/
+    // so older native shells (v0.6.2-v0.6.5) pass is_allowed_release_url whitelist cleanly.
+    if (
+      host === 'github.com' ||
+      host.endsWith('.github.com') ||
+      host.endsWith('.githubusercontent.com') ||
+      host === 'momoyu.dianmm.site'
+    ) {
+      return DEFAULT_DOMESTIC_RELEASE_URL;
+    }
+    return trimmed;
+  } catch {
+    return DEFAULT_DOMESTIC_RELEASE_URL;
+  }
+}
+
+function normalizeStringArray(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => (typeof item === 'string' ? item.trim() : ''))
+    .filter((item) => item.length > 0);
+}
+
+function normalizeOptionalString(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function normalizeOptionalSize(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
+    return Math.floor(raw);
+  }
+  return null;
+}
+
 export function normalizeUpdateInfo(raw: RawUpdateInfo | null | undefined): NormalizedUpdateInfo | null {
   if (!raw || typeof raw !== 'object') return null;
   const currentVersion = cleanVersionString(raw.currentVersion ?? raw.current_version, '');
@@ -82,10 +162,24 @@ export function normalizeUpdateInfo(raw: RawUpdateInfo | null | undefined): Norm
   const hasUpdate = Boolean(raw.hasUpdate ?? raw.has_update);
   const releaseUrl = String(raw.releaseUrl ?? raw.release_url ?? '').trim();
   const changelogUrl = String(raw.changelogUrl ?? raw.changelog_url ?? '').trim();
+  const assetName = normalizeOptionalString(raw.assetName ?? raw.asset_name);
+  const downloadUrl = normalizeOptionalString(raw.downloadUrl ?? raw.download_url);
+  const downloadUrls = normalizeStringArray(raw.downloadUrls ?? raw.download_urls);
+  const assetSha256 = normalizeOptionalString(raw.assetSha256 ?? raw.asset_sha256);
+  const assetSize = normalizeOptionalSize(raw.assetSize ?? raw.asset_size);
   const installKind = String(raw.installKind ?? raw.install_kind ?? '').trim();
   const notesSummary = String(raw.notesSummary ?? raw.notes_summary ?? '').trim();
+  const releaseNotes = normalizeStringArray(raw.releaseNotes ?? raw.release_notes);
 
-  if (!currentVersion && !latestVersion && !hasUpdate && !releaseUrl && !installKind) {
+  if (
+    !currentVersion &&
+    !latestVersion &&
+    !hasUpdate &&
+    !releaseUrl &&
+    !installKind &&
+    !downloadUrl &&
+    downloadUrls.length === 0
+  ) {
     return null;
   }
 
@@ -95,8 +189,50 @@ export function normalizeUpdateInfo(raw: RawUpdateInfo | null | undefined): Norm
     hasUpdate,
     releaseUrl,
     changelogUrl,
+    assetName,
+    downloadUrl,
+    downloadUrls,
+    assetSha256,
+    assetSize,
     installKind,
     notesSummary,
+    releaseNotes,
+    rawInfo: { ...raw },
+  };
+}
+
+export function canDirectInstallUpdate(
+  hotStatus: HotUpdateStatus | null | undefined,
+  updateInfo: NormalizedUpdateInfo | null | undefined,
+): boolean {
+  if (!updateInfo || !updateInfo.hasUpdate) return false;
+  if (isStoreManagedApp(hotStatus, updateInfo)) return false;
+  return Boolean(updateInfo.downloadUrl) || updateInfo.downloadUrls.length > 0;
+}
+
+export function toRustUpdateInfoPayload(info: NormalizedUpdateInfo): RustUpdateInfoPayload {
+  const safeReleaseUrl = sanitizeDomesticReleaseUrl(info.releaseUrl);
+  const primaryDownloadUrl = info.downloadUrl || info.downloadUrls[0] || null;
+  const downloadUrls =
+    info.downloadUrls.length > 0
+      ? [...info.downloadUrls]
+      : primaryDownloadUrl
+        ? [primaryDownloadUrl]
+        : [];
+  return {
+    currentVersion: info.currentVersion,
+    latestVersion: info.latestVersion,
+    hasUpdate: info.hasUpdate,
+    releaseUrl: safeReleaseUrl,
+    changelogUrl: info.changelogUrl ? sanitizeDomesticReleaseUrl(info.changelogUrl) : safeReleaseUrl,
+    assetName: info.assetName,
+    downloadUrl: primaryDownloadUrl,
+    downloadUrls,
+    assetSha256: info.assetSha256,
+    assetSize: info.assetSize,
+    installKind: info.installKind,
+    notesSummary: info.notesSummary,
+    releaseNotes: [...info.releaseNotes],
   };
 }
 
@@ -240,7 +376,7 @@ export function evaluateManualUpdateCheck(input: ManualUpdateCheckInput): Update
 }
 
 export interface DeriveControlInput {
-  busy: 'none' | 'checking' | 'applying';
+  busy: 'none' | 'checking' | 'applying' | 'downloading';
   hotStatus: HotUpdateStatus | null;
   pendingUpdate: NormalizedUpdateInfo | null;
   contentPack: HotContentPack | null;
@@ -252,6 +388,18 @@ export function deriveUpdateControlState(input: DeriveControlInput): UpdateContr
   const { busy, hotStatus, pendingUpdate, contentPack, feedback } = input;
   const storeManaged = isStoreManagedApp(hotStatus, pendingUpdate);
   const pluginCount = Math.max(0, input.enabledPluginCount ?? 0);
+
+  if (busy === 'downloading') {
+    return {
+      action: 'none',
+      disabled: true,
+      highlight: true,
+      settingsButtonLabel: '下载中…',
+      footerButtonLabel: '下载中…',
+      feedbackText: feedback?.message || '正在下载最新版本，请稍候…',
+      feedbackTone: 'accent',
+    };
+  }
 
   if (busy === 'applying') {
     return {
@@ -294,11 +442,12 @@ export function deriveUpdateControlState(input: DeriveControlInput): UpdateContr
 
   if (!storeManaged && pendingUpdate?.hasUpdate && pendingUpdate.latestVersion) {
     const ver = cleanVersionString(pendingUpdate.latestVersion);
+    const directInstall = canDirectInstallUpdate(hotStatus, pendingUpdate);
     return {
-      action: 'open-release',
+      action: directInstall ? 'install-update' : 'open-release',
       disabled: false,
       highlight: true,
-      settingsButtonLabel: '前往更新',
+      settingsButtonLabel: directInstall ? '立即更新' : '前往更新',
       footerButtonLabel: `新版 v${ver} →`,
       feedbackText:
         feedback?.kind === 'native-update' ? feedback.message : `发现新版本 v${ver}，前往更新`,
