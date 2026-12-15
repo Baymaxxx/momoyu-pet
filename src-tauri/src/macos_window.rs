@@ -1858,7 +1858,7 @@ pub fn handle_display_menu(app: &AppHandle, item_id: &str) {
     apply_display_selection_on_main(app, preferred);
 }
 
-fn configure_menu_native_window(native: &NSWindow) {
+fn configure_menu_native_window(native: &NSWindow, pinned: bool) {
     let next_bits = crate::apply_macos_collection_behavior_bits(
         native.collectionBehavior().bits(),
         true,
@@ -1866,22 +1866,48 @@ fn configure_menu_native_window(native: &NSWindow) {
         objc2::available!(macos = 13.0),
     );
     native.setCollectionBehavior(Behavior::from_bits_retain(next_bits));
-    // `NSModalPanelWindowLevel` (8): strictly above normal apps (0) and `"main"` while menu is
-    // open (`NSFloatingWindowLevel` = 3), yet strictly below macOS built-in SCIM IME candidates
-    // (~20), menu bar (24), third-party IMK IMEs (25), and native `<select>` popups (101) (#168).
-    // Keep companion panel above desktop cat (NSFloatingWindowLevel=3) and normal apps (0),
-    // while allowing Cat Studio / native open panels to float cleanly above it without closing it.
-    native.setLevel(NSFloatingWindowLevel);
+    // Default unpinned companion/wardrobe windows stay at NSNormalWindowLevel (0) so clicking
+    // external apps naturally sends them behind; only an explicitly pinned companion panel
+    // elevates to NSFloatingWindowLevel (3).
+    let target_level = crate::macos_subwindow_level(pinned);
+    native.setLevel(target_level);
     native.setHidesOnDeactivate(false);
 }
 
-fn activate_menu_native(app: &AppHandle, mtm: MainThreadMarker, native: &NSWindow) {
+fn activate_menu_native(app: &AppHandle, mtm: MainThreadMarker, native: &NSWindow, pinned: bool) {
     sync_main_level_on_main(app, Some(true));
-    configure_menu_native_window(native);
+    configure_menu_native_window(native, pinned);
     #[allow(deprecated)]
     NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
     native.makeKeyAndOrderFront(None);
-    native.orderFrontRegardless();
+    if pinned {
+        native.orderFrontRegardless();
+    }
+}
+
+pub fn set_menu_window_pinned(app: &AppHandle, pinned: bool) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(menu_win) = handle.get_webview_window("menu") {
+            let _ = with_native_window(&menu_win, |_, native| {
+                configure_menu_native_window(native, pinned);
+            });
+        }
+        sync_main_level_on_main(&handle, None);
+    });
+}
+
+pub fn present_normal_subwindow(window: &WebviewWindow) {
+    let win_clone = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let _ = with_native_window(&win_clone, |mtm, native| {
+            native.setLevel(NSNormalWindowLevel);
+            native.setHidesOnDeactivate(false);
+            #[allow(deprecated)]
+            NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
+            native.makeKeyAndOrderFront(None);
+        });
+    });
 }
 
 pub fn extract_tray_click_anchor_points(rect: &tauri::Rect) -> Option<(i32, i32)> {
@@ -1924,8 +1950,10 @@ pub fn present_menu_window(
     let win_clone = window.clone();
     let _ = app.run_on_main_thread(move || {
         let app = win_clone.app_handle();
+        let pinned = win_clone.label() == "menu"
+            && app.state::<AppState>().menu_pinned.load(Ordering::Acquire);
         let _ = with_native_window(&win_clone, |mtm, native| {
-            configure_menu_native_window(native);
+            configure_menu_native_window(native, pinned);
             if let Some((ax, ay)) = tray_anchor_pt {
                 if let Some((frame, vis, _sf)) =
                     screen_metrics_for_point(mtm, ax as f64, ay as f64)
@@ -1963,7 +1991,9 @@ pub fn present_menu_window(
                     );
                 }
             }
-            activate_menu_native(app, mtm, native);
+            let pinned = win_clone.label() == "menu"
+                && app.state::<AppState>().menu_pinned.load(Ordering::Acquire);
+            activate_menu_native(app, mtm, native, pinned);
             let state = app.state::<AppState>();
             if win_clone.label() == "wardrobe" {
                 *state.wardrobe_opened_at.lock().unwrap() = std::time::Instant::now();
@@ -1978,8 +2008,10 @@ pub fn activate_menu_window(window: &WebviewWindow) {
     let win_clone = window.clone();
     let _ = window.run_on_main_thread(move || {
         let app = win_clone.app_handle();
+        let pinned = win_clone.label() == "menu"
+            && app.state::<AppState>().menu_pinned.load(Ordering::Acquire);
         let _ = with_native_window(&win_clone, |mtm, native| {
-            activate_menu_native(app, mtm, native);
+            activate_menu_native(app, mtm, native, pinned);
         });
     });
 }

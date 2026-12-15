@@ -478,9 +478,12 @@ const toastEl = document.getElementById('cp-toast') as HTMLElement;
 const headerSwatch = document.getElementById('header-cat-swatch') as HTMLElement;
 const headerTitle = document.getElementById('header-cat-title') as HTMLElement;
 const headerStatus = document.getElementById('header-status-line') as HTMLElement;
+const btnPin = document.getElementById('btn-header-pin') as HTMLButtonElement | null;
 const btnDnd = document.getElementById('btn-header-dnd') as HTMLButtonElement;
 const btnSettings = document.getElementById('btn-header-settings') as HTMLButtonElement;
 const btnClose = document.getElementById('btn-header-close') as HTMLButtonElement;
+let companionPinned = false;
+const HEADER_PIN_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`;
 const btnUpdate = document.getElementById('btn-check-update') as HTMLButtonElement;
 const btnQuit = document.getElementById('btn-quit-app') as HTMLButtonElement;
 const versionLabel = document.getElementById('cp-version-label') as HTMLElement;
@@ -816,6 +819,12 @@ function renderChrome(): void {
     headerStatus.textContent = '单机陪伴中 · 联网即串门';
   }
 
+  if (btnPin) {
+    btnPin.innerHTML = HEADER_PIN_ICON;
+    btnPin.title = companionPinned ? '已置顶（点击取消置顶，切到其他应用时退回后台）' : '置顶窗口（默认切到其他应用自动退回后台）';
+    btnPin.setAttribute('aria-pressed', String(companionPinned));
+    btnPin.classList.toggle('soft-active', companionPinned);
+  }
   btnDnd.innerHTML = dndOn ? ATELIER_ICONS.bellOff : ATELIER_ICONS.bell;
   btnDnd.title = dndOn ? '免打扰已开启（点击恢复桌面来访）' : '开启免打扰（暂停桌面来访弹窗）';
   btnDnd.setAttribute('aria-pressed', String(dndOn));
@@ -4094,6 +4103,13 @@ tabToolboxBtn.addEventListener('click', () => {
   trackEvent('tab_switch', { tab: 'toolbox' });
   renderView();
 });
+btnPin?.addEventListener('click', () => {
+  const next = !companionPinned;
+  companionPinned = next;
+  renderChrome();
+  void invoke('set_companion_pinned', { pinned: next }).catch(() => {});
+  showToast(next ? '已置顶伴侣面板' : '已取消置顶，切到其他软件将自动退回后台');
+});
 btnDnd.addEventListener('click', async () => {
   const nextDnd = !Boolean(home?.profile.dnd ?? summary?.dnd ?? localDndFallback);
   localDndFallback = nextDnd;
@@ -4578,7 +4594,17 @@ async function boot(): Promise<void> {
   } catch {}
 
   try {
-    await listen<{ tab?: string; peerId?: string | null }>('momoyu-companion-navigate', (ev) => {
+    await listen<boolean>('momoyu-companion-pin-state', (ev) => {
+      companionPinned = Boolean(ev.payload);
+      renderChrome();
+    });
+  } catch {}
+
+  try {
+    await listen<{ tab?: string; peerId?: string | null; pinned?: boolean }>('momoyu-companion-navigate', (ev) => {
+      if (typeof ev.payload?.pinned === 'boolean') {
+        companionPinned = ev.payload.pinned;
+      }
       try {
         const pendingPid = window.localStorage.getItem(PLUGIN_PENDING_OPEN_KEY);
         if (pendingPid) {

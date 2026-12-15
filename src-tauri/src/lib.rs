@@ -207,6 +207,20 @@ pub(crate) fn macos_window_levels(
     (main_level, MODAL_PANEL_LEVEL)
 }
 
+/// Window level for companion/wardrobe/cat-studio subwindows on macOS:
+/// unpinned subwindows stay at `NSNormalWindowLevel` (0) so clicking other apps naturally sends
+/// them behind; only an explicitly pinned companion panel elevates to `NSFloatingWindowLevel` (3).
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn macos_subwindow_level(pinned: bool) -> isize {
+    const NORMAL_LEVEL: isize = 0;
+    const FLOATING_LEVEL: isize = 3;
+    if pinned {
+        FLOATING_LEVEL
+    } else {
+        NORMAL_LEVEL
+    }
+}
+
 /// Bitmask constants matching Apple AppKit's `NSWindowCollectionBehavior` (`NSUInteger`) ABI so
 /// collection-behavior policy can be shared between macOS production code and cross-platform
 /// unit tests (#228).
@@ -961,19 +975,11 @@ pub fn is_pet_visible(app: &AppHandle) -> bool {
 #[cfg(windows)]
 fn win_keep_open_menu_above_pet(app: &AppHandle) {
     let state = app.state::<AppState>();
-    if state.menu_open.load(Ordering::Acquire) {
+    if state.menu_open.load(Ordering::Acquire) && state.menu_pinned.load(Ordering::Acquire) {
         if let Some(menu_win) = app.get_webview_window("menu") {
             if menu_win.is_visible().unwrap_or(false) {
                 *state.menu_opened_at.lock().unwrap() = Instant::now();
-                win_activate_menu_window(&menu_win);
-            }
-        }
-    }
-    if state.wardrobe_open.load(Ordering::Acquire) {
-        if let Some(w_win) = app.get_webview_window("wardrobe") {
-            if w_win.is_visible().unwrap_or(false) {
-                *state.wardrobe_opened_at.lock().unwrap() = Instant::now();
-                win_activate_menu_window(&w_win);
+                win_activate_menu_window(&menu_win, true);
             }
         }
     }
@@ -982,19 +988,11 @@ fn win_keep_open_menu_above_pet(app: &AppHandle) {
 #[cfg(target_os = "macos")]
 fn macos_keep_open_menu_above_pet(app: &AppHandle) {
     let state = app.state::<AppState>();
-    if state.menu_open.load(Ordering::Acquire) {
+    if state.menu_open.load(Ordering::Acquire) && state.menu_pinned.load(Ordering::Acquire) {
         if let Some(menu_win) = app.get_webview_window("menu") {
             if menu_win.is_visible().unwrap_or(false) {
                 *state.menu_opened_at.lock().unwrap() = Instant::now();
                 macos_window::activate_menu_window(&menu_win);
-            }
-        }
-    }
-    if state.wardrobe_open.load(Ordering::Acquire) {
-        if let Some(w_win) = app.get_webview_window("wardrobe") {
-            if w_win.is_visible().unwrap_or(false) {
-                *state.wardrobe_opened_at.lock().unwrap() = Instant::now();
-                macos_window::activate_menu_window(&w_win);
             }
         }
     }
@@ -1003,28 +1001,17 @@ fn macos_keep_open_menu_above_pet(app: &AppHandle) {
 #[cfg(target_os = "linux")]
 fn linux_keep_open_menu_above_pet(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let menu_on = state.menu_open.load(Ordering::Acquire);
-    let ward_on = state.wardrobe_open.load(Ordering::Acquire);
-    if !menu_on && !ward_on {
+    let menu_on = state.menu_open.load(Ordering::Acquire) && state.menu_pinned.load(Ordering::Acquire);
+    if !menu_on {
         return;
     }
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         let state = handle.state::<AppState>();
-        if state.menu_open.load(Ordering::Acquire) {
+        if state.menu_open.load(Ordering::Acquire) && state.menu_pinned.load(Ordering::Acquire) {
             if let Some(w) = handle.get_webview_window("menu") {
                 if w.is_visible().unwrap_or(false) {
                     *state.menu_opened_at.lock().unwrap() = Instant::now();
-                    let _ = w.set_always_on_top(true);
-                    let _ = w.show();
-                    let _ = w.set_focus();
-                }
-            }
-        }
-        if state.wardrobe_open.load(Ordering::Acquire) {
-            if let Some(w) = handle.get_webview_window("wardrobe") {
-                if w.is_visible().unwrap_or(false) {
-                    *state.wardrobe_opened_at.lock().unwrap() = Instant::now();
                     let _ = w.set_always_on_top(true);
                     let _ = w.show();
                     let _ = w.set_focus();
@@ -2574,11 +2561,11 @@ fn win_is_menu_still_focused(menu_win: &tauri::WebviewWindow) -> bool {
 }
 
 #[cfg(windows)]
-fn win_activate_menu_window(menu_win: &tauri::WebviewWindow) {
+fn win_activate_menu_window(menu_win: &tauri::WebviewWindow, pinned: bool) {
     use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow,
-        SetWindowPos, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
+        SetWindowPos, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
     };
     let Ok(raw_hwnd) = menu_win.hwnd() else {
         return;
@@ -2590,7 +2577,7 @@ fn win_activate_menu_window(menu_win: &tauri::WebviewWindow) {
     unsafe {
         let _ = SetWindowPos(
             hwnd,
-            HWND_TOPMOST,
+            if pinned { HWND_TOPMOST } else { HWND_NOTOPMOST },
             0,
             0,
             0,
@@ -2751,7 +2738,7 @@ async fn open_context_menu_with_anchor(
             .resizable(true)
             .transparent(use_transparent)
             .shadow(false)
-            .always_on_top(true)
+            .always_on_top(false)
             .skip_taskbar(true)
             .visible(false)
             // Enable native HTML5 drag-and-drop (e.g. Windows WebView2 toolbox file drops) and
@@ -2857,7 +2844,8 @@ async fn open_context_menu_with_anchor(
                 let _ = menu_win.set_position(PhysicalPosition::new(mx, my));
             }
         }
-        let _ = menu_win.set_always_on_top(true);
+        let pinned = state.menu_pinned.load(Ordering::Acquire);
+        let _ = menu_win.set_always_on_top(pinned);
         let _ = menu_win.show();
         let _ = menu_win.set_focus();
         #[cfg(windows)]
@@ -2865,7 +2853,11 @@ async fn open_context_menu_with_anchor(
             let handle = app.clone();
             let _ = app.run_on_main_thread(move || {
                 if let Some(w) = handle.get_webview_window("menu") {
-                    win_activate_menu_window(&w);
+                    let is_pinned = handle
+                        .state::<AppState>()
+                        .menu_pinned
+                        .load(Ordering::Acquire);
+                    win_activate_menu_window(&w, is_pinned);
                 }
             });
         }
@@ -2883,6 +2875,13 @@ fn close_context_menu_inner(app: &AppHandle) {
     state.menu_open.store(false, Ordering::Release);
     state.wardrobe_keep_open.store(false, Ordering::Release);
     state.menu_pinned.store(false, Ordering::Release);
+    #[cfg(target_os = "macos")]
+    macos_window::set_menu_window_pinned(app, false);
+    #[cfg(not(target_os = "macos"))]
+    if let Some(menu_win) = app.get_webview_window("menu") {
+        let _ = menu_win.set_always_on_top(false);
+    }
+    let _ = app.emit_to("menu", "momoyu-companion-pin-state", false);
     #[cfg(target_os = "macos")]
     macos_window::on_menu_closed(app);
     schedule_side_menu_idle_destroy(app.clone());
@@ -2943,6 +2942,17 @@ fn set_companion_pinned(app: AppHandle, pinned: bool) {
     app.state::<AppState>()
         .menu_pinned
         .store(pinned, Ordering::Release);
+    #[cfg(target_os = "macos")]
+    macos_window::set_menu_window_pinned(&app, pinned);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Some(menu_win) = handle.get_webview_window("menu") {
+                let _ = menu_win.set_always_on_top(pinned);
+            }
+        });
+    }
     let _ = app.emit_to("menu", "momoyu-companion-pin-state", pinned);
 }
 
@@ -2977,7 +2987,7 @@ async fn open_companion_panel(
 
 #[tauri::command]
 async fn open_friends_window(app: AppHandle) -> Result<(), String> {
-    open_companion_panel(app, Some("friends".to_string()), None, Some(true)).await
+    open_companion_panel(app, Some("friends".to_string()), None, None).await
 }
 
 #[tauri::command]
@@ -3089,8 +3099,11 @@ async fn open_cat_studio_window(app: AppHandle) -> Result<(), String> {
     }
     if let Some(existing) = app.get_webview_window("cat-studio") {
         let _ = existing.unminimize();
+        let _ = existing.set_always_on_top(false);
         let _ = existing.show();
         let _ = existing.set_focus();
+        #[cfg(target_os = "macos")]
+        macos_window::present_normal_subwindow(&existing);
         let _ = app.emit_to("cat-studio", "momoyu-cat-studio-opened", ());
         return Ok(());
     }
@@ -3112,7 +3125,7 @@ async fn open_cat_studio_window(app: AppHandle) -> Result<(), String> {
     .resizable(false)
     .transparent(use_transparent)
     .shadow(true)
-    .always_on_top(true)
+    .always_on_top(false)
     .visible(false)
     .additional_browser_args(WEBVIEW_BROWSER_ARGS)
     .build()
@@ -3127,6 +3140,8 @@ async fn open_cat_studio_window(app: AppHandle) -> Result<(), String> {
 
     let _ = win.show();
     let _ = win.set_focus();
+    #[cfg(target_os = "macos")]
+    macos_window::present_normal_subwindow(&win);
     Ok(())
 }
 
@@ -3186,7 +3201,7 @@ fn open_friends_window_on_main(app: &AppHandle) -> Result<(), String> {
 }
 
 pub(crate) async fn open_friends_window_internal(app: AppHandle) -> Result<(), String> {
-    open_companion_panel(app, Some("friends".to_string()), None, Some(true)).await
+    open_companion_panel(app, Some("friends".to_string()), None, None).await
 }
 
 #[tauri::command]
@@ -3602,7 +3617,7 @@ async fn open_wardrobe_window(
             .resizable(false)
             .transparent(use_transparent)
             .shadow(false)
-            .always_on_top(true)
+            .always_on_top(false)
             .skip_taskbar(true)
             .visible(false)
             .additional_browser_args(WEBVIEW_BROWSER_ARGS)
@@ -3632,42 +3647,7 @@ async fn open_wardrobe_window(
                         .store(false, Ordering::Release);
                 }
                 tauri::WindowEvent::Focused(false) => {
-                    let state = app_ev.state::<AppState>();
-                    if state.wardrobe_keep_open.load(Ordering::Acquire) {
-                        return;
-                    }
-                    let elapsed = state.wardrobe_opened_at.lock().unwrap().elapsed();
-                    if elapsed >= Duration::from_millis(360) {
-                        let handle = app_ev.clone();
-                        let _ = app_ev.run_on_main_thread(move || {
-                            let state = handle.state::<AppState>();
-                            if !state.wardrobe_open.load(Ordering::Acquire)
-                                || state.wardrobe_keep_open.load(Ordering::Acquire)
-                            {
-                                return;
-                            }
-                            if state.wardrobe_opened_at.lock().unwrap().elapsed()
-                                < Duration::from_millis(360)
-                            {
-                                return;
-                            }
-                            if let Some(w) = handle.get_webview_window("wardrobe") {
-                                #[cfg(windows)]
-                                if win_is_menu_still_focused(&w) {
-                                    return;
-                                }
-                                #[cfg(target_os = "macos")]
-                                if macos_window::is_menu_still_focused(&w) {
-                                    return;
-                                }
-                                let _ = w.hide();
-                            }
-                            state.wardrobe_open.store(false, Ordering::Release);
-                            #[cfg(target_os = "macos")]
-                            macos_window::on_menu_closed(&handle);
-                            schedule_wardrobe_idle_destroy(handle.clone());
-                        });
-                    }
+                    // Wardrobe panel stays open on focus loss and yields naturally behind other apps.
                 }
                 tauri::WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
@@ -3696,7 +3676,7 @@ async fn open_wardrobe_window(
     {
         let _ = w_win.set_size(Size::Logical(LogicalSize::new(lw, lh)));
         let _ = w_win.set_position(PhysicalPosition::new(mx, my));
-        let _ = w_win.set_always_on_top(true);
+        let _ = w_win.set_always_on_top(false);
         let _ = w_win.show();
         let _ = w_win.set_focus();
     }
@@ -14111,6 +14091,12 @@ mod side_menu_layout_tests {
         assert_eq!(super::macos_window_levels(false, true, false), (0, 8));
         assert_eq!(super::macos_window_levels(true, false, true), (0, 8));
         assert_eq!(super::macos_window_levels(true, true, true), (0, 8));
+    }
+
+    #[test]
+    fn macos_subwindow_level_defaults_normal_and_elevates_only_when_pinned() {
+        assert_eq!(super::macos_subwindow_level(false), 0);
+        assert_eq!(super::macos_subwindow_level(true), 3);
     }
 
     #[test]

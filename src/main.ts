@@ -542,7 +542,7 @@ function startAtelierCadenceAndPomodoroLoop(): void {
           {
             label: '去喊搭子歇会',
             onClick: () => {
-              void invoke('open_companion_panel', { tab: 'friends', peerId: null, pinned: true }).catch(() => {});
+              void invoke('open_companion_panel', { tab: 'friends', peerId: null }).catch(() => {});
             },
           },
         ],
@@ -562,7 +562,7 @@ function startAtelierCadenceAndPomodoroLoop(): void {
           {
             label: '去找搭子',
             onClick: () => {
-              void invoke('open_companion_panel', { tab: 'friends', peerId: null, pinned: true }).catch(() => {});
+              void invoke('open_companion_panel', { tab: 'friends', peerId: null }).catch(() => {});
             },
           },
         ],
@@ -616,12 +616,12 @@ function initFirstRunOnboarding(): void {
   catsBtn?.addEventListener('click', (ev) => {
     ev.stopPropagation();
     closeOnboard(true);
-    void invoke('open_companion_panel', { tab: 'cats', peerId: null, pinned: true }).catch(() => {});
+    void invoke('open_companion_panel', { tab: 'cats', peerId: null }).catch(() => {});
   });
   friendsBtn?.addEventListener('click', (ev) => {
     ev.stopPropagation();
     closeOnboard(true);
-    void invoke('open_companion_panel', { tab: 'add', peerId: null, pinned: true }).catch(() => {});
+    void invoke('open_companion_panel', { tab: 'add', peerId: null }).catch(() => {});
   });
 
   const showPermPrompt = () => {
@@ -6515,7 +6515,6 @@ async function bootstrap(): Promise<void> {
       void invoke('open_companion_panel', {
         tab: `plugin:${job.pluginId}`,
         peerId: null,
-        pinned: true,
       }).catch(() => {});
       window.setTimeout(() => {
         void emit('momoyu-open-plugin-drop', job).catch(() => {});
