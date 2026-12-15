@@ -3974,6 +3974,9 @@ export class KuroCatEngine {
     this.dizzyAmount = 0;
     this.petEnergy = 0;
     this.squintAmount = 0;
+    this.isBlinking = false;
+    this.blinkProgress = 0;
+    this.nextBlinkAt = 2.8;
     this.chinScratchEnergy = 0;
     this.chinAmount = 0;
     this.resetPetStrokes();
@@ -4029,6 +4032,9 @@ export class KuroCatEngine {
     this.dizzyAmount = 0;
     this.petEnergy = 0;
     this.squintAmount = 0;
+    this.isBlinking = false;
+    this.blinkProgress = 0;
+    this.nextBlinkAt = 2.8;
     this.chinScratchEnergy = 0;
     this.chinAmount = 0;
     this.tailYowlStartAt = -10000;
@@ -4116,6 +4122,9 @@ export class KuroCatEngine {
     this.boopCrossEye = 0;
     this.petEnergy = 0;
     this.squintAmount = 0;
+    this.isBlinking = false;
+    this.blinkProgress = 0;
+    this.nextBlinkAt = 2.8;
     this.chinScratchEnergy = 0;
     this.chinAmount = 0;
     this.yawnAmount = 0;
@@ -4155,6 +4164,9 @@ export class KuroCatEngine {
     // Immediately clear petting / chin-scratch / squint / dizzy so cross-eyes are always wide open & crisp!
     this.petEnergy = 0;
     this.squintAmount = 0;
+    this.isBlinking = false;
+    this.blinkProgress = 0;
+    this.nextBlinkAt = 2.8;
     this.chinScratchEnergy = 0;
     this.chinAmount = 0;
     this.dizzyUntil = -10000;

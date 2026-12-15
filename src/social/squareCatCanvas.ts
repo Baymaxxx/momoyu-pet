@@ -122,6 +122,9 @@ export function mountSquareCatStage(
       if (compactStopTimer !== null) window.clearTimeout(compactStopTimer);
       compactStopTimer = window.setTimeout(() => {
         compactStopTimer = null;
+        if (destroyed) return;
+        engine.triggerWakeDemo();
+        renderSingleFrame();
         stopLoop();
       }, 1250);
     }
