@@ -106,8 +106,8 @@ function resolveAssetImageUrl(raw?: string): string | undefined {
 function sanitizeAnchor(raw: unknown): ShellLootAnchor | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const obj = raw as Record<string, unknown>;
-  const x = Number(obj.x);
-  const y = Number(obj.y);
+  const x = Number(obj.x ?? obj.offsetX ?? 0);
+  const y = Number(obj.y ?? obj.offsetY ?? 0);
   const scale = Number(obj.scale);
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(scale) || scale <= 0) {
     return undefined;

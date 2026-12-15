@@ -430,7 +430,7 @@ async function syncTrustStripMetrics(): Promise<void> {
   try {
     const res = await invoke<{ memoryMb?: number }>('get_runtime_trust_metrics');
     if (res && typeof res.memoryMb === 'number' && res.memoryMb > 0) {
-      trustStripEl.title = `当前本机常驻 ${res.memoryMb.toFixed(1)} MB · 办公文件 0 字节上传`;
+      trustStripEl.title = `当前本机常驻 ${res.memoryMb.toFixed(1)} MB · 本地静默陪伴 · 0 打扰 0 上传`;
     }
   } catch {
     // browser preview fallback keeps default clean tooltip
@@ -513,7 +513,13 @@ async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
 function renderChrome(): void {
   const b = getBreedMeta(settings.catBreed);
   const myDisplayName = (home?.profile.name || summary?.petName || '').trim();
-  const safeBreedLabel = b.name && b.name !== '摸摸鱼' ? b.name : '定制小猫';
+  const officialNameMap: Record<string, string> = {
+    ragdoll: '奶盖',
+    calico: '花卷',
+    black: '黑米',
+  };
+  const safeBreedLabel =
+    officialNameMap[settings.catBreed] || (b.name && b.name !== '摸摸鱼' ? b.name : '奶盖');
   headerSwatch.innerHTML = renderCatPortraitSvg(settings.catBreed, 30, settings.collarColor || 'none');
   headerTitle.textContent =
     myDisplayName && myDisplayName !== '摸摸鱼' ? `摸摸鱼 · ${myDisplayName}` : `摸摸鱼 · ${safeBreedLabel}`;
@@ -1625,6 +1631,24 @@ function renderStampBook(): void {
     const meta = SHELL_RARITY_META[rarity];
     return `<span class="cp-rarity-pill r-${rarity}" style="background:${meta.softBg};color:${meta.color};border-color:${meta.border};">${meta.label}</span>`;
   };
+  const rarityRank: Record<ShellLootItem['rarity'], number> = {
+    common: 1,
+    rare: 2,
+    epic: 3,
+    legendary: 4,
+  };
+  const batchTopRarity: ShellLootItem['rarity'] | null = lastShellBatchResults.reduce<ShellLootItem['rarity'] | null>(
+    (best, r) => {
+      if (!r.reward) return best;
+      if (!best || rarityRank[r.reward.rarity] > rarityRank[best]) return r.reward.rarity;
+      return best;
+    },
+    null,
+  );
+  const batchTopReward: ShellLootItem | null =
+    lastShellBatchResults.find((r) => r.reward && r.reward.rarity === batchTopRarity)?.reward ||
+    lastShellBatchResults[0]?.reward ||
+    null;
 
   bodyEl.innerHTML = `
     <div class="cp-room-bar">
@@ -1698,7 +1722,7 @@ function renderStampBook(): void {
             ? `<div class="cp-shell-result">
                  <div class="cp-shell-result-head">
                    <span>${lastShellBatchResults.length > 1 ? `本次连开 ${lastShellBatchResults.length} 枚贝壳` : '拆开 1 枚海边贝壳'}</span>
-                   ${lastShellBatchResults[0].reward ? renderRarityTag(lastShellBatchResults[0].reward.rarity) : ''}
+                   ${batchTopRarity ? renderRarityTag(batchTopRarity) : ''}
                  </div>
                  <div class="cp-shell-drop-list">
                    ${lastShellBatchResults
@@ -1721,8 +1745,8 @@ function renderStampBook(): void {
                  </div>
                  <div class="cp-shell-result-foot">
                    ${
-                     lastShellBatchResults[0].reward
-                       ? `<button type="button" class="cp-link-btn" data-equip-shell="${esc(lastShellBatchResults[0].reward.id)}">佩戴最新配饰</button>`
+                     batchTopReward
+                       ? `<button type="button" class="cp-link-btn" data-equip-shell="${esc(batchTopReward.id)}">佩戴最佳配饰</button>`
                        : ''
                    }
                    <button type="button" class="cp-link-btn" id="btn-shell-export-poster-inline">导出 3:4 晒图卡</button>
@@ -1935,9 +1959,9 @@ function renderStampBook(): void {
       else if (item.slot === 'badge' || item.slot === 'frame') s.equippedBadge = item.id;
       else s.equippedWearable = item.id;
       saveSoloRewards(s);
-      if (item.id === 'pearl-starfish-crown') prog.equipped.crown = true;
-      else if (item.id === 'retro-round-sunglasses') prog.equipped.sunglasses = true;
-      else if (item.id === 'sunset-cat-headphones') prog.equipped.headphones = true;
+      if (item.id === 'l01_pearl_starfish_crown' || item.id === 'pearl-starfish-crown') prog.equipped.crown = true;
+      else if (item.id === 'r02_retro_sunglasses' || item.id === 'retro-round-sunglasses') prog.equipped.sunglasses = true;
+      else if (item.id === 'e02_sunset_cat_headset' || item.id === 'sunset-cat-headphones') prog.equipped.headphones = true;
       broadcastProgression();
       playWarmAtelierSound('bell', Boolean(settings.soundMuted));
       showToast(`已给 ${myFactionMeta.catName} 佩戴「${item.name}」！`);
@@ -1957,8 +1981,8 @@ function renderStampBook(): void {
     if (!wk) return;
     markWeeklyChampionStickerClaimed(wk);
     const s = loadSoloRewards();
-    if (!s.unlockedIds.includes('seaside-purr-badge-cn')) {
-      s.unlockedIds = [...s.unlockedIds, 'seaside-purr-badge-cn'];
+    if (!s.unlockedIds.includes('l02_seaside_purr_plaque')) {
+      s.unlockedIds = [...s.unlockedIds, 'l02_seaside_purr_plaque'];
     }
     saveSoloRewards(s);
     prog.score += 15;
@@ -2059,14 +2083,11 @@ function renderCatsGallery(): void {
         { id: 'ragdoll', label: '奶盖' },
         { id: 'calico', label: '花卷' },
         { id: 'black', label: '黑米' },
-        { id: 'orange-tabby', label: '大橘' },
       ]
     : [
         { id: 'ragdoll', label: '奶盖' },
         { id: 'calico', label: '花卷' },
         { id: 'black', label: '黑米' },
-        { id: 'orange-tabby', label: '大橘' },
-        { id: 'siamese', label: '暹罗' },
       ];
   const pendingBoxCount = loadSoloRewards().pendingBoxes.length;
 

@@ -1,147 +1,487 @@
 {
-  "version": "1.0.0",
+  "version": "2.0.0-momoyu_shell_loot_s1",
   "updatedAt": "2026-12-15",
-  "source": "builtin-seedream55",
+  "source": "seedream55-30pack-synced",
   "items": [
     {
-      "id": "shell-salt-collar",
-      "name": "海盐项圈",
-      "subtitle": "清爽海盐蓝编织项圈，沾着一点海风咸味",
+      "id": "c01_seasalt_collar",
+      "name": "海盐蓝白项圈",
+      "subtitle": "清爽海盐条纹布带，挂着迷你小铜铃与小扇贝",
       "rarity": "common",
       "slot": "neck",
-      "accentHex": "#5A89A8",
-      "badgeText": "海盐"
+      "anchor": {
+        "x": 0,
+        "y": -0.02,
+        "scale": 1.05,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/c01_seasalt_collar.webp",
+      "badgeText": "海盐蓝白项圈",
+      "accentHex": "#6CA6C8"
     },
     {
-      "id": "fish-hairpin",
-      "name": "小鱼干发夹",
-      "subtitle": "别在猫耳尖的脆脆烤鱼发卡，摸鱼必备",
+      "id": "c02_fish_hairpin",
+      "name": "脆脆小鱼干发夹",
+      "subtitle": "别在猫耳尖的焦糖烤小鱼干发卡，闻着就香",
       "rarity": "common",
       "slot": "headTop",
-      "accentHex": "#D88A3E",
-      "badgeText": "小鱼干"
+      "anchor": {
+        "x": 0.14,
+        "y": 0.04,
+        "scale": 0.86,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/c02_fish_hairpin.webp",
+      "badgeText": "脆脆小鱼干发夹",
+      "accentHex": "#D98A3E"
     },
     {
-      "id": "pine-scarf",
-      "name": "松木围巾",
-      "subtitle": "软乎乎海边松木棕毛线围巾，冬日暖呼呼",
+      "id": "c03_pine_scarf",
+      "name": "海风松木小围巾",
+      "subtitle": "软绵绵燕麦松木针织围巾，吹海风也不怕冷",
       "rarity": "common",
       "slot": "neck",
-      "accentHex": "#B67346",
-      "badgeText": "松木"
+      "anchor": {
+        "x": 0,
+        "y": -0.06,
+        "scale": 1.15,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/c03_pine_scarf.webp",
+      "badgeText": "海风松木小围巾",
+      "accentHex": "#D7A672"
     },
     {
-      "id": "seabreeze-sticker",
-      "name": "海风贴纸",
-      "subtitle": "印着小浪花与贝壳的暖纸小贴纸",
+      "id": "c04_cream_scallop_clip",
+      "name": "奶油扇贝发卡",
+      "subtitle": "奶呼呼双贝壳发卡，缀着圆润小珍珠",
       "rarity": "common",
-      "slot": "badge",
-      "accentHex": "#6B96AD",
-      "badgeText": "海风"
+      "slot": "headTop",
+      "anchor": {
+        "x": -0.12,
+        "y": 0.04,
+        "scale": 0.88,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/c04_cream_scallop_clip.webp",
+      "badgeText": "奶油扇贝发卡",
+      "accentHex": "#E8B986"
     },
     {
-      "id": "cream-shell-pin",
-      "name": "奶油小贝别针",
-      "subtitle": "温润奶油色小扇贝胸针，乖巧百搭",
+      "id": "c05_starfish_sprout",
+      "name": "发呆海星小呆毛",
+      "subtitle": "顶在脑门上的胖乎乎小海星，自带放空天线",
       "rarity": "common",
-      "slot": "badge",
-      "accentHex": "#C8955A",
-      "badgeText": "小贝"
+      "slot": "headTop",
+      "anchor": {
+        "x": 0,
+        "y": 0.08,
+        "scale": 0.84,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/c05_starfish_sprout.webp",
+      "badgeText": "发呆海星小呆毛",
+      "accentHex": "#EE8A58"
     },
     {
-      "id": "caramel-beret",
-      "name": "焦糖贝雷帽",
-      "subtitle": "法式暖纸画家帽，蹲在桌角自带文艺滤镜",
+      "id": "c06_bubble_cheek",
+      "name": "海盐星贝双颊贴",
+      "subtitle": "贴在猫脸颊两侧的晴空小海星与奶油小贝贴纸，清爽俏皮",
+      "rarity": "common",
+      "slot": "face",
+      "anchor": {
+        "x": 0,
+        "y": -0.06,
+        "scale": 1.18,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/c06_bubble_cheek.webp",
+      "badgeText": "海盐星贝双颊贴",
+      "accentHex": "#78C2DC"
+    },
+    {
+      "id": "c07_kelp_ribbon",
+      "name": "浅海薄荷蝴蝶结",
+      "subtitle": "温柔复古薄荷绿软布蝴蝶结，中间扣着小贝壳",
+      "rarity": "common",
+      "slot": "neck",
+      "anchor": {
+        "x": 0,
+        "y": -0.02,
+        "scale": 0.96,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/c07_kelp_ribbon.webp",
+      "badgeText": "浅海薄荷蝴蝶结",
+      "accentHex": "#6DC29C"
+    },
+    {
+      "id": "c08_sun_bandaid",
+      "name": "海边贝壳创可贴",
+      "subtitle": "斜贴鼻梁的蜜桃贝壳印花创可贴，俏皮又元气",
+      "rarity": "common",
+      "slot": "face",
+      "anchor": {
+        "x": 0,
+        "y": -0.02,
+        "scale": 0.72,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/c08_sun_bandaid.webp",
+      "badgeText": "海边贝壳创可贴",
+      "accentHex": "#F09B7A"
+    },
+    {
+      "id": "c09_conch_whistle",
+      "name": "迷你粉螺挂坠",
+      "subtitle": "贴近就能听见海浪呼噜声的奶油粉小海螺",
+      "rarity": "common",
+      "slot": "neck",
+      "anchor": {
+        "x": 0,
+        "y": -0.03,
+        "scale": 0.98,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/c09_conch_whistle.webp",
+      "badgeText": "迷你粉螺挂坠",
+      "accentHex": "#E99B88"
+    },
+    {
+      "id": "c10_lemon_slice_hat",
+      "name": "海盐柠檬片小帽",
+      "subtitle": "清甜柠檬切片顶在头顶，下午犯困一键提神",
+      "rarity": "common",
+      "slot": "headTop",
+      "anchor": {
+        "x": 0,
+        "y": 0.02,
+        "scale": 0.96,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/c10_lemon_slice_hat.webp",
+      "badgeText": "海盐柠檬片小帽",
+      "accentHex": "#F2CA46"
+    },
+    {
+      "id": "c11_puff_cloud_pin",
+      "name": "晴空棉花云发夹",
+      "subtitle": "像海边积云一样蓬松软糯的小云朵，头顶自带晴天",
+      "rarity": "common",
+      "slot": "headTop",
+      "anchor": {
+        "x": 0,
+        "y": 0.06,
+        "scale": 0.94,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/c11_puff_cloud_pin.webp",
+      "badgeText": "晴空棉花云发夹",
+      "accentHex": "#8CCCF0"
+    },
+    {
+      "id": "c12_driftwood_tag",
+      "name": "漂流木小鱼吊牌",
+      "subtitle": "海浪打磨圆润的小松木牌，刻着一只摸鱼小鱼",
+      "rarity": "common",
+      "slot": "neck",
+      "anchor": {
+        "x": 0,
+        "y": -0.04,
+        "scale": 0.98,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/c12_driftwood_tag.webp",
+      "badgeText": "漂流木小鱼吊牌",
+      "accentHex": "#C89864"
+    },
+    {
+      "id": "r01_caramel_beret",
+      "name": "焦糖奶酥贝雷帽",
+      "subtitle": "软糯焦糖法式画家帽，别着一枚金脆小鱼干胸针",
       "rarity": "rare",
       "slot": "headTop",
-      "accentHex": "#C96D3B",
-      "badgeText": "贝雷帽"
+      "anchor": {
+        "x": 0,
+        "y": -0.04,
+        "scale": 1.15,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/r01_caramel_beret.webp",
+      "badgeText": "焦糖奶酥贝雷帽",
+      "accentHex": "#C96D3B"
     },
     {
-      "id": "retro-round-sunglasses",
-      "name": "复古圆框墨镜",
-      "subtitle": "琥珀玳瑁圆框墨镜，阳光沙滩气场拉满",
+      "id": "r02_retro_sunglasses",
+      "name": "海边复古圆墨镜",
+      "subtitle": "琥珀玳瑁细圆框墨镜，一秒进入体面摸鱼模式",
       "rarity": "rare",
       "slot": "face",
-      "accentHex": "#3E8B6E",
-      "badgeText": "墨镜"
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 1.12,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/r02_retro_sunglasses.webp",
+      "badgeText": "海边复古圆墨镜",
+      "accentHex": "#8A5E3B"
     },
     {
-      "id": "navy-bucket-hat",
-      "name": "蓝白渔夫帽",
-      "subtitle": "海边蓝白条纹渔夫帽，遮阳又显脸圆",
+      "id": "r03_sailor_bucket_hat",
+      "name": "蓝白海盐渔夫帽",
+      "subtitle": "晴空蓝白条纹软布渔夫帽，海风吹得帽檐轻轻翘",
       "rarity": "rare",
       "slot": "headTop",
-      "accentHex": "#4D7DA1",
-      "badgeText": "渔夫帽"
+      "anchor": {
+        "x": 0,
+        "y": -0.06,
+        "scale": 1.22,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/r03_sailor_bucket_hat.webp",
+      "badgeText": "蓝白海盐渔夫帽",
+      "accentHex": "#5A89A8"
     },
     {
-      "id": "seasalt-keycap",
-      "name": "海盐键帽",
-      "subtitle": "清爽海盐蓝白键帽配色，越敲越轻快",
+      "id": "r04_coconut_straw_hat",
+      "name": "假日鸡蛋花草帽",
+      "subtitle": "手工编织奶油草帽，缠着珊瑚丝带与朵朵鸡蛋花",
       "rarity": "rare",
-      "slot": "keycap",
-      "accentHex": "#5A89A8",
-      "badgeText": "海盐键帽"
+      "slot": "headTop",
+      "anchor": {
+        "x": 0,
+        "y": -0.05,
+        "scale": 1.24,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/r04_coconut_straw_hat.webp",
+      "badgeText": "假日鸡蛋花草帽",
+      "accentHex": "#E48D44"
     },
     {
-      "id": "starlight-seaglass-bow",
+      "id": "r05_bubble_tea_cap",
+      "name": "珍珠奶茶顶顶杯",
+      "subtitle": "花卷力荐！厚奶盖满杯黑糖珍珠，顶在头上快乐加倍",
+      "rarity": "rare",
+      "slot": "headTop",
+      "anchor": {
+        "x": 0,
+        "y": 0.08,
+        "scale": 0.96,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/r05_bubble_tea_cap.webp",
+      "badgeText": "珍珠奶茶顶顶杯",
+      "accentHex": "#D49B63"
+    },
+    {
+      "id": "r06_duck_swim_ring",
+      "name": "小黄鸭海边泳圈",
+      "subtitle": "套在猫脖脖上的奶黄小鸭充气泳圈，海边摸鱼安全第一",
+      "rarity": "rare",
+      "slot": "neck",
+      "anchor": {
+        "x": 0,
+        "y": -0.04,
+        "scale": 1.25,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/r06_duck_swim_ring.webp",
+      "badgeText": "小黄鸭海边泳圈",
+      "accentHex": "#F3C63E"
+    },
+    {
+      "id": "r07_watermelon_visor",
+      "name": "红瓤西瓜遮阳帽",
+      "subtitle": "清爽红瓤黑籽西瓜帽，吃瓜看热闹专属装备",
+      "rarity": "rare",
+      "slot": "headTop",
+      "anchor": {
+        "x": 0,
+        "y": -0.02,
+        "scale": 1.12,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/r07_watermelon_visor.webp",
+      "badgeText": "红瓤西瓜遮阳帽",
+      "accentHex": "#E9655A"
+    },
+    {
+      "id": "r08_sleep_mask_cat",
+      "name": "午休呼噜小眼罩",
+      "subtitle": "推在脑门上的樱花粉软绒眼罩，随时准备打个小盹",
+      "rarity": "rare",
+      "slot": "headTop",
+      "anchor": {
+        "x": 0,
+        "y": -0.04,
+        "scale": 1.06,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/r08_sleep_mask_cat.webp",
+      "badgeText": "午休呼噜小眼罩",
+      "accentHex": "#ECA3AD"
+    },
+    {
+      "id": "r09_shell_earmuffs",
+      "name": "奶油海贝毛绒耳罩",
+      "subtitle": "海风呼呼吹时护住小猫耳，听见温柔海浪白噪音",
+      "rarity": "rare",
+      "slot": "headset",
+      "anchor": {
+        "x": 0,
+        "y": 0.02,
+        "scale": 1.04,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/r09_shell_earmuffs.webp",
+      "badgeText": "奶油海贝毛绒耳罩",
+      "accentHex": "#E9C39F"
+    },
+    {
+      "id": "e01_seaglass_bowtie",
       "name": "星光海玻璃领结",
-      "subtitle": "海浪打磨出的透亮星光领结，低头会微微泛光",
+      "subtitle": "阳光下泛着星芒的薄荷海玻璃大领结，温柔又闪耀",
       "rarity": "epic",
       "slot": "neck",
-      "accentHex": "#8C5CB8",
-      "badgeText": "海玻璃"
+      "anchor": {
+        "x": 0,
+        "y": -0.02,
+        "scale": 1.08,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/e01_seaglass_bowtie.webp",
+      "badgeText": "星光海玻璃领结",
+      "accentHex": "#5CB8B2"
     },
     {
-      "id": "sunset-cat-headphones",
-      "name": "晚霞猫耳耳机",
-      "subtitle": "橘粉晚霞渐变头戴耳机，隔绝杂音只听呼噜",
+      "id": "e02_sunset_cat_headset",
+      "name": "晚霞猫耳头戴耳机",
+      "subtitle": "落日珊瑚橘渐变晚霞猫耳耳机，戴上屏蔽所有喧嚣",
+      "rarity": "epic",
+      "slot": "headset",
+      "anchor": {
+        "x": 0,
+        "y": 0.02,
+        "scale": 1.06,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/e02_sunset_cat_headset.webp",
+      "badgeText": "晚霞猫耳头戴耳机",
+      "accentHex": "#E46835"
+    },
+    {
+      "id": "e03_lighthouse_beret",
+      "name": "守望灯塔水手帽",
+      "subtitle": "奶油白复古船长水手帽，镶着金色海浪与迷你灯塔徽章",
       "rarity": "epic",
       "slot": "headTop",
-      "accentHex": "#B35A8C",
-      "badgeText": "晚霞耳机"
+      "anchor": {
+        "x": 0,
+        "y": -0.04,
+        "scale": 1.2,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/e03_lighthouse_beret.webp",
+      "badgeText": "守望灯塔水手帽",
+      "accentHex": "#4B7CA6"
     },
     {
-      "id": "trio-seaside-frame",
-      "name": "三猫联合晒图框",
-      "subtitle": "黑米·花卷·奶盖三猫海边限定拍立得相框",
+      "id": "e04_heimi_badge",
+      "name": "黑米派系「体面摸鱼」挂牌",
+      "subtitle": "黑米·体面摆烂派专属中文手绘挂牌，稳重又松弛",
       "rarity": "epic",
-      "slot": "frame",
-      "accentHex": "#7E57A6",
-      "badgeText": "三猫框"
+      "slot": "badge",
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 1,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/e04_heimi_badge.webp",
+      "badgeText": "黑米派系「体面摸鱼」挂牌",
+      "accentHex": "#3C3834"
     },
     {
-      "id": "pearl-starfish-crown",
+      "id": "e05_huajuan_badge",
+      "name": "花卷派系「今日不卷」挂牌",
+      "subtitle": "花卷·搞事社牛派专属中文手绘挂牌，元气反内卷",
+      "rarity": "epic",
+      "slot": "badge",
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 1,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/e05_huajuan_badge.webp",
+      "badgeText": "花卷派系「今日不卷」挂牌",
+      "accentHex": "#EFB480"
+    },
+    {
+      "id": "e06_naigai_badge",
+      "name": "奶盖派系「温柔呼噜」挂牌",
+      "subtitle": "奶盖·温柔治愈派专属中文手绘挂牌，把柔软揣进心里",
+      "rarity": "epic",
+      "slot": "badge",
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 1,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/e06_naigai_badge.webp",
+      "badgeText": "奶盖派系「温柔呼噜」挂牌",
+      "accentHex": "#7FA8C8"
+    },
+    {
+      "id": "l01_pearl_starfish_crown",
       "name": "珍珠海星小皇冠",
-      "subtitle": "传说级海边冠冕，珍珠链配小鱼干挂坠，零白边原生透明",
+      "subtitle": "海边盲盒传说镇池冠冕：三瓣奶油贝壳、串珠与金脆小鱼吊坠",
       "rarity": "legendary",
       "slot": "headTop",
       "anchor": {
         "x": 0,
-        "y": -0.34,
-        "scale": 0.92,
-        "rotationDeg": -3
+        "y": -0.02,
+        "scale": 1.18,
+        "rotationDeg": 0
       },
-      "imageUrl": "seedream55_shell_crown.png",
-      "badgeText": "海星皇冠",
-      "accentHex": "#D49B35"
+      "imageUrl": "/shell-loot/l01_pearl_starfish_crown.webp",
+      "badgeText": "珍珠海星小皇冠",
+      "accentHex": "#E3A83B"
     },
     {
-      "id": "seaside-purr-badge-cn",
-      "name": "「海边摸鱼·今日已呼噜」中文挂牌",
-      "subtitle": "传说级手绘中文挂牌，戴上就是海湾认证呼噜大师",
+      "id": "l02_seaside_purr_plaque",
+      "name": "「海边摸鱼·今日已呼噜」传说木牌",
+      "subtitle": "海边工位最高荣誉挂牌，晒图卡与自家猫工牌的封神点睛",
       "rarity": "legendary",
       "slot": "badge",
       "anchor": {
-        "x": 0.28,
-        "y": 0.16,
-        "scale": 0.72,
-        "rotationDeg": 4
+        "x": 0,
+        "y": 0,
+        "scale": 1,
+        "rotationDeg": 0
       },
-      "imageUrl": "seedream55_cat_badge_cn.png",
-      "badgeText": "今日已呼噜",
-      "accentHex": "#C88424"
+      "imageUrl": "/shell-loot/l02_seaside_purr_plaque.webp",
+      "badgeText": "「海边摸鱼·今日已呼噜」",
+      "accentHex": "#D49B35"
+    },
+    {
+      "id": "l03_aurora_shell_halo",
+      "name": "星海月牙贝壳光环",
+      "subtitle": "悬浮在猫耳上方的星海月牙与珍珠光环，温柔治愈拉满",
+      "rarity": "legendary",
+      "slot": "headTop",
+      "anchor": {
+        "x": 0,
+        "y": 0.06,
+        "scale": 1.2,
+        "rotationDeg": 0
+      },
+      "imageUrl": "/shell-loot/l03_aurora_shell_halo.webp",
+      "badgeText": "星海月牙贝壳光环",
+      "accentHex": "#9B7BD4"
     }
   ]
 }

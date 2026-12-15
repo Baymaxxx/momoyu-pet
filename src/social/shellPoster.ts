@@ -11,6 +11,7 @@ import {
   type FactionWeeklyBoard,
 } from './catFactions';
 import {
+  BUILTIN_SEEDREAM_ASSETS,
   SHELL_RARITY_META,
   type ShellLootItem,
 } from './shellLootPool';
@@ -165,32 +166,24 @@ export async function renderShellBattlePoster(input: ShellBattlePosterInput): Pr
   c.stroke();
 
   const reward = input.latestReward;
-  const rarityMeta = reward ? SHELL_RARITY_META[reward.rarity] : SHELL_RARITY_META.common;
+  const rarityMeta = reward ? SHELL_RARITY_META[reward.rarity] : SHELL_RARITY_META.legendary;
 
-  // 左侧透明资产/徽章画框（深海蓝底，突出零白边质感）
+  // 左侧透明资产画框（深海蓝底，突出 Seedream 5.5 零白边质感；无图时兜底使用传说海星皇冠图，彻底消灭纯文字占位）
   roundRect(c, 84, 424, 176, 176, 20);
-  c.fillStyle = reward?.imageUrl ? '#1E2C3A' : rarityMeta.softBg;
+  c.fillStyle = '#1E2C3A';
   c.fill();
   c.lineWidth = 3;
   c.strokeStyle = ink;
   c.stroke();
 
-  let drewImage = false;
-  if (reward?.imageUrl) {
-    const img = await loadImage(reward.imageUrl);
-    if (img && img.naturalWidth > 0) {
-      const maxDim = 148;
-      const scale = maxDim / Math.max(img.naturalWidth, img.naturalHeight);
-      const dw = img.naturalWidth * scale;
-      const dh = img.naturalHeight * scale;
-      c.drawImage(img, 84 + (176 - dw) / 2, 424 + (176 - dh) / 2, dw, dh);
-      drewImage = true;
-    }
-  }
-  if (!drewImage) {
-    c.textAlign = 'center';
-    drawText(reward?.badgeText || '海边贝壳', 172, 520, 28, 900, rarityMeta.color, 150);
-    c.textAlign = 'left';
+  const imgSrc = reward?.imageUrl || BUILTIN_SEEDREAM_ASSETS.shellCrown;
+  const img = (await loadImage(imgSrc)) || (await loadImage(BUILTIN_SEEDREAM_ASSETS.shellCrown));
+  if (img && img.naturalWidth > 0) {
+    const maxDim = 152;
+    const scale = maxDim / Math.max(img.naturalWidth, img.naturalHeight);
+    const dw = img.naturalWidth * scale;
+    const dh = img.naturalHeight * scale;
+    c.drawImage(img, 84 + (176 - dw) / 2, 424 + (176 - dh) / 2, dw, dh);
   }
 
   // 右侧配饰信息

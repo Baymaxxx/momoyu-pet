@@ -374,19 +374,22 @@ export async function renderCatBadgePoster900x1200(input: CatBadgeInput): Promis
     c.strokeStyle = '#27201B';
     c.stroke();
 
-    // 工牌挂绳孔
-    roundRect(c, 396, py + 22, 108, 18, 9);
-    c.fillStyle = '#E8DAC2';
-    c.fill();
-    c.lineWidth = 2.5;
-    c.strokeStyle = '#27201B';
-    c.stroke();
+    // 勾选皇冠时自动隐藏顶部挂绳孔并下移照片窗留出皇冠安全区，彻底杜绝穿模
+    const hasCrown = Boolean(crownImg);
+    if (!hasCrown) {
+      roundRect(c, 396, py + 22, 108, 18, 9);
+      c.fillStyle = '#E8DAC2';
+      c.fill();
+      c.lineWidth = 2.5;
+      c.strokeStyle = '#27201B';
+      c.stroke();
+    }
 
     // 拍立得照片窗
     const fx = px + 44;
-    const fy = py + 62;
+    const fy = hasCrown ? py + 86 : py + 62;
     const fw = pw - 88;
-    const fh = 508;
+    const fh = hasCrown ? 484 : 508;
     c.save();
     roundRect(c, fx, fy, fw, fh, 18);
     c.clip();
@@ -398,9 +401,9 @@ export async function renderCatBadgePoster900x1200(input: CatBadgeInput): Promis
     c.stroke();
 
     if (crownImg) {
-      const cw = 214;
+      const cw = 200;
       const ch = cw * (crownImg.naturalHeight / crownImg.naturalWidth);
-      c.drawImage(crownImg, 450 - cw / 2, fy - ch * 0.36, cw, ch);
+      c.drawImage(crownImg, 450 - cw / 2, py + 12, cw, ch);
     }
     if (cnBadgeImg) {
       const bw = 204;

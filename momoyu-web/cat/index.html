@@ -72,7 +72,7 @@
           领养官方三猫
         </button>
         <button id="tabBadge" class="mode-tab" type="button" role="tab" aria-selected="false" aria-controls="panelBadge">
-          自家猫海边工牌
+          <span>自家猫工牌</span>
           <span class="mode-tab-tag">0上传</span>
         </button>
       </nav>
@@ -157,7 +157,7 @@
           <h2>明天去公司，把 <b id="handoverName">冰美式</b> 养在电脑桌角</h2>
           <p>
             复制下方专属领养口令发给微信<strong>「文件传输助手」</strong>，电脑点开即自动唤醒你选好的
-            <b id="handoverBreed">布偶猫</b>，免费开源、陪你敲键盘还能和工位搭子双猫串门。
+            <b id="handoverBreed">奶盖（布偶猫）</b>，免费陪你敲键盘，还能和工位搭子双猫串门。
           </p>
         </div>
 
@@ -177,7 +177,7 @@
       <div id="panelBadge" class="tab-panel" role="tabpanel" aria-labelledby="tabBadge" hidden>
         <section class="badge-hero-card" aria-label="自家猫海边工牌与透明挂件">
           <div class="hero-head">
-            <p class="eyebrow">照片 100% 不离本机 · 纯浏览器 Canvas 合成 · 0 服务器上传</p>
+            <p class="eyebrow">照片 100% 不离本机 · 纯本地合成 0 上传</p>
             <h1>把自家猫请回<span>电脑桌角</span></h1>
             <p class="lead">上传自家真猫或思念的毛孩子照片，一键做 3:4 小红书海边工牌与 512×512 真透明底桌面挂件。</p>
           </div>
@@ -207,16 +207,16 @@
                 </div>
                 <div class="tpl-grid" role="radiogroup" aria-label="海边工牌模板">
                   <button type="button" class="tpl-btn active" data-badge-tpl="polaroid" aria-pressed="true">
-                    <b>松木拍立得工牌</b>
-                    <span>3:4 暖纸海边直发</span>
+                    <b>松木拍立得</b>
+                    <span>3:4 暖纸直发</span>
                   </button>
                   <button type="button" class="tpl-btn" data-badge-tpl="shell" aria-pressed="false">
-                    <b>奶油贝壳挂件</b>
-                    <span>软糯花边圆形徽章</span>
+                    <b>奶油贝壳</b>
+                    <span>圆润花边徽章</span>
                   </button>
                   <button type="button" class="tpl-btn" data-badge-tpl="starlight" aria-pressed="false">
-                    <b>星光海湾纪念卡</b>
-                    <span>温柔怀念回喵星</span>
+                    <b>星光纪念卡</b>
+                    <span>温柔星湾留念</span>
                   </button>
                 </div>
               </div>
@@ -281,11 +281,11 @@
               </div>
 
               <div class="badge-export-actions">
-                <button id="exportPosterBtn" class="primary-btn" type="button">
-                  导出小红书晒图卡（900×1200）
+                <button id="exportPosterBtn" class="primary-btn export-single-line" type="button">
+                  导出 3:4 晒图卡
                 </button>
-                <button id="exportPendantBtn" class="secondary-btn" type="button">
-                  导出透明桌面挂件（512×512 PNG）
+                <button id="exportPendantBtn" class="outline-btn export-single-line" type="button">
+                  导出 512 透明挂件
                 </button>
               </div>
 
@@ -303,7 +303,7 @@
     </main>
 
     <footer class="footer">
-      <span>摸摸鱼 Momoyu · 免费开源桌面小猫</span>
+      <span>摸摸鱼 Momoyu · 免费桌面小猫</span>
       <a href="../">官网首页</a>
       <a href="../privacy/">隐私政策</a>
       <div class="footer-topics" aria-label="更多主题">

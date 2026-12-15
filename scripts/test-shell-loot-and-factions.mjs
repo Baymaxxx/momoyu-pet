@@ -150,7 +150,7 @@ test('海边贝壳盲盒：重复自动转碎片 + 3 合 1 贝壳熔炉（75% �
   assert.equal(smeltFallback.isDuplicate, false);
 });
 
-test('纯爱猫口径清零与桌面活猫绝对静默源码静态检查', () => {
+test('纯爱猫口径清零、禁猫种清零与桌面活猫绝对静默源码静态检查', () => {
   const soloSrc = fs.readFileSync(path.join(repoRoot, 'src/social/soloRewards.ts'), 'utf8');
   assert.doesNotMatch(soloSrc, /recordDailyToolboxGiftInState|recordPomodoroGiftInState|首用工坊|番茄专注|工具箱/);
   assert.doesNotMatch(soloSrc, /shortLabel.*desktop pill/);
@@ -160,6 +160,21 @@ test('纯爱猫口径清零与桌面活猫绝对静默源码静态检查', () =>
 
   const dropzoneSrc = fs.readFileSync(path.join(repoRoot, 'src/plugins/dropzoneHost.ts'), 'utf8');
   assert.doesNotMatch(dropzoneSrc, /if\s*\(ev\.payload\?\.id\)\s*showGiftBox/, 'dropzoneHost 严禁响应事件弹桌面礼盒');
+
+  const menuHtml = fs.readFileSync(path.join(repoRoot, 'menu.html'), 'utf8');
+  assert.doesNotMatch(menuHtml, /文件 0 字节上传|摸摸鱼 · 布偶猫/);
+
+  const compSrc = fs.readFileSync(path.join(repoRoot, 'src/companionMain.ts'), 'utf8');
+  assert.doesNotMatch(compSrc, /办公文件 0 字节上传/);
+  const quickBreedsSlice = compSrc.slice(compSrc.indexOf('const quickBreeds'), compSrc.indexOf('const quickBreeds') + 500);
+  assert.doesNotMatch(quickBreedsSlice, /大橘|暹罗/, 'quickBreeds 严禁出现禁猫种');
+
+  const catHtml = fs.readFileSync(path.join(repoRoot, 'momoyu-web/cat/index.html'), 'utf8');
+  assert.doesNotMatch(catHtml, /免费开源|Canvas/);
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'src/assets/shell-loot/manifest.json'), 'utf8'));
+  assert.equal(manifest.items.length, 30, '内置配饰池必须为 30 件全量透明配饰');
+  assert.ok(manifest.items.every((i) => typeof i.imageUrl === 'string' && i.imageUrl.length > 0), '每件配饰均须有真实透明图');
 });
 
 test('配饰池热插拔：Layer A HotContentPack.pluginData.shellLootPool 动态扩池', async () => {

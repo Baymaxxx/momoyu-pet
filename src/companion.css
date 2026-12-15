@@ -5296,20 +5296,33 @@ body.has-autostart-nudge .cp-mycat-studio-cta {
 }
 
 .cp-solo-art-preview {
-  height: 44px;
-  border-radius: 8px;
-  background: #1e2c3a;
+  height: 54px;
+  border-radius: 9px;
+  background: radial-gradient(circle at 50% 45%, #fffef9 0%, #f1e8d9 100%);
+  border: 1px solid var(--cp-border);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 4px;
-  margin: 4px 0;
+  padding: 5px;
+  margin: 5px 0;
+}
+
+.cp-solo-tile.r-epic .cp-solo-art-preview,
+.cp-solo-tile.r-legendary .cp-solo-art-preview {
+  background: #1e2c3a;
+  border-color: rgba(212, 155, 53, 0.35);
 }
 
 .cp-solo-art-preview img {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+.cp-solo-tile.locked .cp-solo-art-preview img {
+  filter: grayscale(0.85) brightness(0.95);
+  opacity: 0.42;
 }
 
 .cp-solo-tile-foot {
