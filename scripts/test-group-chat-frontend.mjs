@@ -246,9 +246,14 @@ test('groupChatUi XSS escaping, mention highlight, unread mute isolation and 4-g
   const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
   const previewSticker = ui.formatGroupMessagePreview({
     memberCount: 3,
-    lastMessage: { kind: 'sticker', senderName: '花卷', stickerId: '08', body: '干饭去不去' },
+    lastMessage: { kind: 'sticker', senderName: '花卷', stickerId: '21', body: '干饭第一' },
   });
-  assert.equal(previewSticker, '花卷：[表情 · 干饭去不去]');
+  assert.equal(previewSticker, '花卷：[表情 · 干饭第一]');
+  const previewLegacySticker = ui.formatGroupMessagePreview({
+    memberCount: 3,
+    lastMessage: { kind: 'sticker', senderName: '黑米', stickerId: '08', body: '' },
+  });
+  assert.equal(previewLegacySticker, '黑米：[表情 · 收到不想干]');
   assert.equal(EMOJI_RE.test(previewSticker), false);
 
   for (const name of ui.GROUP_NAME_SUGGESTIONS) {
