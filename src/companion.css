@@ -6015,7 +6015,7 @@ body.has-autostart-nudge .cp-mycat-studio-cta {
 }
 
 .cp-gmsg-row.theirs .cp-gmsg-bubble.is-mentioned {
-  border-left: 2.5px solid var(--cp-accent);
+  box-shadow: inset 3px 0 0 var(--cp-accent);
 }
 
 .cp-gmsg-row.mine .cp-gmsg-bubble {
@@ -8837,6 +8837,7 @@ body.has-autostart-nudge .cp-mycat-studio-cta {
   border: 1px solid rgba(114, 86, 56, 0.22);
   display: grid;
   place-items: center;
+  overflow: hidden;
 }
 
 .cp-comm-qr-frame.compact {
@@ -9142,6 +9143,10 @@ body.has-autostart-nudge .cp-mycat-studio-cta {
   background: var(--sea-gold);
   color: var(--sea-ink);
   border: 1.5px solid var(--sea-ink);
+}
+
+:root[data-momoyu-theme="seaside"] .cp-gmsg-row.theirs .cp-gmsg-bubble.is-mentioned {
+  box-shadow: inset 3.5px 0 0 #ff5e34;
 }
 
 :root[data-momoyu-theme="seaside"] .cp-gmsg-row.mine .cp-mention-tag {

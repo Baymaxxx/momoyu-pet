@@ -3035,6 +3035,9 @@ function renderCatsGallery(): void {
     try {
       await invoke('social_rpc', { operation: 'profile', payload: { name: nextName } });
     } catch {}
+    if (groupApi.getAuthTicket()) {
+      void groupApi.syncProfile();
+    }
     trackEvent('cat_rename', { len: nextName.length });
     showToast(`小猫已改名为「${nextName}」并同步给搭子！`);
     renderView();
@@ -3157,6 +3160,9 @@ function renderCatsGallery(): void {
       }
       prog.equipped[acc] = !prog.equipped[acc];
       broadcastProgression();
+      if (groupApi.getAuthTicket()) {
+        void groupApi.syncProfile();
+      }
       playWarmAtelierSound('boop', Boolean(settings.soundMuted));
       renderView();
     });
