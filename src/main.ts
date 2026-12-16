@@ -38,6 +38,12 @@ import { countInput, reportHealthyBundle, startHeartbeat, watchErrors } from './
 watchErrors();
 import { confirmHotUpdateHealthy } from './hotUpdateClient';
 import {
+  MAC_PERM_RESCUE_DELAY_MS,
+  MacPermissionGuideState,
+  executeMacPermissionReset,
+  type MacInputStatusPayload,
+} from './macosPermissionHelper';
+import {
   initDesktopPresenceHost,
   PLUGIN_OPEN_PANEL_EVENT,
   PLUGIN_PENDING_OPEN_KEY,
@@ -587,12 +593,27 @@ function initFirstRunOnboarding(): void {
     alreadyDone = false;
   }
 
+  const onboardMacPermGuide = new MacPermissionGuideState();
+  let onboardRescueTimer: number | null = null;
+  const clearOnboardRescueTimer = () => {
+    if (onboardRescueTimer !== null) {
+      window.clearTimeout(onboardRescueTimer);
+      onboardRescueTimer = null;
+    }
+  };
+  const renderOnboardMacPerm = () => {
+    const pres = onboardMacPermGuide.getPresentation('onboard');
+    if (textEl) textEl.textContent = pres.text;
+    if (permBtn) permBtn.textContent = pres.buttonLabel;
+  };
+
   pill.addEventListener('mousedown', (ev) => ev.stopPropagation());
   pill.addEventListener('pointerdown', (ev) => ev.stopPropagation());
   const closeOnboard = (persist = true) => {
     onboardState = 'done';
     pill.classList.add('hidden');
     onDesktopTopOverlayChange();
+    clearOnboardRescueTimer();
     if (onboardPermPollId !== null) {
       window.clearInterval(onboardPermPollId);
       onboardPermPollId = null;
@@ -610,8 +631,29 @@ function initFirstRunOnboarding(): void {
   });
   permBtn?.addEventListener('click', (ev) => {
     ev.stopPropagation();
+    const pres = onboardMacPermGuide.getPresentation('onboard');
+    if (pres.actionMode === 'reset') {
+      clearOnboardRescueTimer();
+      void executeMacPermissionReset((cmd) => invoke(cmd)).then((res) => {
+        onboardMacPermGuide.applyResetResult(res);
+        if (onboardState === 'perm') {
+          renderOnboardMacPerm();
+        }
+      });
+      return;
+    }
+    onboardMacPermGuide.markOpenClicked();
     void invoke('open_macos_input_permissions').catch(() => {});
-    if (textEl) textEl.textContent = '请在系统设置中勾选「摸摸鱼」，开启后立刻自动感应敲键';
+    renderOnboardMacPerm();
+    clearOnboardRescueTimer();
+    if (!onboardMacPermGuide.isDevBinary()) {
+      onboardRescueTimer = window.setTimeout(() => {
+        onboardRescueTimer = null;
+        if (onboardState === 'perm' && onboardMacPermGuide.markRescueDue()) {
+          renderOnboardMacPerm();
+        }
+      }, MAC_PERM_RESCUE_DELAY_MS);
+    }
   });
   catsBtn?.addEventListener('click', (ev) => {
     ev.stopPropagation();
@@ -624,9 +666,11 @@ function initFirstRunOnboarding(): void {
     void invoke('open_companion_panel', { tab: 'add', peerId: null }).catch(() => {});
   });
 
-  const showPermPrompt = () => {
+  const showPermPrompt = (initialStatus?: MacInputStatusPayload | null) => {
     onboardState = 'perm';
-    if (textEl) textEl.textContent = '需要开启 macOS「输入监控」，小猫才能跟着你实时拍键盘';
+    onboardMacPermGuide.updateStatus(initialStatus);
+    onboardMacPermGuide.markRepromptedAfterOpen();
+    renderOnboardMacPerm();
     permBtn?.classList.remove('hidden');
     catsBtn?.classList.add('hidden');
     friendsBtn?.classList.add('hidden');
@@ -636,10 +680,15 @@ function initFirstRunOnboarding(): void {
     if (onboardPermPollId === null) {
       onboardPermPollId = window.setInterval(async () => {
         try {
-          const st = await invoke<{ supported?: boolean; inputMonitoring?: boolean }>('get_macos_input_status');
+          const st = await invoke<MacInputStatusPayload>('get_macos_input_status');
+          onboardMacPermGuide.updateStatus(st);
           if (!st?.supported || st.inputMonitoring) {
+            clearOnboardRescueTimer();
+            onboardMacPermGuide.clear();
             playWarmAtelierSound('unlock', settings.soundMuted === true);
             advanceOnboardOnKey();
+          } else if (onboardState === 'perm') {
+            renderOnboardMacPerm();
           }
         } catch {}
       }, 2000);
@@ -648,14 +697,16 @@ function initFirstRunOnboarding(): void {
 
   void (async () => {
     let needsMacPerm = false;
+    let initialMacStatus: MacInputStatusPayload | null = null;
     try {
-      const st = await invoke<{ supported?: boolean; inputMonitoring?: boolean }>('get_macos_input_status');
+      const st = await invoke<MacInputStatusPayload>('get_macos_input_status');
+      initialMacStatus = st;
       if (st?.supported && !st.inputMonitoring) needsMacPerm = true;
     } catch {
       needsMacPerm = false;
     }
     if (needsMacPerm) {
-      showPermPrompt();
+      showPermPrompt(initialMacStatus);
       return;
     }
     if (alreadyDone) return;
@@ -5513,6 +5564,23 @@ async function bootstrap(): Promise<void> {
     void applySettingsPatch({ clickThroughLocked: false });
   });
 
+  const toastMacPermGuide = new MacPermissionGuideState();
+  let macToastRescueTimer: number | null = null;
+  const clearMacToastRescueTimer = () => {
+    if (macToastRescueTimer !== null) {
+      window.clearTimeout(macToastRescueTimer);
+      macToastRescueTimer = null;
+    }
+  };
+  const renderMacPermToast = () => {
+    const pres = toastMacPermGuide.getPresentation('toast');
+    showUpdateToast(pres.text, {
+      showAdmin: true,
+      adminLabel: pres.buttonLabel,
+      kind: 'macos-input',
+    });
+  };
+
   btnToastAdminEl?.addEventListener('click', (e) => {
     e.stopPropagation();
     if (currentToastKind === 'wayland') {
@@ -5520,7 +5588,29 @@ async function bootstrap(): Promise<void> {
       return;
     }
     if (currentToastKind === 'macos-input') {
+      const pres = toastMacPermGuide.getPresentation('toast');
+      if (pres.actionMode === 'reset') {
+        clearMacToastRescueTimer();
+        void executeMacPermissionReset((cmd) => invoke(cmd)).then((res) => {
+          toastMacPermGuide.applyResetResult(res);
+          if (currentToastKind === 'macos-input') {
+            renderMacPermToast();
+          }
+        });
+        return;
+      }
+      toastMacPermGuide.markOpenClicked();
       void invoke('open_macos_input_permissions').catch(() => {});
+      renderMacPermToast();
+      clearMacToastRescueTimer();
+      if (!toastMacPermGuide.isDevBinary()) {
+        macToastRescueTimer = window.setTimeout(() => {
+          macToastRescueTimer = null;
+          if (currentToastKind === 'macos-input' && toastMacPermGuide.markRescueDue()) {
+            renderMacPermToast();
+          }
+        }, MAC_PERM_RESCUE_DELAY_MS);
+      }
       return;
     }
     hideUpdateToast(false);
@@ -5532,6 +5622,7 @@ async function bootstrap(): Promise<void> {
   if (isMacPlatform() && isTauriRuntime) {
     let macPermPollTimer: number | null = null;
     const stopMacPermPoll = () => {
+      clearMacToastRescueTimer();
       if (macPermPollTimer !== null) {
         window.clearInterval(macPermPollTimer);
         macPermPollTimer = null;
@@ -5539,30 +5630,29 @@ async function bootstrap(): Promise<void> {
     };
     const checkMacInputPermission = async (allowShow: boolean) => {
       try {
-        const st = await invoke<{
-          supported?: boolean;
-          accessibility?: boolean;
-          inputMonitoring?: boolean;
-        }>('get_macos_input_status');
+        const st = await invoke<MacInputStatusPayload>('get_macos_input_status');
         if (!st?.supported) {
           stopMacPermPoll();
           return;
         }
+        toastMacPermGuide.updateStatus(st);
         const granted = Boolean(st.inputMonitoring || st.accessibility);
         if (granted) {
           stopMacPermPoll();
+          toastMacPermGuide.clear();
           if (currentToastKind === 'macos-input') {
             hideUpdateToast(true);
             chankeEngine?.triggerHappyDemo(2400);
           }
           return;
         }
+        if (currentToastKind === 'macos-input') {
+          renderMacPermToast();
+          return;
+        }
         if (allowShow && !updateBusy && currentToastKind === null) {
-          showUpdateToast('⌨️ 需开启「输入监控」打字才会动', {
-            showAdmin: true,
-            adminLabel: '去开启',
-            kind: 'macos-input',
-          });
+          toastMacPermGuide.markRepromptedAfterOpen();
+          renderMacPermToast();
         }
       } catch {
         // ignore if command unavailable

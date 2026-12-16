@@ -6484,6 +6484,8 @@ struct MacInputStatusDto {
     appkit_active: bool,
     secure_input_enabled: bool,
     key_events_received: u64,
+    is_app_bundle: bool,
+    signing_mode: String,
 }
 
 #[tauri::command]
@@ -6501,6 +6503,8 @@ fn get_macos_input_status() -> MacInputStatusDto {
             appkit_active: st.appkit_active,
             secure_input_enabled: st.secure_input_enabled,
             key_events_received: st.key_events_received,
+            is_app_bundle: st.is_app_bundle,
+            signing_mode: st.signing_mode,
         }
     }
     #[cfg(not(target_os = "macos"))]
@@ -6515,6 +6519,8 @@ fn get_macos_input_status() -> MacInputStatusDto {
             appkit_active: false,
             secure_input_enabled: false,
             key_events_received: 0,
+            is_app_bundle: true,
+            signing_mode: "unknown".to_string(),
         }
     }
 }
@@ -6527,6 +6533,14 @@ fn open_macos_input_permissions() {
             input_hook::macos_hook::trigger_macos_reconnect();
             input_hook::macos_hook::open_macos_privacy_pane("input_monitoring");
         });
+    }
+}
+
+#[tauri::command]
+fn reset_macos_input_permissions() {
+    #[cfg(target_os = "macos")]
+    {
+        input_hook::macos_hook::reset_and_request_macos_permissions();
     }
 }
 
@@ -12211,6 +12225,7 @@ pub fn run() {
             diagnose_macos_input,
             get_macos_input_status,
             open_macos_input_permissions,
+            reset_macos_input_permissions,
             restart_as_admin,
             linux_grant_input_access,
             get_mcp_config,
