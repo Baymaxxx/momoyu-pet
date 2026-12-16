@@ -448,6 +448,17 @@ body {
   gap: 2px;
 }
 
+.cp-tabs.cp-tabs-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.cp-tab.hidden,
+.cp-round-btn.hidden,
+.cp-title-col small.hidden {
+  display: none !important;
+}
+
 .cp-tabs.cp-tabs-4 .cp-tab {
   font-size: 11.5px;
   gap: 3px;
@@ -3419,6 +3430,10 @@ body.has-autostart-nudge .cp-mycat-studio-cta {
   cursor: default;
 }
 
+.cp-trust-strip.hidden {
+  display: none !important;
+}
+
 .cp-trust-dot {
   width: 6px;
   height: 6px;
@@ -4295,6 +4310,10 @@ body.has-autostart-nudge .cp-mycat-studio-cta {
   display: grid;
   grid-template-columns: 1.15fr 1fr 1fr;
   gap: 6px;
+}
+
+.cp-sq-actions.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .cp-sq-act {

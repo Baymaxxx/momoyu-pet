@@ -7,6 +7,7 @@ mod clipboard_image;
 mod companion_hooks;
 mod config;
 mod dropzone;
+mod feature_flags;
 mod game_detect;
 mod gamepad;
 mod handover_stage;
@@ -1188,6 +1189,9 @@ pub fn sync_live_capture_window(app: &AppHandle, enabled: bool, layout: &str) {
         if let Some(w) = app.get_webview_window("live") {
             let _ = w.destroy();
         }
+        return;
+    }
+    if !crate::feature_flags::ENABLE_OBS_WINDOW {
         return;
     }
 
@@ -3570,6 +3574,9 @@ async fn open_wardrobe_window(
     app: AppHandle,
     visual_bounds: Option<VisualHorizontalBounds>,
 ) -> Result<(), String> {
+    if !crate::feature_flags::ENABLE_LEGACY_WARDROBE_WINDOW {
+        return Ok(());
+    }
     close_context_menu_inner(&app);
     let Some((mx, my, lw, lh, _phys_w, _phys_h)) = side_menu_geometry(&app, visual_bounds) else {
         return Err("wardrobe_geometry returned None".into());

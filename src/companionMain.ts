@@ -1,4 +1,12 @@
 import { newClientId } from './social/clientId';
+import {
+  FEATURE_FLAGS,
+  filterVisibleToolboxPlugins,
+  isStampsRouteEnabled,
+  isToolboxPluginVisible,
+  resolveSafeCompanionView,
+  type CompanionViewId,
+} from './featureFlags';
 import { DEFAULT_PET_SCALE, scaleToSliderPct, sliderPctToScale } from './petScale';
 import { updateResult, watchErrors, workshopAction } from './analytics/clientSignals';
 import { CompanionSquareController } from './social/companionSquareView';
@@ -323,12 +331,14 @@ let prog: ProgressionState = loadProgression();
 let summary: SocialSummary | null = null;
 let home: HomePayload | null = loadCachedHomeSnapshot();
 let homeHydrated = Boolean(home);
-let activeView: 'friends' | 'square' | 'room' | 'cats' | 'stamps' | 'add' | 'settings' | 'toolbox' | 'plugin' = (() => {
+let activeView: CompanionViewId = (() => {
   try {
-    const v = new URLSearchParams(window.location.search).get('view');
-    if (v === 'stamps' || v === 'cats' || v === 'friends' || v === 'square' || v === 'toolbox' || v === 'settings') {
-      return v;
-    }
+    const qp = new URLSearchParams(window.location.search);
+    const v = qp.get('view');
+    const hashRaw = window.location.hash ? window.location.hash.replace(/^#/, '') : '';
+    const candidate = v || (hashRaw.startsWith('plugin:') ? 'plugin' : hashRaw) || 'friends';
+    const hashPluginId = hashRaw.startsWith('plugin:') ? hashRaw.slice('plugin:'.length) : qp.get('plugin');
+    return resolveSafeCompanionView(candidate, hashPluginId);
   } catch {}
   return 'friends';
 })();
@@ -530,6 +540,13 @@ function resolvePanelNow(): Date {
 
 function renderAutostartNudge(): void {
   if (!autostartNudgeEl) return;
+  if (!FEATURE_FLAGS.autostartNudge) {
+    document.body.classList.remove('has-autostart-nudge');
+    autostartNudgeEl.classList.add('hidden');
+    autostartNudgeEl.innerHTML = '';
+    renderWeeklyFoldBar(false);
+    return;
+  }
   const isMainTabView =
     activeView === 'friends' || activeView === 'square' || activeView === 'toolbox' || activeView === 'cats';
   const visible = isMainTabView && shouldShowAutostartNudge(Boolean(settings.autoStart));
@@ -607,6 +624,13 @@ async function exportWarmWeeklyReportPng(): Promise<Blob> {
 
 function renderWeeklyFoldBar(autostartVisible = false): void {
   if (!weeklyFoldEl) return;
+  if (!FEATURE_FLAGS.weeklyFoldBar) {
+    document.body.classList.remove('has-weekly-fold');
+    weeklyFoldEl.classList.add('hidden');
+    weeklyFoldEl.classList.remove('is-expanded');
+    weeklyFoldEl.innerHTML = '';
+    return;
+  }
   const isMainTabView =
     activeView === 'friends' || activeView === 'square' || activeView === 'toolbox' || activeView === 'cats';
   const now = resolvePanelNow();
@@ -712,6 +736,11 @@ function renderWeeklyFoldBar(autostartVisible = false): void {
 
 async function syncTrustStripMetrics(): Promise<void> {
   if (!trustStripEl) return;
+  if (!FEATURE_FLAGS.trustStrip) {
+    trustStripEl.classList.add('hidden');
+    return;
+  }
+  trustStripEl.classList.remove('hidden');
   try {
     const res = await invoke<{ memoryMb?: number }>('get_runtime_trust_metrics');
     if (res && typeof res.memoryMb === 'number' && res.memoryMb > 0) {
@@ -923,22 +952,34 @@ function renderChrome(): void {
     myDisplayName && myDisplayName !== '摸摸鱼' ? `摸摸鱼 · ${myDisplayName}` : `摸摸鱼 · ${safeBreedLabel}`;
 
   const dndOn = Boolean(home?.profile.dnd ?? summary?.dnd ?? localDndFallback);
-  if (dndOn) {
-    headerStatus.textContent = '免打扰 · 已暂停桌面来访弹窗';
-  } else if (home?.profile.id || summary?.petId) {
-    const id = home?.profile.id || summary?.petId || '';
-    headerStatus.textContent = `ID ${id} · 双击猫可唤出`;
-  } else if (!homeHydrated) {
-    headerStatus.textContent = '正在同步工位搭子…';
+  if (FEATURE_FLAGS.headerStatusLine) {
+    headerStatus.classList.remove('hidden');
+    if (dndOn) {
+      headerStatus.textContent = '免打扰 · 已暂停桌面来访弹窗';
+    } else if (home?.profile.id || summary?.petId) {
+      const id = home?.profile.id || summary?.petId || '';
+      headerStatus.textContent = `ID ${id} · 双击猫可唤出`;
+    } else if (!homeHydrated) {
+      headerStatus.textContent = '正在同步工位搭子…';
+    } else {
+      headerStatus.textContent = '单机陪伴中 · 联网即串门';
+    }
   } else {
-    headerStatus.textContent = '单机陪伴中 · 联网即串门';
+    headerStatus.classList.add('hidden');
+    headerStatus.textContent = '';
   }
 
   if (btnPin) {
-    btnPin.innerHTML = HEADER_PIN_ICON;
-    btnPin.title = companionPinned ? '已置顶（点击取消置顶，切到其他应用时退回后台）' : '置顶窗口（默认切到其他应用自动退回后台）';
-    btnPin.setAttribute('aria-pressed', String(companionPinned));
-    btnPin.classList.toggle('soft-active', companionPinned);
+    btnPin.classList.toggle('hidden', !FEATURE_FLAGS.headerPinButton);
+    if (FEATURE_FLAGS.headerPinButton) {
+      btnPin.innerHTML = HEADER_PIN_ICON;
+      btnPin.title = companionPinned ? '已置顶（点击取消置顶，切到其他应用时退回后台）' : '置顶窗口（默认切到其他应用自动退回后台）';
+      btnPin.setAttribute('aria-pressed', String(companionPinned));
+      btnPin.classList.toggle('soft-active', companionPinned);
+    }
+  }
+  if (trustStripEl) {
+    trustStripEl.classList.toggle('hidden', !FEATURE_FLAGS.trustStrip);
   }
   btnDnd.innerHTML = dndOn ? ATELIER_ICONS.bellOff : ATELIER_ICONS.bell;
   btnDnd.title = dndOn ? '免打扰已开启（点击恢复桌面来访）' : '开启免打扰（暂停桌面来访弹窗）';
@@ -964,8 +1005,14 @@ function renderChrome(): void {
   tabCatsBtn.setAttribute('aria-selected', String(activeView === 'cats'));
   tabToolboxBtn.setAttribute('aria-selected', String(activeView === 'toolbox'));
 
+  tabToolboxBtn.classList.toggle('hidden', !FEATURE_FLAGS.toolboxTab);
+  tabsNav.classList.toggle('cp-tabs-4', FEATURE_FLAGS.toolboxTab);
+  tabsNav.classList.toggle('cp-tabs-3', !FEATURE_FLAGS.toolboxTab);
   const isTopTab =
-    activeView === 'friends' || activeView === 'square' || activeView === 'cats' || activeView === 'toolbox';
+    activeView === 'friends' ||
+    activeView === 'square' ||
+    activeView === 'cats' ||
+    (FEATURE_FLAGS.toolboxTab && activeView === 'toolbox');
   tabsNav.classList.toggle('hidden', !isTopTab);
   bodyEl.classList.toggle('room-mode', activeView === 'room');
   bodyEl.classList.toggle('square-mode', activeView === 'square');
@@ -1502,7 +1549,8 @@ function renderFriendsHub(): void {
   const realFriends = getAllFriends();
   const requests = home?.requests ?? [];
   const isInitialLoading = !homeHydrated && realFriends.length === 0;
-  const showCoach = !isInitialLoading && realFriends.length === 0 && !prog.coachHidden;
+  const showCoach =
+    FEATURE_FLAGS.friendsCoachCat && !isInitialLoading && realFriends.length === 0 && !prog.coachHidden;
   const displayList: ContactCard[] = showCoach
     ? [
         {
@@ -1552,7 +1600,7 @@ function renderFriendsHub(): void {
   }
 
   const hotBanner =
-    hotContentPack?.banner && hotContentPack.banner.id !== hotBannerDismissedId
+    FEATURE_FLAGS.friendsHotBanner && hotContentPack?.banner && hotContentPack.banner.id !== hotBannerDismissedId
       ? hotContentPack.banner
       : null;
 
@@ -1621,7 +1669,9 @@ function renderFriendsHub(): void {
           ? '同步中…'
           : realFriends.length > 0
             ? `${realFriends.length} 位`
-            : '新手陪练中'
+            : showCoach
+              ? '新手陪练中'
+              : '0 位'
       }</span>
       <button type="button" class="cp-link-btn" id="btn-open-add">${ATELIER_ICONS.postcard}<span>+ 邀搭子</span></button>
     </div>
@@ -1703,14 +1753,18 @@ function renderFriendsHub(): void {
       }
     </div>
 
-    <button type="button" class="cp-community-nudge" id="btn-friends-community-entry">
-      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
-      <span class="cp-community-nudge-copy">
-        <strong>身边没人养猫？来猫友群领一个搭子</strong>
-        <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
-      </span>
-      <span class="cp-enter-pill">进群 ›</span>
-    </button>
+    ${
+      FEATURE_FLAGS.friendsCommunityEntry
+        ? `<button type="button" class="cp-community-nudge" id="btn-friends-community-entry">
+             <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
+             <span class="cp-community-nudge-copy">
+               <strong>身边没人养猫？来猫友群领一个搭子</strong>
+               <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
+             </span>
+             <span class="cp-enter-pill">进群 ›</span>
+           </button>`
+        : ''
+    }
   `;
 
   // Wire events
@@ -2122,6 +2176,11 @@ function renderFriendRoom(): void {
 }
 
 function renderStampBook(): void {
+  if (!isStampsRouteEnabled()) {
+    activeView = 'cats';
+    renderCatsGallery();
+    return;
+  }
   const unlockedCount = getUnlockedCount(prog);
   const items = UNLOCK_MILESTONES.filter((m) => m.track === stampTrack);
   const solo = loadSoloRewards();
@@ -2644,12 +2703,16 @@ function renderCatsGallery(): void {
         </div>
       </div>
 
-      <div class="cp-cap-row">
-        ${visibleCaps
-          .map((c) => `<span class="cp-cap-pill ${c.accent ? 'accent' : ''}">${esc(c.label)}</span>`)
-          .join('')}
-        ${extraCapCount > 0 ? `<span class="cp-cap-pill">+${extraCapCount}</span>` : ''}
-      </div>
+      ${
+        FEATURE_FLAGS.catProfileCapabilities
+          ? `<div class="cp-cap-row">
+               ${visibleCaps
+                 .map((c) => `<span class="cp-cap-pill ${c.accent ? 'accent' : ''}">${esc(c.label)}</span>`)
+                 .join('')}
+               ${extraCapCount > 0 ? `<span class="cp-cap-pill">+${extraCapCount}</span>` : ''}
+             </div>`
+          : ''
+      }
     </div>
 
     <!-- Section 2: Quick Breed Switch + Independent Cat Studio Entry -->
@@ -2695,14 +2758,18 @@ function renderCatsGallery(): void {
                  }).join('')}
                </div>
 
-               <div class="cp-ctrl-row">
-                 <span>猫咪身材</span>
-                 <div class="cp-mini-seg">
-                   <button type="button" class="${bodyKey === 'standard' ? 'active' : ''}" data-body="standard">修长</button>
-                   <button type="button" class="${bodyKey === 'slim' ? 'active' : ''}" data-body="slim">幼猫</button>
-                   <button type="button" class="${bodyKey === 'chubby' ? 'active' : ''}" data-body="chubby">圆润</button>
-                 </div>
-               </div>
+               ${
+                 FEATURE_FLAGS.catBodyPresetSelector
+                   ? `<div class="cp-ctrl-row">
+                        <span>猫咪身材</span>
+                        <div class="cp-mini-seg">
+                          <button type="button" class="${bodyKey === 'standard' ? 'active' : ''}" data-body="standard">修长</button>
+                          <button type="button" class="${bodyKey === 'slim' ? 'active' : ''}" data-body="slim">幼猫</button>
+                          <button type="button" class="${bodyKey === 'chubby' ? 'active' : ''}" data-body="chubby">圆润</button>
+                        </div>
+                      </div>`
+                   : ''
+               }
 
                <div class="cp-ctrl-row">
                  <span>65 机械键盘</span>
@@ -2763,38 +2830,42 @@ function renderCatsGallery(): void {
       }
     </div>
 
-    <!-- Section 3: Compact Full-Width Growth Rewards Card -->
-    <div class="cp-growth-card">
-      <div class="cp-growth-head">
-        <div class="cp-growth-head-left">
-          <span class="cp-growth-ic">${ATELIER_ICONS.gift}</span>
-          <span>${
-            nextGoal.milestone
-              ? `下一档解锁：${esc(nextGoal.milestone.title)}`
-              : '全套 9 项成长奖励已解锁！'
-          }</span>
-        </div>
-        <span style="font-size:10.5px;color:var(--cp-ink-2);flex-shrink:0;">${
-          nextGoal.milestone
-            ? `${Math.min(nextGoal.current, nextGoal.target)}/${nextGoal.target}`
-            : '已集齐'
-        }</span>
-      </div>
-      <div class="cp-mile-bar"><div class="cp-mile-fill" style="width:${nextGoal.pct}%"></div></div>
-      <button type="button" class="cp-growth-entry-btn" id="btn-open-growth">
-        <span class="cp-growth-entry-left">
-          ${ATELIER_ICONS.gift}
-          <span>海边贝壳礼盒 · 三猫阵营</span>
-        </span>
-        <span class="cp-growth-entry-right">
-          ${
-            pendingBoxCount > 0
-              ? `<span class="cp-growth-box-pill">${pendingBoxCount} 枚贝壳待拆</span><span class="cp-growth-chevron">›</span>`
-              : `<span class="cp-growth-more">查看图鉴 ›</span>`
-          }
-        </span>
-      </button>
-    </div>
+    ${
+      FEATURE_FLAGS.catShellGrowthEntry
+        ? `<!-- Section 3: Compact Full-Width Growth Rewards Card -->
+           <div class="cp-growth-card">
+             <div class="cp-growth-head">
+               <div class="cp-growth-head-left">
+                 <span class="cp-growth-ic">${ATELIER_ICONS.gift}</span>
+                 <span>${
+                   nextGoal.milestone
+                     ? `下一档解锁：${esc(nextGoal.milestone.title)}`
+                     : '全套 9 项成长奖励已解锁！'
+                 }</span>
+               </div>
+               <span style="font-size:10.5px;color:var(--cp-ink-2);flex-shrink:0;">${
+                 nextGoal.milestone
+                   ? `${Math.min(nextGoal.current, nextGoal.target)}/${nextGoal.target}`
+                   : '已集齐'
+               }</span>
+             </div>
+             <div class="cp-mile-bar"><div class="cp-mile-fill" style="width:${nextGoal.pct}%"></div></div>
+             <button type="button" class="cp-growth-entry-btn" id="btn-open-growth">
+               <span class="cp-growth-entry-left">
+                 ${ATELIER_ICONS.gift}
+                 <span>海边贝壳礼盒 · 三猫阵营</span>
+               </span>
+               <span class="cp-growth-entry-right">
+                 ${
+                   pendingBoxCount > 0
+                     ? `<span class="cp-growth-box-pill">${pendingBoxCount} 枚贝壳待拆</span><span class="cp-growth-chevron">›</span>`
+                     : `<span class="cp-growth-more">查看图鉴 ›</span>`
+                 }
+               </span>
+             </button>
+           </div>`
+        : ''
+    }
   `;
 
   // Wire Profile Card events
@@ -3158,13 +3229,17 @@ function renderSettingsView(): void {
         </div>
       </div>
 
-      <div class="cp-ctrl-row">
-        <span>剪贴板一键压图</span>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <span class="cp-hotkey-badge">${esc(formatShortcutDisplay(settings.clipboardCompressHotkey, ''))}</span>
-          <button type="button" class="cp-link-btn" id="btn-run-clip-compress" style="font-size:11px;">立即压</button>
-        </div>
-      </div>
+      ${
+        FEATURE_FLAGS.settingsClipboardCompress
+          ? `<div class="cp-ctrl-row">
+               <span>剪贴板一键压图</span>
+               <div style="display:flex;align-items:center;gap:6px;">
+                 <span class="cp-hotkey-badge">${esc(formatShortcutDisplay(settings.clipboardCompressHotkey, ''))}</span>
+                 <button type="button" class="cp-link-btn" id="btn-run-clip-compress" style="font-size:11px;">立即压</button>
+               </div>
+             </div>`
+          : ''
+      }
 
       <div class="cp-ctrl-row">
         <span id="lbl-scale-pct">桌宠缩放 (${scalePct}%)</span>
@@ -3252,53 +3327,57 @@ function renderSettingsView(): void {
       </div>
     </section>
 
-    <section class="cp-card cp-collapse-card ${obsOpen ? 'is-open' : ''}" id="${obsMeta.cardId}" data-settings-section="obs">
-      <button
-        type="button"
-        class="cp-collapse-head"
-        id="${obsMeta.toggleId}"
-        data-collapse-toggle="obs"
-        aria-expanded="${obsOpen ? 'true' : 'false'}"
-        aria-controls="${obsMeta.panelId}"
-      >
-        <span class="cp-collapse-head-text">
-          <span class="cp-collapse-title">${esc(obsMeta.title)}</span>
-          <span class="cp-collapse-hint">${esc(obsMeta.hint)}</span>
-        </span>
-        <span class="cp-collapse-head-right">
-          <span class="cp-collapse-pill tone-${obsMeta.badgeTone}">${esc(obsMeta.badgeText)}</span>
-          <span class="cp-collapse-chevron" aria-hidden="true">${SETTINGS_CHEVRON_ICON}</span>
-        </span>
-      </button>
-      <div
-        class="cp-collapse-panel"
-        id="${obsMeta.panelId}"
-        aria-hidden="${obsOpen ? 'false' : 'true'}"
-        ${obsOpen ? '' : 'inert'}
-      >
-        <div class="cp-collapse-panel-inner">
-          <div class="cp-collapse-content">
-            <div class="cp-ctrl-row">
-              <span>直播画幅布局</span>
-              <div class="cp-mini-seg">
-                <button type="button" class="${obsAspectPref === '16x9' ? 'active' : ''}" data-obs-aspect="16x9">横屏 16:9</button>
-                <button type="button" class="${obsAspectPref === '9x16' ? 'active' : ''}" data-obs-aspect="9x16">竖屏 9:16</button>
-              </div>
-            </div>
-            <div class="cp-ctrl-row">
-              <span>极淡角标「摸摸鱼 Momoyu」</span>
-              <button type="button" class="cp-switch ${obsWatermarkPref ? 'on' : ''}" id="sw-obs-watermark"></button>
-            </div>
-            <button type="button" class="cp-btn primary" id="btn-copy-obs-url" style="width:100%;">一键复制 OBS 透明源链接</button>
-            <ol class="cp-obs-steps">
-              <li>打开 OBS → 来源点「+」选择「浏览器」</li>
-              <li>粘贴链接并设尺寸（横屏 640×360 / 竖屏 420×740）</li>
-              <li>透明底自动生效，打字与换装实时同步</li>
-            </ol>
-          </div>
-        </div>
-      </div>
-    </section>
+    ${
+      FEATURE_FLAGS.settingsObsCard && FEATURE_FLAGS.obsWindow
+        ? `<section class="cp-card cp-collapse-card ${obsOpen ? 'is-open' : ''}" id="${obsMeta.cardId}" data-settings-section="obs">
+             <button
+               type="button"
+               class="cp-collapse-head"
+               id="${obsMeta.toggleId}"
+               data-collapse-toggle="obs"
+               aria-expanded="${obsOpen ? 'true' : 'false'}"
+               aria-controls="${obsMeta.panelId}"
+             >
+               <span class="cp-collapse-head-text">
+                 <span class="cp-collapse-title">${esc(obsMeta.title)}</span>
+                 <span class="cp-collapse-hint">${esc(obsMeta.hint)}</span>
+               </span>
+               <span class="cp-collapse-head-right">
+                 <span class="cp-collapse-pill tone-${obsMeta.badgeTone}">${esc(obsMeta.badgeText)}</span>
+                 <span class="cp-collapse-chevron" aria-hidden="true">${SETTINGS_CHEVRON_ICON}</span>
+               </span>
+             </button>
+             <div
+               class="cp-collapse-panel"
+               id="${obsMeta.panelId}"
+               aria-hidden="${obsOpen ? 'false' : 'true'}"
+               ${obsOpen ? '' : 'inert'}
+             >
+               <div class="cp-collapse-panel-inner">
+                 <div class="cp-collapse-content">
+                   <div class="cp-ctrl-row">
+                     <span>直播画幅布局</span>
+                     <div class="cp-mini-seg">
+                       <button type="button" class="${obsAspectPref === '16x9' ? 'active' : ''}" data-obs-aspect="16x9">横屏 16:9</button>
+                       <button type="button" class="${obsAspectPref === '9x16' ? 'active' : ''}" data-obs-aspect="9x16">竖屏 9:16</button>
+                     </div>
+                   </div>
+                   <div class="cp-ctrl-row">
+                     <span>极淡角标「摸摸鱼 Momoyu」</span>
+                     <button type="button" class="cp-switch ${obsWatermarkPref ? 'on' : ''}" id="sw-obs-watermark"></button>
+                   </div>
+                   <button type="button" class="cp-btn primary" id="btn-copy-obs-url" style="width:100%;">一键复制 OBS 透明源链接</button>
+                   <ol class="cp-obs-steps">
+                     <li>打开 OBS → 来源点「+」选择「浏览器」</li>
+                     <li>粘贴链接并设尺寸（横屏 640×360 / 竖屏 420×740）</li>
+                     <li>透明底自动生效，打字与换装实时同步</li>
+                   </ol>
+                 </div>
+               </div>
+             </div>
+           </section>`
+        : ''
+    }
   `;
 
   if (prevScrollTop > 0) {
@@ -3522,8 +3601,9 @@ function matchesToolboxQuery(item: ReturnType<typeof buildMergedToolboxCatalog>[
 }
 
 function getOrderedToolboxCatalog(): ReturnType<typeof buildMergedToolboxCatalog> {
-  const catalog = buildMergedToolboxCatalog(pluginSnapshot);
-  return sortToolboxCatalog(catalog, toolboxCustomOrder);
+  const catalog = filterVisibleToolboxPlugins(buildMergedToolboxCatalog(pluginSnapshot));
+  const customOrder = FEATURE_FLAGS.toolboxSearchAndArrange ? toolboxCustomOrder : null;
+  return sortToolboxCatalog(catalog, customOrder);
 }
 
 function commitToolboxOrder(nextOrder: string[]): void {
@@ -3533,17 +3613,19 @@ function commitToolboxOrder(nextOrder: string[]): void {
 
 function buildToolboxListHtml(): string {
   const ordered = getOrderedToolboxCatalog();
-  const q = toolboxReorderMode ? '' : toolboxQuery.trim();
-  const filtered = toolboxReorderMode
+  const effectiveReorderMode = FEATURE_FLAGS.toolboxSearchAndArrange && toolboxReorderMode;
+  const q = effectiveReorderMode || !FEATURE_FLAGS.toolboxSearchAndArrange ? '' : toolboxQuery.trim();
+  const effectiveCategory: ToolboxCategoryId = FEATURE_FLAGS.toolboxCategoryPills ? toolboxCategory : 'all';
+  const filtered = effectiveReorderMode
     ? ordered
     : ordered.filter(
         (item) =>
-          matchesToolboxCategory(item.id, toolboxCategory, pluginSnapshot.enabled) &&
+          matchesToolboxCategory(item.id, effectiveCategory, pluginSnapshot.enabled) &&
           matchesToolboxQuery(item, q),
       );
 
   const officeTipHtml =
-    !toolboxReorderMode && toolboxCategory === 'office' && !q
+    FEATURE_FLAGS.toolboxClipboardTip && !effectiveReorderMode && effectiveCategory === 'office' && !q
       ? `<div class="cp-tb-office-tip">
            <span>截图在剪贴板？本机离线秒压</span>
            <button type="button" class="cp-tb-office-tip-btn" id="btn-tb-clip-compress">压剪贴板图</button>
@@ -3910,57 +3992,70 @@ function collectActiveToolboxStrips(): Array<{ id: string; html: string; hasCust
 }
 
 function renderToolboxView(): void {
-  const catalog = buildMergedToolboxCatalog(pluginSnapshot);
+  const catalog = filterVisibleToolboxPlugins(buildMergedToolboxCatalog(pluginSnapshot));
   const totalCount = catalog.length;
   const enabledCount = catalog.filter((item) => pluginSnapshot.enabled.includes(item.id)).length;
-  const activeStrips = toolboxReorderMode ? [] : collectActiveToolboxStrips();
+  const effectiveReorderMode = FEATURE_FLAGS.toolboxSearchAndArrange && toolboxReorderMode;
+  const activeStrips =
+    !FEATURE_FLAGS.toolboxStatusStrips || effectiveReorderMode ? [] : collectActiveToolboxStrips();
   const safeStripIdx = activeStrips.length > 0 ? toolboxStripIndex % activeStrips.length : 0;
   const currentStrip = activeStrips[safeStripIdx] || null;
 
-  const mountedBarHtml = currentStrip
-    ? toolboxStripCollapsed
-      ? `<div class="cp-desk-mounted-collapsed" id="cp-desk-mounted-wrap">
-           <button type="button" class="cp-strip-expand-btn" id="btn-strip-expand">已收起 ${activeStrips.length} 条桌宠动态 ▾</button>
-         </div>`
-      : `<div class="cp-desk-mounted-wrap" id="cp-desk-mounted-wrap">
-           <div class="cp-desk-mounted-slot">${currentStrip.html}</div>
-           ${
-             activeStrips.length > 1
-               ? `<button type="button" class="cp-strip-cycle-btn" id="btn-strip-cycle" title="切换下一条动态">${safeStripIdx + 1}/${activeStrips.length} ▾</button>
-                  <button type="button" class="cp-strip-hide-btn" id="btn-strip-collapse" title="收起动态条" aria-label="收起动态条">×</button>`
+  const mountedBarHtml =
+    FEATURE_FLAGS.toolboxStatusStrips && currentStrip
+      ? toolboxStripCollapsed
+        ? `<div class="cp-desk-mounted-collapsed" id="cp-desk-mounted-wrap">
+             <button type="button" class="cp-strip-expand-btn" id="btn-strip-expand">已收起 ${activeStrips.length} 条桌宠动态 ▾</button>
+           </div>`
+        : `<div class="cp-desk-mounted-wrap" id="cp-desk-mounted-wrap">
+             <div class="cp-desk-mounted-slot">${currentStrip.html}</div>
+             ${
+               activeStrips.length > 1
+                 ? `<button type="button" class="cp-strip-cycle-btn" id="btn-strip-cycle" title="切换下一条动态">${safeStripIdx + 1}/${activeStrips.length} ▾</button>
+                    <button type="button" class="cp-strip-hide-btn" id="btn-strip-collapse" title="收起动态条" aria-label="收起动态条">×</button>`
+                 : ''
+             }
+           </div>`
+      : '';
+
+  const showToolboxHead = FEATURE_FLAGS.toolboxSearchAndArrange || FEATURE_FLAGS.toolboxCategoryPills;
+  const toolboxHeadHtml = showToolboxHead
+    ? `<div class="cp-tb-head">
+         ${
+           FEATURE_FLAGS.toolboxSearchAndArrange
+             ? `<div class="cp-tb-topbar">
+                  <div class="cp-tb-search ${effectiveReorderMode ? 'is-disabled' : ''}">
+                    ${ATELIER_ICONS.search}
+                    <input id="cp-tb-search-input" type="text" value="${esc(effectiveReorderMode ? '' : toolboxQuery)}" placeholder="${effectiveReorderMode ? '整理排序中…' : '搜道具…'}" ${effectiveReorderMode ? 'disabled' : ''} />
+                    ${!effectiveReorderMode && toolboxQuery ? `<button type="button" class="cp-tb-clear" id="cp-tb-clear-btn" title="清空搜索">×</button>` : ''}
+                  </div>
+                  <button type="button" class="cp-tb-arrange-btn ${effectiveReorderMode ? 'is-active' : ''}" id="btn-tb-arrange">
+                    ${effectiveReorderMode ? '完成' : `${TB_ARRANGE_ICON}<span>整理</span>`}
+                  </button>
+                </div>`
+             : ''
+         }
+         ${
+           effectiveReorderMode
+             ? `<div class="cp-tb-reorder-bar">
+                  <span class="cp-tb-reorder-hint">拖抓手或点按钮调顺序</span>
+                  <button type="button" class="cp-link-btn" id="btn-tb-reset-order" style="font-size:11px;">恢复默认</button>
+                </div>`
+             : FEATURE_FLAGS.toolboxCategoryPills
+               ? `<div class="cp-tb-filter-row" role="tablist" aria-label="道具意图分类">
+                    <button type="button" class="cp-sort-pill ${toolboxCategory === 'all' ? 'active' : ''}" data-tb-cat="all">全部(${totalCount})</button>
+                    <button type="button" class="cp-sort-pill ${toolboxCategory === 'installed' ? 'active' : ''}" data-tb-cat="installed">已领用(${enabledCount})</button>
+                    <button type="button" class="cp-sort-pill ${toolboxCategory === 'companion' ? 'active' : ''}" data-tb-cat="companion">摸鱼陪伴</button>
+                    <button type="button" class="cp-sort-pill ${toolboxCategory === 'share' ? 'active' : ''}" data-tb-cat="share">晒图算账</button>
+                    <button type="button" class="cp-sort-pill ${toolboxCategory === 'office' ? 'active' : ''}" data-tb-cat="office">办公文件</button>
+                  </div>`
                : ''
-           }
-         </div>`
+         }
+       </div>`
     : '';
 
   bodyEl.innerHTML = `
-    <div class="cp-tb-head">
-      <div class="cp-tb-topbar">
-        <div class="cp-tb-search ${toolboxReorderMode ? 'is-disabled' : ''}">
-          ${ATELIER_ICONS.search}
-          <input id="cp-tb-search-input" type="text" value="${esc(toolboxReorderMode ? '' : toolboxQuery)}" placeholder="${toolboxReorderMode ? '整理排序中…' : '搜道具…'}" ${toolboxReorderMode ? 'disabled' : ''} />
-          ${!toolboxReorderMode && toolboxQuery ? `<button type="button" class="cp-tb-clear" id="cp-tb-clear-btn" title="清空搜索">×</button>` : ''}
-        </div>
-        <button type="button" class="cp-tb-arrange-btn ${toolboxReorderMode ? 'is-active' : ''}" id="btn-tb-arrange">
-          ${toolboxReorderMode ? '完成' : `${TB_ARRANGE_ICON}<span>整理</span>`}
-        </button>
-      </div>
-
-      ${
-        toolboxReorderMode
-          ? `<div class="cp-tb-reorder-bar">
-               <span class="cp-tb-reorder-hint">拖抓手或点按钮调顺序</span>
-               <button type="button" class="cp-link-btn" id="btn-tb-reset-order" style="font-size:11px;">恢复默认</button>
-             </div>`
-          : `<div class="cp-tb-filter-row" role="tablist" aria-label="道具意图分类">
-               <button type="button" class="cp-sort-pill ${toolboxCategory === 'all' ? 'active' : ''}" data-tb-cat="all">全部(${totalCount})</button>
-               <button type="button" class="cp-sort-pill ${toolboxCategory === 'installed' ? 'active' : ''}" data-tb-cat="installed">已领用(${enabledCount})</button>
-               <button type="button" class="cp-sort-pill ${toolboxCategory === 'companion' ? 'active' : ''}" data-tb-cat="companion">摸鱼陪伴</button>
-               <button type="button" class="cp-sort-pill ${toolboxCategory === 'share' ? 'active' : ''}" data-tb-cat="share">晒图算账</button>
-               <button type="button" class="cp-sort-pill ${toolboxCategory === 'office' ? 'active' : ''}" data-tb-cat="office">办公文件</button>
-             </div>`
-      }
-    </div>
+    ${toolboxHeadHtml}
 
     ${mountedBarHtml}
 
@@ -4074,9 +4169,11 @@ function renderToolboxView(): void {
 
 function renderPluginView(): void {
   const pid = activePluginId;
-  if (!pid || !pluginSnapshot.enabled.includes(pid)) {
-    activeView = 'toolbox';
-    renderToolboxView();
+  if (!pid || !isToolboxPluginVisible(pid) || !pluginSnapshot.enabled.includes(pid)) {
+    activePluginId = null;
+    activeView = resolveSafeCompanionView('toolbox');
+    if (activeView === 'toolbox') renderToolboxView();
+    else renderFriendsHub();
     return;
   }
   if (pluginSnapshot.faulted[pid]) {
@@ -4186,6 +4283,11 @@ function renderSquareView(): void {
 
 function renderView(): void {
   prog = loadProgression();
+  const safeView = resolveSafeCompanionView(activeView, activePluginId);
+  if (safeView !== activeView) {
+    activeView = safeView;
+    if (safeView !== 'plugin') activePluginId = null;
+  }
   const switchedView = lastRenderedView !== activeView;
   lastRenderedView = activeView;
   if (switchedView && activeView !== 'square') {
@@ -4615,6 +4717,12 @@ async function boot(): Promise<void> {
       } catch {}
     }
     if (!job || !job.pluginId || !job.files?.length) return;
+    if (!isToolboxPluginVisible(job.pluginId)) {
+      activePluginId = null;
+      activeView = resolveSafeCompanionView('toolbox');
+      renderView();
+      return;
+    }
     try {
       if (!pluginSnapshot.enabled.includes(job.pluginId)) {
         pluginSnapshot = await enableToolboxPlugin(job.pluginId);
@@ -4776,11 +4884,12 @@ async function boot(): Promise<void> {
         window.localStorage.removeItem(PLUGIN_PENDING_OPEN_KEY);
       } catch {}
       const pid = ev.payload?.pluginId;
-      if (pid && pluginSnapshot.enabled.includes(pid)) {
+      if (pid && isToolboxPluginVisible(pid) && pluginSnapshot.enabled.includes(pid)) {
         activePluginId = pid;
         activeView = 'plugin';
       } else {
-        activeView = 'toolbox';
+        activePluginId = null;
+        activeView = resolveSafeCompanionView('toolbox');
       }
       renderView();
     });
@@ -4802,7 +4911,7 @@ async function boot(): Promise<void> {
         const pendingPid = window.localStorage.getItem(PLUGIN_PENDING_OPEN_KEY);
         if (pendingPid) {
           window.localStorage.removeItem(PLUGIN_PENDING_OPEN_KEY);
-          if (pluginSnapshot.enabled.includes(pendingPid)) {
+          if (isToolboxPluginVisible(pendingPid) && pluginSnapshot.enabled.includes(pendingPid)) {
             activePluginId = pendingPid;
             activeView = 'plugin';
             renderView();
@@ -4813,14 +4922,16 @@ async function boot(): Promise<void> {
       const tab = ev.payload?.tab;
       if (tab && tab.startsWith('plugin:')) {
         const pid = tab.slice('plugin:'.length);
-        if (pid && pluginSnapshot.enabled.includes(pid)) {
+        if (pid && isToolboxPluginVisible(pid) && pluginSnapshot.enabled.includes(pid)) {
           activePluginId = pid;
           activeView = 'plugin';
         } else {
-          activeView = 'toolbox';
+          activePluginId = null;
+          activeView = resolveSafeCompanionView('toolbox');
         }
       } else if (tab === 'cats') activeView = 'cats';
-      else if (tab === 'toolbox') activeView = 'toolbox';
+      else if (tab === 'toolbox') activeView = resolveSafeCompanionView('toolbox');
+      else if (tab === 'stamps') activeView = resolveSafeCompanionView('stamps');
       else if (tab === 'settings') activeView = 'settings';
       else if (tab === 'room' && ev.payload?.peerId) {
         selectedPeerId = ev.payload.peerId;
@@ -4882,8 +4993,8 @@ async function boot(): Promise<void> {
     const qTheme = qp.get('theme') as AppleThemePreference | null;
     if (qTheme) saveAndBroadcastAppleTheme(qTheme);
     const qTab = qp.get('tab');
-    if (qTab === 'square' || qTab === 'settings' || qTab === 'cats' || qTab === 'toolbox' || qTab === 'friends') {
-      activeView = qTab;
+    if (qTab) {
+      activeView = resolveSafeCompanionView(qTab, qp.get('plugin'));
       renderView();
     }
   } catch {}

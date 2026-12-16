@@ -1000,8 +1000,10 @@ fn build_tray_menu(
     let (device_mouse, device_pad) = {
         let dm = CheckMenuItem::with_id(app, "device_mouse", t(lang, "menu.mouse"), true, !initial.trackpad_enabled, None::<&str>)?;
         let dp = CheckMenuItem::with_id(app, "device_pad", t(lang, "menu.trackpad"), true, initial.trackpad_enabled, None::<&str>)?;
-        let ptr_menu = Submenu::with_items(app, t(lang, "menu.pointer"), true, &[&dm, &dp])?;
-        kb_menu.append(&ptr_menu)?;
+        if crate::feature_flags::SHOW_TRAY_POINTER_DEVICE_MENU {
+            let ptr_menu = Submenu::with_items(app, t(lang, "menu.pointer"), true, &[&dm, &dp])?;
+            kb_menu.append(&ptr_menu)?;
+        }
         (dm, dp)
     };
 
@@ -1136,122 +1138,93 @@ fn build_tray_menu(
     // Consolidate appearance/scale/keyboard/tail/interaction toggles into one clean submenu
     // so the top-level tray popup stays compact and scannable instead of sprawling vertically.
     let appearance_sep = PredefinedMenuItem::separator(app)?;
+    let mut appearance_items: Vec<&dyn IsMenuItem<Wry>> = vec![&scale_menu, &kb_menu];
+    if crate::feature_flags::SHOW_TRAY_TAIL_MENU {
+        appearance_items.push(&tail_menu);
+    }
+    appearance_items.extend_from_slice(&[
+        &appearance_sep,
+        &privacy_guard,
+        &key_bubbles,
+        &sound_toggle,
+        &idle_purr_toggle,
+        &typing_sound_toggle,
+        &volume_menu,
+        &always_on_top,
+        &yield_on_fullscreen,
+    ]);
     let appearance_menu = Submenu::with_items(
         app,
         t(lang, "tray.appearance_menu"),
         true,
-        &[
-            &scale_menu as &dyn IsMenuItem<Wry>,
-            &kb_menu,
-            &tail_menu,
-            &appearance_sep,
-            &privacy_guard,
-            &key_bubbles,
-            &sound_toggle,
-            &idle_purr_toggle,
-            &typing_sound_toggle,
-            &volume_menu,
-            &always_on_top,
-            &yield_on_fullscreen,
-        ],
+        &appearance_items,
     )?;
 
     let sys_sep = PredefinedMenuItem::separator(app)?;
-    #[cfg(windows)]
-    let system_menu = Submenu::with_items(
-        app,
-        t(lang, "tray.system_menu"),
-        true,
-        &[
-            &fps_menu,
-            &lang_menu,
-            &display_menu,
-            &sys_sep,
-            &autostart,
-            &autostart_admin,
-            &mcp_toggle,
-            &desktop_shortcut,
-            &reset_pos,
-        ],
-    )?;
+    let mut system_items: Vec<&dyn IsMenuItem<Wry>> = Vec::new();
+    if crate::feature_flags::SHOW_TRAY_FPS_MENU {
+        system_items.push(&fps_menu);
+    }
+    if crate::feature_flags::SHOW_TRAY_LANG_MENU {
+        system_items.push(&lang_menu);
+    }
+    if crate::feature_flags::SHOW_TRAY_OBS_MENU && crate::feature_flags::ENABLE_OBS_WINDOW {
+        system_items.push(&_obs_menu);
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    system_items.push(&display_menu);
     #[cfg(target_os = "macos")]
+    system_items.push(&mac_input_menu);
+    if !system_items.is_empty() {
+        system_items.push(&sys_sep);
+    }
+    system_items.push(&autostart);
+    #[cfg(windows)]
+    system_items.push(&autostart_admin);
+    if crate::feature_flags::SHOW_TRAY_MCP_TOGGLE {
+        system_items.push(&mcp_toggle);
+    }
+    #[cfg(windows)]
+    system_items.push(&desktop_shortcut);
+    system_items.push(&reset_pos);
+
     let system_menu = Submenu::with_items(
         app,
         t(lang, "tray.system_menu"),
         true,
-        &[
-            &fps_menu,
-            &lang_menu,
-            &display_menu,
-            &mac_input_menu,
-            &sys_sep,
-            &autostart,
-            &mcp_toggle,
-            &reset_pos,
-        ],
-    )?;
-    #[cfg(all(not(windows), not(target_os = "macos")))]
-    let system_menu = Submenu::with_items(
-        app,
-        t(lang, "tray.system_menu"),
-        true,
-        &[
-            &fps_menu,
-            &lang_menu,
-            &sys_sep,
-            &autostart,
-            &mcp_toggle,
-            &reset_pos,
-        ],
+        &system_items,
     )?;
 
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
 
+    let mut top_items: Vec<&dyn IsMenuItem<Wry>> = Vec::new();
+    if crate::feature_flags::SHOW_TRAY_OPEN_FRIENDS {
+        top_items.push(&open_friends);
+    }
+    top_items.push(&open_menu);
+    top_items.push(&feed_treat);
+    top_items.push(&toggle_show);
+    if crate::feature_flags::SHOW_TRAY_CLICK_THROUGH {
+        top_items.push(&click_through);
+    }
+    if crate::feature_flags::SHOW_TRAY_HOVER_FADE_MENU {
+        top_items.push(&hover_fade_menu);
+    }
+    top_items.push(&pause_guard);
     #[cfg(windows)]
-    let menu = Menu::with_items(
-        app,
-        &[
-            &open_friends,
-            &open_menu,
-            &feed_treat,
-            &toggle_show,
-            &click_through,
-            &hover_fade_menu,
-            &pause_guard,
-            &restart_as_admin,
-            &sep1,
-            &breed_menu,
-            &appearance_menu,
-            &system_menu,
-            &sep2,
-            &version_info,
-            &check_update,
-            &quit,
-        ],
-    )?;
-
-    #[cfg(not(windows))]
-    let menu = Menu::with_items(
-        app,
-        &[
-            &open_friends,
-            &open_menu,
-            &feed_treat,
-            &toggle_show,
-            &click_through,
-            &hover_fade_menu,
-            &pause_guard,
-            &sep1,
-            &breed_menu,
-            &appearance_menu,
-            &system_menu,
-            &sep2,
-            &version_info,
-            &check_update,
-            &quit,
-        ],
-    )?;
+    top_items.push(&restart_as_admin);
+    top_items.extend_from_slice(&[
+        &sep1,
+        &breed_menu,
+        &appearance_menu,
+        &system_menu,
+        &sep2,
+        &version_info,
+        &check_update,
+        &quit,
+    ]);
+    let menu = Menu::with_items(app, &top_items)?;
 
     let handles = TrayCheckHandles {
         open_friends,
@@ -2350,6 +2323,87 @@ mod tests {
         );
         assert_eq!(stage, "up_to_date");
         assert!(msg.contains("已同步最新内容"));
+    }
+
+    #[test]
+    fn tray_hidden_9_items_are_omitted_and_core_items_preserved() {
+        let mut visible: Vec<&'static str> = vec![
+            "open_menu",
+            "feed_treat",
+            "toggle_show",
+            "pause_guard",
+            "breed_menu",
+            "scale_menu",
+            "kb_menu",
+            "privacy_guard",
+            "key_bubbles",
+            "sound_toggle",
+            "volume_menu",
+            "always_on_top",
+            "yield_on_fullscreen",
+            "autostart",
+            "reset_pos",
+            "version_info",
+            "check_update",
+            "quit",
+        ];
+        if crate::feature_flags::SHOW_TRAY_OPEN_FRIENDS {
+            visible.push("open_friends");
+        }
+        if crate::feature_flags::SHOW_TRAY_CLICK_THROUGH {
+            visible.push("click_through");
+        }
+        if crate::feature_flags::SHOW_TRAY_HOVER_FADE_MENU {
+            visible.push("hover_fade_menu");
+        }
+        if crate::feature_flags::SHOW_TRAY_POINTER_DEVICE_MENU {
+            visible.push("ptr_menu");
+        }
+        if crate::feature_flags::SHOW_TRAY_TAIL_MENU {
+            visible.push("tail_menu");
+        }
+        if crate::feature_flags::SHOW_TRAY_OBS_MENU && crate::feature_flags::ENABLE_OBS_WINDOW {
+            visible.push("obs_menu");
+        }
+        if crate::feature_flags::SHOW_TRAY_MCP_TOGGLE {
+            visible.push("mcp_toggle");
+        }
+        if crate::feature_flags::SHOW_TRAY_FPS_MENU {
+            visible.push("fps_menu");
+        }
+        if crate::feature_flags::SHOW_TRAY_LANG_MENU {
+            visible.push("lang_menu");
+        }
+
+        for hidden in [
+            "open_friends",
+            "click_through",
+            "hover_fade_menu",
+            "ptr_menu",
+            "tail_menu",
+            "obs_menu",
+            "mcp_toggle",
+            "fps_menu",
+            "lang_menu",
+        ] {
+            assert!(!visible.contains(&hidden), "tray item {hidden} should be hidden");
+        }
+        for core in [
+            "open_menu",
+            "feed_treat",
+            "toggle_show",
+            "pause_guard",
+            "breed_menu",
+            "scale_menu",
+            "kb_menu",
+            "autostart",
+            "reset_pos",
+            "version_info",
+            "check_update",
+            "quit",
+        ] {
+            assert!(visible.contains(&core), "core tray item {core} must be preserved");
+        }
     }
 }
 

@@ -9,6 +9,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { FEATURE_FLAGS, isToolboxPluginVisible } from '../featureFlags';
 import {
   loadSoloRewards,
   openGiftBoxInState,
@@ -353,7 +354,12 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
     syncCornerPinVisibility();
 
     dropSummaryEl.textContent = formatDropSummary(batch.files);
-    const actions = getDropzoneActionsForFiles(batch.files);
+    const actions = getDropzoneActionsForFiles(batch.files).filter(
+      (act) => act.pluginId === 'stash' || act.pluginId === 'cancel' || isToolboxPluginVisible(act.pluginId),
+    );
+    if (!actions.some((act) => act.pluginId !== 'cancel')) {
+      return;
+    }
     dropActionsEl.innerHTML = actions
       .map(
         (act) =>
@@ -562,6 +568,7 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
       opts.onCatHappy?.();
     });
     await listen('momoyu-clipboard-compress-trigger', () => {
+      if (!FEATURE_FLAGS.settingsClipboardCompress) return;
       void runClipboardImageCompress({
         onNotify: (msg, ms) => showTransientBubble(msg, ms || 3600),
         onCatHappy: opts.onCatHappy,

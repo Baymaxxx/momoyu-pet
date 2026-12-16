@@ -1561,7 +1561,8 @@ pub fn start_global_hooks(app: AppHandle) {
                             }
                             continue;
                         }
-                        if hit_clip
+                        if crate::feature_flags::ENABLE_CLIPBOARD_COMPRESS_HOTKEY
+                            && hit_clip
                             && !HOOKS_PAUSED.load(Ordering::Relaxed)
                             && !PASSWORD_PRIVACY_ACTIVE.load(Ordering::Acquire)
                         {
@@ -1605,7 +1606,8 @@ pub fn start_global_hooks(app: AppHandle) {
                 }
                 Some(RawHookMsg::TriggerClipboardCompressHotkey) => {
                     let now = Instant::now();
-                    if !HOOKS_PAUSED.load(Ordering::Relaxed)
+                    if crate::feature_flags::ENABLE_CLIPBOARD_COMPRESS_HOTKEY
+                        && !HOOKS_PAUSED.load(Ordering::Relaxed)
                         && !PASSWORD_PRIVACY_ACTIVE.load(Ordering::Acquire)
                         && now.duration_since(last_clip_hotkey_at) >= Duration::from_millis(450)
                     {
