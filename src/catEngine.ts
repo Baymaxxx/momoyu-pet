@@ -43,6 +43,18 @@ import {
 } from './cat2dMath';
 import { drawGoldenCrown2D } from './fishing2dCrown';
 import { drawSantaHat2D } from './knitting2dSantaHat';
+import {
+  HandoverDuelRunner,
+  sampleHandoverDuelFrame,
+  type EquippedAccessories,
+  type HandoverActorPose,
+  type HandoverDuelFrame,
+  type HandoverDuelOptions,
+} from './handover2d';
+import type {
+  FaceExprType,
+  StickerPerformanceScript,
+} from './stickers/stickerPerformanceScripts';
 import { PlazaSprite2DRenderer } from './plazaSprite2dRenderer';
 import type { Sprite2DPeripheralTheme, Sprite2DSpec } from './wardrobeTypes';
 
@@ -594,6 +606,66 @@ export class KuroCatEngine {
   private treatNextHeartAt = 0;
   private treatLastEmitMs = 0;
   private presenceAway = false;
+  public onHandoverDuelSoundCue: (() => void) | null = null;
+  public onRenderHandoverAccessories:
+    | ((
+        ctx: CanvasRenderingContext2D,
+        engine: KuroCatEngine,
+        accessories: EquippedAccessories,
+        skin: CatSkinConfig,
+      ) => void)
+    | null = null;
+  private handoverDuelRunner = new HandoverDuelRunner({
+    onSoundCue: () => {
+      if (this.onHandoverDuelSoundCue) {
+        this.onHandoverDuelSoundCue();
+      } else {
+        catAudio.playHandoverDuelYowl({ forceAllowed: true });
+      }
+    },
+  });
+  private handoverDuelFixedElapsedSec: number | null = null;
+  private stickerPerf: { script: StickerPerformanceScript; progress01: number } | null = null;
+
+  public startHandoverDuel(options: HandoverDuelOptions): void {
+    this.handoverDuelFixedElapsedSec = null;
+    this.handoverDuelRunner.start(options, performance.now());
+    this.wakeAction();
+  }
+
+  public setHandoverDuelFixedElapsed(sec: number | null): void {
+    this.handoverDuelFixedElapsedSec = sec;
+    this.wakeAction();
+    this.render();
+  }
+
+  public cancelHandoverDuel(): void {
+    this.handoverDuelFixedElapsedSec = null;
+    if (this.handoverDuelRunner.cancel()) {
+      catAudio.stopHandoverDuelYowl();
+      this.wakeAction();
+    }
+  }
+
+  public isHandoverDuelActive(): boolean {
+    return this.handoverDuelRunner.isActive();
+  }
+
+  public setStickerPerformance(script: StickerPerformanceScript, progress01: number): void {
+    const p = Number.isFinite(progress01) ? Math.max(0, Math.min(1, progress01)) : 0;
+    this.stickerPerf = { script, progress01: p };
+    this.wakeAction();
+  }
+
+  public clearStickerPerformance(): void {
+    if (!this.stickerPerf) return;
+    this.stickerPerf = null;
+    this.wakeAction();
+  }
+
+  public getStickerPerformance(): { script: StickerPerformanceScript; progress01: number } | null {
+    return this.stickerPerf;
+  }
 
   public setPresenceAway(away: boolean): void {
     if (this.presenceAway === away) return;
@@ -3505,6 +3577,8 @@ export class KuroCatEngine {
         : mouseAge >= 2120 && mouseAge <= 2280);
     const hasActiveAction =
       now - this.lastActionAt < ACTION_RENDER_AFTER_MS ||
+      this.handoverDuelRunner.isActive() ||
+      this.stickerPerf !== null ||
       pawAnimating ||
       dafeiyuAnimating ||
       catBodySettling ||
@@ -6575,6 +6649,19 @@ export class KuroCatEngine {
     const breath = Math.sin(this.breathPhase) * (1.0 + this.sleepAmount * 0.65);
     const purrShift = this.squintAmount > 0.4 ? Math.sin(this.elapsed * 22) * 0.45 * this.squintAmount : 0;
 
+    if (this.handoverDuelRunner.isActive()) {
+      const duelOpts = this.handoverDuelRunner.getOptions();
+      const duelFrame =
+        this.handoverDuelFixedElapsedSec !== null
+          ? sampleHandoverDuelFrame(this.handoverDuelFixedElapsedSec)
+          : this.handoverDuelRunner.step(performance.now());
+      if (duelFrame && duelOpts && duelFrame.phase !== 'done') {
+        this.renderHandoverDuelStage(ctx, duelFrame, duelOpts, breath);
+        ctx.restore();
+        return;
+      }
+    }
+
     if (this.isAnimeSprite2DBreed()) {
       const anime = this.activeAnimeRenderer();
       const isAnimeChibi = this.animeChibi.isActive();
@@ -7028,6 +7115,18 @@ export class KuroCatEngine {
     // Apply Edge-Peek transform to cat + paws + FX so ONLY the cat head & gripping paws peek cleanly from the screen border!
     // Note: during travel leisure mode (`this.presenceAway`), keep the live cat fully visible in relaxed vacation mood.
     ctx.save();
+    if (this.stickerPerf && !fishingRc) {
+      const xf = this.computeStickerPerfBodyTransform(
+        this.stickerPerf.script,
+        this.stickerPerf.progress01,
+      );
+      const pivotX = this.catCenterX;
+      const pivotY = this.catBaseY - 12;
+      ctx.translate(pivotX + xf.tx, pivotY + xf.ty);
+      ctx.rotate(xf.rot);
+      ctx.scale(xf.scaleX, xf.scaleY);
+      ctx.translate(-pivotX, -pivotY);
+    }
     if (fishingRc && fishingRc.catShiftY !== 0) {
       ctx.translate(0, fishingRc.catShiftY);
     }
@@ -8964,6 +9063,21 @@ export class KuroCatEngine {
       : [cx + socketLeadX - 22.0 * eyeSpaceMul, cx + socketLeadX + 22.0 * eyeSpaceMul];
     const baseRx = (isRagdoll ? 17.0 : 15.2 + this.typingHunch * 1.0) * (1 + curious * 0.08 + scruff * 0.09);
     const baseRy = (isRagdoll ? 17.4 : 13.6 - this.typingHunch * 0.5) * (1 + curious * 0.11 + scruff * 0.13);
+
+    if (this.stickerPerf) {
+      this.drawStickerPerfEyes(
+        ctx,
+        eyeXs,
+        eyeY + socketLeadY,
+        baseRx,
+        baseRy,
+        this.stickerPerf.script,
+        this.stickerPerf.progress01,
+        !isRagdoll,
+        isRagdoll ? '#212533' : '#d4f044',
+      );
+      return;
+    }
 
     for (let idx = 0; idx < 2; idx++) {
       const eyeSide: -1 | 1 = idx === 0 ? -1 : 1;
@@ -12557,6 +12671,21 @@ export class KuroCatEngine {
     const baseRxC = (14.8 * eScale + this.typingHunch * 1.0) * (1 + curious * 0.06 + scruff * 0.09);
     const baseRyC = (13.4 * eScale * eAspect - this.typingHunch * 0.5) * (1 + curious * 0.09 + scruff * 0.13);
 
+    if (this.stickerPerf) {
+      this.drawStickerPerfEyes(
+        ctx,
+        eyeXs,
+        eyeY + socketLeadYC,
+        baseRxC,
+        baseRyC,
+        this.stickerPerf.script,
+        this.stickerPerf.progress01,
+        Boolean(s.isDarkBase),
+        s.squintColor || s.eyeColorTop || '#242537',
+      );
+      return;
+    }
+
     for (let idx = 0; idx < 2; idx++) {
       const side: -1 | 1 = idx === 0 ? -1 : 1;
       const turnForeshortenC =
@@ -13285,6 +13414,961 @@ export class KuroCatEngine {
     ctx.moveTo(innerTopX, topSp.y + 10);
     ctx.lineTo(innerBotX, botSp.y - 1);
     ctx.stroke();
+  }
+
+  private computeStickerPerfBodyTransform(
+    script: StickerPerformanceScript,
+    progress01: number,
+  ): { tx: number; ty: number; scaleX: number; scaleY: number; rot: number } {
+    const enterW = Math.min(1, progress01 / 0.07);
+    const exitW = Math.min(1, (1 - progress01) / 0.11);
+    const env = Math.max(0, Math.min(enterW, exitW));
+    const t = progress01 * Math.PI * 2;
+
+    let tx = 0;
+    let ty = 0;
+    let scaleX = 1;
+    let scaleY = 1;
+    let rot = 0;
+
+    switch (script.bodyAnim) {
+      case 'slump_float':
+        scaleX = 1 + 0.08 * env;
+        scaleY = 1 - 0.12 * env;
+        ty = (8 + Math.sin(t * 2) * 3) * env;
+        break;
+      case 'mash_keys':
+        tx = Math.sin(t * 14) * 3.5 * env;
+        ty = Math.abs(Math.sin(t * 12)) * -4.5 * env;
+        scaleX = 1 + Math.sin(t * 12) * 0.04 * env;
+        scaleY = 1 - Math.sin(t * 12) * 0.04 * env;
+        break;
+      case 'quake_zoom':
+        scaleX = 1 + 0.08 * env;
+        scaleY = 1 + 0.08 * env;
+        tx = Math.sin(t * 22) * 2.8 * env;
+        ty = Math.cos(t * 19) * 2.2 * env;
+        break;
+      case 'dash_sprint':
+        tx = (10 + Math.sin(t * 9) * 5) * env;
+        rot = 0.1 * env;
+        scaleX = 1 + 0.06 * env;
+        scaleY = 1 - 0.05 * env;
+        break;
+      case 'flat_pancake':
+        scaleX = 1 + 0.22 * env;
+        scaleY = 1 - 0.26 * env;
+        ty = 16 * env;
+        tx = Math.sin(t * 14) * 1.4 * env;
+        break;
+      case 'puff_shake':
+        scaleX = 1 + 0.12 * env;
+        scaleY = 1 + 0.1 * env;
+        tx = Math.sin(t * 24) * 4.2 * env;
+        ty = -4 * env;
+        break;
+      case 'steam_bob':
+        ty = Math.sin(t * 6) * 4 * env;
+        rot = Math.sin(t * 4) * 0.06 * env;
+        break;
+      case 'peek_hide':
+        ty = 34 * env;
+        tx = Math.sin(t * 2.5) * 4 * env;
+        break;
+      case 'double_jump':
+      case 'fork_hop':
+        ty = -Math.abs(Math.sin(t * 3.5)) * 22 * env;
+        scaleY = 1 + Math.abs(Math.sin(t * 3.5)) * 0.06 * env;
+        scaleX = 1 - Math.abs(Math.sin(t * 3.5)) * 0.04 * env;
+        break;
+      case 'kick_alarm':
+        rot = (-0.12 + Math.sin(t * 4) * 0.14) * env;
+        ty = -Math.max(0, Math.sin(t * 4)) * 10 * env;
+        break;
+      case 'tilt_chin':
+      case 'facepalm_lean':
+      case 'polite_wave':
+      case 'sip_sway':
+        rot = Math.sin(t * 2.5) * 0.08 * env;
+        tx = Math.sin(t * 2.5) * 4 * env;
+        break;
+      case 'rub_paws':
+      case 'hug_treasure':
+      case 'eat_melon':
+      case 'lift_cup':
+        ty = Math.sin(t * 6) * 3.5 * env;
+        scaleX = 1 + 0.03 * Math.sin(t * 6) * env;
+        break;
+      case 'toss_papers':
+        rot = Math.sin(t * 3.5) * 0.1 * env;
+        tx = Math.sin(t * 3.5) * 5 * env;
+        break;
+      default:
+        ty = Math.sin(t * 3) * 2.5 * env;
+        break;
+    }
+
+    return { tx, ty, scaleX, scaleY, rot };
+  }
+
+  private drawStickerPerfEyes(
+    ctx: CanvasRenderingContext2D,
+    eyeXs: number[],
+    eyeY: number,
+    baseRx: number,
+    baseRy: number,
+    script: StickerPerformanceScript,
+    progress01: number,
+    isDarkBase: boolean,
+    irisTint: string,
+  ): void {
+    const expr: FaceExprType = script.faceExpr;
+    const lineInk = isDarkBase ? '#FFF8DC' : '#242537';
+    const strongInk = '#242537';
+    const accentColor = script.accentColor || '#FFCF45';
+    const sec = progress01 * (script.durationMs / 1000);
+    const pulse = sec * Math.PI * 4;
+    const midX = (eyeXs[0] + eyeXs[1]) * 0.5;
+    const isEyeroll = script.id === '13';
+    const isTired = script.earPose === 'droop' && (script.id === '08' || script.id === '14');
+    const isAlert = script.earPose === 'perk' && (script.id === '06' || script.id === '17' || script.id === '18' || script.id === '20' || script.id === '22');
+
+    for (let idx = 0; idx < 2; idx++) {
+      const side: -1 | 1 = idx === 0 ? -1 : 1;
+      const ex = eyeXs[idx];
+      ctx.save();
+      ctx.translate(ex, eyeY);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (expr === 'hollow') {
+        // 1. blank: hollow dead-fish dot eyes slightly upward, zero shine
+        ctx.fillStyle = isDarkBase ? '#E6ECF2' : '#FFFDF8';
+        ctx.strokeStyle = strongInk;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, baseRx * 0.88, baseRy * 0.88, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = strongInk;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(0, -2, 3.5, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (expr === 'deadpan') {
+        // 2. deadpan: flat horizontal lid slicing top 48%
+        ctx.fillStyle = '#FFFDF8';
+        ctx.strokeStyle = strongInk;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 1, baseRx * 0.88, baseRy * 0.62, 0, 0, Math.PI);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isDarkBase ? '#D4F044' : irisTint;
+        ctx.beginPath();
+        ctx.arc(0, 4.4, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = strongInk;
+        ctx.beginPath();
+        ctx.arc(0, 4.6, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = lineInk;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-baseRx * 0.96, 1.0);
+        ctx.lineTo(baseRx * 0.96, 1.0);
+        ctx.stroke();
+      } else if (expr === 'frantic') {
+        // 3. panic: 1.12x wide eyes + 0.45x pinpoint shaking pupils + subtle under-eye arcs
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = strongInk;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, baseRx * 1.12, baseRy * 1.06, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = strongInk;
+        const jx = Math.sin(sec * Math.PI * 28) * 2.2;
+        const jy = Math.cos(sec * Math.PI * 24) * 1.6;
+        ctx.beginPath();
+        ctx.arc(jx, jy, Math.max(2.6, baseRx * 0.22), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = isDarkBase ? 'rgba(255,248,220,0.45)' : 'rgba(36,37,55,0.42)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, baseRy * 0.92, baseRx * 0.62, 0.25, Math.PI - 0.25);
+        ctx.stroke();
+      } else if (expr === 'wide_shock') {
+        // 4. shock: 1.25x orbit + 200% huge pupil + 4 sparkling white dots vibrating at 16Hz
+        const qx = Math.sin(sec * Math.PI * 32) * 1.5;
+        const qy = Math.cos(sec * Math.PI * 28) * 1.3;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = strongInk;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(qx, qy, baseRx * 1.22, baseRy * 1.22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = strongInk;
+        ctx.beginPath();
+        ctx.ellipse(qx, qy, baseRx * 1.02, baseRy * 1.02, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // 4 varied white highlights vibrating at 16Hz
+        const dots: Array<[number, number, number]> = [
+          [-baseRx * 0.36, -baseRy * 0.34, 4.2],
+          [baseRx * 0.38, -baseRy * 0.24, 2.7],
+          [-baseRx * 0.28, baseRy * 0.36, 2.1],
+          [baseRx * 0.26, baseRy * 0.32, 3.1],
+        ];
+        ctx.fillStyle = '#FFFFFF';
+        for (let d = 0; d < dots.length; d++) {
+          const [dx, dy, r] = dots[d];
+          const vib = Math.sin(sec * Math.PI * 32 + d * 1.7) * 1.4;
+          ctx.beginPath();
+          ctx.arc(qx + dx + vib, qy + dy - vib * 0.6, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (expr === 'cool_shades') {
+        // 5. cool: raised brow + confident narrowed eye + diagonal white shine
+        ctx.strokeStyle = lineInk;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-baseRx * 0.72, -baseRy * 0.75 + (side === 1 ? -3 : 1));
+        ctx.lineTo(baseRx * 0.72, -baseRy * 0.85 + (side === 1 ? -5 : -1));
+        ctx.stroke();
+        ctx.fillStyle = isDarkBase ? '#D4F044' : '#FFFDF8';
+        ctx.strokeStyle = strongInk;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 1, baseRx * 0.9, baseRy * 0.56, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = strongInk;
+        ctx.beginPath();
+        ctx.ellipse(2, 1, 4.2, 5.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-baseRx * 0.5, -3);
+        ctx.lineTo(baseRx * 0.35, 5);
+        ctx.stroke();
+      } else if (isEyeroll) {
+        // 8. eyeroll: 76% bright bottom sclera, 0.55x iris pinned to top
+        ctx.fillStyle = '#FFFDF1';
+        ctx.strokeStyle = strongInk;
+        ctx.lineWidth = 2.3;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, baseRx * 0.96, baseRy * 0.94, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = strongInk;
+        ctx.beginPath();
+        ctx.arc(side * 1.5, -baseRy * 0.52, baseRx * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (expr === 'smug') {
+        // 6. smug: 18deg slanted upper lid, side-glance (+0.75)
+        ctx.fillStyle = '#FFFDF8';
+        ctx.strokeStyle = strongInk;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 1.5, baseRx * 0.9, baseRy * 0.66, side * -0.14, 0, Math.PI);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = strongInk;
+        ctx.beginPath();
+        ctx.arc(baseRx * 0.36, 4.0, 4.0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = lineInk;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-baseRx * 0.92, -0.5 + side * -2.2);
+        ctx.lineTo(baseRx * 0.92, 1.5 + side * 2.2);
+        ctx.stroke();
+      } else if (expr === 'angry_puff') {
+        // Fierce 24deg slanted angry eyes + vertical slit pupils
+        ctx.fillStyle = isDarkBase ? '#D4F044' : '#FFE45E';
+        ctx.strokeStyle = strongInk;
+        ctx.lineWidth = 2.3;
+        ctx.beginPath();
+        ctx.ellipse(0, 1.5, baseRx * 0.92, baseRy * 0.72, side * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = strongInk;
+        ctx.beginPath();
+        ctx.ellipse(0, 1.5, 2.4, 6.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (expr === 'dizzy_spiral') {
+        // 7. dizzy: 2.5-turn Archimedes spiral, opposite 360deg/s spin
+        ctx.save();
+        ctx.rotate(sec * Math.PI * 2 * side);
+        ctx.strokeStyle = lineInk;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        const maxTheta = Math.PI * 5; // 2.5 full turns
+        for (let a = 0; a <= maxTheta; a += 0.25) {
+          const r = (a / maxTheta) * baseRx * 0.88;
+          const sx = Math.cos(a) * r;
+          const sy = Math.sin(a) * r;
+          if (a === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+        ctx.restore();
+      } else if (expr === 'sparkle_star') {
+        // 9. sparkle: gold 4-pt star #FFCF45 + 2 white dots pulsing 0.90..1.14
+        const scalePulse = 1.02 + Math.sin(pulse * 1.5) * 0.12;
+        ctx.fillStyle = '#242537';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, baseRx * 0.96, baseRy * 0.96, 0, 0, Math.PI * 2);
+        ctx.fill();
+        const starR = baseRx * 0.78 * scalePulse;
+        ctx.fillStyle = '#FFCF45';
+        ctx.strokeStyle = strongInk;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const r = i % 2 === 0 ? starR : starR * 0.36;
+          const ang = (i * Math.PI) / 4 - Math.PI / 2;
+          const px = Math.cos(ang) * r;
+          const py = Math.sin(ang) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(-baseRx * 0.42, -baseRy * 0.42, 2.8, 0, Math.PI * 2);
+        ctx.arc(baseRx * 0.38, baseRy * 0.34, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (isTired) {
+        // 10b. tired variant (08/14): droopy inverted-V half-closed arcs
+        ctx.strokeStyle = lineInk;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-baseRx * 0.76, side === -1 ? 4 : -1);
+        ctx.quadraticCurveTo(0, 1.5, baseRx * 0.76, side === -1 ? -1 : 4);
+        ctx.stroke();
+      } else if (isAlert) {
+        // 10c. alert/peek variant (06/17/18/20/22): bright alert round eyes with directional glint
+        const glanceX = script.id === '20' ? Math.sin(sec * Math.PI * 1.8) * 4.2 : 2.0;
+        ctx.fillStyle = isDarkBase ? '#D4F044' : '#FFFDF8';
+        ctx.strokeStyle = strongInk;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, baseRx * 0.96, baseRy * 0.96, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = strongInk;
+        ctx.beginPath();
+        ctx.arc(glanceX, 0.5, baseRx * 0.46, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(glanceX - 2.6, -2.8, 3.0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // 10a. cozy: upturned happy crescent arcs ⌒ ⌒
+        ctx.strokeStyle = lineInk;
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(-baseRx * 0.76, 3.0);
+        ctx.quadraticCurveTo(0, -baseRy * 0.65, baseRx * 0.76, 3.0);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // Comic mouth + cheek micro-FX (0 pink blush; dizzy uses 3 diagonal #FF5E34 flush lines)
+    ctx.save();
+    ctx.translate(midX, eyeY + 18.5);
+    ctx.strokeStyle = lineInk;
+    ctx.lineWidth = 2.1;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (expr === 'dizzy_spiral') {
+      // 3 diagonal comic overheat flush lines (#FF5E34) on each cheek
+      ctx.strokeStyle = '#FF5E34';
+      ctx.lineWidth = 1.9;
+      for (const cxOff of [-29, 29]) {
+        for (let k = -1; k <= 1; k++) {
+          ctx.beginPath();
+          ctx.moveTo(cxOff + k * 4.5 - 2, -2);
+          ctx.lineTo(cxOff + k * 4.5 + 2, 5);
+          ctx.stroke();
+        }
+      }
+      ctx.strokeStyle = lineInk;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(-6, 1);
+      ctx.quadraticCurveTo(-3, -3, 0, 1);
+      ctx.quadraticCurveTo(3, 5, 6, 1);
+      ctx.stroke();
+    } else if (expr === 'wide_shock') {
+      ctx.fillStyle = '#FF7B6B';
+      ctx.beginPath();
+      ctx.arc(0, 2, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (expr === 'sparkle_star') {
+      ctx.fillStyle = '#FF7B6B';
+      ctx.beginPath();
+      ctx.arc(0, 3.5, 4.2, 0, Math.PI);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-7, 0);
+      ctx.quadraticCurveTo(-3.5, 4.2, 0, 0.5);
+      ctx.quadraticCurveTo(3.5, 4.2, 7, 0);
+      ctx.stroke();
+    } else if (expr === 'deadpan') {
+      ctx.beginPath();
+      ctx.moveTo(-4.5, 2);
+      ctx.lineTo(4.5, 2);
+      ctx.stroke();
+    } else if (expr === 'hollow') {
+      ctx.beginPath();
+      ctx.moveTo(-6, 2);
+      ctx.quadraticCurveTo(-3, 0, 0, 2);
+      ctx.quadraticCurveTo(3, 4, 6, 2);
+      ctx.stroke();
+    } else if (expr === 'frantic') {
+      ctx.beginPath();
+      ctx.moveTo(-5, 3);
+      ctx.lineTo(0, -1);
+      ctx.lineTo(5, 3);
+      ctx.stroke();
+    } else if (expr === 'cool_shades' || expr === 'smug') {
+      ctx.beginPath();
+      ctx.moveTo(-5, 2.5);
+      ctx.quadraticCurveTo(1, 3.5, 6.5, -1.5);
+      ctx.stroke();
+    }
+    void accentColor;
+    ctx.restore();
+  }
+
+  private renderHandoverDuelStage(
+    ctx: CanvasRenderingContext2D,
+    frame: HandoverDuelFrame,
+    options: HandoverDuelOptions,
+    breath: number,
+  ): void {
+    // Design Spec 1.1: camera zoom anchor at keyboard bottom-center (kbCenterX, 396)
+    const anchorX = this.catCenterX;
+    const anchorY = 396;
+
+    ctx.save();
+    ctx.translate(anchorX, anchorY);
+    ctx.scale(frame.cameraScale, frame.cameraScale);
+    ctx.translate(-anchorX, -anchorY);
+
+    // Draw keyboard/desk surface anchored firmly as territory divider
+    if (!this.gamepadActive) {
+      this.drawKeyboard(ctx);
+      if (!this.tabletActive && this.mouseVisible) this.drawPadClick(ctx);
+    }
+
+    // Draw resident (old cat, fromSkin + fromAccessories) then incoming (new cat, toSkin + toAccessories)
+    if (frame.resident.opacity > 0.01) {
+      this.drawHandoverDuelActor(
+        ctx,
+        options.fromSkin,
+        options.fromAccessories,
+        frame.resident,
+        breath,
+      );
+    }
+    if (frame.incoming.opacity > 0.01) {
+      this.drawHandoverDuelActor(
+        ctx,
+        options.toSkin,
+        options.toAccessories,
+        frame.incoming,
+        breath,
+      );
+    }
+
+    // Forehead-to-forehead comic electric arcs & 4-pt sparks during duel phase
+    if (frame.sparkIntensity > 0.05) {
+      const clashX = this.catCenterX;
+      const clashY = 230;
+      this.drawHandoverDuelSparks(
+        ctx,
+        clashX,
+        clashY,
+        frame.sparkIntensity,
+        frame.sparkPhase,
+      );
+    }
+
+    ctx.restore();
+  }
+
+  private drawSideProfileAccessories2D(
+    ctx: CanvasRenderingContext2D,
+    accessories: EquippedAccessories,
+    headRx: number,
+    headRy: number,
+    headPitch: number,
+  ): void {
+    const stroke = '#242537';
+    // 1. HeadTop accessory (hat / crown / bow / ribbon) anchored to side-profile crown
+    const headTop = accessories.headTop;
+    if (headTop) {
+      ctx.save();
+      ctx.translate(46, -64);
+      ctx.rotate(headPitch);
+      if (headTop.includes('crown')) {
+        ctx.fillStyle = '#FFCF45';
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(-14, 4);
+        ctx.lineTo(-16, -12);
+        ctx.lineTo(-6, -4);
+        ctx.lineTo(0, -16);
+        ctx.lineTo(6, -4);
+        ctx.lineTo(16, -12);
+        ctx.lineTo(14, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (headTop.includes('bow') || headTop.includes('ribbon')) {
+        ctx.fillStyle = '#F25C54';
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.ellipse(-9, -4, 9, 6, -0.25, 0, Math.PI * 2);
+        ctx.ellipse(9, -4, 9, 6, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FFCF45';
+        ctx.beginPath();
+        ctx.arc(0, -4, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Beret / cap / straw hat / wizard hat
+        const capFill = headTop.includes('straw')
+          ? '#F2CE7E'
+          : headTop.includes('santa')
+            ? '#E0483E'
+            : '#E46835';
+        ctx.fillStyle = capFill;
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 22, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 1, 14, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 2. Face accessory (sunglasses / glasses) compressed scaleX=0.78 on side-profile eye
+    const faceAcc = accessories.face;
+    if (faceAcc) {
+      ctx.save();
+      ctx.translate(46 + headRx * 0.34, -36 - headRy * 0.08);
+      ctx.rotate(headPitch);
+      ctx.scale(0.78, 1);
+      const isDarkLens = faceAcc.includes('sun') || faceAcc.includes('shade') || faceAcc.includes('cool');
+      ctx.fillStyle = isDarkLens ? '#1E2130' : 'rgba(255,255,255,0.45)';
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2.2;
+      this.roundRect(ctx, -11, -7, 22, 14, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(-11, -2);
+      ctx.lineTo(-26, -5);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-6, -3);
+      ctx.lineTo(2, 3);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. Neck accessory (collar / bowtie / scarf) on side-profile neck-chest joint
+    const neckAcc = accessories.neck;
+    if (neckAcc) {
+      ctx.save();
+      ctx.translate(30, -14);
+      ctx.rotate(0.32);
+      ctx.fillStyle = neckAcc.includes('bell') || neckAcc.includes('scarf') ? '#E46835' : '#F25C54';
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2.0;
+      this.roundRect(ctx, -14, -4.5, 28, 9, 4.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFCF45';
+      ctx.beginPath();
+      ctx.arc(12, 4, 4.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private drawHandoverDuelActor(
+    ctx: CanvasRenderingContext2D,
+    skin: CatSkinConfig,
+    accessories: EquippedAccessories,
+    pose: HandoverActorPose,
+    breath: number,
+  ): void {
+    const resolved = resolveCustomSkin(skin);
+    // Ground baseline just above keyboard top (Spec 1.1: groundY ≈ 304)
+    const groundY = 304;
+    // Scale span so at pose.x = ±0.35 (duel), forehead tips sit at x ≈ 207 / 213 (2-4px gap!)
+    const stageSpanX = 240;
+    const stageSpanY = 120;
+    const ax = this.catCenterX + pose.x * stageSpanX;
+    const ay = groundY + pose.y * stageSpanY;
+
+    ctx.save();
+    ctx.globalAlpha = pose.opacity;
+
+    if (pose.facing === 'front') {
+      const prevBreed = this.catBreed;
+      const prevSkin = this.customSkin;
+      this.catBreed = skin.id === 'ragdoll' ? 'ragdoll' : 'black';
+      this.customSkin = skin.id === 'black' || skin.id === 'ragdoll' ? null : resolved;
+      ctx.translate(ax - this.catCenterX, (ay - groundY) * 0.5);
+      this.drawTail(ctx);
+      this.drawCatBody(ctx, breath, 0);
+      this.drawPaw(ctx, this.leftPaw, breath);
+      this.drawPaw(ctx, this.rightPaw, breath);
+      this.onRenderHandoverAccessories?.(ctx, this, accessories, skin);
+      this.catBreed = prevBreed;
+      this.customSkin = prevSkin;
+      ctx.restore();
+      return;
+    }
+
+    // Design Spec 1.2 & 1.4: side-profile cat proportions
+    // Torso: 112x66, legs stand height: 44, head: rx=42, ry=36 (±12% by contour)
+    const dir = pose.facing === 'right' ? 1 : -1;
+    const puff = pose.puffScale;
+    const arch = pose.bodyArch;
+    const isDark = Boolean(resolved.isDarkBase);
+    const fur = resolved.furColor || '#141314';
+    const outline = '#242537';
+    const eyeCol = resolved.eyeColorTop || '#d4f044';
+    const earInner = resolved.earInnerColor || '#f2b8b5';
+    const headScaleW = Math.max(0.88, Math.min(1.12, resolved.contour?.headWidth ?? 1.0));
+    const headScaleH = Math.max(0.88, Math.min(1.12, resolved.contour?.bodyChubbiness ?? 1.0));
+    const headRx = 36 * headScaleW;
+    const headRy = 31 * headScaleH;
+
+    ctx.translate(ax, ay);
+    ctx.scale(dir * puff, puff);
+
+    // 1. High curled puffed tail (1.28x width during arch, '?' hook, capped <= arch + 26px)
+    ctx.save();
+    const tailW = 11 * (1 + 0.28 * arch);
+    const tailBaseX = -48;
+    const tailBaseY = -56;
+    const tailPeakY = -66 - pose.tailLift * 54;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = tailW + 4.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(tailBaseX, tailBaseY);
+    ctx.bezierCurveTo(tailBaseX - 24, tailBaseY - 18, tailBaseX - 26, tailPeakY + 8, tailBaseX - 6, tailPeakY);
+    ctx.stroke();
+    ctx.strokeStyle = fur;
+    ctx.lineWidth = tailW;
+    ctx.stroke();
+    if (isDark) {
+      ctx.strokeStyle = 'rgba(255, 248, 232, 0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 2. Four legs (stand height ~44px; splayed +14deg front / -12deg back during arch)
+    const stride = Math.sin(pose.walkCycle) * 14;
+    const lift = Math.max(0, Math.cos(pose.walkCycle)) * 7;
+    const legs: Array<{ x: number; y: number; rot: number }> = [
+      { x: -38 + stride * 0.7, y: -18 - lift * 0.5, rot: -0.21 * arch },
+      { x: -24 - stride * 0.7, y: -16, rot: -0.15 * arch },
+      { x: 20 - stride * 0.8, y: -16, rot: 0.18 * arch },
+      { x: 34 + stride * 0.8, y: -18 - lift * 0.5, rot: 0.24 * arch },
+    ];
+    ctx.fillStyle = resolved.pawColor || fur;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.2;
+    for (const leg of legs) {
+      ctx.save();
+      ctx.translate(leg.x, leg.y);
+      ctx.rotate(leg.rot);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 8.5, 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. Torso with arched back (Δy = -28px back peak, Δy = -14px belly lift)
+    const backPeakY = -88 - arch * 28;
+    const bellyLiftY = -28 - arch * 14;
+    ctx.fillStyle = fur;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-54, -44);
+    ctx.quadraticCurveTo(-4, backPeakY, 44, -54 + arch * 8);
+    ctx.quadraticCurveTo(56, -34, 40, -24);
+    ctx.quadraticCurveTo(-2, bellyLiftY, -44, -24);
+    ctx.quadraticCurveTo(-58, -32, -54, -44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Optional coat markings (calico patches / tabby stripes) clipped to torso
+    if (resolved.calicoPatchColor || resolved.stripeColor) {
+      ctx.save();
+      ctx.clip();
+      if (resolved.calicoPatchColor) {
+        ctx.fillStyle = resolved.calicoPatchColor;
+        ctx.beginPath();
+        ctx.ellipse(-18, backPeakY + 34, 24, 18, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (resolved.stripeColor) {
+        ctx.strokeStyle = resolved.stripeColor;
+        ctx.lineWidth = 3.2;
+        for (const sx of [-24, -10, 4, 18]) {
+          ctx.beginPath();
+          ctx.moveTo(sx, backPeakY + 14);
+          ctx.lineTo(sx - 4, backPeakY + 36);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Dark-fur crisp inner rim highlight (Spec 1.2)
+    if (isDark) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 248, 232, 0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-48, -46);
+      ctx.quadraticCurveTo(-4, backPeakY + 4, 38, -52 + arch * 8);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. Lowered head for forehead-to-forehead duel
+    const headX = 46;
+    const headY = -54 + arch * 12;
+    ctx.save();
+    ctx.translate(headX, headY);
+    ctx.rotate(pose.headTilt);
+
+    // Airplane ears (40-46deg = -0.75 rad, 0.58x height) or droop ears (-24deg)
+    const earRot =
+      pose.earFlat > 0.1
+        ? -0.75 * pose.earFlat
+        : pose.earDroop > 0.1
+          ? -0.44 * pose.earDroop - 0.55 * pose.earDroop
+          : -0.05;
+    const earHScale = pose.earFlat > 0.1 ? 1 - 0.42 * pose.earFlat : 1;
+    for (const earOffX of [-13, 6]) {
+      ctx.save();
+      ctx.translate(earOffX, -headRy * 0.78);
+      ctx.rotate(earRot);
+      ctx.scale(1, earHScale);
+      ctx.fillStyle = fur;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-11, 8);
+      ctx.lineTo(-1, -21);
+      ctx.lineTo(11, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = earInner;
+      ctx.beginPath();
+      ctx.moveTo(-5.5, 4);
+      ctx.lineTo(-1, -12);
+      ctx.lineTo(5.5, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Head silhouette
+    ctx.fillStyle = fur;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, headRx, headRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    if (isDark) {
+      ctx.strokeStyle = 'rgba(255, 248, 232, 0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, headRx - 2.5, -Math.PI * 0.85, -Math.PI * 0.1);
+      ctx.stroke();
+    }
+
+    // Side-profile eye: 24deg slanted fierce eye or shocked wide round eye
+    ctx.save();
+    ctx.translate(headRx * 0.34, -3);
+    if (pose.shockEye > 0.2) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, 9.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = outline;
+      ctx.beginPath();
+      ctx.arc(2, 0, 3.0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = eyeCol;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 8.2, 7.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Narrow vertical slit pupil (0.42x width during fierce duel)
+      const pupilW = pose.fierceEye > 0.2 ? 2.2 : 3.6;
+      ctx.fillStyle = '#18181b';
+      ctx.beginPath();
+      ctx.ellipse(2.2, 0.4, pupilW, 5.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // 24deg slanted upper eyelid cutting fiercely downward
+      if (pose.fierceEye > 0.1) {
+        ctx.fillStyle = fur;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(-9, -8);
+        ctx.lineTo(10, -8);
+        ctx.lineTo(10, -2 + pose.fierceEye * 3.5);
+        ctx.lineTo(-9, -6 + pose.fierceEye * 1.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-9, -6 + pose.fierceEye * 1.2);
+        ctx.lineTo(10, -2 + pose.fierceEye * 3.5);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    // Whiskers (silver for dark fur, dark ink for light fur)
+    ctx.strokeStyle = isDark ? 'rgba(220, 224, 232, 0.72)' : 'rgba(36, 37, 55, 0.55)';
+    ctx.lineWidth = 1.4;
+    for (const wy of [4, 9, 14]) {
+      ctx.beginPath();
+      ctx.moveTo(headRx * 0.55, wy);
+      ctx.lineTo(headRx * 0.98, wy + 2);
+      ctx.stroke();
+    }
+
+    ctx.restore(); // end head
+
+    // 5. Full wardrobeAccessories inheritance in side-profile (headTop / face / neck)
+    this.drawSideProfileAccessories2D(ctx, accessories, headRx, headRy, pose.headTilt);
+
+    ctx.restore();
+  }
+
+  private drawHandoverDuelSparks(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    intensity: number,
+    phase: number,
+  ): void {
+    // Design Spec 1.4: anchored above forehead clash point (44x36), NEVER covering eyes
+    ctx.save();
+    ctx.translate(cx, cy - 22);
+    const scalePulse = 0.88 + 0.24 * Math.abs(Math.sin(phase));
+    ctx.scale(scalePulse, scalePulse);
+    ctx.globalAlpha = Math.max(0, Math.min(1, intensity));
+
+    // 2 jagged comic electric arcs (#FFCF45 + 1.8px #242537 outline)
+    const arcs: Array<Array<[number, number]>> = [
+      [
+        [-20, 4],
+        [-9, -10],
+        [-3, -2],
+        [0, -16],
+      ],
+      [
+        [20, 4],
+        [9, -10],
+        [3, -2],
+        [0, -16],
+      ],
+    ];
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const pts of arcs) {
+      ctx.strokeStyle = '#242537';
+      ctx.lineWidth = 5.4;
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.stroke();
+      ctx.strokeStyle = '#FFCF45';
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+    }
+
+    // 2 alternating 4-point comic sparks (#FF5E34 & #FFFDF1)
+    const stars: Array<{ x: number; y: number; r: number; fill: string }> = [
+      { x: -14, y: -14, r: 6.5, fill: '#FF5E34' },
+      { x: 15, y: -12, r: 5.5, fill: '#FFFDF1' },
+    ];
+    for (const st of stars) {
+      ctx.save();
+      ctx.translate(st.x, st.y);
+      ctx.fillStyle = st.fill;
+      ctx.strokeStyle = '#242537';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const r = i % 2 === 0 ? st.r : st.r * 0.36;
+        const a = (i * Math.PI) / 4 - Math.PI / 2;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   private roundRect(

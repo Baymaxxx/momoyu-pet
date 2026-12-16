@@ -4,7 +4,8 @@ export type DesktopTopOverlayId =
   | 'momoyu-onboard-pill'
   | 'momoyu-drop-hover-hint'
   | 'momoyu-return-pill'
-  | 'momoyu-corner-pin';
+  | 'momoyu-corner-pin'
+  | 'momoyu-sticker-speech';
 
 export interface DesktopTopOverlaySpec {
   readonly id: DesktopTopOverlayId;
@@ -59,6 +60,13 @@ export const DESKTOP_TOP_OVERLAY_SPECS: readonly DesktopTopOverlaySpec[] = [
     minStageWidthLog: 232,
     minHeightPx: 28,
     minTopPx: 10,
+    interactive: false,
+  },
+  {
+    id: 'momoyu-sticker-speech',
+    minStageWidthLog: 240,
+    minHeightPx: 40,
+    minTopPx: 8,
     interactive: false,
   },
 ];

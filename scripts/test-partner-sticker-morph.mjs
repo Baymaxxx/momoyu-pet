@@ -320,49 +320,44 @@ test('stickerProtocol: wire encode/decode, legacy v1 compatibility, and coach re
   }
 });
 
-test('StickerMorphQueueScheduler: exact 3400ms 3-stage timeline, 5-burst maxPending=2 hot-swap, tap extend, 0 timer leaks', async () => {
+test('StickerMorphQueueScheduler: exact 3600ms live-cat timeline, 5-burst maxPending=2 hot-swap, tap extend, 0 timer leaks', async () => {
   const logic = await loadTsModule('src/stickers/stickerMorphLogic.ts');
   const { clock, advance, pendingCount } = createFakeClock();
   const events = [];
 
   const sched = new logic.StickerMorphQueueScheduler(
     {
-      onStartSquash: (r) => events.push(`squash:${r.stickerId}@${clock.now()}`),
-      onCatHideAndStickerPop: (r) => events.push(`pop:${r.stickerId}@${clock.now()}`),
-      onHotSwapPoof: (r) => events.push(`hotswap:${r.stickerId}@${clock.now()}`),
+      onEnterStart: (r) => events.push(`enter:${r.stickerId}@${clock.now()}`),
+      onHotSwap: (r) => events.push(`hotswap:${r.stickerId}@${clock.now()}`),
       onEnterPerform: (r) => events.push(`perform:${r.stickerId}@${clock.now()}`),
       onEnterRestore: (r) => events.push(`restore:${r.stickerId}@${clock.now()}`),
-      onRestoreShowCat: (r) => events.push(`showcat:${r.stickerId}@${clock.now()}`),
       onIdle: () => events.push(`idle@${clock.now()}`),
     },
     { clock },
   );
 
-  // 1. Single morph exact 3400ms timeline
-  sched.enqueue({ stickerId: '07', label: '戳戳搭子', motion: 'poke', role: 'guest', senderName: '花卷' });
+  // 1. Single live-cat performance exact 3600ms timeline (220ms enter + 3000ms perform + 380ms restore)
+  sched.enqueue({ stickerId: '07', label: '就这？', motion: 'shrug', role: 'guest', senderName: '花卷' });
   assert.equal(sched.getPhase(), 'poof-in');
-  advance(130);
-  advance(120); // t=250ms -> perform
+  advance(220); // t=220ms -> perform
   assert.equal(sched.getPhase(), 'perform');
   // Tap once extends by 400ms (max 1 time)
   assert.deepEqual(sched.handleTap(), { accepted: true, extended: true });
   assert.deepEqual(sched.handleTap(), { accepted: true, extended: false });
-  advance(3200); // 2800 + 400 = 3200ms perform -> restore at 3450
+  advance(3400); // 3000 + 400 = 3400ms perform -> restore at 3620
   assert.equal(sched.getPhase(), 'restore');
-  advance(350); // restore completes at 3800ms
+  advance(380); // restore completes at 4000ms
   assert.equal(sched.getPhase(), 'idle');
   assert.equal(sched.getActiveTimerCount(), 0);
   assert.equal(pendingCount(), 0);
   assert.deepEqual(events, [
-    'squash:07@0',
-    'pop:07@130',
-    'perform:07@250',
-    'restore:07@3450',
-    'showcat:07@3620',
-    'idle@3800',
+    'enter:07@0',
+    'perform:07@220',
+    'restore:07@3620',
+    'idle@4000',
   ]);
 
-  // 2. 5 rapid-fire triggers -> keeps only active #1 + latest 2 (#4, #5), hot-swaps without cat blink
+  // 2. 5 rapid-fire triggers -> keeps only active #1 + latest 2 (#4, #5), hot-swaps seamlessly
   events.length = 0;
   for (const id of ['01', '02', '03', '04', '05']) {
     sched.enqueue({ stickerId: id, label: id, motion: 'burn', role: 'self' });
@@ -371,19 +366,19 @@ test('StickerMorphQueueScheduler: exact 3400ms 3-stage timeline, 5-burst maxPend
     sched.getPending().map((p) => p.stickerId),
     ['04', '05'],
   );
-  // Advance 700ms -> hot-swap directly to 04 (no restore/showcat blink!)
+  // Advance 700ms -> hot-swap directly to 04 (no restore interruption!)
   advance(700);
   assert.equal(sched.getActive().stickerId, '04');
   assert.equal(sched.getPhase(), 'hot-swap');
-  assert.equal(events.some((e) => e.startsWith('restore:') || e.startsWith('showcat:')), false);
+  assert.equal(events.some((e) => e.startsWith('restore:')), false);
 
   // Advance another 700ms -> hot-swap directly to 05
   advance(700);
   assert.equal(sched.getActive().stickerId, '05');
   assert.equal(sched.getPending().length, 0);
 
-  // Finish 05 completely (160ms hot-swap + 2800ms perform + 350ms restore = 3310ms)
-  advance(3400);
+  // Finish 05 completely (160ms hot-swap + 3000ms perform + 380ms restore = 3540ms)
+  advance(3600);
   assert.equal(sched.getPhase(), 'idle');
   assert.equal(sched.getActiveTimerCount(), 0);
   assert.equal(pendingCount(), 0);
@@ -392,7 +387,7 @@ test('StickerMorphQueueScheduler: exact 3400ms 3-stage timeline, 5-burst maxPend
   assert.ok(events.some((e) => e.startsWith('hotswap:05@')));
 
   // 3. Mid-flight cancel leaves 0 leaked timers
-  sched.enqueue({ stickerId: '12', label: '贴贴～', motion: 'cozy', role: 'self' });
+  sched.enqueue({ stickerId: '12', label: '优雅摸鱼', motion: 'cozy', role: 'self' });
   advance(150);
   assert.ok(sched.getActiveTimerCount() > 0);
   sched.cancel();

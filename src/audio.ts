@@ -74,6 +74,7 @@ class CatAudio {
   private yowlSource: AudioBufferSourceNode | null = null;
   private yowlGain: GainNode | null = null;
   private yowlRequest = 0;
+  private yowlForceChannel = false;
   private purrStopTimer: number | null = null;
   private currentIntensity = 0;
   private currentPurrTone: 'normal' | 'chin' | 'knead' = 'normal';
@@ -173,7 +174,9 @@ class CatAudio {
         this.setPurrIntensity(0);
       }
       this.stopTailPokeYowl();
-      this.stopHandoverYowl();
+      if (!this.yowlForceChannel) {
+        this.stopHandoverYowl();
+      }
       this.teardownIfAllSilent();
     }
   }
@@ -1839,6 +1842,7 @@ class CatAudio {
 
   public stopHandoverYowl(): void {
     this.yowlRequest++;
+    this.yowlForceChannel = false;
     const src = this.yowlSource;
     const gain = this.yowlGain;
     this.yowlSource = null;
@@ -1917,6 +1921,134 @@ class CatAudio {
     src.start(t0, offset);
   }
 
+  public stopHandoverDuelYowl(): void {
+    this.stopHandoverYowl();
+  }
+
+  private getHandoverDuelContext(forceAllowed: boolean): AudioContext | null {
+    if (this.isEffectivelyMuted()) return null;
+    if (!forceAllowed && !this.enabled) return null;
+    const ctx = this.ensureAudioContext();
+    if (!ctx) return null;
+    if ((ctx.state as string) === 'closed') return null;
+    if (!Number.isFinite(ctx.currentTime) || !Number.isFinite(ctx.sampleRate) || ctx.sampleRate <= 0) {
+      return null;
+    }
+    this.safeResume(ctx);
+    this.touchAudioActivity();
+    return ctx;
+  }
+
+  private playDecodedDuelYowlBuffer(
+    ctx: AudioContext,
+    recording: AudioBuffer,
+    gainLevel: number,
+  ): void {
+    // Align with the 0.85s..3.55s (2.70s) duel window: skip tiny MP3 lead-in and cap at 2.72s
+    const offset = 0.03;
+    const maxPlaySec = 2.72;
+    const playSec = Math.max(0.2, Math.min(recording.duration - offset, maxPlaySec));
+    const t0 = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = recording;
+    const gain = ctx.createGain();
+    const peak = Math.max(0.0001, Math.min(HANDOVER_DUEL_DEFAULT_VOLUME_CAP, gainLevel));
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(peak, t0 + 0.015);
+    gain.gain.setValueAtTime(peak, t0 + Math.max(0.05, playSec - 0.16));
+    gain.gain.linearRampToValueAtTime(0.0001, t0 + playSec);
+    src.connect(gain);
+    gain.connect(ctx.destination);
+    this.yowlSource = src;
+    this.yowlGain = gain;
+    this.yowlForceChannel = true;
+    src.onended = () => {
+      if (this.yowlSource === src) {
+        this.yowlSource = null;
+        this.yowlGain = null;
+        this.yowlForceChannel = false;
+      }
+      this.scheduleRareBufferSweep();
+      try {
+        src.disconnect();
+        gain.disconnect();
+      } catch {
+        // ignore
+      }
+    };
+    src.start(t0, offset, playSec);
+  }
+
+  public prewarmHandoverDuelYowl(forceAllowed = true): void {
+    const ctx = this.getHandoverDuelContext(forceAllowed);
+    if (!ctx) return;
+    this.prewarmHandoverYowlBuffer(ctx);
+  }
+
+  /**
+   * Independent cat-handover duel audio channel.
+   * Respects global mute / quiet / DND (caller passes `forceAllowed: false` when suppressed),
+   * and when `forceAllowed: true` & not muted, bypasses `sound_enabled` (default false in v0.6.5)
+   * with a soft volume ceiling `min(masterVolume, volumeCap ?? 0.50)`.
+   */
+  public playHandoverDuelYowl(options: HandoverDuelYowlOptions): boolean {
+    const cap = options.volumeCap ?? HANDOVER_DUEL_DEFAULT_VOLUME_CAP;
+    const effectiveGain = computeHandoverDuelGain(
+      this.masterVolume,
+      this.muted,
+      Boolean(options.forceAllowed),
+      cap,
+    );
+    if (effectiveGain <= 0.0001) {
+      return false;
+    }
+    const ctx = this.getHandoverDuelContext(Boolean(options.forceAllowed));
+    if (!ctx) return false;
+
+    this.stopHandoverYowl();
+    this.yowlForceChannel = true;
+    const request = this.yowlRequest;
+    try {
+      if (this.yowlBuffer) {
+        this.playDecodedDuelYowlBuffer(ctx, this.yowlBuffer, effectiveGain);
+        return true;
+      }
+      if (this.yowlDecodeFailedCtx !== ctx) {
+        this.prewarmHandoverYowlBuffer(ctx);
+        const pending = this.yowlDecodePromise;
+        if (pending) {
+          void pending.then(() => {
+            const gainNow = computeHandoverDuelGain(
+              this.masterVolume,
+              this.muted,
+              Boolean(options.forceAllowed),
+              cap,
+            );
+            if (
+              this.yowlRequest === request &&
+              gainNow > 0.0001 &&
+              this.ctx === ctx &&
+              this.yowlBuffer
+            ) {
+              this.playDecodedDuelYowlBuffer(ctx, this.yowlBuffer, gainNow);
+            }
+          });
+          return true;
+        }
+      }
+
+      // WebAudio synth fallback if MP3 decode is unavailable
+      const t0 = ctx.currentTime + 0.015;
+      const synthVol = Math.min(0.11, effectiveGain * 0.22);
+      this.scheduleHandoverCall(ctx, 'cat', t0, 0.94, synthVol, -0.24);
+      this.scheduleHandoverCall(ctx, 'cat', t0 + 0.14, 1.07, synthVol, 0.24);
+      return true;
+    } catch {
+      this.yowlForceChannel = false;
+      return false;
+    }
+  }
+
   /**
    * Start the recorded warble on the first tail contact.
    */
@@ -1963,6 +2095,28 @@ class CatAudio {
       // Never throw on blocked autoplay or missing audio hardware
     }
   }
+}
+
+export const HANDOVER_DUEL_DEFAULT_VOLUME_CAP = 0.5;
+
+export interface HandoverDuelYowlOptions {
+  forceAllowed: boolean;
+  volumeCap?: number;
+}
+
+export function computeHandoverDuelGain(
+  masterVolume: number,
+  muted: boolean,
+  forceAllowed: boolean,
+  volumeCap: number = HANDOVER_DUEL_DEFAULT_VOLUME_CAP,
+): number {
+  if (muted || !forceAllowed) return 0;
+  const vol = Number.isFinite(masterVolume) ? Math.max(0, Math.min(1, masterVolume)) : 0;
+  if (vol <= 0.001) return 0;
+  const cap = Number.isFinite(volumeCap)
+    ? Math.max(0, Math.min(HANDOVER_DUEL_DEFAULT_VOLUME_CAP, volumeCap))
+    : HANDOVER_DUEL_DEFAULT_VOLUME_CAP;
+  return Math.min(vol, cap);
 }
 
 export const TAIL_YOWL_DURATION_SEC = 0.96;

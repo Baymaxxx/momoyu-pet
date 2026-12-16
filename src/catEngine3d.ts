@@ -18,6 +18,11 @@ import { CastHandover, disposeSharedActorLayer } from './siameseHandover';
 import { castContact, isCastSkin } from './handoverLite/cast';
 import siameseYowl from './handoverLite/yowl.json';
 import { HandoverStage, type HandoverStageHost } from './handoverStage';
+import {
+  HandoverDuelRunner,
+  type HandoverDuelOptions,
+} from './handover2d';
+import type { StickerPerformanceScript } from './stickers/stickerPerformanceScripts';
 import { TREAT_FLAVORS, type TreatFlavor, type TreatPhase, type TreatStatusSnapshot } from './treatTypes';
 import { computeAnchoredScreenGaze, type ScreenGazeAnchorPoint } from './obsEyeAnchor';
 import {
@@ -4323,6 +4328,58 @@ export class KuroCatEngine3D {
       this.updateNameTag3D(dt);
       this.catRoot.updateMatrixWorld(true);
     }
+    if (this.handoverDuelRunner.isActive()) {
+      const duelOpts = this.handoverDuelRunner.getOptions();
+      const duelFrame = this.handoverDuelRunner.step(nowMs);
+      if (duelFrame && duelOpts && duelFrame.phase !== 'done') {
+        if (
+          (duelFrame.phase === 'settle' || duelFrame.phase === 'retreat') &&
+          !this.handoverDuelSwappedSkin
+        ) {
+          this.handoverDuelSwappedSkin = true;
+          this.setCatSkin(duelOpts.toSkin);
+        }
+        const activePose =
+          duelFrame.phase === 'enter' || duelFrame.phase === 'duel'
+            ? duelFrame.resident
+            : duelFrame.incoming;
+        this.catRoot.position.x = activePose.x * 0.42;
+        this.catRoot.position.y = -activePose.y * 0.35;
+        this.catRoot.scale.setScalar(activePose.puffScale * duelFrame.cameraScale);
+        this.catRoot.rotation.z = activePose.headTilt * 0.6;
+      } else {
+        this.resetHandoverDuelRootTransform();
+      }
+    } else if (this.stickerPerf) {
+      const { script, progress01 } = this.stickerPerf;
+      const env = Math.min(1, progress01 / 0.08, (1 - progress01) / 0.12);
+      const t = progress01 * Math.PI * 2;
+      let dx = 0;
+      let dy = 0;
+      let sx = 1;
+      let sy = 1;
+      let rz = 0;
+      if (script.bodyAnim === 'flat_pancake') {
+        sx = 1 + 0.16 * env;
+        sy = 1 - 0.2 * env;
+        dy = -0.14 * env;
+      } else if (script.bodyAnim === 'peek_hide') {
+        dy = -0.32 * env;
+      } else if (script.bodyAnim === 'double_jump' || script.bodyAnim === 'fork_hop') {
+        dy = Math.abs(Math.sin(t * 3.5)) * 0.24 * env;
+      } else if (script.bodyAnim === 'puff_shake' || script.bodyAnim === 'mash_keys') {
+        dx = Math.sin(t * 18) * 0.045 * env;
+        sx = 1 + 0.08 * env;
+        sy = 1 + 0.06 * env;
+      } else {
+        rz = Math.sin(t * 3) * 0.07 * env;
+        dy = Math.sin(t * 3) * 0.04 * env;
+      }
+      this.catRoot.position.x = dx;
+      this.catRoot.position.y = dy;
+      this.catRoot.scale.set(sx, sy, 1);
+      this.catRoot.rotation.z = rz;
+    }
     this.renderer.render(this.scene, this.camera);
 
     if (this.rafId !== frameId) return;
@@ -4349,6 +4406,8 @@ export class KuroCatEngine3D {
       this.tailYowlAmt > 0.02 ||
       this.tailRecoil > 0.02 ||
       this.isHandoverActive() ||
+      this.handoverDuelRunner.isActive() ||
+      this.stickerPerf !== null ||
       this.treatActive ||
       Boolean(this.externalRenderHook) ||
       this.treatPopScale > 0.01 ||
@@ -4908,6 +4967,83 @@ export class KuroCatEngine3D {
       this.treatGroup.visible = false;
       for (const st of this.dizzyStars) st.visible = false;
     }
+  }
+
+  public onHandoverDuelSoundCue: (() => void) | null = null;
+  private handoverDuelRunner = new HandoverDuelRunner({
+    onSoundCue: () => {
+      if (this.onHandoverDuelSoundCue) {
+        this.onHandoverDuelSoundCue();
+      } else {
+        catAudio.playHandoverDuelYowl({ forceAllowed: true });
+      }
+    },
+  });
+  private handoverDuelSwappedSkin = false;
+  private stickerPerf: { script: StickerPerformanceScript; progress01: number } | null = null;
+  private lastStickerPerfId: string | null = null;
+
+  private resetHandoverDuelRootTransform(): void {
+    this.catRoot.position.set(0, 0, 0);
+    this.catRoot.scale.set(1, 1, 1);
+    this.catRoot.rotation.z = 0;
+  }
+
+  public startHandoverDuel(options: HandoverDuelOptions): void {
+    this.cancelHandover();
+    this.handoverDuelSwappedSkin = false;
+    this.setCatSkin(options.fromSkin);
+    this.handoverDuelRunner.start(
+      {
+        ...options,
+        onComplete: () => {
+          if (!this.handoverDuelSwappedSkin) {
+            this.handoverDuelSwappedSkin = true;
+            this.setCatSkin(options.toSkin);
+          }
+          this.resetHandoverDuelRootTransform();
+          options.onComplete?.();
+        },
+      },
+      performance.now(),
+    );
+    this.lastInput = this.elapsed;
+  }
+
+  public cancelHandoverDuel(): void {
+    if (this.handoverDuelRunner.cancel()) {
+      catAudio.stopHandoverDuelYowl();
+      this.handoverDuelSwappedSkin = false;
+      this.resetHandoverDuelRootTransform();
+    }
+  }
+
+  public isHandoverDuelActive(): boolean {
+    return this.handoverDuelRunner.isActive();
+  }
+
+  public setStickerPerformance(script: StickerPerformanceScript, progress01: number): void {
+    const p = Number.isFinite(progress01) ? Math.max(0, Math.min(1, progress01)) : 0;
+    const isNew = this.lastStickerPerfId !== script.id || !this.stickerPerf;
+    this.stickerPerf = { script, progress01: p };
+    this.lastStickerPerfId = script.id;
+    this.lastInput = this.elapsed;
+    if (isNew) {
+      if (script.faceExpr === 'dizzy_spiral') {
+        this.triggerDizzyDemo(Math.max(2.0, script.durationMs / 1000));
+      } else if (script.faceExpr === 'cozy_bliss' || script.faceExpr === 'sparkle_star') {
+        this.triggerHappyDemo(Math.max(2.0, script.durationMs / 1000));
+      } else if (script.faceExpr === 'wide_shock' || script.faceExpr === 'angry_puff') {
+        this.triggerBoopDemo();
+      }
+    }
+  }
+
+  public clearStickerPerformance(): void {
+    if (!this.stickerPerf) return;
+    this.stickerPerf = null;
+    this.lastStickerPerfId = null;
+    this.resetHandoverDuelRootTransform();
   }
 
   public cancelHandover(): void {

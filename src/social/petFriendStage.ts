@@ -53,6 +53,11 @@ export interface FriendStageOptions {
   isDisplaySleeping?: () => boolean;
   isQuietMode?: () => boolean;
   isMuted?: () => boolean;
+  getAccessoryPresence?: () => {
+    hasHeadTopAccessory: boolean;
+    hasFaceAccessory: boolean;
+  };
+  onStickerOverlayLayoutChange?: () => void;
   onAudioFeedback?: (kind: string) => void;
   onCustomPlay?: (kind: string) => boolean;
   onGuestKeySlap?: (vk: number) => void;
@@ -166,8 +171,17 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
   });
 
   const stickerMorphStage = initStickerMorphStage({
+    getTarget: () => {
+      const res = opts.getTarget();
+      return {
+        target: res.target as unknown as import('../stickers/stickerMorphStage').StickerPerformanceHost | null,
+        is3d: res.is3d,
+      };
+    },
+    getAccessoryPresence: opts.getAccessoryPresence,
     getSuppressionState,
     isMuted: opts.isMuted,
+    onOverlayLayoutChange: opts.onStickerOverlayLayoutChange,
   });
 
   const guestStage = guestCanvas

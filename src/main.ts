@@ -142,6 +142,17 @@ import {
   type WardrobeState,
 } from './wardrobeTypes';
 import { resolveAdoptCode } from './wardrobeCodec';
+import {
+  buildQuickMenuCatsFromSkins,
+  createDesktopQuickMenu,
+  evaluateHandoverDuelSoundAllowed,
+  getCatHandoverAnimV2Enabled,
+  getCatHandoverSoundV2Enabled,
+  setCatHandoverSoundV2Enabled,
+  type DesktopQuickMenuController,
+  type EquippedAccessories,
+  type HandoverDuelOptions,
+} from './handover2d';
 import type { PlazaCharacter3DInput } from './plazaCharacter3d';
 import type { DesktopFishingController } from './fishingDesktop';
 import type { DesktopFishingController2D } from './fishingDesktop2d';
@@ -873,6 +884,150 @@ const stageHost: HandoverStageHost | undefined = isTauriRuntime
   : undefined;
 let appliedCatId: string | null = null;
 let appliedCatSkin: CatSkinConfig | null = null;
+let appliedCatAccessories: EquippedAccessories | null = null;
+let lastHandoverDuelSnapshot: {
+  fromSkin: CatSkinConfig;
+  toSkin: CatSkinConfig;
+  fromAccessories: EquippedAccessories;
+  toAccessories: EquippedAccessories;
+} | null = null;
+const desktopQuickMenu: DesktopQuickMenuController = createDesktopQuickMenu();
+
+function canPlayHandoverDuelSound(): boolean {
+  const dndOn = (() => {
+    try {
+      return localStorage.getItem('momoyu_social_dnd') === '1';
+    } catch {
+      return false;
+    }
+  })();
+  return evaluateHandoverDuelSoundAllowed({
+    soundPrefEnabled: getCatHandoverSoundV2Enabled(),
+    globalMuted: Boolean(settings.soundMuted),
+    quietMode: isQuietModeEnabled(),
+    dnd: dndOn,
+    privacyActive,
+    fullscreenYielded,
+    displaySleeping,
+  });
+}
+
+function triggerCatHandoverDuel(
+  fromSkin: CatSkinConfig,
+  toSkin: CatSkinConfig,
+  fromAccessories: EquippedAccessories,
+  toAccessories: EquippedAccessories,
+): boolean {
+  const playSound = canPlayHandoverDuelSound();
+  lastHandoverDuelSnapshot = {
+    fromSkin: { ...fromSkin },
+    toSkin: { ...toSkin },
+    fromAccessories: { ...fromAccessories },
+    toAccessories: { ...toAccessories },
+  };
+  if (playSound) {
+    catAudio.prewarmHandoverDuelYowl(true);
+  }
+  const duelOpts: HandoverDuelOptions = {
+    fromSkin,
+    toSkin,
+    fromAccessories,
+    toAccessories,
+    playSound,
+  };
+  if (active3d && engine3d && !engine3d.isContextLost()) {
+    engine3d.onHandoverDuelSoundCue = () => {
+      catAudio.playHandoverDuelYowl({ forceAllowed: canPlayHandoverDuelSound() });
+    };
+    engine3d.startHandoverDuel(duelOpts);
+    return true;
+  }
+  if (engine) {
+    engine.startHandoverDuel(duelOpts);
+    return true;
+  }
+  return false;
+}
+
+function replayLastCatHandoverDuel(): boolean {
+  if (lastHandoverDuelSnapshot) {
+    return triggerCatHandoverDuel(
+      lastHandoverDuelSnapshot.fromSkin,
+      lastHandoverDuelSnapshot.toSkin,
+      lastHandoverDuelSnapshot.fromAccessories,
+      lastHandoverDuelSnapshot.toAccessories,
+    );
+  }
+  const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
+  if (!activeCat) return false;
+  const fallbackId = activeCat.id === 'black' ? 'ragdoll' : 'black';
+  const partnerCat = catList.find((c) => c.id === fallbackId) ?? catList.find((c) => c.id !== activeCat.id);
+  if (!partnerCat) return false;
+  const acc: EquippedAccessories = {
+    ...getRenderWardrobeLoadout(),
+    headset: shouldWearHeadphonesNow(),
+  };
+  return triggerCatHandoverDuel(partnerCat, activeCat, acc, acc);
+}
+
+function getCurrentAccessoryPresence(): {
+  hasHeadTopAccessory: boolean;
+  hasFaceAccessory: boolean;
+} {
+  const lo = getRenderWardrobeLoadout();
+  return {
+    hasHeadTopAccessory: Boolean(
+      lo.headTop ||
+        lo.customSlotAccessories?.headTop?.dataUrl ||
+        lo.customSlotMeta?.headTop ||
+        lo.communitySlotAccessories?.headTop?.spec ||
+        lo.communitySlotMeta?.headTop,
+    ),
+    hasFaceAccessory: Boolean(
+      lo.face ||
+        lo.customSlotAccessories?.face?.dataUrl ||
+        lo.customSlotMeta?.face ||
+        lo.communitySlotAccessories?.face?.spec ||
+        lo.communitySlotMeta?.face,
+    ),
+  };
+}
+
+function openDesktopQuickMenuAt(clientX: number, clientY: number, initialExpanded = false): void {
+  const selectableCats = catList.filter(
+    (c) => !isNonCatBreedId(c.id) && !isActiveOpenCharacter(c.id),
+  );
+  const quickCats = buildQuickMenuCatsFromSkins(selectableCats);
+  desktopQuickMenu.open({
+    clientX,
+    clientY,
+    activeCatId: settings.catBreed || 'black',
+    cats: quickCats,
+    soundEnabled: getCatHandoverSoundV2Enabled(),
+    initialExpanded,
+    onSelectCat: (catId) => {
+      void invoke('update_settings', { patch: { catBreed: catId } }).catch(() => {});
+    },
+    onReplayHandover: () => {
+      replayLastCatHandoverDuel();
+    },
+    onToggleSound: () => {
+      const next = !getCatHandoverSoundV2Enabled();
+      setCatHandoverSoundV2Enabled(next);
+      if (!next) {
+        catAudio.stopHandoverDuelYowl();
+      }
+      return next;
+    },
+    onOpenCompanion: () => {
+      trackEvent('panel_open', { source: 'contextmenu' });
+      openContextMenu(clientX, clientY);
+    },
+    onOpenStateChange: (open) => {
+      void invoke('set_menu_open', { open }).catch(() => {});
+    },
+  });
+}
 
 // Wardrobe state (locally imported plaza skins, 2D/3D custom parts & 2D/3D accessories)
 let wardrobeState: WardrobeState = {
@@ -1599,6 +1754,18 @@ function renderWardrobe2DPass(
 }
 
 function attachEngine2DAfterRender(target: KuroCatEngine): void {
+  target.onHandoverDuelSoundCue = () => {
+    catAudio.playHandoverDuelYowl({ forceAllowed: canPlayHandoverDuelSound() });
+  };
+  target.onRenderHandoverAccessories = (ctx, host, accessories) => {
+    const lo: EquippedAccessories = {
+      ...accessories,
+      headset: Boolean(accessories.headset),
+    };
+    if (hasAnyActiveWardrobeAccessory(lo) && wardrobeAccMod) {
+      wardrobeAccMod.drawAccessories2D(ctx, host, lo, wardrobe2dPhase, false, true);
+    }
+  };
   target.onRenderFishingCatOverlay = (ctx, fishingActive) => {
     renderWardrobe2DPass(ctx, target, {
       inCatSpace: true,
@@ -4213,33 +4380,43 @@ function syncMenuUI(): void {
     (engine?.getPeekEdge() ?? 'none') !== 'none' ||
     (engine3d?.getPeekEdge() ?? 'none') !== 'none';
   const fishingNow = Boolean(fishingController?.isActive() || fishingSnapshot.active);
-  const allowHandover =
-    Boolean(settings.laoWuHandover) &&
+  const allowHandoverEnv =
     !privacyActive &&
     !tailPickerOpen &&
     !treatModeActive &&
     !fishingNow &&
     !draggingNow &&
     !peekingNow;
+  const allowHandoverV2 = getCatHandoverAnimV2Enabled() && allowHandoverEnv;
+  const currentAccLoadout: EquippedAccessories = {
+    ...getRenderWardrobeLoadout(),
+    headset: shouldWearHeadphonesNow(),
+  };
 
   engine?.setCatAppearance(nextCatId, activeCat);
   const nextIsOpenChar = isActiveOpenCharacter(nextCatId);
   const prevIsOpenChar = isActiveOpenCharacter(prevCatId ?? undefined);
-  if (!allowHandover || !wants3DNow() || isNonCatBreedId(nextCatId) || nextIsOpenChar) {
+  if (!allowHandoverV2 || isNonCatBreedId(nextCatId) || nextIsOpenChar) {
+    engine?.cancelHandoverDuel();
+    engine3d?.cancelHandoverDuel();
     engine3d?.cancelHandover();
   } else if (
     breedChanged &&
-    active3d &&
-    engine3d &&
-    !engine3d.isContextLost() &&
     !isNonCatBreedId(prevCatId) &&
     !prevIsOpenChar &&
+    prevCatSkin &&
     activeCat
   ) {
-    engine3d.transitionToSkin(activeCat, prevCatSkin ?? undefined);
+    triggerCatHandoverDuel(
+      prevCatSkin,
+      activeCat,
+      appliedCatAccessories ?? createEmptyLoadout(),
+      currentAccLoadout,
+    );
   }
   appliedCatId = nextCatId;
   appliedCatSkin = activeCat ? { ...activeCat } : null;
+  appliedCatAccessories = { ...currentAccLoadout };
 
   ensureWardrobeAssetsLoaded();
   const plazaSprite2d = isNonCatBreedId(nextCatId) ? null : getActivePlazaSprite2D();
@@ -5420,6 +5597,8 @@ async function bootstrap(): Promise<void> {
         isDisplaySleeping: () => displaySleeping,
         isQuietMode: isQuietModeEnabled,
         isMuted: () => settings.soundMuted === true,
+        getAccessoryPresence: getCurrentAccessoryPresence,
+        onStickerOverlayLayoutChange: () => onDesktopTopOverlayChange(),
         onGuestKeySlap: (vk) => {
           if (settings.typingSoundEnabled) {
             try {
@@ -5445,6 +5624,88 @@ async function bootstrap(): Promise<void> {
           desktopDropzoneGiftCtrl?.showTransientBubble(text, durationMs ?? 2400);
         },
       });
+      (window as unknown as Record<string, unknown>).__momoyuItem309 = {
+        setTheme: (theme: 'seaside' | 'light' | 'dark') => {
+          document.documentElement.dataset.momoyuTheme = theme;
+          document.documentElement.dataset.momoyuDark = theme === 'dark' ? '1' : '0';
+        },
+        setFullStageScale: () => {
+          settings.scale = 1.0;
+          engine?.setRenderScale(1.0);
+          const stage = document.getElementById('pet-stage');
+          if (stage) {
+            stage.style.width = '100%';
+            stage.style.height = '100%';
+            stage.style.left = '0';
+            stage.style.top = '0';
+            stage.style.right = 'auto';
+            stage.style.bottom = 'auto';
+            stage.style.transform = 'none';
+          }
+          engine?.resize();
+        },
+        setCat: (catId: string) => {
+          settings.catBreed = catId;
+          const found = catList.find((c) => c.id === catId) ?? catList[0];
+          engine?.setCatAppearance(catId, found);
+          appliedCatId = catId;
+          appliedCatSkin = found ? { ...found } : null;
+        },
+        setAccessories: async (acc: Partial<EquippedAccessories>) => {
+          await loadWardrobeAccModule();
+          wardrobeState.activeAccessories = {
+            ...createEmptyLoadout(),
+            ...acc,
+          };
+          appliedCatAccessories = { ...wardrobeState.activeAccessories };
+          if (engine) syncEngine2DState();
+        },
+        startDuelAt: (
+          fromId: string,
+          toId: string,
+          fromAcc: Partial<EquippedAccessories>,
+          toAcc: Partial<EquippedAccessories>,
+          elapsedSec: number | null,
+        ) => {
+          const fromSkin = catList.find((c) => c.id === fromId) ?? catList[0];
+          const toSkin = catList.find((c) => c.id === toId) ?? catList[1] ?? catList[0];
+          if (!fromSkin || !toSkin || !engine) return false;
+          engine.startHandoverDuel({
+            fromSkin,
+            toSkin,
+            fromAccessories: { ...createEmptyLoadout(), ...fromAcc },
+            toAccessories: { ...createEmptyLoadout(), ...toAcc },
+            playSound: false,
+          });
+          if (elapsedSec !== null) {
+            engine.setHandoverDuelFixedElapsed(elapsedSec);
+          }
+          return true;
+        },
+        cancelDuel: () => {
+          engine?.cancelHandoverDuel();
+        },
+        triggerSticker: (stickerId: string, role: 'self' | 'guest' = 'self', senderName?: string) => {
+          return friendStageCtrl?.triggerStickerMorph({
+            stickerId,
+            role,
+            senderName,
+            source: 'manual_replay',
+          }) ?? false;
+        },
+        cancelSticker: () => {
+          friendStageCtrl?.cancelStickerMorph();
+        },
+        openQuickMenu: (x: number, y: number, expanded = false) => {
+          openDesktopQuickMenuAt(x, y, expanded);
+        },
+        expandQuickMenu: (expanded: boolean) => {
+          desktopQuickMenu.setExpanded(expanded);
+        },
+        closeQuickMenu: () => {
+          desktopQuickMenu.close();
+        },
+      };
       desktopDropzoneGiftCtrl = await initDesktopDropzoneAndGiftHost({
         onOpenPluginWithDrop: () => {},
         onDropHoverChange: (hovering) => {
@@ -6574,6 +6835,8 @@ async function bootstrap(): Promise<void> {
     isDisplaySleeping: () => displaySleeping,
     isQuietMode: isQuietModeEnabled,
     isMuted: () => settings.soundMuted === true,
+    getAccessoryPresence: getCurrentAccessoryPresence,
+    onStickerOverlayLayoutChange: () => onDesktopTopOverlayChange(),
     onGuestKeySlap: (vk) => {
       if (settings.typingSoundEnabled) {
         try {
@@ -7571,8 +7834,7 @@ async function bootstrap(): Promise<void> {
       closeTailPicker();
     }
     if (settings.clickThroughLocked && !altOverride && !e.altKey && !fishingSnapshot.active && !cafeModeActive) return;
-    trackEvent('panel_open', { source: 'contextmenu' });
-    openContextMenu(e.clientX, e.clientY);
+    openDesktopQuickMenuAt(e.clientX, e.clientY);
   };
   canvas3dContextMenuListener = handleCanvasContextMenu;
   canvas.addEventListener('contextmenu', handleCanvasContextMenu);

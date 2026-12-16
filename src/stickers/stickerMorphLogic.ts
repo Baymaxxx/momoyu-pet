@@ -26,12 +26,12 @@ export interface StickerMorphSuppressionResult {
 }
 
 /**
- * Pure suppression policy for desktop sticker morphs:
+ * Pure suppression policy for desktop live-cat sticker performances:
  * - Hard environmental guards (`privacyActive`, `fullscreenYielded`, `displaySleeping`)
  *   suppress ALL sources including manual replay.
  * - Quiet / DND guards (`dnd`, `quietMode`) strictly suppress automatic incoming & outgoing
- *   triggers (0 morph, silent chat write), while allowing explicit on-demand `manual_replay`
- *   ("再看变身") so the user can preview a sticker when they deliberately click it.
+ *   triggers (0 performance, silent chat write), while allowing explicit on-demand `manual_replay`
+ *   ("再看表演") so the user can preview a sticker when they deliberately click it.
  */
 export function evaluateStickerMorphSuppression(
   input: StickerMorphSuppressInput,
@@ -61,13 +61,18 @@ export function shouldSuppressStickerMorph(input: StickerMorphSuppressInput): bo
   return evaluateStickerMorphSuppression(input).suppressed;
 }
 
+/**
+ * Live-cat sticker performance timing (3600ms total):
+ * - enter (0.22s = 220ms): smooth expression/prop/speech-bubble pop-in while live cat stays 100% visible
+ * - perform (3.00s = 3000ms): full live-cat acting + prop + comic speech bubble
+ * - restore (0.38s = 380ms): smooth ease-out back to idle pose
+ */
 export const MORPH_TIMING = {
-  totalMs: 3400,
-  catHideAtMs: 130,
-  poofInMs: 250,
-  performMs: 2800,
-  restoreMs: 350,
-  restoreCatShowAtMs: 170,
+  totalMs: 3600,
+  enterMs: 220,
+  poofInMs: 220,
+  performMs: 3000,
+  restoreMs: 380,
   hotSwapMinElapsedMs: 700,
   hotSwapPoofMs: 160,
   tapExtendMs: 400,
@@ -87,12 +92,10 @@ export interface StickerMorphRequest {
 export type MorphPhase = 'idle' | 'poof-in' | 'hot-swap' | 'perform' | 'restore';
 
 export interface MorphSchedulerCallbacks {
-  onStartSquash: (req: StickerMorphRequest) => void;
-  onCatHideAndStickerPop: (req: StickerMorphRequest) => void;
-  onHotSwapPoof: (req: StickerMorphRequest) => void;
+  onEnterStart: (req: StickerMorphRequest) => void;
+  onHotSwap: (req: StickerMorphRequest) => void;
   onEnterPerform: (req: StickerMorphRequest) => void;
   onEnterRestore: (req: StickerMorphRequest) => void;
-  onRestoreShowCat: (req: StickerMorphRequest) => void;
   onIdle: () => void;
 }
 
@@ -109,8 +112,9 @@ const DEFAULT_CLOCK: MorphClock = {
 };
 
 /**
- * Bounded queue (maxPending = 2) + flicker-free hot-swap (>= 700ms elapsed)
- * + deterministic timer tracking (0 leaked timers on cancel/destroy).
+ * Bounded queue (maxPending = 2) + seamless hot-swap (>= 700ms elapsed)
+ * + tap extension (+400ms, max 1) + deterministic timer tracking (0 leaked timers).
+ * Live cat host remains 100% visible throughout all phases (never hidden).
  */
 export class StickerMorphQueueScheduler {
   private readonly callbacks: MorphSchedulerCallbacks;
@@ -120,6 +124,7 @@ export class StickerMorphQueueScheduler {
   private active: StickerMorphRequest | null = null;
   private activeStartedAt = 0;
   private performEndsAt = 0;
+  private totalExpectedMs: number = MORPH_TIMING.totalMs;
   private tapExtensions = 0;
   private pending: StickerMorphRequest[] = [];
   private activeTimers = new Set<number>();
@@ -151,6 +156,14 @@ export class StickerMorphQueueScheduler {
     return this.activeTimers.size;
   }
 
+  /** Normalized [0..1] progress of the active live-cat performance. */
+  getProgress01(): number {
+    if (this.phase === 'idle' || !this.active) return 0;
+    const elapsed = Math.max(0, this.clock.now() - this.activeStartedAt);
+    const total = Math.max(1, this.totalExpectedMs);
+    return Math.max(0, Math.min(1, elapsed / total));
+  }
+
   enqueue(req: StickerMorphRequest): void {
     if (this.phase === 'idle') {
       this.startFresh(req);
@@ -163,7 +176,7 @@ export class StickerMorphQueueScheduler {
       this.pending.shift();
     }
 
-    // If currently performing or poofing in, schedule flicker-free hot-swap once elapsed >= 700ms
+    // If currently entering or performing, schedule seamless hot-swap once elapsed >= 700ms
     if (this.phase === 'poof-in' || this.phase === 'perform' || this.phase === 'hot-swap') {
       this.scheduleHotSwapIfNeeded();
     }
@@ -177,6 +190,7 @@ export class StickerMorphQueueScheduler {
     if (this.phase === 'perform' && this.tapExtensions < MORPH_TIMING.maxTapExtensions) {
       this.tapExtensions += 1;
       extended = true;
+      this.totalExpectedMs += MORPH_TIMING.tapExtendMs;
       if (this.restoreTimerId !== null) {
         this.clearTrackedTimer(this.restoreTimerId);
         this.restoreTimerId = null;
@@ -238,31 +252,28 @@ export class StickerMorphQueueScheduler {
     this.clearAllTimers();
     this.active = req;
     this.activeStartedAt = this.clock.now();
+    this.totalExpectedMs = MORPH_TIMING.enterMs + MORPH_TIMING.performMs + MORPH_TIMING.restoreMs;
     this.tapExtensions = 0;
     this.phase = 'poof-in';
 
-    this.callbacks.onStartSquash(req);
-
-    this.setTrackedTimer(() => {
-      if (this.active !== req || this.phase !== 'poof-in') return;
-      this.callbacks.onCatHideAndStickerPop(req);
-    }, MORPH_TIMING.catHideAtMs);
+    this.callbacks.onEnterStart(req);
 
     this.setTrackedTimer(() => {
       if (this.active !== req || this.phase !== 'poof-in') return;
       this.enterPerform(req);
-    }, MORPH_TIMING.poofInMs);
+    }, MORPH_TIMING.enterMs);
   }
 
   private startHotSwap(req: StickerMorphRequest): void {
     this.clearAllTimers();
     this.active = req;
     this.activeStartedAt = this.clock.now();
+    this.totalExpectedMs = MORPH_TIMING.hotSwapPoofMs + MORPH_TIMING.performMs + MORPH_TIMING.restoreMs;
     this.tapExtensions = 0;
     this.phase = 'hot-swap';
 
-    // Host cat stays hidden (opacity: 0) with 0 flicker; 160ms Poof swaps sticker directly
-    this.callbacks.onHotSwapPoof(req);
+    // Seamless prop + script hot-swap while live cat remains 100% visible
+    this.callbacks.onHotSwap(req);
 
     this.setTrackedTimer(() => {
       if (this.active !== req || this.phase !== 'hot-swap') return;
@@ -306,7 +317,7 @@ export class StickerMorphQueueScheduler {
 
   private beginRestore(): void {
     if (!this.active) return;
-    // If another sticker arrived right before restore, hot-swap directly without blinking the host cat
+    // If another sticker arrived right before restore, hot-swap directly without interruption
     if (this.pending.length > 0) {
       const next = this.pending.shift()!;
       this.startHotSwap(next);
@@ -316,11 +327,6 @@ export class StickerMorphQueueScheduler {
     this.clearAllTimers();
     this.phase = 'restore';
     this.callbacks.onEnterRestore(req);
-
-    this.setTrackedTimer(() => {
-      if (this.active !== req || this.phase !== 'restore') return;
-      this.callbacks.onRestoreShowCat(req);
-    }, MORPH_TIMING.restoreCatShowAtMs);
 
     this.setTrackedTimer(() => {
       if (this.active !== req || this.phase !== 'restore') return;

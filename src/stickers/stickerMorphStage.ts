@@ -8,6 +8,11 @@ import {
   type StickerMorphRole,
   type StickerMorphSource,
 } from './stickerMorphLogic';
+import {
+  resolveStickerPerformanceScript,
+  type StickerPerformanceScript,
+} from './stickerPerformanceScripts';
+import { renderStickerPropSvg } from './stickerPropsSvg';
 import { playWarmAtelierSound } from '../social/warmSound';
 
 export interface StickerMorphTriggerPayload {
@@ -17,8 +22,18 @@ export interface StickerMorphTriggerPayload {
   source?: StickerMorphSource;
 }
 
+export interface StickerPerformanceHost {
+  setStickerPerformance?: (script: StickerPerformanceScript, progress01: number) => void;
+  clearStickerPerformance?: () => void;
+}
+
 export interface StickerMorphStageOptions {
   stageEl?: HTMLElement | null;
+  getTarget?: () => { target: StickerPerformanceHost | null; is3d: boolean };
+  getAccessoryPresence?: () => {
+    hasHeadTopAccessory: boolean;
+    hasFaceAccessory: boolean;
+  };
   getSuppressionState: () => {
     dnd: boolean;
     quietMode: boolean;
@@ -27,6 +42,7 @@ export interface StickerMorphStageOptions {
     displaySleeping: boolean;
   };
   isMuted?: () => boolean;
+  onOverlayLayoutChange?: () => void;
 }
 
 export interface StickerMorphStageController {
@@ -35,17 +51,8 @@ export interface StickerMorphStageController {
   cancel: () => void;
   isActive: () => boolean;
   getPhase: () => MorphPhase;
+  getActiveScript: () => StickerPerformanceScript | null;
   destroy: () => void;
-}
-
-function getHostCatCanvases(): HTMLElement[] {
-  const ids = ['pet-canvas', 'pet-canvas-3d', 'pet-canvas-chanke'];
-  const out: HTMLElement[] = [];
-  for (const id of ids) {
-    const el = document.getElementById(id);
-    if (el) out.push(el);
-  }
-  return out;
 }
 
 function makeSvgSparkle(size: number, fill: string, stroke = '#242537'): string {
@@ -72,18 +79,29 @@ function makeSvgSighCloud(size: number): string {
   return `<svg width="${size}" height="${Math.round(size * 0.78)}" viewBox="0 0 28 22" fill="none" aria-hidden="true"><path d="M8.5 17.5h11a4.5 4.5 0 0 0 .6-8.9A5.5 5.5 0 0 0 9.6 7.4a4.5 4.5 0 0 0-1.1 10.1Z" fill="#EDE7DF" stroke="#6E655E" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.5 19.5c-1.4.6-2.5.7-3.6.3" stroke="#6E655E" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 }
 
+/**
+ * Live-cat sticker performance overlay stage.
+ * HARD RULE: Never hides the host cat canvas (`opacity` stays 1, zero static `<img>` replacement).
+ * Drives the live 2D/3D engine via `setStickerPerformance(script, progress01)` and renders
+ * hand-drawn SVG props + comic speech bubble + semantic particles above the live cat.
+ */
 export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMorphStageController {
   const stageEl = opts.stageEl ?? document.getElementById('sticker-morph-stage');
   let particleTimers = new Set<number>();
   let tapAnimTimer: number | null = null;
   let lastTapAt = 0;
+  let rafId: number | null = null;
+  let activeScript: StickerPerformanceScript | null = null;
+  let boundHost: StickerPerformanceHost | null = null;
 
   let slotEl: HTMLDivElement | null = null;
-  let nameplateEl: HTMLDivElement | null = null;
+  let speechBubbleEl: HTMLDivElement | null = null;
+  let speechDotEl: HTMLSpanElement | null = null;
+  let speechSenderEl: HTMLSpanElement | null = null;
+  let speechTextEl: HTMLSpanElement | null = null;
   let hitBoxEl: HTMLDivElement | null = null;
   let tapWrapEl: HTMLDivElement | null = null;
-  let motionWrapEl: HTMLDivElement | null = null;
-  let imgEl: HTMLImageElement | null = null;
+  let propLayerEl: HTMLDivElement | null = null;
   let particlesEl: HTMLDivElement | null = null;
 
   const setParticleTimer = (fn: () => void, ms: number): number => {
@@ -109,24 +127,47 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
     }
   };
 
-  const setHostCatPhase = (mode: 'normal' | 'squash' | 'hidden' | 'rebound'): void => {
-    const canvases = getHostCatCanvases();
-    for (const el of canvases) {
-      el.classList.remove(
-        'sticker-morph-host-squash',
-        'sticker-morph-host-hidden',
-        'sticker-morph-host-rebound',
-      );
-      if (mode === 'squash') {
-        void el.offsetWidth;
-        el.classList.add('sticker-morph-host-squash');
-      } else if (mode === 'hidden') {
-        el.classList.add('sticker-morph-host-hidden');
-      } else if (mode === 'rebound') {
-        void el.offsetWidth;
-        el.classList.add('sticker-morph-host-rebound');
-      }
+  const stopEngineLoop = (): void => {
+    if (rafId !== null) {
+      window.cancelAnimationFrame(rafId);
+      rafId = null;
     }
+  };
+
+  const clearHostPerformance = (): void => {
+    stopEngineLoop();
+    const currentTarget = opts.getTarget?.().target ?? null;
+    if (boundHost && boundHost !== currentTarget) {
+      boundHost.clearStickerPerformance?.();
+    }
+    currentTarget?.clearStickerPerformance?.();
+    boundHost = null;
+    activeScript = null;
+  };
+
+  const pushHostPerformanceFrame = (): void => {
+    if (!activeScript) return;
+    const target = opts.getTarget?.().target ?? null;
+    if (boundHost && boundHost !== target) {
+      boundHost.clearStickerPerformance?.();
+    }
+    boundHost = target;
+    target?.setStickerPerformance?.(activeScript, scheduler.getProgress01());
+  };
+
+  const startEngineLoop = (script: StickerPerformanceScript): void => {
+    activeScript = script;
+    pushHostPerformanceFrame();
+    stopEngineLoop();
+    const tick = () => {
+      if (!activeScript || scheduler.getPhase() === 'idle') {
+        rafId = null;
+        return;
+      }
+      pushHostPerformanceFrame();
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
   };
 
   const ensureDom = (): boolean => {
@@ -135,13 +176,31 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
 
     stageEl.innerHTML = '';
     slotEl = document.createElement('div');
-    slotEl.className = 'sm-slot';
+    slotEl.className = 'sm-slot sm-live-slot';
 
     particlesEl = document.createElement('div');
     particlesEl.className = 'sm-particles';
 
-    nameplateEl = document.createElement('div');
-    nameplateEl.className = 'sm-nameplate hidden';
+    speechBubbleEl = document.createElement('div');
+    speechBubbleEl.id = 'momoyu-sticker-speech';
+    speechBubbleEl.className = 'sm-speech-bubble hidden';
+    speechBubbleEl.setAttribute('role', 'status');
+
+    speechDotEl = document.createElement('span');
+    speechDotEl.className = 'sm-speech-dot';
+    speechDotEl.setAttribute('aria-hidden', 'true');
+
+    speechSenderEl = document.createElement('span');
+    speechSenderEl.className = 'sm-speech-sender hidden';
+
+    speechTextEl = document.createElement('span');
+    speechTextEl.className = 'sm-speech-text';
+
+    const tailEl = document.createElement('span');
+    tailEl.className = 'sm-speech-tail';
+    tailEl.setAttribute('aria-hidden', 'true');
+
+    speechBubbleEl.append(speechDotEl, speechSenderEl, speechTextEl, tailEl);
 
     hitBoxEl = document.createElement('div');
     hitBoxEl.className = 'sm-hit-box';
@@ -151,19 +210,13 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
     tapWrapEl = document.createElement('div');
     tapWrapEl.className = 'sm-tap-wrap';
 
-    motionWrapEl = document.createElement('div');
-    motionWrapEl.className = 'sm-motion-wrap';
+    propLayerEl = document.createElement('div');
+    propLayerEl.className = 'sm-prop-layer';
 
-    imgEl = document.createElement('img');
-    imgEl.className = 'sm-sticker-img';
-    imgEl.draggable = false;
-    imgEl.alt = '';
-
-    motionWrapEl.appendChild(imgEl);
-    tapWrapEl.appendChild(motionWrapEl);
+    tapWrapEl.appendChild(propLayerEl);
     hitBoxEl.appendChild(tapWrapEl);
-    slotEl.append(hitBoxEl, particlesEl, nameplateEl);
-    stageEl.appendChild(slotEl);
+    slotEl.append(hitBoxEl, particlesEl);
+    stageEl.append(speechBubbleEl, slotEl);
 
     hitBoxEl.addEventListener('pointerdown', (ev) => {
       ev.stopPropagation();
@@ -187,9 +240,9 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
     const stageH = rect.height || window.innerHeight || 280;
     const stageMin = Math.min(stageW, stageH);
 
-    // Spec: clamp(112px, 58% stageMinDim, 168px), top >= 48px, bottom >= 12px (zero text clipping!)
+    // Reserve safe top headroom so the comic speech bubble above the cat is never clipped
     const topPad = 48;
-    const bottomPad = 14;
+    const bottomPad = 12;
     const availH = Math.max(96, stageH - topPad - bottomPad);
     const availW = Math.max(96, stageW - 24);
     const rawSize = Math.round(stageMin * 0.58);
@@ -224,15 +277,11 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
     }, lifetimeMs);
   };
 
-  const spawnPoofBurst = (): void => {
-    // Spec: 6 particles (4 four-point stars + 2 soft outlined clouds), palette #FFCF45 / #FFB99E / #FFFDF1 + #242537 stroke
+  const spawnEntryBurst = (accentColor: string): void => {
     const bursts = [
-      { kind: 'star', angle: -142, dist: 84, size: 22, color: '#FFCF45', delay: 0 },
-      { kind: 'star', angle: -34, dist: 86, size: 20, color: '#FFB99E', delay: 10 },
-      { kind: 'star', angle: 28, dist: 82, size: 21, color: '#FFCF45', delay: 8 },
-      { kind: 'star', angle: 150, dist: 80, size: 18, color: '#FFFDF1', delay: 14 },
-      { kind: 'cloud', angle: -92, dist: 76, size: 28, color: '#FFFDF1', delay: 0 },
-      { kind: 'cloud', angle: 176, dist: 78, size: 25, color: '#FFFDF1', delay: 12 },
+      { kind: 'star', angle: -142, dist: 76, size: 18, color: accentColor, delay: 0 },
+      { kind: 'star', angle: -34, dist: 78, size: 16, color: '#FFCF45', delay: 12 },
+      { kind: 'cloud', angle: -92, dist: 68, size: 22, color: '#FFFDF1', delay: 0 },
     ];
     for (const p of bursts) {
       const rad = (p.angle * Math.PI) / 180;
@@ -247,13 +296,12 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
           '--dy': `${dy}px`,
           '--delay': `${p.delay}ms`,
         },
-        480 + p.delay,
+        420 + p.delay,
       );
     }
   };
 
   const spawnTapSparkles = (): void => {
-    // Spec: 3 small sparkles on click feedback
     const bursts = [
       { angle: -120, dist: 46, size: 14, color: '#FFCF45' },
       { angle: -28, dist: 48, size: 13, color: '#FFB99E' },
@@ -274,33 +322,11 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
     }
   };
 
-  const spawnConvergeStardust = (): void => {
-    // Spec: 4 warm-gold stardust converging inward to center during restore
-    const points = [
-      { x: -48, y: -38, size: 13 },
-      { x: 50, y: -34, size: 12 },
-      { x: 44, y: 36, size: 13 },
-      { x: -46, y: 34, size: 11 },
-    ];
-    for (const pt of points) {
-      spawnParticle(
-        makeSvgSparkle(pt.size, '#FFCF45'),
-        'sm-p-converge',
-        {
-          '--sx': `${pt.x}px`,
-          '--sy': `${pt.y}px`,
-        },
-        240,
-      );
-    }
-  };
-
   const startSemanticParticles = (motion: StickerMotion): void => {
     clearParticleTimers();
     if (!particlesEl) return;
 
     if (motion === 'poke') {
-      // 2 concentric warm-apricot outlined shockwave rings on the right at each poke apex
       const emitRings = () => {
         spawnParticle('', 'sm-p-ripple', { '--rx': '66px', '--ry': '-2px', '--delay': '0ms' }, 620);
         spawnParticle('', 'sm-p-ripple sm-p-ripple-2', { '--rx': '66px', '--ry': '-2px', '--delay': '110ms' }, 720);
@@ -312,20 +338,19 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
     }
 
     if (motion === 'burn') {
-      // Alternating 3 cream steam puffs + warm-orange little flames rising 36px from top
       const slots = [
         { t: 0, kind: 'steam', x: -30 },
-        { t: 160, kind: 'flame', x: 6 },
-        { t: 320, kind: 'steam', x: 32 },
-        { t: 680, kind: 'flame', x: -20 },
-        { t: 1020, kind: 'steam', x: 18 },
-        { t: 1380, kind: 'flame', x: -4 },
-        { t: 1760, kind: 'steam', x: 28 },
-        { t: 2120, kind: 'flame', x: -24 },
+        { t: 180, kind: 'flame', x: 6 },
+        { t: 360, kind: 'steam', x: 32 },
+        { t: 740, kind: 'flame', x: -20 },
+        { t: 1120, kind: 'steam', x: 18 },
+        { t: 1520, kind: 'flame', x: -4 },
+        { t: 1920, kind: 'steam', x: 28 },
+        { t: 2320, kind: 'flame', x: -24 },
       ];
       for (const s of slots) {
         setParticleTimer(() => {
-          const html = s.kind === 'flame' ? makeSvgFlame(22) : makeSvgCloud(24, '#FFFDF1');
+          const html = s.kind === 'flame' ? makeSvgFlame(20) : makeSvgCloud(22, '#FFFDF1');
           spawnParticle(
             html,
             'sm-p-rise-burn',
@@ -338,14 +363,13 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
     }
 
     if (motion === 'cozy') {
-      // 3 soft-pink glowing hearts rising 42px on both sides with gentle sine sway
       const hearts = [
-        { t: 0, x: -72, y: -6, fill: '#FF9EB5', size: 20 },
-        { t: 200, x: 70, y: -14, fill: '#FFB5C6', size: 19 },
-        { t: 420, x: -64, y: -26, fill: '#FF8AA6', size: 17 },
-        { t: 1120, x: 68, y: -8, fill: '#FF9EB5', size: 20 },
-        { t: 1580, x: -70, y: -16, fill: '#FFB5C6', size: 19 },
-        { t: 2020, x: 64, y: -24, fill: '#FF8AA6', size: 17 },
+        { t: 0, x: -72, y: -6, fill: '#FF9EB5', size: 18 },
+        { t: 240, x: 70, y: -14, fill: '#FFB5C6', size: 17 },
+        { t: 520, x: -64, y: -26, fill: '#FF8AA6', size: 16 },
+        { t: 1260, x: 68, y: -8, fill: '#FF9EB5', size: 18 },
+        { t: 1780, x: -70, y: -16, fill: '#FFB5C6', size: 17 },
+        { t: 2240, x: 64, y: -24, fill: '#FF8AA6', size: 16 },
       ];
       for (const h of hearts) {
         setParticleTimer(() => {
@@ -361,7 +385,6 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
     }
 
     if (motion === 'bounce') {
-      // 5 warm-gold / mint / peach star sparkles on each jump
       const colors = ['#FFCF45', '#7CE3C4', '#FFB99E', '#FFCF45', '#FF9EB5'];
       const emitConfetti = () => {
         const angles = [-142, -110, -70, -38, -90];
@@ -379,19 +402,18 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
           );
         });
       };
-      for (const t of [140, 1060, 1980]) {
+      for (const t of [140, 1120, 2100]) {
         setParticleTimer(emitConfetti, t);
       }
       return;
     }
 
     if (motion === 'float') {
-      // 2 light-blue outlined dream bubbles drifting upward slowly
       const bubbles = [
         { t: 80, x: 36, y: -16, size: 17 },
-        { t: 620, x: -34, y: -24, size: 13 },
-        { t: 1360, x: 32, y: -18, size: 16 },
-        { t: 1960, x: -30, y: -20, size: 12 },
+        { t: 680, x: -34, y: -24, size: 13 },
+        { t: 1460, x: 32, y: -18, size: 16 },
+        { t: 2140, x: -30, y: -20, size: 12 },
       ];
       for (const b of bubbles) {
         setParticleTimer(() => {
@@ -407,10 +429,9 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
     }
 
     if (motion === 'shrug') {
-      // 1-2 pale warm-gray sigh cloud bubbles drifting from top-right
       const sighs = [
         { t: 180, x: 42, y: -32, size: 22 },
-        { t: 1380, x: 44, y: -28, size: 19 },
+        { t: 1480, x: 44, y: -28, size: 19 },
       ];
       for (const s of sighs) {
         setParticleTimer(() => {
@@ -425,36 +446,61 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
     }
   };
 
-  const applyStickerVisual = (req: StickerMorphRequest, animClass: 'sm-pop-in' | 'sm-hot-swap'): void => {
-    if (!ensureDom() || !stageEl || !imgEl || !motionWrapEl || !nameplateEl || !hitBoxEl) return;
-    const entry = getStickerById(req.stickerId);
-    if (!entry) return;
+  const applyPerformanceVisual = (
+    req: StickerMorphRequest,
+    animClass: 'sm-pop-in' | 'sm-hot-swap',
+  ): StickerPerformanceScript | null => {
+    const script = resolveStickerPerformanceScript(req.stickerId);
+    if (!script) return null;
+    if (
+      !ensureDom() ||
+      !stageEl ||
+      !propLayerEl ||
+      !speechBubbleEl ||
+      !speechDotEl ||
+      !speechSenderEl ||
+      !speechTextEl ||
+      !hitBoxEl
+    ) {
+      return script;
+    }
 
     layoutSlot();
-    imgEl.src = entry.url;
-    imgEl.alt = entry.label;
-    hitBoxEl.title = entry.label;
+    const accPresence = opts.getAccessoryPresence?.();
+    const propSpec = renderStickerPropSvg(script, accPresence);
+    propLayerEl.className = `sm-prop-layer sm-prop-anchor-${propSpec.anchor}`;
+    propLayerEl.dataset.propId = propSpec.propId;
+    propLayerEl.dataset.anchor = propSpec.anchor;
+    propLayerEl.style.setProperty('--sm-accent', script.accentColor);
+    propLayerEl.style.setProperty('--sm-head-lift', `${-propSpec.headLiftPx}px`);
+    propLayerEl.innerHTML = propSpec.svgHtml;
+    void propLayerEl.offsetWidth;
+    propLayerEl.classList.add(animClass);
 
-    motionWrapEl.className = 'sm-motion-wrap';
-    void motionWrapEl.offsetWidth;
-    motionWrapEl.classList.add(animClass);
+    hitBoxEl.title = script.speechText;
+    speechDotEl.style.background = script.accentColor;
+    speechTextEl.textContent = script.speechText;
+    speechBubbleEl.style.setProperty('--sm-accent', script.accentColor);
+    speechBubbleEl.dataset.role = req.role;
+    speechBubbleEl.classList.remove('hidden', 'sm-bubble-exit');
 
     if (req.role === 'guest' && req.senderName) {
-      nameplateEl.textContent = `${req.senderName}发来`;
-      nameplateEl.classList.remove('hidden', 'sm-nameplate-exit');
+      speechSenderEl.textContent = `${req.senderName}：`;
+      speechSenderEl.classList.remove('hidden');
     } else {
-      nameplateEl.textContent = '';
-      nameplateEl.classList.add('hidden');
-      nameplateEl.classList.remove('sm-nameplate-exit');
+      speechSenderEl.textContent = '';
+      speechSenderEl.classList.add('hidden');
     }
 
     stageEl.dataset.morphPhase = animClass === 'sm-hot-swap' ? 'hot-swap' : 'poof-in';
     stageEl.dataset.morphMotion = req.motion;
-    stageEl.dataset.morphSticker = req.stickerId;
+    stageEl.dataset.morphSticker = script.id;
     stageEl.dataset.morphRole = req.role;
     stageEl.classList.remove('hidden');
     stageEl.classList.add('active');
     stageEl.setAttribute('aria-hidden', 'false');
+    opts.onOverlayLayoutChange?.();
+    return script;
   };
 
   const handleInteractiveTap = (): boolean => {
@@ -480,36 +526,32 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
   };
 
   const scheduler = new StickerMorphQueueScheduler({
-    onStartSquash: (req) => {
-      ensureDom();
+    onEnterStart: (req) => {
       clearParticles();
-      if (stageEl) {
-        stageEl.dataset.morphPhase = 'squash';
-        stageEl.dataset.morphMotion = req.motion;
-        stageEl.dataset.morphSticker = req.stickerId;
-        stageEl.dataset.morphRole = req.role;
+      const script = applyPerformanceVisual(req, 'sm-pop-in');
+      if (script) {
+        startEngineLoop(script);
+        spawnEntryBurst(script.accentColor);
       }
-      setHostCatPhase('squash');
-    },
-    onCatHideAndStickerPop: (req) => {
-      // HARD RED LINE: At t = 130ms Poof instant, host cat goes opacity: 0 with ZERO transition tail!
-      setHostCatPhase('hidden');
-      applyStickerVisual(req, 'sm-pop-in');
-      spawnPoofBurst();
       playWarmAtelierSound('boop', opts.isMuted?.());
     },
-    onHotSwapPoof: (req) => {
-      // Flicker-free hot swap: host cat stays hidden (opacity: 0)
-      setHostCatPhase('hidden');
+    onHotSwap: (req) => {
       clearParticles();
-      applyStickerVisual(req, 'sm-hot-swap');
-      spawnPoofBurst();
+      const script = applyPerformanceVisual(req, 'sm-hot-swap');
+      if (script) {
+        startEngineLoop(script);
+        spawnEntryBurst(script.accentColor);
+      }
       playWarmAtelierSound('boop', opts.isMuted?.());
     },
     onEnterPerform: (req) => {
-      if (!stageEl || !motionWrapEl) return;
-      stageEl.dataset.morphPhase = 'perform';
-      motionWrapEl.className = `sm-motion-wrap sm-motion-${req.motion}`;
+      if (stageEl) {
+        stageEl.dataset.morphPhase = 'perform';
+      }
+      if (propLayerEl) {
+        propLayerEl.classList.remove('sm-pop-in', 'sm-hot-swap');
+        propLayerEl.classList.add(`sm-motion-${req.motion}`);
+      }
       startSemanticParticles(req.motion);
     },
     onEnterRestore: () => {
@@ -518,33 +560,36 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
         stageEl.dataset.morphPhase = 'restore';
         stageEl.classList.remove('active');
       }
-      if (motionWrapEl) {
-        motionWrapEl.className = 'sm-motion-wrap sm-restore-out';
+      if (propLayerEl) {
+        propLayerEl.classList.add('sm-restore-out');
       }
-      if (nameplateEl && !nameplateEl.classList.contains('hidden')) {
-        nameplateEl.classList.add('sm-nameplate-exit');
+      if (speechBubbleEl && !speechBubbleEl.classList.contains('hidden')) {
+        speechBubbleEl.classList.add('sm-bubble-exit');
       }
-      spawnConvergeStardust();
-    },
-    onRestoreShowCat: () => {
-      setHostCatPhase('rebound');
     },
     onIdle: () => {
       clearParticles();
+      clearHostPerformance();
       if (tapAnimTimer !== null) {
         window.clearTimeout(tapAnimTimer);
         tapAnimTimer = null;
       }
-      setHostCatPhase('normal');
-      if (motionWrapEl) {
-        motionWrapEl.className = 'sm-motion-wrap';
+      if (propLayerEl) {
+        propLayerEl.className = 'sm-prop-layer';
+        propLayerEl.innerHTML = '';
+        delete propLayerEl.dataset.propId;
+        delete propLayerEl.dataset.anchor;
       }
       if (tapWrapEl) {
         tapWrapEl.classList.remove('sm-tap-bounce');
       }
-      if (nameplateEl) {
-        nameplateEl.classList.add('hidden');
-        nameplateEl.classList.remove('sm-nameplate-exit');
+      if (speechBubbleEl) {
+        speechBubbleEl.classList.add('hidden');
+        speechBubbleEl.classList.remove('sm-bubble-exit');
+      }
+      if (speechSenderEl) {
+        speechSenderEl.textContent = '';
+        speechSenderEl.classList.add('hidden');
       }
       if (stageEl) {
         stageEl.classList.remove('active');
@@ -555,12 +600,14 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
         delete stageEl.dataset.morphSticker;
         delete stageEl.dataset.morphRole;
       }
+      opts.onOverlayLayoutChange?.();
     },
   });
 
   const trigger = (payload: StickerMorphTriggerPayload): boolean => {
-    const entry = getStickerById(payload.stickerId);
-    if (!entry) return false;
+    const script = resolveStickerPerformanceScript(payload.stickerId);
+    if (!script) return false;
+    const entry = getStickerById(script.id);
     const source: StickerMorphSource =
       payload.source ?? (payload.role === 'guest' ? 'incoming' : 'outgoing');
     const sup = evaluateStickerMorphSuppression({
@@ -571,9 +618,9 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
       return false;
     }
     scheduler.enqueue({
-      stickerId: entry.id,
-      label: entry.label,
-      motion: entry.motion,
+      stickerId: script.id,
+      label: script.speechText,
+      motion: entry?.motion ?? 'bounce',
       role: payload.role,
       senderName: payload.senderName?.trim() || undefined,
       source,
@@ -602,7 +649,6 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
   };
   window.addEventListener('resize', onResize);
 
-  // Keep reference to MORPH_TIMING for diagnostics
   void MORPH_TIMING;
 
   return {
@@ -611,9 +657,11 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
     cancel: () => scheduler.cancel(),
     isActive: () => scheduler.getPhase() !== 'idle',
     getPhase: () => scheduler.getPhase(),
+    getActiveScript: () => activeScript,
     destroy: () => {
       window.removeEventListener('resize', onResize);
       scheduler.destroy();
+      clearHostPerformance();
     },
   };
 }
