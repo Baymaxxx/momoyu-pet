@@ -5580,6 +5580,1211 @@ body.has-autostart-nudge .cp-mycat-studio-cta {
 
 
 /* ============================================================================
+ * Momoyu Private Group Chat (3-20 members) — 100% CSS Variable + 3-Theme Ready
+ * ============================================================================ */
+
+.cp-sec-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.cp-group-create-pill {
+  appearance: none;
+  border: 1px solid var(--cp-border-strong);
+  background: var(--cp-accent-soft);
+  color: var(--cp-accent-text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.cp-group-create-pill:hover {
+  border-color: var(--cp-accent);
+  transform: translateY(-1px);
+}
+
+.cp-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+
+.cp-group-card {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 9px !important;
+  padding: 10px 12px !important;
+  border-radius: 16px !important;
+  min-height: 62px;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.cp-group-card:hover {
+  border-color: var(--cp-border-strong);
+  transform: translateY(-1px);
+}
+
+.cp-group-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  background: var(--cp-soft);
+  border: 1px solid var(--cp-border-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition: transform 0.16s ease;
+}
+
+.cp-group-avatar-canvas {
+  display: block;
+  width: 42px;
+  height: 42px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.cp-group-card:hover .cp-group-avatar {
+  transform: scale(1.03);
+}
+
+.cp-group-card-mid {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cp-group-name-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cp-group-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cp-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-group-count-pill {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--cp-ink-2);
+  background: var(--cp-soft);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.cp-group-mute-ic,
+.cp-group-bar-mute {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--cp-ink-3);
+}
+
+.cp-group-mute-ic svg,
+.cp-group-bar-mute svg {
+  width: 11px;
+  height: 11px;
+}
+
+.cp-group-sub {
+  font-size: 10.5px;
+  color: var(--cp-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-group-mention-flag {
+  color: var(--cp-accent-text);
+  font-weight: 700;
+}
+
+.cp-group-meta {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+}
+
+.cp-group-time {
+  font-size: 10px;
+  color: var(--cp-ink-3);
+  line-height: 1;
+}
+
+.cp-group-unread-dot {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cp-group-muted-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cp-ink-3);
+  opacity: 0.65;
+  display: inline-block;
+}
+
+.cp-group-chevron {
+  font-size: 13px;
+  color: var(--cp-ink-3);
+  line-height: 1;
+}
+
+.cp-group-empty-join-btn {
+  margin-top: 2px;
+}
+
+/* ─── Group Room (4-layer clean layout) ─────────────────────────────────── */
+
+.cp-group-room-bar {
+  height: 34px;
+  min-height: 34px;
+}
+
+.cp-group-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cp-group-bar-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--cp-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-group-bar-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cp-ink-2);
+  flex-shrink: 0;
+}
+
+.cp-group-bar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.cp-group-invite-btn {
+  appearance: none;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-border-strong);
+  background: var(--cp-accent-soft);
+  color: var(--cp-accent-text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cp-group-invite-btn:hover {
+  border-color: var(--cp-accent);
+}
+
+.cp-group-more-btn {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--cp-border);
+  background: var(--cp-card);
+  color: var(--cp-ink-2);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.cp-group-more-btn:hover {
+  border-color: var(--cp-border-strong);
+  color: var(--cp-ink);
+  background: var(--cp-soft);
+}
+
+.cp-group-signals {
+  height: 32px;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.cp-group-signal-pill {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px !important;
+  justify-content: center;
+  white-space: nowrap;
+  gap: 4px !important;
+  font-size: 10.5px !important;
+}
+
+.cp-group-signal-pill img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.cp-group-signal-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-group-signal-pill.is-cooldown,
+.cp-group-signal-pill:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+/* Group Chat Stream */
+.cp-chat-box.is-group {
+  gap: 8px;
+  padding: 9px 9px;
+}
+
+.cp-group-load-more {
+  align-self: center;
+  appearance: none;
+  border: 1px solid var(--cp-border);
+  background: var(--cp-soft);
+  color: var(--cp-ink-2);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.cp-group-load-more:hover:not(:disabled) {
+  border-color: var(--cp-border-strong);
+  color: var(--cp-ink);
+}
+
+.cp-chat-box.is-group .cp-msg.event {
+  max-width: 92%;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.cp-gmsg-time-sep {
+  align-self: center;
+  font-size: 10px;
+  color: var(--cp-ink-3);
+  padding: 2px 0;
+}
+
+.cp-gmsg-signal {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 92%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--cp-gold-soft);
+  border: 1px solid var(--cp-border-strong);
+  color: var(--cp-ink);
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.cp-gmsg-signal img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.cp-gmsg-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  width: 100%;
+}
+
+.cp-gmsg-row.mine {
+  justify-content: flex-end;
+}
+
+.cp-gmsg-avatar-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cp-gmsg-avatar-slot {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cp-gmsg-col {
+  max-width: 224px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cp-gmsg-col.theirs {
+  align-items: flex-start;
+}
+
+.cp-gmsg-col.mine {
+  align-items: flex-end;
+}
+
+.cp-gmsg-sender {
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--cp-ink-2);
+  line-height: 1.2;
+  padding-left: 2px;
+}
+
+.cp-gmsg-col .cp-msg {
+  max-width: 100%;
+  line-height: 1.42;
+}
+
+.cp-gmsg-row.theirs .cp-gmsg-bubble {
+  border-radius: 13px;
+  border-top-left-radius: 4px;
+}
+
+.cp-gmsg-row.theirs .cp-gmsg-bubble.is-mentioned {
+  box-shadow: inset 3px 0 0 var(--cp-accent);
+}
+
+.cp-gmsg-row.mine .cp-gmsg-bubble {
+  border-radius: 13px;
+  border-top-right-radius: 4px;
+}
+
+.cp-mention-tag {
+  color: var(--cp-accent-text);
+  background: var(--cp-accent-soft);
+  padding: 0 4px;
+  border-radius: 5px;
+  font-weight: 700;
+}
+
+.cp-gmsg-row.mine .cp-mention-tag {
+  background: rgba(255, 255, 255, 0.22);
+  color: inherit;
+}
+
+.cp-gmsg-sticker-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cp-gmsg-sticker-art {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+}
+
+.cp-gmsg-sticker-img {
+  width: 92px !important;
+  height: 92px !important;
+  object-fit: contain;
+}
+
+.cp-gmsg-sticker-art.is-bouncing {
+  animation: cpGroupStickerBounce 0.42s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+@keyframes cpGroupStickerBounce {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.12) rotate(-3deg); }
+  70% { transform: scale(0.95) rotate(2deg); }
+  100% { transform: scale(1); }
+}
+
+.cp-gmsg-sticker-actions {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+
+.cp-gmsg-row.is-sticker:hover .cp-gmsg-sticker-actions,
+.cp-gmsg-row.is-sticker:focus-within .cp-gmsg-sticker-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Mention Popover above Dock */
+.cp-group-dock {
+  position: relative;
+}
+
+.cp-mention-popover {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 42;
+  max-height: 156px;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: var(--cp-card);
+  border: 1px solid var(--cp-border-strong);
+  box-shadow: 0 10px 26px rgba(45, 28, 14, 0.16);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cp-mention-item {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--cp-ink);
+  font: inherit;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cp-mention-item:hover,
+.cp-mention-item.active {
+  background: var(--cp-accent-soft);
+}
+
+.cp-mention-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-mention-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cp-ink-3);
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.cp-mention-dot.online {
+  background: var(--cp-green);
+  opacity: 1;
+}
+
+.cp-send-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+/* ─── Bottom Warm-Paper Sheets (Create/Join & Settings) ─────────────────── */
+
+.cp-group-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  background: rgba(24, 18, 14, 0.42);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.cp-group-sheet {
+  width: 100%;
+  max-height: 88%;
+  border-radius: 20px 20px 0 0;
+  background: var(--cp-paper);
+  color: var(--cp-ink);
+  border-top: 1px solid var(--cp-border-strong);
+  box-shadow: 0 -10px 28px rgba(24, 16, 10, 0.18);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: cpGroupSheetUp 0.18s ease-out;
+}
+
+.cp-group-settings-sheet {
+  max-height: 90%;
+}
+
+@keyframes cpGroupSheetUp {
+  from { transform: translateY(16px); opacity: 0.5; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.cp-group-sheet-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px 8px;
+  flex-shrink: 0;
+}
+
+.cp-group-settings-title {
+  font-size: 13.5px;
+  font-weight: 750;
+  color: var(--cp-ink);
+}
+
+.cp-group-seg {
+  display: inline-flex;
+  align-items: center;
+  background: var(--cp-soft);
+  border: 1px solid var(--cp-border);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.cp-group-seg-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--cp-ink-2);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.cp-group-seg-btn.active {
+  background: var(--cp-card);
+  color: var(--cp-ink);
+  box-shadow: 0 1px 4px rgba(24, 18, 12, 0.10);
+}
+
+.cp-group-close-btn {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--cp-border);
+  background: var(--cp-card);
+  color: var(--cp-ink-2);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.cp-group-close-btn:hover {
+  background: var(--cp-soft);
+  color: var(--cp-ink);
+}
+
+.cp-group-sheet-body {
+  padding: 4px 14px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cp-group-sheet-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cp-group-name-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.cp-group-text-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 38px 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-border-strong);
+  background: var(--cp-card);
+  color: var(--cp-ink);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.cp-group-text-input:focus {
+  border-color: var(--cp-accent);
+}
+
+.cp-group-dice-btn {
+  position: absolute;
+  right: 4px;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--cp-ink-2);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.cp-group-dice-btn:hover {
+  background: var(--cp-soft);
+  color: var(--cp-accent);
+}
+
+.cp-group-field-head {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--cp-ink-2);
+}
+
+.cp-group-pick-list {
+  max-height: 214px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cp-group-pick-row {
+  appearance: none;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-border);
+  background: var(--cp-card);
+  color: var(--cp-ink);
+  font: inherit;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.cp-group-pick-row.compact {
+  min-height: 36px;
+  padding: 4px 8px;
+}
+
+.cp-group-pick-row:hover {
+  border-color: var(--cp-border-strong);
+}
+
+.cp-group-pick-row.selected {
+  border-color: var(--cp-accent);
+  background: var(--cp-accent-soft);
+}
+
+.cp-group-check-circle {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--cp-border-strong);
+  background: var(--cp-paper);
+  color: var(--cp-accent-fg);
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.cp-group-check-circle.checked {
+  border-color: var(--cp-accent);
+  background: var(--cp-accent);
+  color: #ffffff;
+}
+
+.cp-group-pick-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-group-empty-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 16px 12px;
+  border-radius: 14px;
+  background: var(--cp-card);
+  border: 1px solid var(--cp-border);
+}
+
+.cp-group-empty-pick p {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--cp-ink-2);
+  line-height: 1.45;
+}
+
+.cp-group-empty-acts {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+
+.cp-group-empty-acts .cp-btn {
+  flex: 1;
+}
+
+.cp-group-submit-btn {
+  width: 100%;
+  margin-top: 2px;
+}
+
+/* 6-char Code Ticket Card */
+.cp-group-code-card {
+  background: var(--cp-card);
+  border: 1.5px dashed var(--cp-accent);
+  border-radius: 15px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
+}
+
+.cp-group-code-card.is-highlighted {
+  box-shadow: 0 0 0 3px var(--cp-accent-soft);
+}
+
+.cp-group-code-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cp-group-code-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cp-ink-2);
+}
+
+.cp-group-code-ttl {
+  font-size: 10.5px;
+  color: var(--cp-accent-text);
+  font-weight: 650;
+}
+
+.cp-group-code-input {
+  width: 100%;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-border-strong);
+  background: var(--cp-paper);
+  color: var(--cp-ink);
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: 6px;
+  text-transform: uppercase;
+  outline: none;
+}
+
+.cp-group-code-input:focus {
+  border-color: var(--cp-accent);
+}
+
+.cp-group-code-display {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 4px;
+  color: var(--cp-ink);
+  padding: 4px 0;
+  user-select: text;
+}
+
+.cp-group-code-sub,
+.cp-group-code-full-tip {
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--cp-ink-2);
+}
+
+.cp-group-code-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.cp-group-smart-tip {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--cp-green-soft);
+  color: var(--cp-green);
+  font-size: 11px;
+  font-weight: 650;
+  text-align: center;
+}
+
+.cp-group-inline-err {
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--cp-red-soft);
+  border: 1px solid var(--cp-red);
+  color: var(--cp-red);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+/* Settings Drawer Cards */
+.cp-group-pref-card,
+.cp-group-members-card {
+  gap: 8px !important;
+  padding: 11px 12px !important;
+}
+
+.cp-group-pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cp-group-pref-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--cp-ink);
+}
+
+.cp-group-pref-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cp-group-pref-val strong {
+  font-size: 12px;
+  color: var(--cp-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 170px;
+}
+
+.cp-group-pref-divider {
+  height: 1px;
+  background: var(--cp-border);
+}
+
+.cp-group-mute-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cp-group-mute-copy small {
+  font-size: 10px;
+  color: var(--cp-ink-2);
+}
+
+.cp-group-members-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--cp-ink-2);
+}
+
+.cp-group-inline-add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--cp-soft);
+  border: 1px solid var(--cp-border);
+}
+
+.cp-group-inline-empty {
+  margin: 0;
+  font-size: 11px;
+  color: var(--cp-ink-2);
+  text-align: center;
+  padding: 4px 0;
+}
+
+.cp-group-inline-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.cp-group-member-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cp-group-member-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cp-group-member-row {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cp-group-member-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cp-group-member-av {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.cp-group-member-av .cp-online-dot.offline {
+  background: var(--cp-ink-3);
+  opacity: 0.65;
+}
+
+.cp-group-member-name {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--cp-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-group-me-tag {
+  font-size: 10.5px;
+  color: var(--cp-ink-3);
+  flex-shrink: 0;
+}
+
+.cp-group-owner-pill {
+  flex-shrink: 0;
+  background: var(--cp-gold-soft);
+  color: var(--cp-gold);
+  font-size: 9.5px;
+  font-weight: 750;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.cp-group-member-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.cp-group-add-buddy-btn {
+  appearance: none;
+  border: 1px solid var(--cp-accent);
+  background: var(--cp-accent-soft);
+  color: var(--cp-accent-text);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.cp-group-add-buddy-btn.sent,
+.cp-group-add-buddy-btn:disabled {
+  border-color: var(--cp-border);
+  background: var(--cp-soft);
+  color: var(--cp-ink-3);
+  cursor: default;
+}
+
+.cp-group-kick-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--cp-ink-3);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 5px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.cp-group-kick-btn:hover {
+  color: var(--cp-red);
+  background: var(--cp-red-soft);
+}
+
+.cp-group-inline-confirm {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--cp-red-soft);
+  border: 1px solid var(--cp-border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cp-group-inline-confirm span {
+  font-size: 11px;
+  color: var(--cp-ink);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.cp-group-confirm-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.cp-group-confirm-btns .cp-btn {
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
+.cp-btn.danger {
+  background: var(--cp-red);
+  color: #ffffff;
+  border-color: var(--cp-red);
+}
+
+.cp-group-leave-zone {
+  padding-top: 2px;
+}
+
+.cp-group-leave-btn {
+  width: 100%;
+  color: var(--cp-red) !important;
+  border-color: var(--cp-border-strong) !important;
+  background: var(--cp-card) !important;
+}
+
+.cp-group-leave-btn:hover {
+  background: var(--cp-red-soft) !important;
+  border-color: var(--cp-red) !important;
+}
+
+/* ─── Dark Theme Family Backlight & Surface Polish ──────────────────────── */
+
+:root[data-momoyu-dark="1"] .cp-group-avatar,
+:root[data-momoyu-theme="dark"] .cp-group-avatar,
+:root[data-momoyu-theme="midnight"] .cp-group-avatar,
+:root[data-momoyu-theme="forest"] .cp-group-avatar {
+  background: var(--cp-avatar-bg);
+  border-color: var(--cp-avatar-ring);
+  box-shadow: none;
+}
+
+:root[data-momoyu-dark="1"] .cp-cat-portrait.is-dark-coat,
+:root[data-momoyu-theme="dark"] .cp-cat-portrait.is-dark-coat,
+:root[data-momoyu-theme="midnight"] .cp-cat-portrait.is-dark-coat,
+:root[data-momoyu-theme="forest"] .cp-cat-portrait.is-dark-coat {
+  background: radial-gradient(circle at 50% 42%, rgba(255, 240, 216, 0.38), rgba(255, 232, 206, 0.16) 66%, var(--cp-soft) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 232, 206, 0.28);
+}
+
+
+/* ============================================================================
  * Momoyu Official Website Theme: "海边工位" (seaside)
  * Strictly scoped under :root[data-momoyu-theme="seaside"] (zero bleed to legacy themes)
  * ============================================================================ */
@@ -7632,6 +8837,7 @@ body.has-autostart-nudge .cp-mycat-studio-cta {
   border: 1px solid rgba(114, 86, 56, 0.22);
   display: grid;
   place-items: center;
+  overflow: hidden;
 }
 
 .cp-comm-qr-frame.compact {
@@ -7887,4 +9093,99 @@ body.has-autostart-nudge .cp-mycat-studio-cta {
   width: 34px;
   height: 34px;
   object-fit: contain;
+}
+
+
+/* ─── Seaside Theme (2px ink outline, hard shadow, zero yellow-on-white) ── */
+
+:root[data-momoyu-theme="seaside"] .cp-group-card,
+:root[data-momoyu-theme="seaside"] .cp-mention-popover,
+:root[data-momoyu-theme="seaside"] .cp-group-code-card {
+  border: 2px solid var(--sea-ink) !important;
+  box-shadow: 0 3px 0 var(--sea-ink) !important;
+}
+
+:root[data-momoyu-theme="seaside"] .cp-group-sheet {
+  border-top: 2px solid var(--sea-ink);
+  box-shadow: 0 -4px 0 var(--sea-ink);
+}
+
+:root[data-momoyu-theme="seaside"] .cp-group-avatar {
+  background: #fffbeb;
+  border: 2px solid var(--sea-ink);
+  border-radius: 11px;
+  box-shadow: none;
+}
+
+:root[data-momoyu-theme="seaside"] .cp-group-create-pill,
+:root[data-momoyu-theme="seaside"] .cp-group-invite-btn {
+  background: var(--sea-gold);
+  color: var(--sea-ink);
+  border: 1.5px solid var(--sea-ink);
+  box-shadow: 0 2px 0 var(--sea-ink);
+}
+
+:root[data-momoyu-theme="seaside"] .cp-group-more-btn,
+:root[data-momoyu-theme="seaside"] .cp-group-close-btn {
+  border: 1.5px solid var(--sea-ink);
+  color: var(--sea-ink);
+  background: var(--cp-card);
+}
+
+:root[data-momoyu-theme="seaside"] .cp-group-signal-pill,
+:root[data-momoyu-theme="seaside"] .cp-gmsg-signal {
+  background: #fff2b7;
+  color: var(--sea-ink);
+  border: 1.5px solid var(--sea-ink);
+}
+
+:root[data-momoyu-theme="seaside"] .cp-gmsg-row.mine .cp-msg.mine {
+  background: var(--sea-gold);
+  color: var(--sea-ink);
+  border: 1.5px solid var(--sea-ink);
+}
+
+:root[data-momoyu-theme="seaside"] .cp-gmsg-row.theirs .cp-gmsg-bubble.is-mentioned {
+  box-shadow: inset 3.5px 0 0 #ff5e34;
+}
+
+:root[data-momoyu-theme="seaside"] .cp-gmsg-row.mine .cp-mention-tag {
+  background: rgba(36, 37, 55, 0.12);
+  color: #242537;
+}
+
+:root[data-momoyu-theme="seaside"] .cp-group-seg {
+  border: 1.5px solid var(--sea-ink);
+  background: var(--cp-soft);
+}
+
+:root[data-momoyu-theme="seaside"] .cp-group-seg-btn.active {
+  background: var(--sea-gold);
+  color: var(--sea-ink);
+  border: 1.5px solid var(--sea-ink);
+  box-shadow: none;
+}
+
+:root[data-momoyu-theme="seaside"] .cp-group-check-circle.checked {
+  background: var(--sea-gold);
+  border-color: var(--sea-ink);
+  color: var(--sea-ink);
+}
+
+:root[data-momoyu-theme="seaside"] .cp-group-owner-pill {
+  background: #fff2b7;
+  color: var(--sea-ink);
+  border: 1px solid var(--sea-ink);
+}
+
+:root[data-momoyu-theme="seaside"] .cp-group-add-buddy-btn {
+  background: #dff6ff;
+  color: var(--sea-ink);
+  border: 1.5px solid var(--sea-ink);
+}
+
+:root[data-momoyu-theme="seaside"] .cp-send-btn {
+  background: var(--sea-gold);
+  color: var(--sea-ink);
+  border: 1.5px solid var(--sea-ink);
 }

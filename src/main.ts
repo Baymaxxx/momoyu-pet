@@ -32,6 +32,7 @@ import {
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { createPetQuietOpsController, type PetQuietOpsController } from './social/petQuietOpsOverlay';
 import { setQuietCatMode } from './social/opsMoodPack';
+import { ATELIER_PROP_ART } from './social/catIcons';
 import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
 import { syncNativeAnalyticsPreference, trackEvent } from './analytics/telemetry';
 import { countInput, reportHealthyBundle, startHeartbeat, watchErrors } from './analytics/clientSignals';
@@ -5430,6 +5431,37 @@ async function bootstrap(): Promise<void> {
         cancel: () => friendStageCtrl?.cancelStickerMorph(),
         isActive: () => friendStageCtrl?.isStickerMorphActive() ?? false,
       };
+      const showDesktopGroupSignal = (payload: {
+        groupId?: string;
+        groupName?: string;
+        senderName?: string;
+        signalKey?: string;
+        summaryText?: string;
+      }): boolean => {
+        const dndOn = (() => {
+          try {
+            return localStorage.getItem('momoyu_social_dnd') === '1';
+          } catch {
+            return false;
+          }
+        })();
+        if (privacyActive || fullscreenYielded || displaySleeping || isQuietModeEnabled() || dndOn) {
+          return false;
+        }
+        const text = String(payload?.summaryText || '').trim();
+        if (!text) return false;
+        const iconMap: Record<string, string> = {
+          take_break: ATELIER_PROP_ART.coffee,
+          scatter_fish: ATELIER_PROP_ART.fish,
+          highfive_cheer: ATELIER_PROP_ART.paw,
+        };
+        const iconUrl = iconMap[String(payload?.signalKey || '')] || ATELIER_PROP_ART.paw;
+        desktopDropzoneGiftCtrl?.showTransientBubble(text, 3800, iconUrl);
+        return true;
+      };
+      (window as unknown as Record<string, unknown>).__momoyuGroupSignal = {
+        trigger: showDesktopGroupSignal,
+      };
       if (q.get('cafe') === '1') {
         void startCafeDesktop();
       }
@@ -6571,6 +6603,35 @@ async function bootstrap(): Promise<void> {
   try {
     await listen<{ delta?: number }>('momoyu-square-cloud-pet', (ev) => {
       petQuietOpsCtrl?.onCloudPetDelta(Math.max(1, Number(ev.payload?.delta) || 1));
+    });
+  } catch {}
+  try {
+    await listen<{
+      groupId?: string;
+      groupName?: string;
+      senderName?: string;
+      signalKey?: string;
+      summaryText?: string;
+    }>('momoyu-group-signal', (ev) => {
+      const dndOn = (() => {
+        try {
+          return localStorage.getItem('momoyu_social_dnd') === '1';
+        } catch {
+          return false;
+        }
+      })();
+      if (privacyActive || fullscreenYielded || displaySleeping || isQuietModeEnabled() || dndOn) {
+        return;
+      }
+      const text = String(ev.payload?.summaryText || '').trim();
+      if (!text) return;
+      const iconMap: Record<string, string> = {
+        take_break: ATELIER_PROP_ART.coffee,
+        scatter_fish: ATELIER_PROP_ART.fish,
+        highfive_cheer: ATELIER_PROP_ART.paw,
+      };
+      const iconUrl = iconMap[String(ev.payload?.signalKey || '')] || ATELIER_PROP_ART.paw;
+      desktopDropzoneGiftCtrl?.showTransientBubble(text, 3800, iconUrl);
     });
   } catch {}
   startAtelierCadenceAndPomodoroLoop();

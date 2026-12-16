@@ -6,6 +6,7 @@ const path = require('node:path');
 const { Pool, Client } = require('pg');
 const { createCatSquareService } = require('./catSquare.cjs');
 const { createCommunityService, parseMultipartFormData } = require('./community.cjs');
+const { createGroupChatService } = require('./groupChat.cjs');
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const lifetime = 900;
@@ -252,6 +253,11 @@ async function startGateway({
   communityDataDir,
   communityAdminPassword,
   communityNowFn,
+  groupDataDir,
+  groupDbPath,
+  groupAuthSecret,
+  groupNowFn,
+  groupTokenTtlMs,
 }) {
   const allow=rateLimiter();
   const catSquare = createCatSquareService({ salt, allow });
@@ -260,6 +266,13 @@ async function startGateway({
     adminPassword: communityAdminPassword,
     salt,
     nowFn: communityNowFn,
+  });
+  const groupChat = createGroupChatService({
+    dataDir: groupDataDir,
+    dbPath: groupDbPath,
+    authSecret: groupAuthSecret,
+    nowFn: groupNowFn,
+    tokenTtlMs: groupTokenTtlMs,
   });
   const factionStore = createFactionWeeklyStore();
   const waiters = new Map();
@@ -379,11 +392,133 @@ async function startGateway({
       const url = new URL(req.url,'http://127.0.0.1');
       if (req.method==='GET' && url.pathname==='/health') {
         if (pool) await pool.query('select 1 from auth.pet_sessions limit 1');
-        return json({status:'ok',service:'black-cat-friends',communityEngine:community.engine});
+        return json({status:'ok',service:'black-cat-friends',communityEngine:community.engine,groupEngine:groupChat.engine});
       }
       const rawUrlPath = String(req.url || '/').split('?')[0];
       const rawCommunitySub = rawUrlPath.replace(/^\/black-cat/, '');
       const communitySubPath = url.pathname.replace(/^\/black-cat/, '');
+      if (communitySubPath === '/api/groups' || communitySubPath.startsWith('/api/groups/')) {
+        const origin = req.headers.origin;
+        if (origin !== undefined) {
+          const allowedOrigin = resolveCommunityCorsOrigin(origin);
+          if (!allowedOrigin) return json({ ok: false, message: 'origin not allowed' }, 403);
+          res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+          res.setHeader('Access-Control-Allow-Credentials', 'true');
+          res.setHeader('Vary', 'Origin');
+          res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+          res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+          res.setHeader('Access-Control-Max-Age', '86400');
+        }
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204);
+          return res.end();
+        }
+        const rawAddress =
+          (trustedProxy ? req.headers['x-pet-client-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : null) ||
+          req.socket.remoteAddress ||
+          'unknown';
+        const auth = groupChat.authenticateRequest(req);
+        if (!auth.ok) {
+          return json({ ok: false, code: auth.code || 'unauthorized', message: auth.message }, auth.status || 401);
+        }
+
+        if (communitySubPath === '/api/groups') {
+          if (req.method === 'GET') {
+            const result = groupChat.listGroups(auth);
+            return json(result.body, result.status);
+          }
+          if (req.method === 'POST') {
+            const body = await readJson(req, 16_384);
+            const result = groupChat.createGroup(auth, body);
+            return json(result.body, result.status);
+          }
+          return json({ ok: false, message: 'method not allowed' }, 405);
+        }
+
+        if (communitySubPath === '/api/groups/profile') {
+          if (req.method !== 'POST') return json({ ok: false, message: 'method not allowed' }, 405);
+          const body = await readJson(req, 8_192);
+          const result = groupChat.updateMemberProfile(auth, body);
+          return json(result.body, result.status);
+        }
+
+        if (communitySubPath === '/api/groups/join-by-code') {
+          if (req.method !== 'POST') return json({ ok: false, message: 'method not allowed' }, 405);
+          const body = await readJson(req, 8_192);
+          const result = groupChat.joinByCode(auth, body, String(rawAddress));
+          return json(result.body, result.status);
+        }
+
+        if (communitySubPath === '/api/groups/events/wait') {
+          if (req.method !== 'POST') return json({ ok: false, message: 'method not allowed' }, 405);
+          const body = await readJson(req, 8_192);
+          const result = await groupChat.waitForEvents(auth, body, res);
+          if (res.writableEnded || res.destroyed) return;
+          return json(result.body, result.status);
+        }
+
+        const memberDelMatch = communitySubPath.match(/^\/api\/groups\/([a-zA-Z0-9_-]{3,64})\/members\/([a-zA-Z0-9_-]{2,64})$/);
+        if (memberDelMatch) {
+          if (req.method !== 'DELETE') return json({ ok: false, message: 'method not allowed' }, 405);
+          const result = groupChat.removeMember(auth, memberDelMatch[1], memberDelMatch[2]);
+          return json(result.body, result.status);
+        }
+
+        const subActionMatch = communitySubPath.match(/^\/api\/groups\/([a-zA-Z0-9_-]{3,64})\/(members|invite|messages|read)$/);
+        if (subActionMatch) {
+          const [, groupId, action] = subActionMatch;
+          if (action === 'members') {
+            if (req.method !== 'POST') return json({ ok: false, message: 'method not allowed' }, 405);
+            const body = await readJson(req, 16_384);
+            const result = groupChat.addMembers(auth, groupId, body);
+            return json(result.body, result.status);
+          }
+          if (action === 'invite') {
+            if (req.method !== 'POST') return json({ ok: false, message: 'method not allowed' }, 405);
+            const body = await readJson(req, 4_096);
+            const result = groupChat.createOrRefreshInvite(auth, groupId, body);
+            return json(result.body, result.status);
+          }
+          if (action === 'messages') {
+            if (req.method === 'GET') {
+              const result = groupChat.listMessages(auth, groupId, {
+                before: url.searchParams.get('before') || '',
+                limit: url.searchParams.get('limit') || '40',
+              });
+              return json(result.body, result.status);
+            }
+            if (req.method === 'POST') {
+              const body = await readJson(req, 16_384);
+              const result = groupChat.sendMessage(auth, groupId, body);
+              return json(result.body, result.status);
+            }
+            return json({ ok: false, message: 'method not allowed' }, 405);
+          }
+          if (action === 'read') {
+            if (req.method !== 'POST') return json({ ok: false, message: 'method not allowed' }, 405);
+            const body = await readJson(req, 4_096);
+            const result = groupChat.markRead(auth, groupId, body);
+            return json(result.body, result.status);
+          }
+        }
+
+        const groupIdMatch = communitySubPath.match(/^\/api\/groups\/([a-zA-Z0-9_-]{3,64})$/);
+        if (groupIdMatch) {
+          const groupId = groupIdMatch[1];
+          if (req.method === 'GET') {
+            const result = groupChat.getGroupDetail(auth, groupId);
+            return json(result.body, result.status);
+          }
+          if (req.method === 'PATCH') {
+            const body = await readJson(req, 8_192);
+            const result = groupChat.updateGroup(auth, groupId, body);
+            return json(result.body, result.status);
+          }
+          return json({ ok: false, message: 'method not allowed' }, 405);
+        }
+
+        return json({ ok: false, message: 'not found' }, 404);
+      }
       if (communitySubPath.startsWith('/api/community/') || rawCommunitySub.startsWith('/api/community/')) {
         const origin = req.headers.origin;
         if (origin !== undefined) {
@@ -786,6 +921,16 @@ async function startGateway({
             }));
         }
         const data = await runPetSocial(session.uid, body.operation, body.payload || {});
+        if (body.operation === 'home' && data && typeof data === 'object' && data.profile && data.profile.id) {
+          try {
+            data.groupAuth = groupChat.issueAuthToken({
+              uid: session.uid,
+              petId: data.profile.id,
+              name: data.profile.name,
+              breed: data.profile.breed,
+            });
+          } catch {}
+        }
         res.setHeader('Server-Timing', `db;dur=${(performance.now() - tRpc).toFixed(2)}`);
         return json(data);
       } catch(error) {
@@ -802,8 +947,8 @@ async function startGateway({
   server.headersTimeout = 66000;
   await new Promise((resolve,reject)=>server.listen(port,host,resolve).once('error',reject));
   return {
-    url:'http://127.0.0.1:'+server.address().port, pool, community,
-    close:async()=>{closing=true;community.close();if(listenClient){try{await listenClient.end();}catch{}}await new Promise(resolve=>server.close(resolve));if(pool?.end)await pool.end();}
+    url:'http://127.0.0.1:'+server.address().port, pool, community, groupChat,
+    close:async()=>{closing=true;community.close();groupChat.close();if(listenClient){try{await listenClient.end();}catch{}}await new Promise(resolve=>server.close(resolve));if(pool?.end)await pool.end();}
   };
 }
 
