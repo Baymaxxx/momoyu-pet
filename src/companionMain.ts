@@ -13,6 +13,12 @@ import { updateResult, watchErrors, workshopAction } from './analytics/clientSig
 import { CompanionSquareController } from './social/companionSquareView';
 import { CompanionCommunitySheet } from './social/companionCommunitySheet';
 import {
+  GroupChatApiClient,
+  type GroupAuthTicket,
+  type GroupMemberProfileSnapshot,
+} from './social/groupChatApi';
+import { GroupChatController } from './social/groupChatUi';
+import {
   buildLoadoutFromSquareCard,
   type SquareCatCard,
   type SquareRecipe,
@@ -261,6 +267,7 @@ interface HomePayload {
   requests: ContactCard[];
   blocked: ContactCard[];
   invites: Array<{ id: string; expiresAt: string; used: boolean; revoked: boolean }>;
+  groupAuth?: GroupAuthTicket;
 }
 
 interface ChatMessage {
@@ -388,17 +395,118 @@ let coachMessages: ChatMessage[] = [
 const freshStickerMsgIds = new Set<string>();
 let stickerController: CompanionStickerController | null = null;
 
+function getMyGroupProfileSnapshot(): GroupMemberProfileSnapshot {
+  const customSkins = getEffectiveCustomSkins();
+  const matchedCustom = customSkins.find((s) => s.id.toLowerCase() === (settings.catBreed || '').toLowerCase());
+  const myName = (home?.profile.name || summary?.petName || getBreedMeta(settings.catBreed).name || '奶盖').trim();
+  return {
+    name: myName,
+    breed: settings.catBreed || 'ragdoll',
+    skin: matchedCustom ?? null,
+    accessories: getEffectiveMyLoadout(),
+  };
+}
+
+const groupApi = new GroupChatApiClient({
+  refreshAuth: async () => {
+    try {
+      const injected = (window as unknown as { __MOMOYU_GROUP_AUTH__?: GroupAuthTicket | null }).__MOMOYU_GROUP_AUTH__;
+      if (injected && injected.token && injected.petId) return injected;
+    } catch {}
+    try {
+      const data = await invoke<HomePayload>('social_rpc', { operation: 'home', payload: {} });
+      if (data && data.profile) {
+        home = data;
+        homeHydrated = true;
+        saveCachedHomeSnapshot(data);
+        if (data.groupAuth) return data.groupAuth;
+      }
+    } catch {}
+    return null;
+  },
+  getMyProfile: () => getMyGroupProfileSnapshot(),
+});
+
+let previewGroupFriendAccessories: Record<string, { skin?: Partial<CatSkinConfig> | null; accessories?: Partial<AccessoryLoadout> | null }> = {};
+
+const groupChatCtrl = new GroupChatController({
+  api: groupApi,
+  shellEl: document.getElementById('companion-shell') as HTMLElement,
+  getMyPetId: () => groupApi.getMyPetId() || home?.profile.id || summary?.petId || '',
+  getMyBreed: () => settings.catBreed || 'ragdoll',
+  getMyName: () => home?.profile.name || summary?.petName || getBreedMeta(settings.catBreed).name || '奶盖',
+  getMyLoadout: () => getEffectiveMyLoadout(),
+  getCustomSkins: () => getEffectiveCustomSkins(),
+  getFriends: () =>
+    getAllFriends().map((f) => ({
+      id: f.id,
+      name: f.name,
+      displayName: resolveFriendDisplayName(prog, f.id, f.name),
+      breed: f.breed || 'ragdoll',
+      skin: previewGroupFriendAccessories[f.id]?.skin ?? null,
+      accessories: previewGroupFriendAccessories[f.id]?.accessories ?? null,
+    })),
+  isGlobalDnd: () => Boolean(home?.profile.dnd ?? summary?.dnd ?? localDndFallback),
+  isQuietCatMode: () => getQuietCatMode(),
+  isActiveGroupRoom: () => activeView === 'group-room',
+  openGroupRoomView: () => {
+    activeView = 'group-room';
+    renderView();
+  },
+  goBackToFriendsView: () => {
+    activeView = 'friends';
+    renderView();
+  },
+  openAddFriendView: () => {
+    activeView = 'add';
+    renderView();
+  },
+  sendFriendRequest: async (petId: string) => {
+    try {
+      await invoke('social_rpc', { operation: 'request', payload: { petId } });
+      return true;
+    } catch {
+      return !(typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI__' in window));
+    }
+  },
+  onTypingTap: () => {
+    void invoke('emit_friends_typing_tap').catch(() => {});
+  },
+  onEmitDesktopSignal: (payload) => {
+    void emit('momoyu-group-signal', payload).catch(() => {});
+    try {
+      window.dispatchEvent(new CustomEvent('momoyu-group-signal-emitted', { detail: payload }));
+    } catch {}
+  },
+  onStateChanged: () => {
+    if (activeView === 'friends' || activeView === 'group-room') {
+      renderView();
+    } else {
+      renderChrome();
+    }
+  },
+  onChromeChanged: () => {
+    renderChrome();
+  },
+  showToast: (msg, isError) => showToast(msg, isError),
+  getStickerController: () => getStickerController(),
+});
+
 function getStickerController(): CompanionStickerController {
   if (!stickerController) {
     stickerController = new CompanionStickerController({
       onSendSticker: (sticker: StickerCatalogEntry) => {
+        if (activeView === 'group-room') {
+          void groupChatCtrl.sendStickerToActiveGroup(sticker);
+          return;
+        }
         const peer = getSelectedContact();
         if (!peer) return;
         void sendStickerMessage(peer, sticker);
       },
       onToast: (msg, isError) => showToast(msg, isError),
       onStateMutated: () => {
-        if (activeView === 'room') {
+        if (activeView === 'room' || activeView === 'group-room') {
           syncChatStickerCollectButtons();
         }
       },
@@ -923,6 +1031,10 @@ function getEffectiveCustomSkins(): readonly CatSkinConfig[] {
 }
 
 function resolveCompanionAvatarOptions(ctx: HydrateAvatarContext): Partial<LiveCatAvatarOptions> {
+  const groupOverride = groupChatCtrl.resolveAvatarOptions(ctx);
+  if (groupOverride) {
+    return groupOverride;
+  }
   const customSkins = getEffectiveCustomSkins();
   if (ctx.syncMine) {
     return {
@@ -995,8 +1107,12 @@ function renderChrome(): void {
   btnClose.innerHTML = ATELIER_ICONS.close;
 
   const unreadBadgeCount =
-    (home?.requests.length ?? 0) + (summary?.unreadCount ?? 0) + prog.missedVisits.length;
-  tabFriendsBtn.innerHTML = `${ATELIER_ICONS.paw}<span>搭子</span>${unreadBadgeCount > 0 ? `<span class="cp-tab-dot">${unreadBadgeCount}</span>` : ''}`;
+    (home?.requests.length ?? 0) +
+    (summary?.unreadCount ?? 0) +
+    prog.missedVisits.length +
+    groupChatCtrl.getUnreadBadgeCount();
+  const unreadBadgeText = unreadBadgeCount > 99 ? '99+' : String(unreadBadgeCount);
+  tabFriendsBtn.innerHTML = `${ATELIER_ICONS.paw}<span>搭子</span>${unreadBadgeCount > 0 ? `<span class="cp-tab-dot">${unreadBadgeText}</span>` : ''}`;
   // Q2 hard lock: Square tab permanently has 0 red dots, 0 badges, 0 NEW tags
   tabSquareBtn.innerHTML = `${SQUARE_TAB_ICON}<span>广场</span>`;
   tabToolboxBtn.innerHTML = `${ATELIER_ICONS.toolbox}<span>百宝箱</span>`;
@@ -1019,7 +1135,7 @@ function renderChrome(): void {
     activeView === 'cats' ||
     (FEATURE_FLAGS.toolboxTab && activeView === 'toolbox');
   tabsNav.classList.toggle('hidden', !isTopTab);
-  bodyEl.classList.toggle('room-mode', activeView === 'room');
+  bodyEl.classList.toggle('room-mode', activeView === 'room' || activeView === 'group-room');
   bodyEl.classList.toggle('square-mode', activeView === 'square');
   bodyEl.classList.toggle('toolbox-mode', activeView === 'toolbox');
   bodyEl.classList.toggle('cats-mode', activeView === 'cats');
@@ -1517,6 +1633,11 @@ async function refreshHome(force = false): Promise<void> {
       home = data;
       homeHydrated = true;
       saveCachedHomeSnapshot(data);
+      if (data.groupAuth) {
+        groupApi.setAuthTicket(data.groupAuth);
+        void groupChatCtrl.refreshGroups();
+        groupChatCtrl.startRealtimeLoop();
+      }
       const realFriends = getAllFriends().length;
       const rec = recordFriendCount(prog, realFriends);
       if (rec.newlyUnlocked.length > 0) {
@@ -1676,6 +1797,8 @@ function renderFriendsHub(): void {
         : ''
     }
 
+    ${groupChatCtrl.renderFriendsGroupsSectionHtml()}
+
     <div class="cp-sec-head">
       <span>工位搭子 · ${
         isInitialLoading
@@ -1686,7 +1809,10 @@ function renderFriendsHub(): void {
               ? '新手陪练中'
               : '0 位'
       }</span>
-      <button type="button" class="cp-link-btn" id="btn-open-add">${ATELIER_ICONS.postcard}<span>+ 邀搭子</span></button>
+      <span class="cp-sec-actions">
+        ${groupChatCtrl.renderInlineCreateGroupButtonHtml()}
+        <button type="button" class="cp-link-btn" id="btn-open-add">${ATELIER_ICONS.postcard}<span>+ 邀搭子</span></button>
+      </span>
     </div>
 
     <div class="cp-friend-list">
@@ -1718,6 +1844,7 @@ function renderFriendsHub(): void {
                  <strong style="font-size:12.5px;">还没有工位搭子</strong>
                  <small style="font-size:11px;color:var(--cp-ink-2);">发一张暖纸邀请明信片给同事，互加双方立解「工位降噪耳机」！</small>
                  <button type="button" class="cp-btn primary" id="btn-empty-invite" style="width:100%;">生成邀请明信片 / 加好友</button>
+                 ${groupChatCtrl.renderEmptyJoinByCodeButtonHtml()}
                </div>`
             : displayList
                 .map((c) => {
@@ -1892,6 +2019,7 @@ function renderFriendsHub(): void {
       renderView();
     });
   });
+  groupChatCtrl.wireFriendsHubGroups(bodyEl);
 }
 
 const REPLAYABLE_VISIT_KINDS = new Set([
@@ -2967,6 +3095,9 @@ function renderCatsGallery(): void {
       playWarmAtelierSound('bell', Boolean(settings.soundMuted));
       void applySettingsPatch({ catBreed: id });
       void invoke('social_rpc', { operation: 'profile', payload: { breed: id } }).catch(() => {});
+      if (groupApi.getAuthTicket()) {
+        void groupApi.syncProfile();
+      }
       renderView();
     });
   });
@@ -4316,8 +4447,11 @@ function renderView(): void {
   if (switchedView && activeView !== 'settings') {
     settingsSectionsExpanded = createDefaultSettingsCollapsibleState();
   }
-  if (switchedView && activeView !== 'room') {
+  if (switchedView && activeView !== 'room' && activeView !== 'group-room') {
     stickerController?.close();
+  }
+  if (switchedView && activeView !== 'group-room') {
+    groupChatCtrl.disposeMentionPopover();
   }
   bodyAvatarScope.disposeAll();
   renderChrome();
@@ -4325,6 +4459,7 @@ function renderView(): void {
   if (activeView === 'friends') renderFriendsHub();
   else if (activeView === 'square') renderSquareView();
   else if (activeView === 'room') renderFriendRoom();
+  else if (activeView === 'group-room') groupChatCtrl.renderGroupRoom(bodyEl);
   else if (activeView === 'cats') renderCatsGallery();
   else if (activeView === 'stamps') renderStampBook();
   else if (activeView === 'add') renderAddFriendView();
@@ -5035,6 +5170,11 @@ async function boot(): Promise<void> {
     }
   } catch {}
 
+  if (groupApi.getAuthTicket()) {
+    void groupChatCtrl.refreshGroups();
+    groupChatCtrl.startRealtimeLoop();
+  }
+
   (window as unknown as Record<string, unknown>).__MOMOYU_COMPANION_QA__ = {
     exportWeeklyReportDataUrl: async () => {
       const blob = await exportWarmWeeklyReportPng();
@@ -5080,6 +5220,43 @@ async function boot(): Promise<void> {
       bodyCount: bodyAvatarScope.count,
       activeRunningCount: headerAvatarScope.activeRunningCount + bodyAvatarScope.activeRunningCount,
     }),
+    setPreviewHome: (patch: {
+      profile: HomePayload['profile'];
+      contacts?: ContactCard[];
+      friendAccessories?: Record<string, { skin?: Partial<CatSkinConfig> | null; accessories?: Partial<AccessoryLoadout> | null }>;
+      groupAuth?: GroupAuthTicket | null;
+    }) => {
+      if (patch.friendAccessories) {
+        previewGroupFriendAccessories = patch.friendAccessories;
+      }
+      home = {
+        profile: patch.profile,
+        contacts: patch.contacts ?? [],
+        requests: [],
+        blocked: [],
+        invites: [],
+        groupAuth: patch.groupAuth ?? undefined,
+      };
+      homeHydrated = true;
+      if (patch.profile.breed) {
+        settings = { ...settings, catBreed: patch.profile.breed };
+      }
+      if (patch.groupAuth) {
+        groupApi.setAuthTicket(patch.groupAuth);
+        void groupChatCtrl.refreshGroups();
+        groupChatCtrl.startRealtimeLoop();
+      }
+      renderView();
+    },
+    refreshGroups: () => groupChatCtrl.refreshGroups(),
+    openGroupRoom: (groupId: string) => groupChatCtrl.openGroupRoom(groupId),
+    openCreateGroupSheet: (tab: 'create' | 'join' = 'create') => groupChatCtrl.openCreateJoinSheet(tab),
+    openGroupSettingsSheet: (highlightInvite = false) => groupChatCtrl.openSettingsSheet(highlightInvite),
+    setTheme: (theme: AppleThemePreference) => {
+      saveAndBroadcastAppleTheme(theme);
+      renderView();
+    },
+    getGroupDiagnostics: () => groupChatCtrl.getDiagnostics(),
   };
 
   void invoke('companion_menu_ready').catch(() => {});

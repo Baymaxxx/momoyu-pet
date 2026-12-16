@@ -246,7 +246,7 @@ export async function runClipboardImageCompress(opts: {
 
 export interface DesktopDropzoneGiftController {
   showGiftBox: (box: PendingGiftBox) => void;
-  showTransientBubble: (text: string, durationMs?: number) => void;
+  showTransientBubble: (text: string, durationMs?: number, iconUrl?: string) => void;
   showDropPopoverForBatch: (batch: HostDropBatchPayload) => void;
   dismissDropPopover: () => void;
   tryHandleClick: (clientX: number, clientY: number) => boolean;
@@ -339,9 +339,25 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
     }
   };
 
-  const showTransientBubble = (text: string, durationMs = 2400) => {
+  const showTransientBubble = (text: string, durationMs = 2400, iconUrl?: string) => {
     if (!returnPillEl) return;
-    returnPillEl.textContent = text;
+    returnPillEl.textContent = '';
+    if (iconUrl) {
+      const img = document.createElement('img');
+      img.className = 'momoyu-signal-ic';
+      img.src = iconUrl;
+      img.alt = '';
+      img.width = 15;
+      img.height = 15;
+      img.draggable = false;
+      returnPillEl.appendChild(img);
+      const span = document.createElement('span');
+      span.className = 'momoyu-signal-txt';
+      span.textContent = text;
+      returnPillEl.appendChild(span);
+    } else {
+      returnPillEl.textContent = text;
+    }
     returnPillEl.classList.remove('hidden');
     syncCornerPinVisibility();
     if (returnTimer !== null) window.clearTimeout(returnTimer);

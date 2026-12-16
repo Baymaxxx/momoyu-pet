@@ -2398,14 +2398,14 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   100% { opacity: 0; transform: translate(18px, -18px) rotate(90deg) scale(0.4); }
 }
 
-/* ─── Spec 3.3: Transient Return / Clipboard Compress Bubble ──────────────── */
+/* ─── Spec 3.3 / Group Signal 5.2: Transient Return & Group Signal Bubble ─── */
 .momoyu-return-pill {
   position: fixed;
   top: 10px;
   left: 50%;
   transform: translateX(-50%);
-  max-width: calc(100vw - 24px);
-  height: 28px;
+  max-width: min(268px, calc(100vw - 24px));
+  height: 32px;
   padding: 0 12px;
   border-radius: 999px;
   background: rgba(250, 246, 239, 0.96);
@@ -2416,6 +2416,7 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   font-weight: 700;
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2423,11 +2424,27 @@ html.win7-ulw-mode .santa-hat-bubble::after {
   z-index: 9640;
 }
 
+.momoyu-return-pill img.momoyu-signal-ic {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.momoyu-return-pill span.momoyu-signal-txt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .momoyu-return-pill.hidden {
   display: none !important;
 }
 
-:root[data-momoyu-theme="dark"] .momoyu-return-pill {
+:root[data-momoyu-dark="1"] .momoyu-return-pill,
+:root[data-momoyu-theme="dark"] .momoyu-return-pill,
+:root[data-momoyu-theme="midnight"] .momoyu-return-pill,
+:root[data-momoyu-theme="forest"] .momoyu-return-pill {
   background: rgba(39, 33, 29, 0.96);
   border-color: rgba(255, 228, 198, 0.18);
   color: #f6efe7;
