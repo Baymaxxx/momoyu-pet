@@ -23,7 +23,7 @@ async function loadTsModule(relPath) {
     write: false,
     format: 'esm',
     platform: 'node',
-    loader: { '.webp': 'dataurl' },
+    loader: { '.webp': 'dataurl', '.png': 'dataurl' },
     plugins: [
       {
         name: 'stub-tauri-and-plugins',
@@ -146,7 +146,7 @@ test('resolveSafeCompanionView safely falls back hidden routes without blank scr
   assert.equal(ff.resolveSafeCompanionView('unknown-route'), 'friends');
 });
 
-test('menu.html preserves 4 tabs and 44px footer.cp-footer while CSS guards hidden elements', () => {
+test('menu.html preserves 4 tabs and 44px footer.cp-footer while hiding FOUC targets by default', () => {
   const html = fs.readFileSync(path.join(repoRoot, 'menu.html'), 'utf8');
   const css = fs.readFileSync(path.join(repoRoot, 'src/companion.css'), 'utf8');
 
@@ -159,9 +159,78 @@ test('menu.html preserves 4 tabs and 44px footer.cp-footer while CSS guards hidd
   assert.ok(html.includes('id="btn-check-update"'));
   assert.ok(html.includes('id="btn-quit-app"'));
 
+  // P2 #3: FOUC prevention — default hidden class on hidden chrome elements in menu.html
+  assert.ok(html.includes('<small id="header-status-line" class="hidden">'));
+  assert.ok(html.includes('class="cp-round-btn hidden" id="btn-header-pin"'));
+  assert.ok(html.includes('class="cp-trust-strip hidden" id="cp-trust-strip"'));
+
   assert.ok(css.includes('.cp-trust-strip.hidden'));
   assert.ok(css.includes('.cp-sq-actions.cols-2'));
   assert.ok(css.includes('.cp-tabs.cp-tabs-3'));
+});
+
+test('P1 #1: dropzoneHost filters hidden image/PDF actions BEFORE mutating activeBatch and clears batch', async () => {
+  const dz = await loadTsModule('src/plugins/dropzoneHost.ts');
+  const imgActions = dz.getVisibleDropzoneActionsForFiles([
+    { path: '/tmp/a.png', name: 'a.png', ext: 'png', size: 1024, kind: 'image' },
+  ]);
+  const pdfActions = dz.getVisibleDropzoneActionsForFiles([
+    { path: '/tmp/a.pdf', name: 'a.pdf', ext: 'pdf', size: 2048, kind: 'pdf' },
+  ]);
+  const otherActions = dz.getVisibleDropzoneActionsForFiles([
+    { path: '/tmp/a.txt', name: 'a.txt', ext: 'txt', size: 128, kind: 'other' },
+  ]);
+
+  assert.equal(imgActions.length, 0, 'image drop must yield 0 actions when cat-image-studio is hidden');
+  assert.equal(pdfActions.length, 0, 'pdf drop must yield 0 actions when paper-pdf-workshop is hidden');
+  assert.ok(
+    otherActions.some((a) => a.pluginId === 'stash'),
+    'generic file drop still keeps stash action',
+  );
+
+  // Structural guard: filtering and host_dropzone_clear_batch happen before activeBatch assignment
+  const dzSrc = fs.readFileSync(path.join(repoRoot, 'src/plugins/dropzoneHost.ts'), 'utf8');
+  const fnStart = dzSrc.indexOf('const showDropPopoverForBatch =');
+  assert.ok(fnStart > 0);
+  const fnSlice = dzSrc.slice(fnStart, fnStart + 800);
+  const idxFilter = fnSlice.indexOf('getVisibleDropzoneActionsForFiles');
+  const idxClear = fnSlice.indexOf("host_dropzone_clear_batch");
+  const idxAssign = fnSlice.indexOf('activeBatch = batch;');
+  const idxPin = fnSlice.indexOf('syncCornerPinVisibility()');
+  assert.ok(idxFilter > 0 && idxClear > idxFilter && idxAssign > idxClear && idxPin > idxAssign);
+});
+
+test('P1 #2: legacy enabled hidden plugins are excluded from count, hydration, tick, room pomodoro, and pending-open', async () => {
+  const ff = await loadTsModule('src/featureFlags.ts');
+  const legacyEnabled = ['travel-frog', 'focus-timer', 'cat-image-studio', 'desk-weather', 'desk-calendar'];
+  assert.deepEqual(ff.getVisibleEnabledPluginIds(legacyEnabled), ['travel-frog', 'desk-weather']);
+
+  const src = fs.readFileSync(path.join(repoRoot, 'src/companionMain.ts'), 'utf8');
+
+  // Hydration & 1s tick must skip hidden plugins
+  assert.ok(src.includes('async function hydrateEnabledPlugins(): Promise<void> {\n  for (const id of pluginSnapshot.enabled) {\n    if (!isToolboxPluginVisible(id)) continue;'));
+  assert.ok(src.includes('window.setInterval(() => {\n  for (const id of pluginSnapshot.enabled) {\n    if (!isToolboxPluginVisible(id)) continue;'));
+
+  // Room pomodoro action & chip must gate on isToolboxPluginVisible('focus-timer')
+  assert.ok(src.includes("!isToolboxPluginVisible('focus-timer') || !pluginSnapshot.enabled.includes('focus-timer')"));
+  assert.ok(src.includes("isToolboxPluginVisible('focus-timer') && pluginSnapshot.enabled.includes('focus-timer')"));
+
+  // enabledPluginCount must never use raw pluginSnapshot.enabled.length
+  assert.equal(src.includes('enabledPluginCount: pluginSnapshot.enabled.length'), false);
+  assert.ok(src.includes('enabledPluginCount: getVisibleEnabledPluginIds(pluginSnapshot.enabled).length'));
+
+  // Boot PLUGIN_PENDING_OPEN_KEY must check isToolboxPluginVisible and fall back via resolveSafeCompanionView
+  assert.ok(
+    src.includes(
+      "if (isToolboxPluginVisible(pendingPid) && pluginSnapshot.enabled.includes(pendingPid)) {\n        activePluginId = pendingPid;\n        activeView = 'plugin';\n      } else {\n        activePluginId = null;\n        activeView = resolveSafeCompanionView('toolbox');",
+    ),
+  );
+
+  // P2 #4: settingsCommunityEntry guarded & hidden feature copy gated
+  assert.ok(src.includes('FEATURE_FLAGS.settingsCommunityEntry'));
+  assert.ok(src.includes("FEATURE_FLAGS.weeklyFoldBar ? '关闭广场回馈、摸头纸条与周五周报' : '关闭广场回馈与摸头纸条'"));
+  assert.ok(src.includes('FEATURE_FLAGS.growthStampsPage ?'));
+  assert.ok(src.includes('FEATURE_FLAGS.catShellGrowthEntry'));
 });
 
 test('Rust feature_flags.rs keeps all 11 tray/window flags disabled by default', () => {

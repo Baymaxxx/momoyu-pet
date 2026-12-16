@@ -2,6 +2,7 @@ import { newClientId } from './social/clientId';
 import {
   FEATURE_FLAGS,
   filterVisibleToolboxPlugins,
+  getVisibleEnabledPluginIds,
   isStampsRouteEnabled,
   isToolboxPluginVisible,
   resolveSafeCompanionView,
@@ -1026,7 +1027,7 @@ function renderChrome(): void {
     pendingUpdate,
     contentPack: hotContentPack,
     feedback: updateFeedback,
-    enabledPluginCount: pluginSnapshot.enabled.length,
+    enabledPluginCount: getVisibleEnabledPluginIds(pluginSnapshot.enabled).length,
   });
   versionLabel.textContent = overview.brandVersionLabel;
   btnUpdate.textContent = ctrl.footerButtonLabel;
@@ -1250,6 +1251,7 @@ async function handlePluginFault(pluginId: string, reason: string): Promise<void
 
 async function hydrateEnabledPlugins(): Promise<void> {
   for (const id of pluginSnapshot.enabled) {
+    if (!isToolboxPluginVisible(id)) continue;
     if (pluginSnapshot.faulted[id]) continue;
     await pluginRuntime.ensureLoaded(id, pluginSnapshot, handlePluginFault);
   }
@@ -1313,7 +1315,11 @@ function stopSyncSession(completed: boolean): void {
     recordCoTypingGiftInState(solo);
     saveSoloRewards(solo);
     playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
-    showToast(`同频 60s 完成！双猫合击 ${syncCombo} 键，互动值 +${res.awarded}，额外攒入 1 枚双人海边贝壳`);
+    showToast(
+      FEATURE_FLAGS.catShellGrowthEntry
+        ? `同频 60s 完成！双猫合击 ${syncCombo} 键，互动值 +${res.awarded}，额外攒入 1 枚双人海边贝壳`
+        : `同频 60s 完成！双猫合击 ${syncCombo} 键，互动值 +${res.awarded}`,
+    );
     if (res.newlyUnlocked.length > 0) {
       showToast(`恭喜解锁新成长奖励：${res.newlyUnlocked[0].title}！`);
     }
@@ -1380,7 +1386,10 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
   if (kind === 'sync_typing') {
     startSyncSession(peer);
   }
-  if (kind === 'pomodoro' && !pluginSnapshot.enabled.includes('focus-timer')) {
+  if (
+    kind === 'pomodoro' &&
+    (!isToolboxPluginVisible('focus-timer') || !pluginSnapshot.enabled.includes('focus-timer'))
+  ) {
     showToast('提示：去「百宝箱」领个番茄喝水钟，可开启完整倒计时与喝水打卡～');
   }
 
@@ -1973,7 +1982,7 @@ function renderFriendRoom(): void {
       <button type="button" class="cp-chip" data-room-act="sync_typing" title="真双猫 60s 同步敲键">${ATELIER_ICONS.bolt}<span>同频</span></button>
       ${hasCoffee ? `<button type="button" class="cp-chip" data-room-act="coffee"><img src="${ATELIER_PROP_ART.coffee}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>冰美式</span></button>` : ''}
       ${hasFireworks ? `<button type="button" class="cp-chip" data-room-act="fireworks"><img src="${ATELIER_STAMP_ART.move_fireworks}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>烟花</span></button>` : ''}
-      ${pluginSnapshot.enabled.includes('focus-timer') ? `<button type="button" class="cp-chip" data-room-act="pomodoro"><img src="${ATELIER_TOOL_ART.timer}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>番茄</span></button>` : ''}
+      ${isToolboxPluginVisible('focus-timer') && pluginSnapshot.enabled.includes('focus-timer') ? `<button type="button" class="cp-chip" data-room-act="pomodoro"><img src="${ATELIER_TOOL_ART.timer}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>番茄</span></button>` : ''}
     </div>
 
     ${
@@ -3196,7 +3205,7 @@ function renderSettingsView(): void {
       <div class="cp-ctrl-row cp-quiet-mode-row" id="row-quiet-cat-mode">
         <div class="cp-ctrl-copy">
           <strong style="font-size:12px;font-weight:700;color:var(--cp-ink);">安静养猫</strong>
-          <small style="font-size:10.5px;color:var(--cp-ink-3);display:block;margin-top:1px;">关闭广场回馈、摸头纸条与周五周报</small>
+          <small style="font-size:10.5px;color:var(--cp-ink-3);display:block;margin-top:1px;">${FEATURE_FLAGS.weeklyFoldBar ? '关闭广场回馈、摸头纸条与周五周报' : '关闭广场回馈与摸头纸条'}</small>
         </div>
         <button type="button" class="cp-switch ${getQuietCatMode() ? 'on' : ''}" id="sw-quiet-cat" aria-pressed="${getQuietCatMode()}"></button>
       </div>
@@ -3256,7 +3265,7 @@ function renderSettingsView(): void {
         pendingUpdate,
         contentPack: hotContentPack,
         feedback: updateFeedback,
-        enabledPluginCount: pluginSnapshot.enabled.length,
+        enabledPluginCount: getVisibleEnabledPluginIds(pluginSnapshot.enabled).length,
       });
       return `
     <div class="cp-card cp-version-card" id="cp-settings-version-card">
@@ -3281,14 +3290,18 @@ function renderSettingsView(): void {
     </div>`;
     })()}
 
-    <button type="button" class="cp-card cp-community-settings-row" id="btn-settings-community-entry">
-      <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
-      <span class="cp-community-settings-copy">
-        <strong>猫友群 &amp; 小猫许愿箱</strong>
-        <small>找工位搭子 · 许愿新帽子 · 报小毛病</small>
-      </span>
-      <span class="cp-enter-pill">打开 ›</span>
-    </button>
+    ${
+      FEATURE_FLAGS.settingsCommunityEntry
+        ? `<button type="button" class="cp-card cp-community-settings-row" id="btn-settings-community-entry">
+             <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
+             <span class="cp-community-settings-copy">
+               <strong>猫友群 &amp; 小猫许愿箱</strong>
+               <small>找工位搭子 · 许愿新帽子 · 报小毛病</small>
+             </span>
+             <span class="cp-enter-pill">打开 ›</span>
+           </button>`
+        : ''
+    }
 
     <section class="cp-card cp-collapse-card ${passportOpen ? 'is-open' : ''}" id="${passportMeta.cardId}" data-settings-section="passport">
       <button
@@ -3316,7 +3329,7 @@ function renderSettingsView(): void {
       >
         <div class="cp-collapse-panel-inner">
           <div class="cp-collapse-content">
-            <div class="cp-collapse-desc">无需注册账号，导出/粘贴口令即可同步全部搭子备注、互动值与 9 项成长奖励。</div>
+            <div class="cp-collapse-desc">${FEATURE_FLAGS.growthStampsPage ? '无需注册账号，导出/粘贴口令即可同步全部搭子备注、互动值与 9 项成长奖励。' : '无需注册账号，导出/粘贴口令即可同步全部搭子备注与互动值。'}</div>
             <button type="button" class="cp-btn primary" id="btn-export-pass" style="width:100%;">一键复制我的小猫护照口令</button>
             <form class="cp-composer" id="cp-import-pass-form">
               <input class="cp-input" id="cp-import-pass-input" placeholder="粘贴 MOMOYU-PASS-... 口令恢复" />
@@ -4392,7 +4405,7 @@ async function triggerManualUpdateAction(): Promise<void> {
     pendingUpdate,
     contentPack: hotContentPack,
     feedback: updateFeedback,
-    enabledPluginCount: pluginSnapshot.enabled.length,
+    enabledPluginCount: getVisibleEnabledPluginIds(pluginSnapshot.enabled).length,
   });
 
   if (ctrl.action === 'apply-staged') {
@@ -4547,6 +4560,7 @@ btnQuit.addEventListener('click', () => {
 // Live 1s heartbeat ONLY ticks enabled & loaded plugins (zero overhead when none equipped!)
 window.setInterval(() => {
   for (const id of pluginSnapshot.enabled) {
+    if (!isToolboxPluginVisible(id)) continue;
     if (pluginSnapshot.faulted[id]) continue;
     const mod = pluginRuntime.getLoaded(id);
     if (!mod) continue;
@@ -4688,11 +4702,12 @@ async function boot(): Promise<void> {
     const pendingPid = window.localStorage.getItem(PLUGIN_PENDING_OPEN_KEY);
     if (pendingPid) {
       window.localStorage.removeItem(PLUGIN_PENDING_OPEN_KEY);
-      if (pluginSnapshot.enabled.includes(pendingPid)) {
+      if (isToolboxPluginVisible(pendingPid) && pluginSnapshot.enabled.includes(pendingPid)) {
         activePluginId = pendingPid;
         activeView = 'plugin';
       } else {
-        activeView = 'toolbox';
+        activePluginId = null;
+        activeView = resolveSafeCompanionView('toolbox');
       }
     }
   } catch {}

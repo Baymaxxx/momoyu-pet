@@ -125,6 +125,10 @@ export function filterVisibleToolboxPlugins<T extends { id: string }>(items: rea
   return items.filter((item) => isToolboxPluginVisible(item.id));
 }
 
+export function getVisibleEnabledPluginIds(enabledIds: readonly string[]): string[] {
+  return enabledIds.filter((id) => isToolboxPluginVisible(id));
+}
+
 export function isStampsRouteEnabled(): boolean {
   return (
     FEATURE_FLAGS.growthStampsPage ||

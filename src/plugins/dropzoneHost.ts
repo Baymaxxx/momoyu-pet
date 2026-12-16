@@ -84,6 +84,12 @@ export function getDropzoneActionsForFiles(files: HostDropFileEntry[]): Dropzone
   ];
 }
 
+export function getVisibleDropzoneActionsForFiles(files: HostDropFileEntry[]): DropzoneActionSpec[] {
+  return getDropzoneActionsForFiles(files).filter(
+    (act) => act.pluginId === 'stash' || act.pluginId === 'cancel' || isToolboxPluginVisible(act.pluginId),
+  );
+}
+
 function fmtSizeShort(bytes: number): string {
   const n = Math.max(0, Number(bytes) || 0);
   if (n < 1024) return `${n}B`;
@@ -348,18 +354,19 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
 
   const showDropPopoverForBatch = (batch: HostDropBatchPayload) => {
     if (!batch.files?.length || !dropPopoverEl || !dropSummaryEl || !dropActionsEl) return;
+    const actions = getVisibleDropzoneActionsForFiles(batch.files);
+    if (!actions.some((act) => act.pluginId !== 'cancel')) {
+      if (batch.batchId) {
+        void invoke('host_dropzone_clear_batch', { batchId: batch.batchId }).catch(() => {});
+      }
+      return;
+    }
     activeBatch = batch;
     // Hide gift pill & corner pin temporarily so top safety band never double-stacks
     giftPillEl?.classList.add('hidden');
     syncCornerPinVisibility();
 
     dropSummaryEl.textContent = formatDropSummary(batch.files);
-    const actions = getDropzoneActionsForFiles(batch.files).filter(
-      (act) => act.pluginId === 'stash' || act.pluginId === 'cancel' || isToolboxPluginVisible(act.pluginId),
-    );
-    if (!actions.some((act) => act.pluginId !== 'cancel')) {
-      return;
-    }
     dropActionsEl.innerHTML = actions
       .map(
         (act) =>
