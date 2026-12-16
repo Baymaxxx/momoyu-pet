@@ -85,10 +85,13 @@ function createFakeClock() {
   return { clock, advance, pendingCount: () => timers.size, now: () => nowMs };
 }
 
-test('16 transparent WebP assets exist, stay <= 400KB, and catalog mappings match design spec', async () => {
-  const dir = path.join(repoRoot, 'src/assets/stickers/ip-v1');
+test('24 transparent WebP V2 assets exist, ip-v1 removed, stay <= 450KB, and catalog mappings match V2 spec', async () => {
+  const legacyDir = path.join(repoRoot, 'src/assets/stickers/ip-v1');
+  assert.equal(fs.existsSync(legacyDir), false, 'legacy src/assets/stickers/ip-v1 must be removed');
+
+  const dir = path.join(repoRoot, 'src/assets/stickers/ip-v2');
   let totalBytes = 0;
-  for (let i = 1; i <= 16; i += 1) {
+  for (let i = 1; i <= 24; i += 1) {
     const fname = `${String(i).padStart(2, '0')}.webp`;
     const full = path.join(dir, fname);
     assert.ok(fs.existsSync(full), `missing ${fname}`);
@@ -96,43 +99,51 @@ test('16 transparent WebP assets exist, stay <= 400KB, and catalog mappings matc
     assert.ok(stat.size > 1000, `${fname} unexpectedly tiny`);
     totalBytes += stat.size;
   }
-  assert.ok(totalBytes <= 400 * 1024, `total WebP size ${totalBytes} exceeds 400KB budget`);
+  assert.ok(totalBytes <= 450 * 1024, `total WebP size ${totalBytes} exceeds 450KB budget`);
 
   const catalog = await loadTsModule('src/stickers/stickerCatalog.ts');
-  assert.equal(catalog.STICKER_PACK_ID, 'momoyu-ip-v1');
-  assert.equal(catalog.STICKER_CATALOG.length, 16);
-  assert.equal(catalog.filterStickersByCategory('all').length, 16);
+  assert.equal(catalog.STICKER_PACK_ID, 'momoyu-ip-v2');
+  assert.equal(catalog.STICKER_CATALOG.length, 24);
+  assert.equal(catalog.filterStickersByCategory('all').length, 24);
   assert.deepEqual(
     catalog.filterStickersByCategory('heimi').map((s) => s.id),
-    ['01', '02', '03', '04', '05', '06', '16'],
-  );
-  assert.deepEqual(
-    catalog.filterStickersByCategory('huajuan').map((s) => s.id),
-    ['07', '08', '09', '10', '11', '12', '16'],
+    ['01', '02', '03', '04', '05', '06', '07', '08'],
   );
   assert.deepEqual(
     catalog.filterStickersByCategory('naigai').map((s) => s.id),
-    ['13', '14', '15', '16'],
+    ['09', '10', '11', '12', '13', '14', '15', '16'],
+  );
+  assert.deepEqual(
+    catalog.filterStickersByCategory('huajuan').map((s) => s.id),
+    ['17', '18', '19', '20', '21', '22', '23', '24'],
   );
 
-  // Exact motion map verification
+  // Exact motion map verification for all 24 V2 stickers
   const expectedMotions = {
-    '01': 'shrug',
-    '02': 'burn',
-    '03': 'shrug',
+    '01': 'float',
+    '02': 'shrug',
+    '03': 'burn',
     '04': 'bounce',
-    '05': 'float',
-    '06': 'float',
-    '07': 'poke',
-    '08': 'bounce',
-    '09': 'bounce',
-    '10': 'poke',
+    '05': 'shrug',
+    '06': 'bounce',
+    '07': 'shrug',
+    '08': 'shrug',
+    '09': 'burn',
+    '10': 'burn',
     '11': 'shrug',
     '12': 'cozy',
-    '13': 'burn',
-    '14': 'cozy',
+    '13': 'poke',
+    '14': 'float',
     '15': 'cozy',
-    '16': 'float',
+    '16': 'bounce',
+    '17': 'poke',
+    '18': 'bounce',
+    '19': 'poke',
+    '20': 'poke',
+    '21': 'bounce',
+    '22': 'bounce',
+    '23': 'bounce',
+    '24': 'float',
   };
   for (const [id, motion] of Object.entries(expectedMotions)) {
     const entry = catalog.getStickerById(id);
@@ -233,42 +244,63 @@ test('stickerStore: favorites, collections CRUD, ordering, persistence, and expo
   assert.equal(del.state.collections.length, 0);
 });
 
-test('stickerProtocol: wire encode/decode, legacy client readable degradation, and coach reply', async () => {
+test('stickerProtocol: wire encode/decode, legacy v1 compatibility, and coach reply', async () => {
   const proto = await loadTsModule('src/stickers/stickerProtocol.ts');
 
-  const wire = proto.encodeStickerWireMessage('05');
+  const wire = proto.encodeStickerWireMessage('12');
   assert.equal(wire.kind, 'whisper');
-  assert.equal(wire.fallbackText, '[表情] 摸鱼中勿扰');
-  assert.ok(wire.body.startsWith('[表情] 摸鱼中勿扰'));
+  assert.equal(wire.fallbackText, '[表情] 优雅摸鱼');
+  assert.ok(wire.body.startsWith('[表情] 优雅摸鱼'));
   assert.equal(wire.body.includes('{'), false, 'Legacy clients must not see raw JSON');
 
   // Round-trip decode via whisper + zero-width marker
   const decoded = proto.decodeStickerMessage(wire.kind, wire.body);
   assert.ok(decoded);
-  assert.equal(decoded.id, '05');
-  assert.equal(decoded.packId, 'momoyu-ip-v1');
-  assert.equal(decoded.motion, 'float');
-  assert.equal(decoded.label, '摸鱼中勿扰');
+  assert.equal(decoded.id, '12');
+  assert.equal(decoded.packId, 'momoyu-ip-v2');
+  assert.equal(decoded.motion, 'cozy');
+  assert.equal(decoded.label, '优雅摸鱼');
 
   // Resilient fallback if transport strips zero-width characters
   const stripped = proto.stripStickerWireMarker(wire.body);
-  assert.equal(stripped, '[表情] 摸鱼中勿扰');
+  assert.equal(stripped, '[表情] 优雅摸鱼');
   const decodedFromPlain = proto.decodeStickerMessage('whisper', stripped);
   assert.ok(decodedFromPlain);
-  assert.equal(decodedFromPlain.id, '05');
+  assert.equal(decodedFromPlain.id, '12');
+
+  // Legacy v1 JSON payload (01..16) smoothly maps to V2 to prevent broken images
+  for (let i = 1; i <= 16; i += 1) {
+    const legacyId = String(i).padStart(2, '0');
+    const legacyJson = JSON.stringify({
+      v: 1,
+      packId: 'momoyu-ip-v1',
+      id: legacyId,
+      label: '旧表情',
+      text: '[表情] 旧表情',
+    });
+    const compat = proto.decodeStickerMessage('sticker', legacyJson);
+    assert.ok(compat, `legacy v1 sticker ${legacyId} should decode`);
+    assert.equal(compat.id, legacyId);
+    assert.equal(compat.packId, 'momoyu-ip-v2');
+  }
+  // Legacy v1 plain text label fallback also maps without broken images
+  const legacyPlain = proto.decodeStickerMessage('whisper', '[表情] 摸鱼中勿扰');
+  assert.ok(legacyPlain);
+  assert.equal(legacyPlain.id, '05');
+  assert.equal(legacyPlain.packId, 'momoyu-ip-v2');
 
   // Future kind='sticker' JSON payload support
-  const jsonMsg = proto.encodeStickerJsonMessage('07');
+  const jsonMsg = proto.encodeStickerJsonMessage('21');
   assert.equal(jsonMsg.kind, 'sticker');
   const decodedJson = proto.decodeStickerMessage(jsonMsg.kind, jsonMsg.body);
   assert.ok(decodedJson);
-  assert.equal(decodedJson.id, '07');
-  assert.equal(decodedJson.motion, 'poke');
+  assert.equal(decodedJson.id, '21');
+  assert.equal(decodedJson.motion, 'bounce');
 
   // Unknown future sticker degrades cleanly to readable Chinese text
   const unknownJson = JSON.stringify({
     v: 1,
-    packId: 'momoyu-ip-v2',
+    packId: 'momoyu-ip-v99',
     id: '99',
     label: '神秘彩蛋',
     text: '[表情] 神秘彩蛋',
@@ -279,8 +311,9 @@ test('stickerProtocol: wire encode/decode, legacy client readable degradation, a
   // Regular text does not false-positive as sticker
   assert.equal(proto.decodeStickerMessage('whisper', '喝杯冰拿铁歇五分钟？'), null);
 
-  // Coach reply never echoes identical sticker id
-  for (const sentId of ['01', '02', '07', '12', '16']) {
+  // Coach reply never echoes identical sticker id across all 24
+  for (let i = 1; i <= 24; i += 1) {
+    const sentId = String(i).padStart(2, '0');
     const reply = proto.pickCoachReplySticker(sentId, () => 0.3);
     assert.ok(reply);
     assert.notEqual(reply.id, sentId);
