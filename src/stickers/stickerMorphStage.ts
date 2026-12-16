@@ -1,4 +1,4 @@
-import { getStickerById, type StickerMotion } from './stickerCatalog';
+import { getStickerById } from './stickerCatalog';
 import {
   evaluateStickerMorphSuppression,
   MORPH_TIMING,
@@ -59,24 +59,12 @@ function makeSvgSparkle(size: number, fill: string, stroke = '#242537'): string 
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2L14.7 9.3L22 12L14.7 14.7L12 22L9.3 14.7L2 12L9.3 9.3L12 2Z" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 }
 
-function makeSvgCloud(size: number, fill = '#FFFDF1', stroke = '#242537'): string {
-  return `<svg width="${size}" height="${Math.round(size * 0.72)}" viewBox="0 0 32 23" fill="none" aria-hidden="true"><path d="M9.5 19.5h13.5a5 5 0 0 0 .8-9.9A6.6 6.6 0 0 0 11 7.2a5.2 5.2 0 0 0-1.5 12.3Z" fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
-}
-
-function makeSvgFlame(size: number): string {
-  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12.5 2.5c1.5 3.2 5.2 5.2 5.2 10.1a5.7 5.7 0 1 1-11.4 0c0-2.6 1.2-4.6 2.5-6.2.4 1.6 1.5 2.5 2.6 2.5-.5-2.1.1-4.5 1.1-6.4Z" fill="#FF8C42" stroke="#242537" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 12.2c1.1 1.4 2.2 2.4 2.2 4.1a2.2 2.2 0 1 1-4.4 0c0-1.4.8-2.6 2.2-4.1Z" fill="#FFDF6B"/></svg>`;
-}
-
 function makeSvgHeart(size: number, fill = '#FF9EB5'): string {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20.5s-7.5-4.8-9.2-9.2C1.6 8.2 3.5 5 6.8 5c2 0 3.7 1.1 5.2 2.8C13.5 6.1 15.2 5 17.2 5c3.3 0 5.2 3.2 4 6.3-1.7 4.4-9.2 9.2-9.2 9.2Z" fill="${fill}" stroke="#242537" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
 }
 
 function makeSvgBubble(size: number): string {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#E8F6FF" fill-opacity="0.86" stroke="#5B95C9" stroke-width="1.7"/><path d="M8.5 8.8a4.2 4.2 0 0 1 3.4-1.6" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round"/></svg>`;
-}
-
-function makeSvgSighCloud(size: number): string {
-  return `<svg width="${size}" height="${Math.round(size * 0.78)}" viewBox="0 0 28 22" fill="none" aria-hidden="true"><path d="M8.5 17.5h11a4.5 4.5 0 0 0 .6-8.9A5.5 5.5 0 0 0 9.6 7.4a4.5 4.5 0 0 0-1.1 10.1Z" fill="#EDE7DF" stroke="#6E655E" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.5 19.5c-1.4.6-2.5.7-3.6.3" stroke="#6E655E" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 }
 
 /**
@@ -279,24 +267,22 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
 
   const spawnEntryBurst = (accentColor: string): void => {
     const bursts = [
-      { kind: 'star', angle: -142, dist: 76, size: 18, color: accentColor, delay: 0 },
-      { kind: 'star', angle: -34, dist: 78, size: 16, color: '#FFCF45', delay: 12 },
-      { kind: 'cloud', angle: -92, dist: 68, size: 22, color: '#FFFDF1', delay: 0 },
+      { angle: -142, dist: 76, size: 16, color: accentColor, delay: 0 },
+      { angle: -34, dist: 78, size: 15, color: '#FFCF45', delay: 12 },
     ];
     for (const p of bursts) {
       const rad = (p.angle * Math.PI) / 180;
       const dx = Math.round(Math.cos(rad) * p.dist);
       const dy = Math.round(Math.sin(rad) * p.dist);
-      const html = p.kind === 'cloud' ? makeSvgCloud(p.size, p.color) : makeSvgSparkle(p.size, p.color);
       spawnParticle(
-        html,
+        makeSvgSparkle(p.size, p.color),
         'sm-p-poof',
         {
           '--dx': `${dx}px`,
           '--dy': `${dy}px`,
           '--delay': `${p.delay}ms`,
         },
-        420 + p.delay,
+        380 + p.delay,
       );
     }
   };
@@ -322,126 +308,84 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
     }
   };
 
-  const startSemanticParticles = (motion: StickerMotion): void => {
+  const startScriptParticles = (script: StickerPerformanceScript): void => {
     clearParticleTimers();
     if (!particlesEl) return;
+    const kind = script.particles;
 
-    if (motion === 'poke') {
-      const emitRings = () => {
-        spawnParticle('', 'sm-p-ripple', { '--rx': '66px', '--ry': '-2px', '--delay': '0ms' }, 620);
-        spawnParticle('', 'sm-p-ripple sm-p-ripple-2', { '--rx': '66px', '--ry': '-2px', '--delay': '110ms' }, 720);
+    // 20 暗中观察: strictly minimal, zero distracting particles
+    if (kind === 'peek_glint') return;
+
+    if (kind === 'lightning_zaps' || kind === 'impact_stars' || kind === 'purple_sparks' || kind === 'cool_glint') {
+      const col = kind === 'purple_sparks' ? '#9B6BFF' : kind === 'cool_glint' ? '#FFFDF1' : '#FFCF45';
+      const emitZap = () => {
+        for (const [dx, dy, sz] of [
+          [-56, -44, 15],
+          [58, -38, 14],
+          [-48, 16, 12],
+        ] as Array<[number, number, number]>) {
+          spawnParticle(makeSvgSparkle(sz, col), 'sm-p-bounce-star', { '--dx': `${dx}px`, '--dy': `${dy}px` }, 520);
+        }
       };
-      for (const t of [160, 1060, 1960]) {
-        setParticleTimer(emitRings, t);
-      }
+      for (const t of [120, 1080, 2040]) setParticleTimer(emitZap, t);
       return;
     }
 
-    if (motion === 'burn') {
-      const slots = [
-        { t: 0, kind: 'steam', x: -30 },
-        { t: 180, kind: 'flame', x: 6 },
-        { t: 360, kind: 'steam', x: 32 },
-        { t: 740, kind: 'flame', x: -20 },
-        { t: 1120, kind: 'steam', x: 18 },
-        { t: 1520, kind: 'flame', x: -4 },
-        { t: 1920, kind: 'steam', x: 28 },
-        { t: 2320, kind: 'flame', x: -24 },
-      ];
-      for (const s of slots) {
+    if (kind === 'steam_puffs') {
+      // Strictly above head only (never under chin!)
+      for (const s of [
+        { t: 100, x: -24 },
+        { t: 700, x: 24 },
+        { t: 1400, x: -16 },
+        { t: 2100, x: 20 },
+      ]) {
         setParticleTimer(() => {
-          const html = s.kind === 'flame' ? makeSvgFlame(20) : makeSvgCloud(22, '#FFFDF1');
-          spawnParticle(
-            html,
-            'sm-p-rise-burn',
-            { '--ox': `${s.x}px`, '--oy': '-46%' },
-            960,
-          );
+          spawnParticle(makeSvgSparkle(13, '#FFCF45'), 'sm-p-rise-burn', { '--ox': `${s.x}px`, '--oy': '-92%' }, 840);
         }, s.t);
       }
       return;
     }
 
-    if (motion === 'cozy') {
+    if (kind === 'coffee_steam' || kind === 'food_hearts' || kind === 'gentle_petals') {
       const hearts = [
-        { t: 0, x: -72, y: -6, fill: '#FF9EB5', size: 18 },
-        { t: 240, x: 70, y: -14, fill: '#FFB5C6', size: 17 },
-        { t: 520, x: -64, y: -26, fill: '#FF8AA6', size: 16 },
-        { t: 1260, x: 68, y: -8, fill: '#FF9EB5', size: 18 },
-        { t: 1780, x: -70, y: -16, fill: '#FFB5C6', size: 17 },
-        { t: 2240, x: 64, y: -24, fill: '#FF8AA6', size: 16 },
+        { t: 80, x: -64, y: -12, fill: '#FF9EB5', size: 17 },
+        { t: 620, x: 64, y: -18, fill: '#FFCF45', size: 15 },
+        { t: 1440, x: -58, y: -22, fill: '#FF9EB5', size: 16 },
       ];
       for (const h of hearts) {
         setParticleTimer(() => {
-          spawnParticle(
-            makeSvgHeart(h.size, h.fill),
-            'sm-p-float-heart',
-            { '--ox': `${h.x}px`, '--oy': `${h.y}px` },
-            1180,
-          );
+          spawnParticle(makeSvgHeart(h.size, h.fill), 'sm-p-float-heart', { '--ox': `${h.x}px`, '--oy': `${h.y}px` }, 1120);
         }, h.t);
       }
       return;
     }
 
-    if (motion === 'bounce') {
-      const colors = ['#FFCF45', '#7CE3C4', '#FFB99E', '#FFCF45', '#FF9EB5'];
-      const emitConfetti = () => {
-        const angles = [-142, -110, -70, -38, -90];
-        angles.forEach((deg, idx) => {
-          const rad = (deg * Math.PI) / 180;
-          const dist = 42 + (idx % 3) * 12;
+    if (kind === 'confetti_stars' || kind === 'gold_sparkles' || kind === 'coin_sparkles' || kind === 'melon_crunch') {
+      const colors = kind === 'melon_crunch' ? ['#F25C54', '#FFCF45', '#58B970'] : ['#FFCF45', '#7CE3C4', '#FFB99E'];
+      const emit = () => {
+        colors.forEach((c, idx) => {
+          const rad = ((-135 + idx * 45) * Math.PI) / 180;
           spawnParticle(
-            makeSvgSparkle(12 + (idx % 2) * 2, colors[idx]),
+            makeSvgSparkle(13, c),
             'sm-p-bounce-star',
-            {
-              '--dx': `${Math.round(Math.cos(rad) * dist)}px`,
-              '--dy': `${Math.round(Math.sin(rad) * dist) - 10}px`,
-            },
-            560,
+            { '--dx': `${Math.round(Math.cos(rad) * 52)}px`, '--dy': `${Math.round(Math.sin(rad) * 52)}px` },
+            540,
           );
         });
       };
-      for (const t of [140, 1120, 2100]) {
-        setParticleTimer(emitConfetti, t);
-      }
+      for (const t of [140, 1120, 2100]) setParticleTimer(emit, t);
       return;
     }
 
-    if (motion === 'float') {
-      const bubbles = [
-        { t: 80, x: 36, y: -16, size: 17 },
-        { t: 680, x: -34, y: -24, size: 13 },
-        { t: 1460, x: 32, y: -18, size: 16 },
-        { t: 2140, x: -30, y: -20, size: 12 },
-      ];
-      for (const b of bubbles) {
+    if (kind === 'soul_wisp' || kind === 'water_droplets' || kind === 'rain_drops') {
+      for (const b of [
+        { t: 120, x: 38, y: -26, size: 15 },
+        { t: 920, x: -36, y: -30, size: 13 },
+        { t: 1780, x: 34, y: -22, size: 14 },
+      ]) {
         setParticleTimer(() => {
-          spawnParticle(
-            makeSvgBubble(b.size),
-            'sm-p-dream-bubble',
-            { '--ox': `${b.x}px`, '--oy': `${b.y}px` },
-            1350,
-          );
+          spawnParticle(makeSvgBubble(b.size), 'sm-p-dream-bubble', { '--ox': `${b.x}px`, '--oy': `${b.y}px` }, 1200);
         }, b.t);
-      }
-      return;
-    }
-
-    if (motion === 'shrug') {
-      const sighs = [
-        { t: 180, x: 42, y: -32, size: 22 },
-        { t: 1480, x: 44, y: -28, size: 19 },
-      ];
-      for (const s of sighs) {
-        setParticleTimer(() => {
-          spawnParticle(
-            makeSvgSighCloud(s.size),
-            'sm-p-sigh-cloud',
-            { '--ox': `${s.x}px`, '--oy': `${s.y}px` },
-            1150,
-          );
-        }, s.t);
       }
     }
   };
@@ -552,7 +496,9 @@ export function initStickerMorphStage(opts: StickerMorphStageOptions): StickerMo
         propLayerEl.classList.remove('sm-pop-in', 'sm-hot-swap');
         propLayerEl.classList.add(`sm-motion-${req.motion}`);
       }
-      startSemanticParticles(req.motion);
+      if (activeScript) {
+        startScriptParticles(activeScript);
+      }
     },
     onEnterRestore: () => {
       clearParticles();

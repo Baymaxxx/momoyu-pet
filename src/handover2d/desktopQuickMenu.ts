@@ -1,4 +1,5 @@
 import type { CatSkinConfig } from '../catSkins';
+import { renderLiveCatPortraitDataUrl } from '../social/liveCatAvatar';
 
 export interface QuickMenuCatItem {
   id: string;
@@ -77,11 +78,40 @@ const ICON_SOUND_OFF = `<svg class="dqm-ico" width="14" height="14" viewBox="0 0
 const ICON_PANEL = `<svg class="dqm-ico" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.2" y="2.6" width="11.6" height="10.8" rx="2.4"/><path d="M9.6 2.6v10.8"/></svg>`;
 const ICON_CHEVRON = `<svg class="dqm-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 2.6 7.8 6 4.2 9.4"/></svg>`;
 
-function renderMiniCatAvatarSvg(cat: QuickMenuCatItem): string {
-  const halfPatch = cat.secondaryColor
-    ? `<path d="M8 2a6 6 0 0 1 6 6 6 6 0 0 1-6 6V2Z" fill="${cat.secondaryColor}"/>`
-    : '';
-  return `<svg class="dqm-cat-avatar${cat.isDark ? ' is-dark-cat' : ''}" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="${cat.furColor}" stroke="#242537" stroke-width="1.2"/>${halfPatch}<path d="M4.2 5.2 3.8 2.4 6.2 4.1M11.8 5.2 12.2 2.4 9.8 4.1" fill="${cat.furColor}" stroke="#242537" stroke-width="1.1" stroke-linejoin="round"/><circle cx="5.9" cy="8.2" r="1.25" fill="${cat.eyeColor}"/><circle cx="10.1" cy="8.2" r="1.25" fill="${cat.eyeColor}"/></svg>`;
+const portraitCache = new Map<string, string>();
+
+function getCachedLiveCatPortraitUrl(catId: string): string | null {
+  if (portraitCache.has(catId)) return portraitCache.get(catId) ?? null;
+  try {
+    if (typeof document === 'undefined') return null;
+    const url = renderLiveCatPortraitDataUrl(catId, { sizePx: 48, framing: 'head' });
+    if (url && url.startsWith('data:image/')) {
+      portraitCache.set(catId, url);
+      return url;
+    }
+  } catch {
+    // fallback to distinctive breed SVG below
+  }
+  return null;
+}
+
+function renderMiniCatAvatarHtml(cat: QuickMenuCatItem): string {
+  const portraitUrl = getCachedLiveCatPortraitUrl(cat.id);
+  if (portraitUrl) {
+    return `<img class="dqm-cat-avatar${cat.isDark ? ' is-dark-cat' : ''}" src="${portraitUrl}" width="18" height="18" alt="" draggable="false" />`;
+  }
+  // High-distinction breed SVG fallback (Ragdoll mask, Calico tricolor, Tuxedo split)
+  let pattern = '';
+  if (cat.id === 'ragdoll') {
+    pattern = `<ellipse cx="8" cy="7.5" rx="5.2" ry="3.8" fill="#9A897D"/><path d="M5.5 12.2 8 8.2 10.5 12.2Z" fill="#FBF9F3"/>`;
+  } else if (cat.id === 'calico') {
+    pattern = `<path d="M8 2a6 6 0 0 0-6 6c0 1.4.5 2.7 1.3 3.7L8 8V2Z" fill="#F29C50"/><path d="M8 2a6 6 0 0 1 6 6c0 1.4-.5 2.7-1.3 3.7L8 8V2Z" fill="#2D2624"/>`;
+  } else if (cat.id === 'tuxedo') {
+    pattern = `<path d="M4.2 10.8a6 6 0 0 0 7.6 0L8 8.2Z" fill="#FFFDF8"/>`;
+  } else if (cat.secondaryColor) {
+    pattern = `<path d="M8 2a6 6 0 0 1 6 6 6 6 0 0 1-6 6V2Z" fill="${cat.secondaryColor}"/>`;
+  }
+  return `<svg class="dqm-cat-avatar${cat.isDark ? ' is-dark-cat' : ''}" width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="${cat.furColor}" stroke="#242537" stroke-width="1.2"/>${pattern}<path d="M4.2 5.2 3.8 2.4 6.2 4.1M11.8 5.2 12.2 2.4 9.8 4.1" fill="${cat.furColor}" stroke="#242537" stroke-width="1.1" stroke-linejoin="round"/><circle cx="5.9" cy="8.2" r="1.25" fill="${cat.eyeColor}"/><circle cx="10.1" cy="8.2" r="1.25" fill="${cat.eyeColor}"/></svg>`;
 }
 
 export function clampQuickMenuPosition(
@@ -206,9 +236,12 @@ export function createDesktopQuickMenu(): DesktopQuickMenuController {
     });
     el.appendChild(switchRow);
 
-    // Inline Accordion Drawer: cat-quick-grid (2-col grid, strictly zero horizontal flyout)
+    // Inline Accordion Drawer: recessed container + 2-col grid + bottom scroll fade
+    const drawerWrap = document.createElement('div');
+    drawerWrap.className = `cat-quick-grid-wrap${expanded ? '' : ' hidden'}`;
+
     const drawer = document.createElement('div');
-    drawer.className = `cat-quick-grid${expanded ? '' : ' hidden'}`;
+    drawer.className = 'cat-quick-grid';
     drawer.setAttribute('role', 'group');
     drawer.setAttribute('aria-label', '选择要切换的猫');
     for (const cat of cats) {
@@ -218,7 +251,7 @@ export function createDesktopQuickMenu(): DesktopQuickMenuController {
       pill.className = `dqm-cat-pill${isCurrent ? ' is-active' : ''}`;
       pill.dataset.catId = cat.id;
       pill.title = cat.name;
-      pill.innerHTML = `${renderMiniCatAvatarSvg(cat)}<span class="dqm-cat-name"></span>${isCurrent ? '<span class="dqm-active-dot" aria-hidden="true"></span>' : ''}`;
+      pill.innerHTML = `${renderMiniCatAvatarHtml(cat)}<span class="dqm-cat-name"></span>${isCurrent ? '<span class="dqm-active-dot" aria-hidden="true"></span>' : ''}`;
       const nameSpan = pill.querySelector('.dqm-cat-name');
       if (nameSpan) nameSpan.textContent = cat.name;
       pill.addEventListener('click', (ev) => {
@@ -233,7 +266,11 @@ export function createDesktopQuickMenu(): DesktopQuickMenuController {
       });
       drawer.appendChild(pill);
     }
-    el.appendChild(drawer);
+    const fadeMask = document.createElement('div');
+    fadeMask.className = 'cat-quick-grid-fade';
+    fadeMask.setAttribute('aria-hidden', 'true');
+    drawerWrap.append(drawer, fadeMask);
+    el.appendChild(drawerWrap);
 
     // Item 2: 重演换班动画
     const replayRow = document.createElement('button');
@@ -295,13 +332,13 @@ export function createDesktopQuickMenu(): DesktopQuickMenuController {
     expanded = Boolean(nextExpanded);
     if (!openState || !menuEl) return;
     const btn = menuEl.querySelector<HTMLButtonElement>('.dqm-accordion-btn');
-    const drawer = menuEl.querySelector<HTMLDivElement>('.cat-quick-grid');
+    const drawerWrap = menuEl.querySelector<HTMLDivElement>('.cat-quick-grid-wrap');
     if (btn) {
       btn.classList.toggle('is-expanded', expanded);
       btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
     }
-    if (drawer) {
-      drawer.classList.toggle('hidden', !expanded);
+    if (drawerWrap) {
+      drawerWrap.classList.toggle('hidden', !expanded);
     }
     // Re-clamp immediately after accordion expand/collapse!
     reposition();

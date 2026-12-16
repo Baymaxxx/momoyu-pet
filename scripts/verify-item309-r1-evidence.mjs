@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const distDir = path.join(repoRoot, 'dist');
-const outDir = '/tmp/momoyu-hot9-r1-evidence';
+const outDir = process.env.EVIDENCE_DIR || '/tmp/momoyu-hot9-r2-evidence';
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -158,10 +158,15 @@ try {
   await page.waitForTimeout(180);
 
   // ============================================================================
-  // S1 ~ S4 + S7: 2D Handover Duel (Black + crown vs Ragdoll + straw hat)
+  // S1 ~ S4 + S7: 2D Handover Duel (Ragdoll+straw-hat+red-bowtie vs Black+crown+friday-shades+winter-scarf)
   // ============================================================================
-  const fromAcc = { headTop: 'straw_hat', face: null, neck: 'red_collar' };
-  const toAcc = { headTop: 'gold_crown', face: 'cool_sunglasses', neck: 'bell_collar' };
+  const fromAcc = { headTop: 'straw-hat', face: null, neck: 'red-bowtie' };
+  const toAcc = { headTop: 'gold-crown', face: 'friday-shades', neck: 'winter-scarf' };
+
+  // Ensure wardrobe accessory renderer is loaded before duel snapshots
+  await page.evaluate(async () => {
+    await window.__momoyuItem309.setAccessories({ headTop: 'straw-hat', face: null, neck: 'red-bowtie' });
+  });
 
   const captureDuelFrame = async (tSec, filename) => {
     await page.evaluate(
@@ -220,14 +225,15 @@ try {
   // S6 + RL2 + RL7 + RL9: Live-Cat Sticker Performances (420x440 + 252x264)
   // ============================================================================
   const s6Specs = [
-    { id: '01', cat: 'black', acc: { headTop: 'gold_crown', face: null }, theme: 'seaside', file: 'S6-sticker-01.png' },
-    { id: '05', cat: 'black', acc: { headTop: null, face: 'cool_sunglasses' }, theme: 'seaside', file: 'S6-sticker-05.png' },
-    { id: '08', cat: 'ragdoll', acc: { headTop: 'straw_hat', face: null }, theme: 'seaside', file: 'S6-sticker-08.png' },
+    { id: '01', cat: 'black', acc: { headTop: 'beret', face: null }, theme: 'seaside', file: 'S6-sticker-01.png' },
+    { id: '05', cat: 'black', acc: { headTop: null, face: null }, theme: 'seaside', file: 'S6-sticker-05-bare.png' },
+    { id: '05', cat: 'black', acc: { headTop: null, face: 'friday-shades' }, theme: 'seaside', file: 'S6-sticker-05-equipped.png' },
+    { id: '08', cat: 'ragdoll', acc: { headTop: 'straw-hat', face: null }, theme: 'seaside', file: 'S6-sticker-08.png' },
     { id: '09', cat: 'calico', acc: { headTop: null, face: null }, theme: 'seaside', file: 'S6-sticker-09.png' },
-    { id: '10', cat: 'ragdoll', acc: { headTop: 'gold_crown', face: null }, theme: 'seaside', file: 'S6-sticker-10.png' },
+    { id: '10', cat: 'ragdoll', acc: { headTop: 'straw-hat', face: null }, theme: 'seaside', file: 'S6-sticker-10.png' },
     { id: '17', cat: 'calico', acc: { headTop: null, face: null }, theme: 'seaside', file: 'S6-sticker-17.png' },
     { id: '20', cat: 'black', acc: { headTop: null, face: null }, theme: 'seaside', file: 'S6-sticker-20.png' },
-    { id: '12', cat: 'black', acc: { headTop: null, face: null }, theme: 'dark', file: 'S6-sticker-dark-bubble.png', role: 'guest', sender: '花卷' },
+    { id: '12', cat: 'black', acc: { headTop: null, face: null }, theme: 'dark', file: 'S6-sticker-12-dark.png', role: 'guest', sender: '花卷' },
   ];
 
   let allHostVisible = true;
@@ -291,9 +297,10 @@ try {
     }
 
     if (spec.id === '05') {
-      const ok05 = inspect.propSvgLabel === '别cue我红叉';
+      const expected = spec.acc.face ? '别cue我红叉' : '墨镜与红叉';
+      const ok05 = inspect.propSvgLabel === expected;
       if (!ok05) conflictOk = false;
-      conflictDetail.push(`05=${inspect.propSvgLabel}`);
+      conflictDetail.push(`${spec.file}=${inspect.propSvgLabel}`);
     }
     if (spec.id === '01' || spec.id === '10') {
       const okLift = inspect.headLift === '-14px';
@@ -466,8 +473,9 @@ try {
     ``,
   ].join('\n');
 
-  fs.writeFileSync(path.join(outDir, 'r1-selfcheck-report.md'), report, 'utf8');
-  console.log(`\nReport written to ${path.join(outDir, 'r1-selfcheck-report.md')}`);
+  const reportName = 'r2-selfcheck-report.md';
+  fs.writeFileSync(path.join(outDir, reportName), report, 'utf8');
+  console.log(`\nReport written to ${path.join(outDir, reportName)}`);
   assert.ok(allPass, 'Some red-line checks failed — see report above');
 } finally {
   await browser.close();

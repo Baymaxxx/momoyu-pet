@@ -100,14 +100,15 @@ export function renderStickerPropSvg(
           '别cue我红叉',
         );
       } else {
+        anchor = 'head';
         svgHtml = wrapSvg(
-          '0 0 80 64',
-          `<rect x="8" y="10" width="26" height="19" rx="6" fill="#242537" stroke="${INK}" stroke-width="2.4"/>` +
-            `<rect x="46" y="10" width="26" height="19" rx="6" fill="#242537" stroke="${INK}" stroke-width="2.4"/>` +
-            `<path d="M34 18h12" stroke="${INK}" stroke-width="3.2"/>` +
-            `<path d="M14 15l8 8M52 15l8 8" stroke="#FFFFFF" stroke-width="2.6" opacity="0.78"/>` +
-            `<path d="M27 39l26 18M53 39L27 57" stroke="${INK}" stroke-width="7.4"/>` +
-            `<path d="M27 39l26 18M53 39L27 57" stroke="#F25C54" stroke-width="3.8"/>`,
+          '0 0 96 86',
+          `<rect x="6" y="6" width="34" height="24" rx="7" fill="#1E2130" stroke="${INK}" stroke-width="2.6"/>` +
+            `<rect x="56" y="6" width="34" height="24" rx="7" fill="#1E2130" stroke="${INK}" stroke-width="2.6"/>` +
+            `<path d="M40 16h16" stroke="${INK}" stroke-width="3.4"/>` +
+            `<path d="M14 12l10 10M64 12l10 10" stroke="#FFFFFF" stroke-width="2.8" opacity="0.82"/>` +
+            `<path d="M32 50l32 28M64 50L32 78" stroke="${INK}" stroke-width="9.2"/>` +
+            `<path d="M32 50l32 28M64 50L32 78" stroke="#F25C54" stroke-width="5.0"/>`,
           '墨镜与红叉',
         );
       }
@@ -304,14 +305,11 @@ export function renderStickerPropSvg(
       break;
 
     case 'peek_keyboard_edge':
-      // 20 暗中观察: two tiny cat paws gripping keyboard edge + dotted sightline
+      // 20 暗中观察: real gripping paws are rendered directly on keyboard in catEngine; keep minimal stealth sightline
       svgHtml = wrapSvg(
-        '0 0 80 64',
-        `<ellipse cx="22" cy="42" rx="11" ry="9" fill="#FFFDF1" stroke="${INK}" stroke-width="2.4"/>` +
-          `<ellipse cx="58" cy="42" rx="11" ry="9" fill="#FFFDF1" stroke="${INK}" stroke-width="2.4"/>` +
-          `<path d="M18 44v5M26 44v5M54 44v5M62 44v5" stroke="${INK}" stroke-width="2"/>` +
-          `<path d="M28 22h24" stroke="${INK}" stroke-width="2.4" stroke-dasharray="4 5"/>`,
-        '暗中观察小爪',
+        '0 0 80 32',
+        `<path d="M10 16h18M52 16h18" stroke="${INK}" stroke-width="2.2" stroke-dasharray="4 5" opacity="0.55"/>`,
+        '暗中观察视线',
       );
       break;
 

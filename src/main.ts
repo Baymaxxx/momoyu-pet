@@ -1781,7 +1781,11 @@ function attachEngine2DAfterRender(target: KuroCatEngine): void {
     return drawCustomFishingArm2D(ctx, target, parts2d, activeCat, side, sx, sy, px, py, squash);
   };
   target.onAfterRender = () => {
-    if (!target.isFishing2DSceneActive()) {
+    if (
+      !target.isFishing2DSceneActive() &&
+      !target.isHandoverDuelActive() &&
+      !target.getStickerPerformance()
+    ) {
       const ctx = canvas.getContext('2d');
       if (ctx) {
         renderWardrobe2DPass(ctx, target, {
@@ -5658,6 +5662,8 @@ async function bootstrap(): Promise<void> {
             ...acc,
           };
           appliedCatAccessories = { ...wardrobeState.activeAccessories };
+          const wantsCrown = Boolean(acc.headTop && acc.headTop.includes('crown'));
+          engine?.setCrownVisible(wantsCrown);
           if (engine) syncEngine2DState();
         },
         startDuelAt: (

@@ -139,9 +139,15 @@ export function sampleHandoverDuelFrame(rawElapsedSec: number): HandoverDuelFram
 
   if (phase === 'enter') {
     const p = clamp01(elapsedSec / HANDOVER_DUEL_TIMING.enterEndSec);
-    const e = easeOutCubic(p);
-    // Resident stays seated front until 0.32s, alertly turns left at 0.32s, shifts side-profile 0.48-0.85s
-    const residentSideT = clamp01((elapsedSec - 0.48) / (0.85 - 0.48));
+    // P0-1 #2: 0.00-0.58s incoming walks to x=-0.68 (outside keyboard left edge, >=22px clear of seated resident)
+    // 0.58-0.85s incoming lunges from -0.68 -> -0.35 while resident rises & shifts 0.0 -> +0.38 to meet at 0.85s
+    const walkT = clamp01(elapsedSec / 0.58);
+    const lungeT = clamp01((elapsedSec - 0.58) / (0.85 - 0.58));
+    const incomingX =
+      elapsedSec <= 0.58
+        ? lerp(-1.24, -0.68, easeOutCubic(walkT))
+        : lerp(-0.68, -0.35, easeInOutCubic(lungeT));
+    const residentSideT = clamp01((elapsedSec - 0.55) / (0.85 - 0.55));
     return {
       elapsedSec,
       phase,
@@ -150,32 +156,32 @@ export function sampleHandoverDuelFrame(rawElapsedSec: number): HandoverDuelFram
       cameraScale,
       cameraOffsetY: 0,
       incoming: {
-        x: lerp(-1.25, -0.44, e),
+        x: incomingX,
         y: Math.abs(Math.sin(elapsedSec * Math.PI * 4.8)) * -0.025,
         facing: 'right',
-        bodyArch: lerp(0.1, 0.52, p),
+        bodyArch: lerp(0.1, 0.58, p),
         puffScale: lerp(1.0, 1.06, p),
-        earFlat: lerp(0.05, 0.55, p),
+        earFlat: lerp(0.05, 0.58, p),
         earDroop: 0,
-        tailLift: lerp(0.45, 0.88, p),
+        tailLift: lerp(0.55, 0.9, p),
         walkCycle: elapsedSec * Math.PI * 9.6,
         headTilt: 0.04,
-        fierceEye: lerp(0.2, 0.75, p),
+        fierceEye: lerp(0.25, 0.8, p),
         shockEye: 0,
         opacity: clamp01(elapsedSec / 0.18),
       },
       resident: {
-        x: lerp(0.0, 0.44, easeInOutCubic(residentSideT)),
+        x: lerp(0.0, 0.38, easeInOutCubic(residentSideT)),
         y: Math.sin(residentSideT * Math.PI) * -0.02,
-        facing: elapsedSec < 0.46 ? 'front' : 'left',
-        bodyArch: lerp(0.0, 0.48, residentSideT),
+        facing: elapsedSec < 0.58 ? 'front' : 'left',
+        bodyArch: lerp(0.0, 0.54, residentSideT),
         puffScale: lerp(1.0, 1.05, residentSideT),
-        earFlat: lerp(0.0, 0.52, residentSideT),
+        earFlat: lerp(0.0, 0.56, residentSideT),
         earDroop: 0,
-        tailLift: lerp(0.25, 0.85, residentSideT),
+        tailLift: lerp(0.35, 0.88, residentSideT),
         walkCycle: residentSideT * Math.PI * 4,
-        headTilt: elapsedSec >= 0.32 ? -0.1 : 0,
-        fierceEye: lerp(0.0, 0.7, residentSideT),
+        headTilt: elapsedSec >= 0.3 ? -0.1 : 0,
+        fierceEye: lerp(0.0, 0.78, residentSideT),
         shockEye: 0,
         opacity: 1,
       },
