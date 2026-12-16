@@ -28,6 +28,7 @@
 - **好友默认节点**：`https://www.dianmm.site/black-cat`（邀请落地页 `https://lingjidan.cn/invite/`），可通过环境变量 `MOMOYU_SOCIAL_URL` 或数据目录 `social-config.json` 指向自托管节点。
 - **数据与端口去耦**：默认数据目录为 `momoyu-pet`（支持 `MOMOYU_PROFILE_DIR` 覆盖做双实例隔离测试）；保留端口改为 `27520`/`27521`，避免与原版 KuroCat 冲突。
 - **包管理红线**：仓库根目录 `.npmrc` 锁定公网源 `https://registry.npmjs.org/`，严禁引入公司内网 npm 源或内部凭据。
+- **macOS 单一公证包发版铁律**：官网三源与 GitHub Release 的 macOS DMG 必须为**同一份经 Xcode Cloud 公证的 Universal 包（逐字节同 SHA-256、Bundle ID `site.dianmm.momoyu`、Team `4M83399R23`）**，杜绝官网版与开源版签名不一致引发 macOS TCC「输入监控幽灵开关」。发版一律先走 CI Draft（`.github/workflows/release.yml` 已设 `draft: true`）→ 本地公证盖章 → `node scripts/sync-notarized-macos-release.mjs --tag vX.Y.Z --dmg <公证DMG> --publish` 覆盖同步并公开 → 官网三源 + GitHub Release 四源一致校验。
 
 ## 常用开发与验收命令
 

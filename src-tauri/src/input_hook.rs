@@ -4800,6 +4800,80 @@ fn run_windows_raw_mouse_and_lifecycle_loop() {
     }
 }
 
+/// Canonical macOS bundle identifier fallback for Momoyu.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) const MACOS_BUNDLE_ID: &str = "site.dianmm.momoyu";
+
+/// Extracts `<key>CFBundleIdentifier</key><string>...</string>` from an XML `Info.plist`.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn parse_bundle_id_from_info_plist(plist_xml: &str) -> Option<String> {
+    let key_tag = "<key>CFBundleIdentifier</key>";
+    let idx = plist_xml.find(key_tag)?;
+    let after_key = &plist_xml[idx + key_tag.len()..];
+    let str_open = after_key.find("<string>")?;
+    let after_open = &after_key[str_open + "<string>".len()..];
+    let str_close = after_open.find("</string>")?;
+    let id = after_open[..str_close].trim();
+    if id.is_empty() {
+        None
+    } else {
+        Some(id.to_string())
+    }
+}
+
+/// Reads `CFBundleIdentifier` from `<app_bundle>/Contents/Info.plist`, handling both XML
+/// plists (cross-platform) and binary plists on macOS via `PlistBuddy`.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn read_macos_bundle_id_from_app(app_bundle: &std::path::Path) -> Option<String> {
+    let plist_path = app_bundle.join("Contents").join("Info.plist");
+    if let Ok(content) = std::fs::read_to_string(&plist_path) {
+        if let Some(id) = parse_bundle_id_from_info_plist(&content) {
+            return Some(id);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if plist_path.is_file() {
+            if let Ok(out) = std::process::Command::new("/usr/libexec/PlistBuddy")
+                .args(["-c", "Print :CFBundleIdentifier"])
+                .arg(&plist_path)
+                .output()
+            {
+                if out.status.success() {
+                    let id = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                    if !id.is_empty() {
+                        return Some(id);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Classifies the current macOS process signing mode for frontend permission guidance.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn classify_macos_signing_mode(
+    is_app_bundle: bool,
+    signing_identity: Option<&str>,
+) -> &'static str {
+    if !is_app_bundle {
+        return "dev_binary";
+    }
+    let Some(sig) = signing_identity.map(str::trim).filter(|s| !s.is_empty()) else {
+        return "unknown";
+    };
+    if sig.starts_with("dr:") {
+        "developer_id"
+    } else if sig.starts_with("cert:") {
+        "cert"
+    } else if sig.starts_with("cdhash:") {
+        "adhoc"
+    } else {
+        "unknown"
+    }
+}
+
 /// Parses `codesign -d -r- <app>` output into a canonical macOS TCC signing identity fingerprint:
 /// - Ad-hoc builds: `cdhash:<sorted-hashes>` (changes on every build)
 /// - Stable self-signed leaf certificate builds (`scripts/macos-codesign.sh`): `cert:<sha1>`
@@ -4878,12 +4952,13 @@ pub(crate) fn parse_macos_signing_identity(codesign_output: &str) -> Option<Stri
 }
 
 /// Decides whether startup should run `tccutil reset` once to purge broken macOS "ghost toggles"
-/// left behind after a code-signing identity change (ad-hoc rebuild OR ad-hoc -> certificate migration).
+/// left behind after a code-signing identity change (e.g. official Developer ID <-> open-source ad-hoc,
+/// including when uninstall cleaners wiped `~/Library/Application Support/momoyu-pet/`).
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn should_auto_reset_stale_macos_tcc(
     current_sig: Option<&str>,
     prev_recorded_sig: Option<&str>,
-    has_existing_settings: bool,
+    _has_existing_settings: bool,
     ax_trusted: bool,
     listen_trusted: bool,
 ) -> bool {
@@ -4897,10 +4972,10 @@ pub(crate) fn should_auto_reset_stale_macos_tcc(
     match prev_recorded_sig.map(str::trim).filter(|s| !s.is_empty()) {
         // Already checked/reset once for this exact signing identity — never loop!
         Some(prev) if prev == curr => false,
-        // Upgraded across different signing identities (e.g. ad-hoc -> fixed cert) -> stale ghost entry!
-        Some(_) => true,
-        // Upgraded from an older version (<= v5.1.0 / v5.1.3 cert without marker) that already saved settings.json
-        None => has_existing_settings,
+        // Signing identity changed OR first time seeing this signing identity on this machine
+        // (including after uninstall tools wiped settings.json & marker) -> purge untrusted ghost entries once.
+        // On a brand-new machine with no TCC row, `tccutil reset` is a harmless no-op.
+        Some(_) | None => true,
     }
 }
 
@@ -5038,11 +5113,12 @@ pub(crate) fn resolve_macos_scroll_delta(
 #[cfg(target_os = "macos")]
 pub mod macos_hook {
     use super::{
-        classify_hid_manager_open_result, hid_open_retry_backoff_secs, hid_usage_to_vk,
-        is_macos_hid_keyboard_disabled_env, parse_macos_secure_input_pid,
-        parse_macos_signing_identity, resolve_macos_scroll_delta,
+        classify_hid_manager_open_result, classify_macos_signing_mode,
+        hid_open_retry_backoff_secs, hid_usage_to_vk, is_macos_hid_keyboard_disabled_env,
+        parse_macos_secure_input_pid, parse_macos_signing_identity,
+        read_macos_bundle_id_from_app, resolve_macos_scroll_delta,
         stale_macos_tcc_services_to_reset, HidManagerOpenDisposition, KeySource, RawHookMsg,
-        HOOK_TX, KEY_EVENTS_RECEIVED,
+        HOOK_TX, KEY_EVENTS_RECEIVED, MACOS_BUNDLE_ID,
     };
     use crate::mac_keycodes::{keyboard_action_vk, macos_keycode_to_vk, modifier_down};
     use crate::mac_modifier_mapping::{is_remappable_modifier, ModifierPresses};
@@ -5490,6 +5566,8 @@ pub mod macos_hook {
         pub hid_key_events: u64,
         pub appkit_key_events: u64,
         pub key_events_received: u64,
+        pub is_app_bundle: bool,
+        pub signing_mode: String,
     }
 
     fn wall_clock_ms() -> u64 {
@@ -5517,7 +5595,22 @@ pub mod macos_hook {
         })
     }
 
+    fn cached_macos_signing_context() -> (bool, &'static str) {
+        static CACHED: std::sync::OnceLock<(bool, &'static str)> = std::sync::OnceLock::new();
+        *CACHED.get_or_init(|| {
+            let is_app_bundle = current_macos_app_bundle().is_some();
+            let sig = if is_app_bundle {
+                read_current_signing_identity()
+            } else {
+                None
+            };
+            let mode = classify_macos_signing_mode(is_app_bundle, sig.as_deref());
+            (is_app_bundle, mode)
+        })
+    }
+
     pub fn get_macos_input_status() -> MacInputStatus {
+        let (is_app_bundle, signing_mode) = cached_macos_signing_context();
         MacInputStatus {
             accessibility: unsafe { AXIsProcessTrusted() },
             input_monitoring: unsafe { CGPreflightListenEventAccess() },
@@ -5531,6 +5624,8 @@ pub mod macos_hook {
             hid_key_events: HID_KEY_EVENTS.load(Ordering::Relaxed),
             appkit_key_events: APPKIT_KEY_EVENTS.load(Ordering::Relaxed),
             key_events_received: KEY_EVENTS_RECEIVED.load(Ordering::Relaxed),
+            is_app_bundle,
+            signing_mode: signing_mode.to_string(),
         }
     }
 
@@ -5649,8 +5744,6 @@ pub mod macos_hook {
         })
     }
 
-    const MACOS_BUNDLE_ID: &str = "site.dianmm.momoyu";
-
     fn current_macos_app_bundle() -> Option<std::path::PathBuf> {
         let exe = std::env::current_exe().ok()?;
         let mut cur = exe.as_path();
@@ -5661,6 +5754,12 @@ pub mod macos_hook {
             cur = parent;
         }
         None
+    }
+
+    pub fn resolve_current_macos_bundle_id() -> String {
+        current_macos_app_bundle()
+            .and_then(|bundle| read_macos_bundle_id_from_app(&bundle))
+            .unwrap_or_else(|| MACOS_BUNDLE_ID.to_string())
     }
 
     fn read_current_signing_identity() -> Option<String> {
@@ -5681,9 +5780,10 @@ pub mod macos_hook {
         if services.is_empty() {
             return;
         }
+        let bundle_id = resolve_current_macos_bundle_id();
         for service in services {
             let _ = std::process::Command::new("/usr/bin/tccutil")
-                .args(["reset", service, MACOS_BUNDLE_ID])
+                .args(["reset", service, &bundle_id])
                 .status();
         }
         std::thread::sleep(Duration::from_millis(200));
@@ -5728,12 +5828,13 @@ pub mod macos_hook {
         }
     }
 
-    /// Manual 1-click tray escape hatch: purges stale TCC entries and triggers fresh OS prompts.
+    /// Manual 1-click escape hatch: purges stale TCC entries, triggers fresh OS prompts,
+    /// and opens the Input Monitoring privacy pane directly.
     pub fn reset_and_request_macos_permissions() {
         std::thread::spawn(|| {
             run_tccutil_reset_all();
             request_permissions_once();
-            open_macos_privacy_pane("accessibility");
+            open_macos_privacy_pane("input_monitoring");
             request_reconnect();
         });
     }
@@ -9328,31 +9429,117 @@ mod tests {
         let adhoc_old = "cdhash:1111111111111111";
         let adhoc_new = "cdhash:2222222222222222";
         let fixed_cert = "cert:fca9bb6eaaea21c57d42d91e14540d7f576682a3";
+        let dev_id = "dr:identifier \"site.dianmm.momoyu\" and anchor apple generic and certificate leaf[subject.OU] = \"4M83399R23\"";
 
         // Unknown / unsigned -> NEVER reset
         assert!(stale_macos_tcc_services_to_reset(None, Some(adhoc_old), true, false, false).is_empty());
-        // Both permissions already working -> NEVER reset
+        assert!(stale_macos_tcc_services_to_reset(Some("   "), None, false, false, false).is_empty());
+        // Both permissions already working -> NEVER reset (even across signing identity switch)
         assert!(stale_macos_tcc_services_to_reset(Some(fixed_cert), Some(adhoc_old), true, true, true).is_empty());
-        // Same cert upgrade (e.g. v5.1.4 -> v5.2.0) -> NEVER reset even if user declined
+        assert!(stale_macos_tcc_services_to_reset(Some(adhoc_new), None, false, true, true).is_empty());
+        // Same sig on subsequent launch -> NEVER loop-reset even if user declined
         assert!(stale_macos_tcc_services_to_reset(Some(fixed_cert), Some(fixed_cert), true, false, false).is_empty());
+        assert!(stale_macos_tcc_services_to_reset(Some(dev_id), Some(dev_id), false, false, false).is_empty());
+        assert!(stale_macos_tcc_services_to_reset(Some(adhoc_new), Some(adhoc_new), false, false, false).is_empty());
+        // Developer ID <-> ad-hoc switch (with marker) -> resets untrusted services once
+        assert_eq!(
+            stale_macos_tcc_services_to_reset(Some(adhoc_new), Some(dev_id), true, false, false),
+            vec!["Accessibility", "ListenEvent"]
+        );
+        assert_eq!(
+            stale_macos_tcc_services_to_reset(Some(dev_id), Some(adhoc_old), true, false, false),
+            vec!["Accessibility", "ListenEvent"]
+        );
         // Ad-hoc -> fixed cert migration with both ghost-toggled -> resets BOTH once
         assert_eq!(
             stale_macos_tcc_services_to_reset(Some(fixed_cert), Some(adhoc_old), true, false, false),
             vec!["Accessibility", "ListenEvent"]
         );
-        // Partial working grant (e.g. v5.1.3 user already re-granted Accessibility, not ListenEvent)
-        // -> resets ONLY ListenEvent and NEVER wipes working Accessibility!
+        // Partial working grant -> resets ONLY untrusted service and NEVER wipes working grant
         assert_eq!(
             stale_macos_tcc_services_to_reset(Some(fixed_cert), None, true, true, false),
             vec!["ListenEvent"]
         );
-        // Ad-hoc rebuild with only ListenEvent working -> resets ONLY Accessibility
         assert_eq!(
             stale_macos_tcc_services_to_reset(Some(adhoc_new), Some(adhoc_old), true, false, true),
             vec!["Accessibility"]
         );
-        // Brand-new fresh install (no settings.json, no marker) -> no stale entries to reset
-        assert!(stale_macos_tcc_services_to_reset(Some(fixed_cert), None, false, false, false).is_empty());
+        // Uninstall cleaner wiped app_data_dir (prev_sig=None, has_existing_settings=false):
+        // must still purge untrusted ghost toggles once (harmless no-op on brand-new machine).
+        assert_eq!(
+            stale_macos_tcc_services_to_reset(Some(adhoc_new), None, false, false, false),
+            vec!["Accessibility", "ListenEvent"]
+        );
+        assert_eq!(
+            stale_macos_tcc_services_to_reset(Some(adhoc_new), None, false, true, false),
+            vec!["ListenEvent"]
+        );
+        assert_eq!(
+            stale_macos_tcc_services_to_reset(Some(dev_id), None, false, false, true),
+            vec!["Accessibility"]
+        );
+    }
+
+    #[test]
+    fn parses_bundle_id_from_info_plist_and_reads_temp_bundle() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Momoyu</string>
+    <key>CFBundleIdentifier</key>
+    <string>site.dianmm.momoyu</string>
+</dict>
+</plist>"#;
+        assert_eq!(
+            parse_bundle_id_from_info_plist(xml).as_deref(),
+            Some("site.dianmm.momoyu")
+        );
+        assert_eq!(parse_bundle_id_from_info_plist("<plist><dict></dict></plist>"), None);
+        assert_eq!(
+            parse_bundle_id_from_info_plist("<key>CFBundleIdentifier</key><string>   </string>"),
+            None
+        );
+
+        let tmp = std::env::temp_dir().join(format!(
+            "momoyu-plist-test-{}.app",
+            std::process::id()
+        ));
+        let contents = tmp.join("Contents");
+        let _ = std::fs::create_dir_all(&contents);
+        let _ = std::fs::write(contents.join("Info.plist"), xml);
+        assert_eq!(
+            read_macos_bundle_id_from_app(&tmp).as_deref(),
+            Some("site.dianmm.momoyu")
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn classifies_macos_signing_modes_accurately() {
+        assert_eq!(classify_macos_signing_mode(false, None), "dev_binary");
+        assert_eq!(
+            classify_macos_signing_mode(false, Some("cdhash:1234567890abcdef")),
+            "dev_binary"
+        );
+        assert_eq!(
+            classify_macos_signing_mode(
+                true,
+                Some("dr:identifier \"site.dianmm.momoyu\" and anchor apple generic")
+            ),
+            "developer_id"
+        );
+        assert_eq!(
+            classify_macos_signing_mode(true, Some("cert:fca9bb6eaaea21c57d42d91e14540d7f576682a3")),
+            "cert"
+        );
+        assert_eq!(
+            classify_macos_signing_mode(true, Some("cdhash:263fe7dab4d157a259f8eded6c69135e7c1658ac")),
+            "adhoc"
+        );
+        assert_eq!(classify_macos_signing_mode(true, None), "unknown");
+        assert_eq!(classify_macos_signing_mode(true, Some("   ")), "unknown");
     }
 
     #[test]

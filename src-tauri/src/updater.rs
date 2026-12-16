@@ -2504,30 +2504,14 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     let dst_str = app_bundle.to_string_lossy().replace('\'', "'\\''");
     let src_str = new_app.to_string_lossy().replace('\'', "'\\''");
     let tmp_str = temp_dir.to_string_lossy().replace('\'', "'\\''");
-    let swap_sh = format!(
-        "for i in $(seq 1 40); do kill -0 {pid} 2>/dev/null || break; sleep 0.2; done; \
-         sleep 0.25; \
-         rm -rf '{dst}.bak'; \
-         if [ -d '{dst}' ]; then mv '{dst}' '{dst}.bak'; fi; \
-         if mv '{src}' '{dst}'; then \
-           rm -rf '{dst}.bak' '{tmp}'; \
-           /usr/bin/xattr -dr com.apple.quarantine '{dst}' 2>/dev/null || true; \
-           REQ=$(/usr/bin/codesign -d -r- '{dst}' 2>&1 || true); \
-           if printf '%s' \"$REQ\" | /usr/bin/grep -q 'cdhash' && ! printf '%s' \"$REQ\" | /usr/bin/grep -q 'anchor apple'; then \
-             /usr/bin/tccutil reset Accessibility com.kurocat.pet >/dev/null 2>&1 || true; \
-             /usr/bin/tccutil reset ListenEvent com.kurocat.pet >/dev/null 2>&1 || true; \
-             sleep 0.2; \
-           fi; \
-           /usr/bin/open -n '{dst}' --args --wait-pid {pid}; \
-         else \
-           if [ -d '{dst}.bak' ]; then mv '{dst}.bak' '{dst}'; fi; \
-           /usr/bin/open '{url}'; \
-         fi",
-        pid = pid,
-        dst = dst_str,
-        src = src_str,
-        tmp = tmp_str,
-        url = info.release_url.replace('\'', "'\\''"),
+    let url_str = info.release_url.replace('\'', "'\\''");
+    let swap_sh = build_macos_swap_shell_script(
+        pid,
+        &dst_str,
+        &src_str,
+        &tmp_str,
+        &url_str,
+        crate::input_hook::MACOS_BUNDLE_ID,
     );
 
     Command::new("/bin/sh")
@@ -2547,6 +2531,46 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     });
 
     Ok(())
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn build_macos_swap_shell_script(
+    pid: u32,
+    dst: &str,
+    src: &str,
+    tmp: &str,
+    url: &str,
+    fallback_bundle_id: &str,
+) -> String {
+    let fallback_escaped = fallback_bundle_id.replace('\'', "'\\''");
+    format!(
+        "for i in $(seq 1 40); do kill -0 {pid} 2>/dev/null || break; sleep 0.2; done; \
+         sleep 0.25; \
+         rm -rf '{dst}.bak'; \
+         if [ -d '{dst}' ]; then mv '{dst}' '{dst}.bak'; fi; \
+         if mv '{src}' '{dst}'; then \
+           rm -rf '{dst}.bak' '{tmp}'; \
+           /usr/bin/xattr -dr com.apple.quarantine '{dst}' 2>/dev/null || true; \
+           REQ=$(/usr/bin/codesign -d -r- '{dst}' 2>&1 || true); \
+           if printf '%s' \"$REQ\" | /usr/bin/grep -q 'cdhash' && ! printf '%s' \"$REQ\" | /usr/bin/grep -q 'anchor apple'; then \
+             BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' '{dst}/Contents/Info.plist' 2>/dev/null || true); \
+             if [ -z \"$BUNDLE_ID\" ]; then BUNDLE_ID='{fallback_bundle_id}'; fi; \
+             /usr/bin/tccutil reset Accessibility \"$BUNDLE_ID\" >/dev/null 2>&1 || true; \
+             /usr/bin/tccutil reset ListenEvent \"$BUNDLE_ID\" >/dev/null 2>&1 || true; \
+             sleep 0.2; \
+           fi; \
+           /usr/bin/open -n '{dst}' --args --wait-pid {pid}; \
+         else \
+           if [ -d '{dst}.bak' ]; then mv '{dst}.bak' '{dst}'; fi; \
+           /usr/bin/open '{url}'; \
+         fi",
+        pid = pid,
+        dst = dst,
+        src = src,
+        tmp = tmp,
+        url = url,
+        fallback_bundle_id = fallback_escaped,
+    )
 }
 
 pub fn perform_update_install(app: &AppHandle, info: UpdateInfo) -> Result<(), String> {
@@ -3192,5 +3216,22 @@ mod tests {
         let meta = std::fs::metadata(&dest).expect("downloaded file exists");
         assert!(meta.len() > 1_000_000, "installer size looks valid: {}", meta.len());
         let _ = std::fs::remove_file(&dest);
+    }
+
+    #[test]
+    fn macos_swap_script_uses_dynamic_bundle_id_with_momoyu_fallback() {
+        let script = build_macos_swap_shell_script(
+            4242,
+            "/Applications/Momoyu.app",
+            "/tmp/new/Momoyu.app",
+            "/tmp/new",
+            "https://www.dianmm.site/momoyu/",
+            crate::input_hook::MACOS_BUNDLE_ID,
+        );
+        assert!(!script.contains("com.kurocat.pet"), "legacy bundle ID must be gone");
+        assert!(script.contains("PlistBuddy -c 'Print :CFBundleIdentifier' '/Applications/Momoyu.app/Contents/Info.plist'"));
+        assert!(script.contains("BUNDLE_ID='site.dianmm.momoyu'"));
+        assert!(script.contains("tccutil reset Accessibility \"$BUNDLE_ID\""));
+        assert!(script.contains("tccutil reset ListenEvent \"$BUNDLE_ID\""));
     }
 }
