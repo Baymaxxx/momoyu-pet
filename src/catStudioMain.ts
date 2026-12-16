@@ -1,6 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import {
+  applySubwindowAlwaysOnTop,
+  scheduleSubwindowAlwaysOnTop,
+} from './windowZOrderFallback';
 import { initAppleTheme } from './appleTheme';
 import { KuroCatEngine } from './catEngine';
 import {
@@ -1723,6 +1727,13 @@ async function closeStudioWindow(): Promise<void> {
 
 async function boot(): Promise<void> {
   initAppleTheme();
+  scheduleSubwindowAlwaysOnTop(() => false);
+  window.addEventListener('focus', () => {
+    scheduleSubwindowAlwaysOnTop(() => false);
+  });
+  window.addEventListener('blur', () => {
+    applySubwindowAlwaysOnTop(false);
+  });
   diceIconEl.innerHTML = ATELIER_ICONS.dice;
   prog = loadProgression();
 

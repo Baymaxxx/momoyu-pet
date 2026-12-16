@@ -1,6 +1,10 @@
 import './style.css';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import {
+  applySubwindowAlwaysOnTop,
+  scheduleSubwindowAlwaysOnTop,
+} from './windowZOrderFallback';
 import dafeiyuThumbUrl from './assets/dafeiyu/notail_idle.webp';
 import {
   DEFAULT_BUILTIN_CATS,
@@ -2100,9 +2104,17 @@ function bindEvents(): void {
       closeWardrobe();
     }
   });
+
+  window.addEventListener('focus', () => {
+    scheduleSubwindowAlwaysOnTop(() => false);
+  });
+  window.addEventListener('blur', () => {
+    applySubwindowAlwaysOnTop(false);
+  });
 }
 
 async function init(): Promise<void> {
+  scheduleSubwindowAlwaysOnTop(() => false);
   bindEvents();
   if (isTauriRuntime) {
     isWin7UlwMode = await invoke<boolean>('is_win7_ulw_mode').catch(() => false);
@@ -2132,6 +2144,7 @@ async function init(): Promise<void> {
     syncAll();
   });
   await listen('kuro-wardrobe-opened', () => {
+    scheduleSubwindowAlwaysOnTop(() => false);
     void refreshFromBackend();
   });
 }

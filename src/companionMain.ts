@@ -42,6 +42,10 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
+  applySubwindowAlwaysOnTop,
+  scheduleSubwindowAlwaysOnTop,
+} from './windowZOrderFallback';
+import {
   initAppleTheme,
   loadAppleThemePreference,
   MOMOYU_THEME_OPTIONS,
@@ -4364,6 +4368,7 @@ btnPin?.addEventListener('click', () => {
   companionPinned = next;
   renderChrome();
   void invoke('set_companion_pinned', { pinned: next }).catch(() => {});
+  applySubwindowAlwaysOnTop(next);
   showToast(next ? '已置顶伴侣面板' : '已取消置顶，切到其他软件将自动退回后台');
 });
 btnDnd.addEventListener('click', async () => {
@@ -4573,6 +4578,7 @@ window.setInterval(() => {
 // Boot Sequence (SWR 0ms first paint + parallel IPC + non-blocking plugin hydration)
 async function boot(): Promise<void> {
   initAppleTheme();
+  scheduleSubwindowAlwaysOnTop(() => companionPinned);
   // Wire 8 edge/corner window resize handles:
   // - macOS: Rust polls NSEvent::mouseLocation() + pressedMouseButtons() at ~80Hz (works even outside window bounds)
   // - Windows/Linux: native Tauri startResizeDragging (with pointermove fallback)
@@ -4784,9 +4790,22 @@ async function boot(): Promise<void> {
     void invoke<string | null>('social_check_clipboard_invite').catch(() => null);
   });
 
+  window.addEventListener('blur', () => {
+    if (!companionPinned) {
+      applySubwindowAlwaysOnTop(false);
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!companionPinned) {
+      applySubwindowAlwaysOnTop(false);
+    }
+  });
+
   // When the kept-alive companion panel is reopened, silently refresh friends via SWR (<15ms).
   try {
     await listen('kuro-menu-opened', () => {
+      scheduleSubwindowAlwaysOnTop(() => companionPinned);
       void refreshHome(false);
     });
   } catch {}
@@ -4914,6 +4933,7 @@ async function boot(): Promise<void> {
     await listen<boolean>('momoyu-companion-pin-state', (ev) => {
       companionPinned = Boolean(ev.payload);
       renderChrome();
+      scheduleSubwindowAlwaysOnTop(() => companionPinned);
     });
   } catch {}
 
@@ -4922,6 +4942,7 @@ async function boot(): Promise<void> {
       if (typeof ev.payload?.pinned === 'boolean') {
         companionPinned = ev.payload.pinned;
       }
+      scheduleSubwindowAlwaysOnTop(() => companionPinned);
       try {
         const pendingPid = window.localStorage.getItem(PLUGIN_PENDING_OPEN_KEY);
         if (pendingPid) {
