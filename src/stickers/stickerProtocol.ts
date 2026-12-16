@@ -1,6 +1,7 @@
 import {
   getStickerMetaById,
   getStickerMetaByLabel,
+  resolveStickerMetaForPack,
   STICKER_META_LIST,
   STICKER_PACK_ID,
   type StickerMetaEntry,
@@ -163,8 +164,7 @@ export function decodeStickerMessage(
       };
       if (parsed && typeof parsed === 'object' && typeof parsed.id === 'string') {
         const packId = typeof parsed.packId === 'string' && parsed.packId ? parsed.packId : STICKER_PACK_ID;
-        if (packId !== STICKER_PACK_ID) return null;
-        const meta = getStickerMetaById(parsed.id);
+        const meta = resolveStickerMetaForPack(packId, parsed.id);
         if (!meta) return null;
         const fallbackText =
           typeof parsed.text === 'string' && parsed.text.trim()
@@ -195,18 +195,16 @@ export function decodeStickerMessage(
     const parts = decodedMarker.split('|');
     const packId = parts.length === 2 ? parts[0] : STICKER_PACK_ID;
     const id = parts.length === 2 ? parts[1] : parts[0];
-    if (packId === STICKER_PACK_ID) {
-      const meta = getStickerMetaById(id);
-      if (meta) {
-        return {
-          v: 1,
-          packId: meta.packId,
-          id: meta.id,
-          label: meta.label,
-          motion: meta.motion,
-          fallbackText: `${STICKER_FALLBACK_PREFIX}${meta.label}`,
-        };
-      }
+    const meta = resolveStickerMetaForPack(packId, id);
+    if (meta) {
+      return {
+        v: 1,
+        packId: meta.packId,
+        id: meta.id,
+        label: meta.label,
+        motion: meta.motion,
+        fallbackText: `${STICKER_FALLBACK_PREFIX}${meta.label}`,
+      };
     }
     return null;
   }
@@ -259,22 +257,30 @@ export function getReadableStickerFallbackText(
 }
 
 const COACH_CONTEXTUAL_REPLIES: Record<string, string[]> = {
-  '01': ['11', '05', '12'],
-  '02': ['15', '09', '14'],
-  '03': ['06', '01', '13'],
-  '04': ['08', '12', '15'],
-  '05': ['07', '10', '08'],
-  '06': ['14', '09', '12'],
-  '07': ['12', '10', '08'],
-  '08': ['04', '12', '09'],
-  '09': ['15', '12', '08'],
-  '10': ['07', '05', '12'],
-  '11': ['05', '08', '14'],
-  '12': ['14', '15', '07'],
-  '13': ['09', '14', '15'],
-  '14': ['12', '15', '09'],
-  '15': ['12', '14', '04'],
-  '16': ['12', '14', '15'],
+  '01': ['12', '22', '14'],
+  '02': ['20', '19', '07'],
+  '03': ['15', '22', '10'],
+  '04': ['17', '21', '23'],
+  '05': ['12', '11', '24'],
+  '06': ['21', '23', '12'],
+  '07': ['13', '19', '09'],
+  '08': ['24', '12', '14'],
+  '09': ['22', '12', '15'],
+  '10': ['22', '14', '01'],
+  '11': ['12', '15', '24'],
+  '12': ['17', '21', '23'],
+  '13': ['07', '20', '02'],
+  '14': ['22', '12', '24'],
+  '15': ['23', '12', '16'],
+  '16': ['23', '15', '19'],
+  '17': ['20', '19', '04'],
+  '18': ['23', '06', '12'],
+  '19': ['17', '20', '23'],
+  '20': ['17', '05', '19'],
+  '21': ['23', '22', '06'],
+  '22': ['15', '12', '23'],
+  '23': ['15', '21', '12'],
+  '24': ['12', '06', '08'],
 };
 
 export function pickCoachReplySticker(
