@@ -299,10 +299,11 @@ test('HandoverDuel 5-stage 6.80s state machine: exact Clack-Clack timing, fixed 
   assert.ok(fDuel.sparkIntensity > 0.4, 'subtle tension lines active during duel');
   assert.equal(fDuel.shouldTriggerDuelSound, true);
 
-  // Stage 4: Old cat relents, 3/4 turns right & walks past right canvas edge while new cat watches
-  const fRetreatTurn = hd.sampleHandoverDuelFrame(4.9);
-  assert.equal(fRetreatTurn.phase, 'retreat');
-  assert.ok(fRetreatTurn.resident.turnBlend < 0.95, 'old cat performs smooth 3/4 turnaround');
+  // Stage 4: Old cat relents, passes through symmetric front-facing turnBlend ~0 (zero cardboard flip!) & walks off right edge
+  const fRetreatTurnZero = hd.sampleHandoverDuelFrame(4.94);
+  assert.equal(fRetreatTurnZero.phase, 'retreat');
+  assert.equal(fRetreatTurnZero.resident.sitAmount, 0, 'standing turnaround stays upright');
+  assert.ok(fRetreatTurnZero.resident.turnBlend < 0.05, 'turnaround crosses 0 symmetrically with 0px flip jump');
 
   const fRetreatWalk = hd.sampleHandoverDuelFrame(5.55);
   assert.equal(fRetreatWalk.phase, 'retreat');
@@ -310,16 +311,18 @@ test('HandoverDuel 5-stage 6.80s state machine: exact Clack-Clack timing, fixed 
   assert.ok(fRetreatWalk.resident.x > 0.85, 'old cat walks off toward right canvas border');
   assert.equal(fRetreatWalk.incoming.facing, 'right');
 
-  // Stage 5: New cat trots to center & 3/4 turns into front seated pose
+  // Stage 5: New cat trots to center & smoothly sits into 1:1 front seated pose (sitAmount -> 1, turnBlend -> 0)
   const fSettleSit = hd.sampleHandoverDuelFrame(6.6);
   assert.equal(fSettleSit.phase, 'settle');
   assert.ok(fSettleSit.incoming.turnBlend > 0.05 && fSettleSit.incoming.turnBlend < 0.9, 'smooth 3/4 sit turn');
+  assert.ok(fSettleSit.incoming.sitAmount > 0.3 && fSettleSit.incoming.sitAmount < 0.99, 'smooth sit posture convergence');
 
   const fDone = hd.sampleHandoverDuelFrame(6.85);
   assert.equal(fDone.phase, 'done');
   assert.equal(fDone.cameraScale, 1.0);
   assert.equal(fDone.incoming.facing, 'front');
   assert.equal(fDone.incoming.turnBlend, 0);
+  assert.equal(fDone.incoming.sitAmount, 1);
   assert.equal(fDone.incoming.x, 0);
 
   // Runner lifecycle + playbackRate + sound cue firing once + cancel + re-entry safety

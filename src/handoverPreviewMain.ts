@@ -51,7 +51,7 @@ const PHASE_COPY: Record<HandoverDuelPhase, { badge: string; shortBadge: string;
   duel: {
     badge: '阶段 3/5 · 顶额头对峙',
     shortBadge: '3/5 顶头对峙',
-    desc: '两猫额头紧抵高频微震，老吴原声精准对齐对峙段',
+    desc: '两猫额头紧抵微震，老吴原声精准同步',
   },
   retreat: {
     badge: '阶段 4/5 · 旧猫认输右撤',
@@ -503,7 +503,60 @@ function bootstrapPreview(): void {
     syncPhaseUI(null, 0, false);
   });
 
+  // Mobile 3-layer anti-zoom guard (blocks pinch gesture & double-tap zoom without blocking vertical scroll!)
+  document.addEventListener(
+    'gesturestart',
+    (ev) => {
+      ev.preventDefault();
+    },
+    { passive: false },
+  );
+  document.addEventListener(
+    'gesturechange',
+    (ev) => {
+      ev.preventDefault();
+    },
+    { passive: false },
+  );
+  let lastTouchEndAt = 0;
+  document.addEventListener(
+    'touchend',
+    (ev) => {
+      const now = Date.now();
+      if (now - lastTouchEndAt <= 300 && ev.touches.length === 0) {
+        ev.preventDefault();
+      }
+      lastTouchEndAt = now;
+    },
+    { passive: false },
+  );
+
   // Build 24 V2 Live-Cat Sticker buttons (featured + all 24)
+  function playStickerById(id: string): void {
+    const script = STICKER_PERFORMANCE_SCRIPTS.find((item) => item.id === id);
+    if (!script) return;
+    activeStickerId = id;
+    for (const b of document.querySelectorAll<HTMLButtonElement>('.hp-sticker-btn')) {
+      b.classList.toggle('is-active', b.dataset.stickerId === id);
+    }
+    stickerNowEl.textContent = `当前演绎：#${id} ${script.speechText}`;
+    stickerStage.trigger({
+      stickerId: id,
+      role: 'self',
+      source: 'manual_replay',
+    });
+    syncPhaseUI(null, 0, false);
+  }
+
+  function resetStickerIdleUI(): void {
+    activeStickerId = null;
+    for (const b of document.querySelectorAll<HTMLButtonElement>('.hp-sticker-btn')) {
+      b.classList.remove('is-active');
+    }
+    stickerNowEl.textContent = '点击任意一枚，看活猫演动作、出道具、冒气泡';
+    syncPhaseUI(null, 0, false);
+  }
+
   function createStickerButton(id: string, speechText: string): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -519,19 +572,7 @@ function bootstrapPreview(): void {
     textSpan.textContent = speechText;
 
     btn.append(idSpan, textSpan);
-    btn.addEventListener('click', () => {
-      activeStickerId = id;
-      for (const b of document.querySelectorAll<HTMLButtonElement>('.hp-sticker-btn')) {
-        b.classList.toggle('is-active', b.dataset.stickerId === id);
-      }
-      stickerNowEl.textContent = `当前演绎：#${id} ${speechText}`;
-      stickerStage.trigger({
-        stickerId: id,
-        role: 'self',
-        source: 'manual_replay',
-      });
-      syncPhaseUI(null, 0, false);
-    });
+    btn.addEventListener('click', () => playStickerById(id));
     return btn;
   }
 
@@ -624,11 +665,13 @@ function bootstrapPreview(): void {
     });
   }
 
-  // Live timeline progress tracker (60fps RAF synced to real engine elapsedSec)
+  // Live timeline progress tracker & automatic Tab 2 idle badge reset (60fps RAF)
   const tickProgress = () => {
     if (activeTab === 'handover' && engine.isHandoverDuelActive() && duelFixedSec === null) {
       const sec = engine.getHandoverDuelElapsedSec();
       syncPhaseUI(resolveHandoverDuelPhase(sec), sec, false);
+    } else if (activeTab === 'stickers' && activeStickerId !== null && !stickerStage.isActive()) {
+      resetStickerIdleUI();
     }
     window.requestAnimationFrame(tickProgress);
   };
@@ -669,8 +712,7 @@ function bootstrapPreview(): void {
     startDuelLive: () => startDuelLive(),
     setTab: (tab: 'handover' | 'stickers') => setActiveTab(tab),
     triggerSticker: (id: string) => {
-      activeStickerId = id;
-      stickerStage.trigger({ stickerId: id, role: 'self', source: 'manual_replay' });
+      playStickerById(id);
     },
   };
 }

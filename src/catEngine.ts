@@ -14050,7 +14050,8 @@ export class KuroCatEngine {
     const groundY = Math.round(kbTopY - 2);
     const duelMidX = this.kbCenterX - 4;
     const stageSpanX = this.logicalW * 0.48;
-    const catScale = Math.min(1.1, Math.max(0.98, this.logicalW / 388));
+    const catScale = Math.min(1.0, Math.max(0.92, this.logicalW / 428));
+    const frontHeadRelY = (this.spinePoint(0.24, breath).y - groundY) / catScale;
 
     // Layer 1: Rock-solid mouse & keyboard desk peripherals (NEVER shrunk, NEVER tilted, NEVER bounced)
     if (!this.gamepadActive && !this.hideDeskPeripherals) {
@@ -14097,7 +14098,18 @@ export class KuroCatEngine {
       pose: HandoverActorPose,
     ) => {
       if (pose.opacity <= 0.01) return;
-      this.drawHandoverDuelActor(ctx, skin, accessories, pose, breath, duelMidX, stageSpanX, groundY, catScale);
+      this.drawHandoverDuelActor(
+        ctx,
+        skin,
+        accessories,
+        pose,
+        breath,
+        duelMidX,
+        stageSpanX,
+        groundY,
+        frontHeadRelY,
+        catScale,
+      );
     };
 
     drawActor(options.fromSkin, options.fromAccessories, frame.resident);
@@ -14106,7 +14118,7 @@ export class KuroCatEngine {
     // Layer 3: Subtle refined forehead tension ticks during standoff (NEVER face-blocking)
     if (frame.sparkIntensity > 0.05) {
       const clashX = duelMidX;
-      const clashY = groundY - Math.round(92 * catScale);
+      const clashY = groundY - Math.round(122 * catScale);
       drawSubtleHandoverTensionLines(ctx, clashX, clashY, frame.sparkIntensity, frame.sparkPhase);
     }
 
@@ -14122,10 +14134,11 @@ export class KuroCatEngine {
     duelMidX: number,
     stageSpanX: number,
     groundY: number,
+    frontHeadRelY: number,
     catScale: number,
   ): void {
-    // Pure front-facing seated posture (pixel-identical to regular live cat, with live eye glance toward newcomer!)
-    if (pose.turnBlend <= 0.04 && pose.facing === 'front') {
+    const drawSeatedFrontCat = (alpha: number, offsetX: number) => {
+      if (alpha <= 0.01) return;
       const resolved = resolveCustomSkin(skin);
       const isBuiltInRagdoll = skin.id === 'ragdoll';
       const isBuiltInBlack = skin.id === 'black';
@@ -14142,9 +14155,8 @@ export class KuroCatEngine {
       this.headphonesOn = Boolean(accessories.headset);
 
       ctx.save();
-      ctx.globalAlpha = pose.opacity;
-      const axFront = this.catCenterX + pose.x * stageSpanX;
-      ctx.translate(axFront - this.catCenterX, pose.y * 54);
+      ctx.globalAlpha = pose.opacity * alpha;
+      ctx.translate(offsetX, pose.y * 54);
       this.drawTail(ctx);
       this.drawCatBody(ctx, breath, 0);
       this.drawPaw(ctx, this.leftPaw, breath);
@@ -14153,7 +14165,14 @@ export class KuroCatEngine {
       if (accessories.headTop && accessories.headTop.includes('crown')) {
         const headCenter = this.spinePoint(0.24, breath);
         const crownRelY = this.spinePoint(0.11, breath).y - headCenter.y;
-        drawGoldenCrown2D(ctx, headCenter.x, headCenter.y + crownRelY - 10, this.headTilt, this.elapsed * 2.2, 0.95);
+        drawGoldenCrown2D(
+          ctx,
+          headCenter.x,
+          headCenter.y + crownRelY - 10,
+          this.headTilt,
+          this.elapsed * 2.2,
+          0.95,
+        );
       }
       ctx.restore();
 
@@ -14162,17 +14181,45 @@ export class KuroCatEngine {
       this.eyeLookX = prevLookX;
       this.headTilt = prevHeadTilt;
       this.headphonesOn = prevHeadphones;
+    };
+
+    // Pure front-facing seated posture (pixel-identical to regular live cat)
+    if (pose.sitAmount >= 0.98 && pose.turnBlend <= 0.02) {
+      drawSeatedFrontCat(1, pose.x * stageSpanX);
       return;
     }
 
-    // High-fidelity 2D quadruped / 3/4 perspective feline renderer
-    const ax = duelMidX + pose.x * stageSpanX;
+    // Smoothly align world X toward this.catCenterX as the cat sits down so zero horizontal shift occurs
+    const sideAx = duelMidX + pose.x * stageSpanX;
+    const frontAx = this.catCenterX + pose.x * stageSpanX;
+    const ax = sideAx + (frontAx - sideAx) * pose.sitAmount;
+
+    // Seamless crossfade in the final 0.02..0.22 seated band where both geometries match 1:1
+    if (pose.sitAmount >= 0.78 && pose.turnBlend <= 0.22) {
+      const frontWeight = Math.max(0, Math.min(1, (0.22 - pose.turnBlend) / 0.2));
+      drawHighFidelitySideOr34Cat(ctx, {
+        skin,
+        accessories,
+        pose,
+        ax,
+        groundY,
+        frontHeadRelY,
+        scale: catScale,
+        elapsed: this.elapsed,
+        alphaMult: 1 - frontWeight,
+      });
+      drawSeatedFrontCat(frontWeight, ax - this.catCenterX);
+      return;
+    }
+
+    // High-fidelity 2D quadruped / 3/4 / symmetric turnaround renderer
     drawHighFidelitySideOr34Cat(ctx, {
       skin,
       accessories,
       pose,
       ax,
       groundY,
+      frontHeadRelY,
       scale: catScale,
       elapsed: this.elapsed,
     });
