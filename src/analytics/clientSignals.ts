@@ -1,15 +1,75 @@
 import { flushTelemetry, isAnalyticsEnabled, trackEvent } from './telemetry';
 
-export function errorReporter(send = trackEvent) {
+export type ErrorWindowName = 'main' | 'menu' | 'cat-studio' | 'wardrobe' | 'web';
+export type ErrorKind = 'error' | 'rejection';
+export type ErrorCode =
+  | 'dom_not_allowed'
+  | 'dom_abort'
+  | 'dom_invalid_state'
+  | 'dom_security'
+  | 'dom_quota'
+  | 'tauri_invoke_str'
+  | 'chunk_load'
+  | 'js_exception'
+  | 'unknown';
+
+export function detectErrorWindow(explicit?: ErrorWindowName): ErrorWindowName {
+  if (explicit) return explicit;
+  try {
+    const pathname = typeof window !== 'undefined' ? String(window.location?.pathname || '').toLowerCase() : '';
+    if (pathname.includes('menu') || pathname.includes('companion')) return 'menu';
+    if (pathname.includes('cat-studio') || pathname.includes('catstudio')) return 'cat-studio';
+    if (pathname.includes('wardrobe')) return 'wardrobe';
+    if (typeof window !== 'undefined' && !('__TAURI_INTERNALS__' in window) && pathname && pathname !== '/') {
+      return 'web';
+    }
+  } catch {}
+  return 'main';
+}
+
+function classifyErrorCode(error: unknown, name: string, message: string, kind: ErrorKind): ErrorCode {
+  if (name === 'NotAllowedError') return 'dom_not_allowed';
+  if (name === 'AbortError') return 'dom_abort';
+  if (name === 'InvalidStateError') return 'dom_invalid_state';
+  if (name === 'SecurityError') return 'dom_security';
+  if (name === 'QuotaExceededError') return 'dom_quota';
+  if (
+    name === 'ChunkLoadError' ||
+    /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk/i.test(message)
+  ) {
+    return 'chunk_load';
+  }
+  if (kind === 'rejection' && typeof error === 'string') return 'tauri_invoke_str';
+  if (error instanceof Error) return 'js_exception';
+  return 'unknown';
+}
+
+export function errorReporter(send = trackEvent, win?: ErrorWindowName) {
   const seen = new Set<string>();
-  return (error: unknown, fallback = '') => {
+  const resolvedWin = detectErrorWindow(win);
+  return (error: unknown, fallback = '', kind: ErrorKind = 'error') => {
     if (seen.size >= 5 || !isAnalyticsEnabled()) return;
     try {
       const e = error instanceof Error ? error : undefined;
-      const name = e?.name || 'Error';
-      const message = e?.message || (typeof error === 'string' ? error : fallback);
+      const rawName =
+        e?.name ||
+        (error && typeof error === 'object' && 'name' in error && typeof (error as { name?: unknown }).name === 'string'
+          ? (error as { name: string }).name
+          : '') ||
+        'Error';
+      const message =
+        e?.message ||
+        (error &&
+        typeof error === 'object' &&
+        'message' in error &&
+        typeof (error as { message?: unknown }).message === 'string'
+          ? (error as { message: string }).message
+          : '') ||
+        (typeof error === 'string' ? error : fallback);
+      // Benign browser layout warning (not a JS crash) — suppress from error telemetry.
+      if (/ResizeObserver loop/i.test(message)) return;
       // Fingerprints stay in memory only. Never transmit messages, filenames or function names.
-      const key = name + '\n' + message;
+      const key = `${kind}\n${rawName}\n${message}`;
       if (seen.has(key)) return;
       seen.add(key);
       const stack = (e?.stack || '')
@@ -21,18 +81,22 @@ export function errorReporter(send = trackEvent) {
         .slice(0, 3)
         .join(' ')
         .slice(0, 48);
+      const code = classifyErrorCode(error, rawName, message, kind);
       send('client_js_error', {
-        name: /^(?:Type|Range|Reference|Syntax|URI|Eval|Aggregate)?Error$/.test(name) ? name : 'Error',
+        name: /^(?:Type|Range|Reference|Syntax|URI|Eval|Aggregate)?Error$/.test(rawName) ? rawName : 'Error',
         stack,
+        win: resolvedWin,
+        kind,
+        code,
       });
     } catch {}
   };
 }
 
-export function watchErrors() {
-  const report = errorReporter();
-  window.addEventListener('error', (e) => report(e.error, e.message));
-  window.addEventListener('unhandledrejection', (e) => report(e.reason));
+export function watchErrors(win?: ErrorWindowName) {
+  const report = errorReporter(trackEvent, win);
+  window.addEventListener('error', (e) => report(e.error, e.message, 'error'));
+  window.addEventListener('unhandledrejection', (e) => report(e.reason, '', 'rejection'));
 }
 
 export function updateResult(target: string | null | undefined, error?: unknown, phase = 'apply') {

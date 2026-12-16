@@ -52,7 +52,7 @@ import {
 import { copyOrDownloadPoster, drawRealQrCode } from './social/posterGenerator';
 import { flushTelemetry, trackEvent } from './analytics/telemetry';
 import { watchErrors } from './analytics/clientSignals';
-watchErrors();
+watchErrors('cat-studio');
 
 type StudioPart = 'coat' | 'contour' | 'eyes' | 'face' | 'wear';
 type CoatColorTarget = 'main' | 'secondary' | 'earInner';

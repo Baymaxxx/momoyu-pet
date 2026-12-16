@@ -36,7 +36,7 @@ import {
   type HydrateAvatarContext,
   type LiveCatAvatarOptions,
 } from './social/liveCatAvatar';
-watchErrors();
+watchErrors('menu');
 let scaleReport: number | undefined;
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';

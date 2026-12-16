@@ -35,7 +35,7 @@ import { setQuietCatMode } from './social/opsMoodPack';
 import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
 import { syncNativeAnalyticsPreference, trackEvent } from './analytics/telemetry';
 import { countInput, reportHealthyBundle, startHeartbeat, watchErrors } from './analytics/clientSignals';
-watchErrors();
+watchErrors('main');
 import { confirmHotUpdateHealthy } from './hotUpdateClient';
 import {
   initDesktopPresenceHost,

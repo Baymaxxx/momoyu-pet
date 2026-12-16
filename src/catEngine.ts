@@ -515,6 +515,7 @@ export class KuroCatEngine {
   private hideDeskPeripherals = false;
   private readonly onWindowResize = () => this.resize();
   private resizeObserver: ResizeObserver | null = null;
+  private resizeRafId: number | null = null;
   private dafeiyu = new DaFeiYuRenderer();
   private readonly animeChibi = new AnimeChibi2DRenderer();
   private readonly plazaSprite2d = new PlazaSprite2DRenderer();
@@ -716,6 +717,10 @@ export class KuroCatEngine {
     this.stop();
     if (typeof window !== 'undefined') {
       window.removeEventListener('resize', this.onWindowResize);
+    }
+    if (this.resizeRafId !== null && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(this.resizeRafId);
+      this.resizeRafId = null;
     }
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
@@ -2721,7 +2726,7 @@ export class KuroCatEngine {
 
   constructor(
     canvas: HTMLCanvasElement,
-    options?: { embedded?: boolean; allowDeepSleepFreeze?: boolean },
+    options?: { embedded?: boolean; allowDeepSleepFreeze?: boolean; observeResize?: boolean },
   ) {
     this.canvas = canvas;
     this.embedded = Boolean(options?.embedded);
@@ -2785,8 +2790,18 @@ export class KuroCatEngine {
 
     this.resize();
     window.addEventListener('resize', this.onWindowResize);
-    if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => this.resize());
+    if (options?.observeResize !== false && typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => {
+        if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+          this.resize();
+          return;
+        }
+        if (this.resizeRafId !== null) return;
+        this.resizeRafId = window.requestAnimationFrame(() => {
+          this.resizeRafId = null;
+          this.resize();
+        });
+      });
       this.resizeObserver.observe(this.canvas);
     }
   }

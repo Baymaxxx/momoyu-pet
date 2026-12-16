@@ -311,7 +311,8 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
   const renderBubble = (breedId: string, text: string, durationMs: number, actions: CounterActionDef[] = []) => {
     if (!bubble || !iconEl || !textEl) return;
     bubbleAvatarScope.disposeAll();
-    iconEl.innerHTML = renderCatPortraitSvg(breedId, 24, 'none');
+    bubble.classList.remove('hidden');
+    iconEl.innerHTML = renderCatPortraitSvg(breedId, 18, 'none');
     bubbleAvatarScope.hydrate(iconEl, () => ({ interactive: false, framing: 'head' }));
     textEl.textContent = text;
     if (actionsEl) {
@@ -333,7 +334,6 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
         actionsEl.classList.add('hidden');
       }
     }
-    bubble.classList.remove('hidden');
     bubble.classList.remove('pop-in');
     void bubble.offsetWidth;
     bubble.classList.add('pop-in');

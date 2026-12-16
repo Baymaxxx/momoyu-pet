@@ -46,7 +46,11 @@ export function mountSquareCatStage(
   canvas.style.width = `${cssSize}px`;
   canvas.style.height = `${cssSize}px`;
 
-  const engine = new KuroCatEngine(canvas, { embedded: true, allowDeepSleepFreeze: false });
+  const engine = new KuroCatEngine(canvas, {
+    embedded: true,
+    allowDeepSleepFreeze: false,
+    observeResize: mode !== 'compact',
+  });
   engine.setFpsCap(mode === 'compact' ? 24 : 30);
   engine.setAvatarFraming(framing);
   engine.setRenderScale(opts.renderScale ?? (framing === 'head' ? 1.04 : 0.95));

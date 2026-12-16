@@ -120,18 +120,42 @@ test('官网来源、内置浏览器、挑战、停留单次发送', async (t) =
   assert.equal(events[4].props.max_scroll_pct, 80);
 });
 
-test('异常指纹限流及堆栈脱敏', async () => {
+test('异常指纹限流及堆栈脱敏（含 win/kind/code 枚举与 ResizeObserver 过滤）', async () => {
   const { errorReporter } = await bundle('clientSignals');
   const sent = [];
-  const report = errorReporter((name, props) => sent.push({ name, props }));
+  const report = errorReporter((name, props) => sent.push({ name, props }), 'main');
+  // Benign ResizeObserver loop warnings must be suppressed completely
+  report(null, 'ResizeObserver loop completed with undelivered notifications.', 'error');
+  report(null, 'ResizeObserver loop limit exceeded', 'error');
+  assert.equal(sent.length, 0);
+
   for (let i = 0; i < 12; i++) {
     const e = new TypeError('private' + Math.floor(i / 2));
     e.stack = 'TypeError: private\n    at secret (/Users/private/source.js:12:34)';
-    report(e);
+    report(e, '', 'error');
   }
   assert.equal(sent.length, 5);
-  assert.deepEqual(sent[0], { name: 'client_js_error', props: { name: 'TypeError', stack: '12:34' } });
+  assert.deepEqual(sent[0], {
+    name: 'client_js_error',
+    props: { name: 'TypeError', stack: '12:34', win: 'main', kind: 'error', code: 'js_exception' },
+  });
   assert.doesNotMatch(JSON.stringify(sent), /private|secret/);
+
+  // Verify DOMException / Tauri string rejection / ChunkLoadError classification (zero PII)
+  const sent2 = [];
+  const report2 = errorReporter((name, props) => sent2.push({ name, props }), 'menu');
+  report2('secret rust error path /Users/foo', '', 'rejection');
+  report2({ name: 'NotAllowedError', message: 'play blocked' }, '', 'rejection');
+  report2(new Error('Failed to fetch dynamically imported module: /secret.js'), '', 'rejection');
+  assert.deepEqual(
+    sent2.map((x) => x.props),
+    [
+      { name: 'Error', stack: '', win: 'menu', kind: 'rejection', code: 'tauri_invoke_str' },
+      { name: 'Error', stack: '', win: 'menu', kind: 'rejection', code: 'dom_not_allowed' },
+      { name: 'Error', stack: sent2[2].props.stack, win: 'menu', kind: 'rejection', code: 'chunk_load' },
+    ],
+  );
+  assert.doesNotMatch(JSON.stringify(sent2), /secret|Users|play blocked/);
 });
 
 test('每日聚合心跳、退出去重、热更和工坊成功操作', async (t) => {
