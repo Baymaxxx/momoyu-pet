@@ -23,11 +23,8 @@ export {
 } from './handoverPreferences';
 
 export {
-  buildQuickMenuCatsFromSkins,
-  clampQuickMenuPosition,
-  createDesktopQuickMenu,
-  sortQuickMenuCats,
-  type DesktopQuickMenuController,
-  type DesktopQuickMenuOpenOptions,
-  type QuickMenuCatItem,
-} from './desktopQuickMenu';
+  drawHighFidelitySideOr34Cat,
+  drawSubtleHandoverTensionLines,
+  shadeHexColor,
+  type HighFidelityCatDrawParams,
+} from './handoverCatRenderer';

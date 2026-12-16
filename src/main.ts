@@ -143,13 +143,9 @@ import {
 } from './wardrobeTypes';
 import { resolveAdoptCode } from './wardrobeCodec';
 import {
-  buildQuickMenuCatsFromSkins,
-  createDesktopQuickMenu,
   evaluateHandoverDuelSoundAllowed,
   getCatHandoverAnimV2Enabled,
   getCatHandoverSoundV2Enabled,
-  setCatHandoverSoundV2Enabled,
-  type DesktopQuickMenuController,
   type EquippedAccessories,
   type HandoverDuelOptions,
 } from './handover2d';
@@ -885,13 +881,6 @@ const stageHost: HandoverStageHost | undefined = isTauriRuntime
 let appliedCatId: string | null = null;
 let appliedCatSkin: CatSkinConfig | null = null;
 let appliedCatAccessories: EquippedAccessories | null = null;
-let lastHandoverDuelSnapshot: {
-  fromSkin: CatSkinConfig;
-  toSkin: CatSkinConfig;
-  fromAccessories: EquippedAccessories;
-  toAccessories: EquippedAccessories;
-} | null = null;
-const desktopQuickMenu: DesktopQuickMenuController = createDesktopQuickMenu();
 
 function canPlayHandoverDuelSound(): boolean {
   const dndOn = (() => {
@@ -919,12 +908,6 @@ function triggerCatHandoverDuel(
   toAccessories: EquippedAccessories,
 ): boolean {
   const playSound = canPlayHandoverDuelSound();
-  lastHandoverDuelSnapshot = {
-    fromSkin: { ...fromSkin },
-    toSkin: { ...toSkin },
-    fromAccessories: { ...fromAccessories },
-    toAccessories: { ...toAccessories },
-  };
   if (playSound) {
     catAudio.prewarmHandoverDuelYowl(true);
   }
@@ -949,27 +932,6 @@ function triggerCatHandoverDuel(
   return false;
 }
 
-function replayLastCatHandoverDuel(): boolean {
-  if (lastHandoverDuelSnapshot) {
-    return triggerCatHandoverDuel(
-      lastHandoverDuelSnapshot.fromSkin,
-      lastHandoverDuelSnapshot.toSkin,
-      lastHandoverDuelSnapshot.fromAccessories,
-      lastHandoverDuelSnapshot.toAccessories,
-    );
-  }
-  const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
-  if (!activeCat) return false;
-  const fallbackId = activeCat.id === 'black' ? 'ragdoll' : 'black';
-  const partnerCat = catList.find((c) => c.id === fallbackId) ?? catList.find((c) => c.id !== activeCat.id);
-  if (!partnerCat) return false;
-  const acc: EquippedAccessories = {
-    ...getRenderWardrobeLoadout(),
-    headset: shouldWearHeadphonesNow(),
-  };
-  return triggerCatHandoverDuel(partnerCat, activeCat, acc, acc);
-}
-
 function getCurrentAccessoryPresence(): {
   hasHeadTopAccessory: boolean;
   hasFaceAccessory: boolean;
@@ -991,42 +953,6 @@ function getCurrentAccessoryPresence(): {
         lo.communitySlotMeta?.face,
     ),
   };
-}
-
-function openDesktopQuickMenuAt(clientX: number, clientY: number, initialExpanded = false): void {
-  const selectableCats = catList.filter(
-    (c) => !isNonCatBreedId(c.id) && !isActiveOpenCharacter(c.id),
-  );
-  const quickCats = buildQuickMenuCatsFromSkins(selectableCats);
-  desktopQuickMenu.open({
-    clientX,
-    clientY,
-    activeCatId: settings.catBreed || 'black',
-    cats: quickCats,
-    soundEnabled: getCatHandoverSoundV2Enabled(),
-    initialExpanded,
-    onSelectCat: (catId) => {
-      void invoke('update_settings', { patch: { catBreed: catId } }).catch(() => {});
-    },
-    onReplayHandover: () => {
-      replayLastCatHandoverDuel();
-    },
-    onToggleSound: () => {
-      const next = !getCatHandoverSoundV2Enabled();
-      setCatHandoverSoundV2Enabled(next);
-      if (!next) {
-        catAudio.stopHandoverDuelYowl();
-      }
-      return next;
-    },
-    onOpenCompanion: () => {
-      trackEvent('panel_open', { source: 'contextmenu' });
-      openContextMenu(clientX, clientY);
-    },
-    onOpenStateChange: (open) => {
-      void invoke('set_menu_open', { open }).catch(() => {});
-    },
-  });
 }
 
 // Wardrobe state (locally imported plaza skins, 2D/3D custom parts & 2D/3D accessories)
@@ -5702,15 +5628,6 @@ async function bootstrap(): Promise<void> {
         cancelSticker: () => {
           friendStageCtrl?.cancelStickerMorph();
         },
-        openQuickMenu: (x: number, y: number, expanded = false) => {
-          openDesktopQuickMenuAt(x, y, expanded);
-        },
-        expandQuickMenu: (expanded: boolean) => {
-          desktopQuickMenu.setExpanded(expanded);
-        },
-        closeQuickMenu: () => {
-          desktopQuickMenu.close();
-        },
       };
       desktopDropzoneGiftCtrl = await initDesktopDropzoneAndGiftHost({
         onOpenPluginWithDrop: () => {},
@@ -7840,7 +7757,8 @@ async function bootstrap(): Promise<void> {
       closeTailPicker();
     }
     if (settings.clickThroughLocked && !altOverride && !e.altKey && !fishingSnapshot.active && !cafeModeActive) return;
-    openDesktopQuickMenuAt(e.clientX, e.clientY);
+    trackEvent('panel_open', { source: 'contextmenu' });
+    openContextMenu(e.clientX, e.clientY);
   };
   canvas3dContextMenuListener = handleCanvasContextMenu;
   canvas.addEventListener('contextmenu', handleCanvasContextMenu);

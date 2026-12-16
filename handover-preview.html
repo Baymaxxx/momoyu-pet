@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover"
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23ffcf45'/%3E%3Cpath d='M5 10l1.5-5.5L10.5 7.5c.9-.3 2.1-.3 3 0l4-3L19 10c1.2 1.4 1.5 3.5.8 5.6-1 2.8-4 4.4-7.8 4.4s-6.8-1.6-7.8-4.4C3.5 13.5 3.8 11.4 5 10z' fill='%2327201b'/%3E%3Ccircle cx='9.2' cy='13' r='1.6' fill='%23ffcf45'/%3E%3Ccircle cx='14.8' cy='13' r='1.6' fill='%23ffcf45'/%3E%3C/svg%3E"
+    />
+    <title>摸摸鱼 · 活猫换班对峙与表情真引擎预览</title>
+  </head>
+  <body>
+    <main class="hp-app">
+      <header class="hp-header">
+        <div class="hp-brand">
+          <span class="hp-brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M5 10L6.5 4.5L10.5 7.5C11.4 7.2 12.6 7.2 13.5 7.5L17.5 4.5L19 10C20.2 11.4 20.5 13.5 19.8 15.6C18.8 18.4 15.8 20 12 20C8.2 20 5.2 18.4 4.2 15.6C3.5 13.5 3.8 11.4 5 10Z"
+                fill="#27201B"
+              />
+              <circle cx="9.2" cy="13" r="1.6" fill="#FFCF45" />
+              <circle cx="14.8" cy="13" r="1.6" fill="#FFCF45" />
+            </svg>
+          </span>
+          <div class="hp-brand-copy">
+            <h1>摸摸鱼 · 真实引擎动态预览</h1>
+            <p>真实 2D 活猫引擎实时演算 · 6.8s 换班与 24 枚表情</p>
+          </div>
+        </div>
+
+        <nav class="hp-tabs" role="tablist" aria-label="预览模式切换">
+          <button
+            id="tab-handover"
+            class="hp-tab is-active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            data-tab="handover"
+          >
+            换猫对峙
+          </button>
+          <button
+            id="tab-stickers"
+            class="hp-tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-tab="stickers"
+          >
+            24 枚活猫表情
+          </button>
+        </nav>
+      </header>
+
+      <div class="hp-layout">
+        <!-- Live Real Engine Stage (Shared by Tab 1 & Tab 2, never hides live cat!) -->
+        <section class="hp-stage-column" aria-label="真实活猫引擎舞台">
+          <div id="hp-stage-card" class="hp-stage-card is-bg-deepblue">
+            <div class="hp-stage-topbar">
+              <span id="hp-stage-badge" class="hp-stage-badge">等待开演 · 60fps 真引擎</span>
+              <div class="hp-bg-toggle" role="group" aria-label="舞台背景">
+                <button
+                  type="button"
+                  class="hp-bg-btn is-active"
+                  data-bg="deepblue"
+                  aria-pressed="true"
+                >
+                  深蓝桌面
+                </button>
+                <button
+                  type="button"
+                  class="hp-bg-btn"
+                  data-bg="warmpaper"
+                  aria-pressed="false"
+                >
+                  暖纸工位
+                </button>
+              </div>
+            </div>
+
+            <div id="hp-stage-viewport" class="hp-stage-viewport">
+              <div id="hp-canvas-frame" class="hp-canvas-frame">
+                <canvas id="hp-cat-canvas" aria-label="摸摸鱼真实 2D 活猫画布"></canvas>
+                <div id="sticker-morph-stage" class="sticker-morph-stage hidden" aria-hidden="true"></div>
+              </div>
+            </div>
+
+            <!-- 5-Stage Progress Strip (visible in Tab 1) -->
+            <div id="hp-timeline-strip" class="hp-timeline-strip">
+              <div class="hp-timeline-bar-track">
+                <div id="hp-timeline-bar-fill" class="hp-timeline-bar-fill"></div>
+              </div>
+              <div class="hp-phase-steps" role="list" aria-label="换班五阶段进度">
+                <button type="button" class="hp-phase-pill" data-phase="enter" data-seek="0.65">
+                  <span class="hp-phase-num">1</span><span>左入</span>
+                </button>
+                <button type="button" class="hp-phase-pill" data-phase="stance" data-seek="1.58">
+                  <span class="hp-phase-num">2</span><span>转身拱背</span>
+                </button>
+                <button type="button" class="hp-phase-pill" data-phase="duel" data-seek="3.10">
+                  <span class="hp-phase-num">3</span><span>顶头 2.8s</span>
+                </button>
+                <button type="button" class="hp-phase-pill" data-phase="retreat" data-seek="5.25">
+                  <span class="hp-phase-num">4</span><span>旧猫右撤</span>
+                </button>
+                <button type="button" class="hp-phase-pill" data-phase="settle" data-seek="6.35">
+                  <span class="hp-phase-num">5</span><span>新猫落座</span>
+                </button>
+              </div>
+              <div class="hp-timeline-meta">
+                <span id="hp-phase-desc">点击下方「触发换猫对峙」，或点阶段标签定格细看每一帧</span>
+                <span id="hp-timer-readout" class="hp-timer-readout">0.00s / 6.80s</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Controls Column -->
+        <section class="hp-controls-column">
+          <!-- Tab 1 Panel: Handover Controls -->
+          <div id="panel-handover" class="hp-panel">
+            <div class="hp-primary-actions">
+              <button id="btn-trigger-duel" class="hp-btn-primary" type="button">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M8 5.5v13l10.5-6.5L8 5.5Z" fill="currentColor" />
+                </svg>
+                <span>触发换猫对峙</span>
+              </button>
+              <button id="btn-swap-pair" class="hp-btn-secondary" type="button" title="互换新旧猫">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M7 7h11m0 0-3-3m3 3-3 3M17 17H6m0 0 3-3m-3 3 3 3"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <span>互换</span>
+              </button>
+            </div>
+
+            <!-- Switches: Accessories / Sound / Speed -->
+            <div class="hp-switch-row" role="group" aria-label="演示开关">
+              <button id="toggle-acc" class="hp-chip-toggle" type="button" aria-pressed="false">
+                <span class="hp-chip-dot"></span>
+                <span>戴配饰：<strong id="toggle-acc-val">关</strong></span>
+              </button>
+              <button id="toggle-sound" class="hp-chip-toggle is-on" type="button" aria-pressed="true">
+                <span class="hp-chip-dot"></span>
+                <span>老吴原声：<strong id="toggle-sound-val">开</strong></span>
+              </button>
+              <button id="toggle-speed" class="hp-chip-toggle" type="button" aria-pressed="false">
+                <span class="hp-chip-dot"></span>
+                <span>倍速：<strong id="toggle-speed-val">1.0x 原速</strong></span>
+              </button>
+            </div>
+
+            <!-- Classic Pair Presets -->
+            <div class="hp-card">
+              <div class="hp-card-head">
+                <h2>经典组合速看</h2>
+                <span class="hp-card-hint">一键看原片同款或热门品种对决</span>
+              </div>
+              <div class="hp-presets" id="hp-presets">
+                <button type="button" class="hp-preset-btn is-active" data-from="siamese" data-to="orange-tabby">
+                  暹罗 vs 大橘（原片同款）
+                </button>
+                <button type="button" class="hp-preset-btn" data-from="black" data-to="ragdoll">
+                  黑米 vs 奶盖
+                </button>
+                <button type="button" class="hp-preset-btn" data-from="calico" data-to="tuxedo">
+                  花卷 vs 奶牛
+                </button>
+              </div>
+            </div>
+
+            <!-- Old Cat & New Cat Pickers -->
+            <div class="hp-card">
+              <div class="hp-picker-block">
+                <div class="hp-picker-label">
+                  <span>旧猫（当前在岗）</span>
+                  <strong id="label-from-cat">暹罗</strong>
+                </div>
+                <div id="grid-from-cats" class="hp-cat-grid" role="radiogroup" aria-label="选择旧猫品种"></div>
+              </div>
+
+              <div class="hp-divider"></div>
+
+              <div class="hp-picker-block">
+                <div class="hp-picker-label">
+                  <span>新猫（来抢班的）</span>
+                  <strong id="label-to-cat">大橘</strong>
+                </div>
+                <div id="grid-to-cats" class="hp-cat-grid" role="radiogroup" aria-label="选择新猫品种"></div>
+              </div>
+            </div>
+
+            <!-- Collapsible 5-Stage Reference Breakdown -->
+            <details class="hp-details">
+              <summary>对照原片 5 阶段节奏（6.80s 逐段说明 · 点击可定格检视）</summary>
+              <ol class="hp-ref-list">
+                <li>
+                  <button type="button" class="hp-ref-jump" data-seek="0.65">0.00s – 1.25s · 左入对视</button>
+                  <p>键盘与鼠标纹丝不动；旧猫端坐并斜眼偷瞄，新猫从画布左边缘真实裁切迈开四条长腿走入停步，零叠脸。</p>
+                </li>
+                <li>
+                  <button type="button" class="hp-ref-jump" data-seek="1.58">1.25s – 1.90s · 转身拱背起势</button>
+                  <p>旧猫平滑 3/4 转体起身右移半身位，两猫同步压低头颈至键盘上沿、脊背高拱、四腿撑出顶牛梯形。</p>
+                </li>
+                <li>
+                  <button type="button" class="hp-ref-jump" data-seek="3.10">1.90s – 4.70s · 黄金 2.8s 顶额头对峙</button>
+                  <p>额头紧抵互顶微震、飞机耳瞪眼、随老吴原声节拍微张嘴，上方仅留 3 条极克制漫画张力短线。</p>
+                </li>
+                <li>
+                  <button type="button" class="hp-ref-jump" data-seek="5.25">4.70s – 5.95s · 旧猫认输右撤</button>
+                  <p>旧猫抬头降背、尾巴顺滑不打结、3/4 转身朝右迈步裁切离场；新猫站立原地目送、尾巴轻摇。</p>
+                </li>
+                <li>
+                  <button type="button" class="hp-ref-jump" data-seek="6.35">5.95s – 6.80s · 新猫踱步落座接班</button>
+                  <p>新猫迈步至键盘正中、3/4 转体蹲坐恢复正面端坐，前爪自然搭回键盘，无缝接管打字。</p>
+                </li>
+              </ol>
+            </details>
+          </div>
+
+          <!-- Tab 2 Panel: 24 Live-Cat Stickers -->
+          <div id="panel-stickers" class="hp-panel hidden">
+            <div class="hp-card">
+              <div class="hp-card-head">
+                <h2>活猫品种与配饰</h2>
+                <span class="hp-card-hint">同一只真活猫本体现场演绎</span>
+              </div>
+              <div id="grid-sticker-cats" class="hp-cat-grid" role="radiogroup" aria-label="选择演绎活猫品种"></div>
+              <div class="hp-sticker-toolbar">
+                <button id="toggle-sticker-acc" class="hp-chip-toggle" type="button" aria-pressed="false">
+                  <span class="hp-chip-dot"></span>
+                  <span>戴配饰：<strong id="toggle-sticker-acc-val">关</strong></span>
+                </button>
+                <span id="hp-sticker-now" class="hp-sticker-now">点击任意一枚，看活猫演动作、出道具、冒气泡</span>
+              </div>
+            </div>
+
+            <div class="hp-card">
+              <div class="hp-card-head">
+                <h2>热门精选</h2>
+                <span class="hp-card-hint">6 枚高频工位神态</span>
+              </div>
+              <div id="grid-stickers-featured" class="hp-sticker-grid"></div>
+
+              <div class="hp-divider"></div>
+
+              <div class="hp-card-head">
+                <h2>全部 24 枚活猫表情</h2>
+                <span class="hp-card-hint">支持连续热切与点击互动</span>
+              </div>
+              <div id="grid-stickers-all" class="hp-sticker-grid"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script type="module" src="/src/handoverPreviewMain.ts"></script>
+  </body>
+</html>

@@ -1943,20 +1943,24 @@ class CatAudio {
     ctx: AudioContext,
     recording: AudioBuffer,
     gainLevel: number,
+    playbackRate = 1.0,
   ): void {
-    // Align with the 0.85s..3.55s (2.70s) duel window: skip tiny MP3 lead-in and cap at 2.72s
+    // Align with the 1.90s..4.65s (2.75s) golden duel window: skip tiny MP3 lead-in and cap at 2.75s
+    const rate = Math.max(0.25, Math.min(2.0, Number.isFinite(playbackRate) ? playbackRate : 1.0));
     const offset = 0.03;
-    const maxPlaySec = 2.72;
+    const maxPlaySec = 2.75;
     const playSec = Math.max(0.2, Math.min(recording.duration - offset, maxPlaySec));
+    const wallDuration = playSec / rate;
     const t0 = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = recording;
+    src.playbackRate.setValueAtTime(rate, t0);
     const gain = ctx.createGain();
     const peak = Math.max(0.0001, Math.min(HANDOVER_DUEL_DEFAULT_VOLUME_CAP, gainLevel));
     gain.gain.setValueAtTime(0.0001, t0);
     gain.gain.linearRampToValueAtTime(peak, t0 + 0.015);
-    gain.gain.setValueAtTime(peak, t0 + Math.max(0.05, playSec - 0.16));
-    gain.gain.linearRampToValueAtTime(0.0001, t0 + playSec);
+    gain.gain.setValueAtTime(peak, t0 + Math.max(0.05, wallDuration - 0.16));
+    gain.gain.linearRampToValueAtTime(0.0001, t0 + wallDuration);
     src.connect(gain);
     gain.connect(ctx.destination);
     this.yowlSource = src;
@@ -2010,7 +2014,7 @@ class CatAudio {
     const request = this.yowlRequest;
     try {
       if (this.yowlBuffer) {
-        this.playDecodedDuelYowlBuffer(ctx, this.yowlBuffer, effectiveGain);
+        this.playDecodedDuelYowlBuffer(ctx, this.yowlBuffer, effectiveGain, options.playbackRate);
         return true;
       }
       if (this.yowlDecodeFailedCtx !== ctx) {
@@ -2030,7 +2034,7 @@ class CatAudio {
               this.ctx === ctx &&
               this.yowlBuffer
             ) {
-              this.playDecodedDuelYowlBuffer(ctx, this.yowlBuffer, gainNow);
+              this.playDecodedDuelYowlBuffer(ctx, this.yowlBuffer, gainNow, options.playbackRate);
             }
           });
           return true;
@@ -2102,6 +2106,7 @@ export const HANDOVER_DUEL_DEFAULT_VOLUME_CAP = 0.5;
 export interface HandoverDuelYowlOptions {
   forceAllowed: boolean;
   volumeCap?: number;
+  playbackRate?: number;
 }
 
 export function computeHandoverDuelGain(

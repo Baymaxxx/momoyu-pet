@@ -4340,7 +4340,7 @@ export class KuroCatEngine3D {
           this.setCatSkin(duelOpts.toSkin);
         }
         const activePose =
-          duelFrame.phase === 'enter' || duelFrame.phase === 'duel'
+          duelFrame.phase === 'enter' || duelFrame.phase === 'stance' || duelFrame.phase === 'duel'
             ? duelFrame.resident
             : duelFrame.incoming;
         this.catRoot.position.x = activePose.x * 0.42;

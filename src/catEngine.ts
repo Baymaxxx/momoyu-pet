@@ -44,6 +44,8 @@ import {
 import { drawGoldenCrown2D } from './fishing2dCrown';
 import { drawSantaHat2D } from './knitting2dSantaHat';
 import {
+  drawHighFidelitySideOr34Cat,
+  drawSubtleHandoverTensionLines,
   HandoverDuelRunner,
   sampleHandoverDuelFrame,
   type EquippedAccessories,
@@ -616,11 +618,11 @@ export class KuroCatEngine {
       ) => void)
     | null = null;
   private handoverDuelRunner = new HandoverDuelRunner({
-    onSoundCue: () => {
+    onSoundCue: (playbackRate) => {
       if (this.onHandoverDuelSoundCue) {
         this.onHandoverDuelSoundCue();
       } else {
-        catAudio.playHandoverDuelYowl({ forceAllowed: true });
+        catAudio.playHandoverDuelYowl({ forceAllowed: true, playbackRate });
       }
     },
   });
@@ -631,6 +633,15 @@ export class KuroCatEngine {
     this.handoverDuelFixedElapsedSec = null;
     this.handoverDuelRunner.start(options, performance.now());
     this.wakeAction();
+  }
+
+  public setHandoverDuelPlaybackRate(rate: number): void {
+    this.handoverDuelRunner.setPlaybackRate(rate);
+  }
+
+  public getHandoverDuelElapsedSec(): number {
+    if (this.handoverDuelFixedElapsedSec !== null) return this.handoverDuelFixedElapsedSec;
+    return this.handoverDuelRunner.getElapsedSec();
   }
 
   public setHandoverDuelFixedElapsed(sec: number | null): void {
@@ -14028,198 +14039,78 @@ export class KuroCatEngine {
     options: HandoverDuelOptions,
     breath: number,
   ): void {
-    // Design Spec 1.1: camera zoom anchor at keyboard bottom-center (kbCenterX, 396)
-    const anchorX = this.catCenterX;
-    const anchorY = 396;
-
     ctx.save();
-    ctx.translate(anchorX, anchorY);
-    ctx.scale(frame.cameraScale, frame.cameraScale);
-    ctx.translate(-anchorX, -anchorY);
+    // True canvas-edge clipping so incoming enters cleanly from left border and old cat exits cleanly past right border
+    ctx.beginPath();
+    ctx.rect(0, 0, this.logicalW, this.logicalH);
+    ctx.clip();
 
-    // Draw keyboard/desk surface anchored firmly as territory divider
-    if (!this.gamepadActive) {
+    const kbTopY = this.kbCenterY - this.kbHeight * 0.5;
+    // Four-leg ground plane sits snugly just behind keyboard top edge so all 4 paws stay 100% visible
+    const groundY = Math.round(kbTopY - 2);
+    const duelMidX = this.kbCenterX - 4;
+    const stageSpanX = this.logicalW * 0.48;
+    const catScale = Math.min(1.1, Math.max(0.98, this.logicalW / 388));
+
+    // Layer 1: Rock-solid mouse & keyboard desk peripherals (NEVER shrunk, NEVER tilted, NEVER bounced)
+    if (!this.gamepadActive && !this.hideDeskPeripherals) {
+      if (this.tabletActive) {
+        this.drawDrawingTablet(ctx);
+      } else if (this.mouseVisible) {
+        this.drawMiniMouse(ctx);
+      }
+      if (!this.chromaKeyBg) {
+        ctx.save();
+        const shadowGrad = ctx.createRadialGradient(
+          this.kbCenterX,
+          this.kbCenterY + this.kbHeight * 0.48,
+          10,
+          this.kbCenterX,
+          this.kbCenterY + this.kbHeight * 0.48,
+          this.kbWidth * 0.62,
+        );
+        shadowGrad.addColorStop(0, 'rgba(72, 48, 24, 0.16)');
+        shadowGrad.addColorStop(0.65, 'rgba(72, 48, 24, 0.06)');
+        shadowGrad.addColorStop(1, 'rgba(72, 48, 24, 0)');
+        ctx.fillStyle = shadowGrad;
+        ctx.beginPath();
+        ctx.ellipse(
+          this.kbCenterX,
+          this.kbCenterY + this.kbHeight * 0.48,
+          this.kbWidth * 0.62,
+          14,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+        ctx.restore();
+      }
       this.drawKeyboard(ctx);
       if (!this.tabletActive && this.mouseVisible) this.drawPadClick(ctx);
     }
 
-    // Draw resident (old cat, fromSkin + fromAccessories) then incoming (new cat, toSkin + toAccessories)
-    if (frame.resident.opacity > 0.01) {
-      this.drawHandoverDuelActor(
-        ctx,
-        options.fromSkin,
-        options.fromAccessories,
-        frame.resident,
-        breath,
-      );
-    }
-    if (frame.incoming.opacity > 0.01) {
-      this.drawHandoverDuelActor(
-        ctx,
-        options.toSkin,
-        options.toAccessories,
-        frame.incoming,
-        breath,
-      );
-    }
+    // Layer 2: Resident (old cat) and incoming (new cat)
+    const drawActor = (
+      skin: CatSkinConfig,
+      accessories: EquippedAccessories,
+      pose: HandoverActorPose,
+    ) => {
+      if (pose.opacity <= 0.01) return;
+      this.drawHandoverDuelActor(ctx, skin, accessories, pose, breath, duelMidX, stageSpanX, groundY, catScale);
+    };
 
-    // Forehead-to-forehead comic electric arcs & 4-pt sparks during duel phase
+    drawActor(options.fromSkin, options.fromAccessories, frame.resident);
+    drawActor(options.toSkin, options.toAccessories, frame.incoming);
+
+    // Layer 3: Subtle refined forehead tension ticks during standoff (NEVER face-blocking)
     if (frame.sparkIntensity > 0.05) {
-      const clashX = this.catCenterX;
-      const clashY = 230;
-      this.drawHandoverDuelSparks(
-        ctx,
-        clashX,
-        clashY,
-        frame.sparkIntensity,
-        frame.sparkPhase,
-      );
+      const clashX = duelMidX;
+      const clashY = groundY - Math.round(92 * catScale);
+      drawSubtleHandoverTensionLines(ctx, clashX, clashY, frame.sparkIntensity, frame.sparkPhase);
     }
 
     ctx.restore();
-  }
-
-  private drawSideProfileAccessories2D(
-    ctx: CanvasRenderingContext2D,
-    accessories: EquippedAccessories,
-    headX: number,
-    headY: number,
-    headRx: number,
-    headRy: number,
-    headPitch: number,
-  ): void {
-    const stroke = '#242537';
-    // 1. HeadTop accessory (hat / crown / bow / beret / halo) anchored to side-profile crown
-    const headTop = accessories.headTop;
-    if (headTop) {
-      ctx.save();
-      ctx.translate(headX - 2, headY - headRy + 2);
-      ctx.rotate(headPitch);
-      if (headTop.includes('crown')) {
-        ctx.fillStyle = '#FFCF45';
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = 2.0;
-        ctx.beginPath();
-        ctx.moveTo(-14, 4);
-        ctx.lineTo(-16, -12);
-        ctx.lineTo(-6, -4);
-        ctx.lineTo(0, -16);
-        ctx.lineTo(6, -4);
-        ctx.lineTo(16, -12);
-        ctx.lineTo(14, 4);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      } else if (headTop.includes('halo')) {
-        ctx.strokeStyle = '#FFCF45';
-        ctx.lineWidth = 3.2;
-        ctx.beginPath();
-        ctx.ellipse(0, -10, 16, 4.5, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (headTop.includes('bow') || headTop.includes('ribbon')) {
-        ctx.fillStyle = '#F25C54';
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = 2.0;
-        ctx.beginPath();
-        ctx.ellipse(-9, -4, 9, 6, -0.25, 0, Math.PI * 2);
-        ctx.ellipse(9, -4, 9, 6, 0.25, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#FFCF45';
-        ctx.beginPath();
-        ctx.arc(0, -4, 4.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        // straw-hat / beret / witch-hat / chef-hat / bucket-hat
-        const capFill = headTop.includes('straw')
-          ? '#F2CE7E'
-          : headTop.includes('witch')
-            ? '#52437B'
-            : headTop.includes('chef')
-              ? '#FFFDF8'
-              : '#E46835';
-        ctx.fillStyle = capFill;
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.ellipse(0, 2, 23, 5.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(0, 1, 14, Math.PI, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        if (headTop.includes('straw')) {
-          ctx.fillStyle = '#E46835';
-          ctx.fillRect(-13, -3, 26, 3.8);
-        }
-      }
-      ctx.restore();
-    }
-
-    // 2. Face accessory (sunglasses / glasses): semi-transparent cool tint so black cat's glowing eyes shine through!
-    const faceAcc = accessories.face;
-    if (faceAcc) {
-      ctx.save();
-      ctx.translate(headX + headRx * 0.34, headY - 3);
-      ctx.rotate(headPitch);
-      ctx.scale(0.82, 1);
-      const isDarkLens =
-        faceAcc.includes('sun') || faceAcc.includes('shade') || faceAcc.includes('cool');
-      ctx.fillStyle = isDarkLens ? 'rgba(26, 29, 44, 0.72)' : 'rgba(255, 255, 255, 0.42)';
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 2.2;
-      this.roundRect(ctx, -11, -7.5, 22, 14.5, 4.5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.moveTo(-11, -2);
-      ctx.lineTo(-27, -5);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,0.78)';
-      ctx.lineWidth = 1.9;
-      ctx.beginPath();
-      ctx.moveTo(-6, -3.5);
-      ctx.lineTo(2, 3.5);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 3. Neck accessory: curved ribbon hugging neck contour + hanging golden bell (not a stiff stick!)
-    const neckAcc = accessories.neck;
-    if (neckAcc) {
-      ctx.save();
-      ctx.translate(headX - 18, headY + headRy - 4);
-      const bandCol =
-        neckAcc.includes('scarf') ? '#E46835' : neckAcc.includes('bowtie') ? '#E0483E' : '#F25C54';
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 9.5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-12, -8);
-      ctx.quadraticCurveTo(2, 4, 16, 0);
-      ctx.stroke();
-      ctx.strokeStyle = bandCol;
-      ctx.lineWidth = 5.5;
-      ctx.stroke();
-      // Hanging golden bell
-      ctx.fillStyle = '#FFCF45';
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 1.9;
-      ctx.beginPath();
-      ctx.arc(13, 6.5, 5.0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = stroke;
-      ctx.beginPath();
-      ctx.arc(13, 7.5, 1.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
   }
 
   private drawHandoverDuelActor(
@@ -14228,440 +14119,63 @@ export class KuroCatEngine {
     accessories: EquippedAccessories,
     pose: HandoverActorPose,
     breath: number,
+    duelMidX: number,
+    stageSpanX: number,
+    groundY: number,
+    catScale: number,
   ): void {
-    const resolved = resolveCustomSkin(skin);
-    const isBuiltInRagdoll = skin.id === 'ragdoll';
-    const isBuiltInBlack = skin.id === 'black';
-    const groundY = 308;
-    const stageSpanX = 240;
-    const stageSpanY = 120;
-    const ax = this.catCenterX + pose.x * stageSpanX;
-    const ay = groundY + pose.y * stageSpanY;
-
-    ctx.save();
-    ctx.globalAlpha = pose.opacity;
-
-    if (pose.facing === 'front') {
+    // Pure front-facing seated posture (pixel-identical to regular live cat, with live eye glance toward newcomer!)
+    if (pose.turnBlend <= 0.04 && pose.facing === 'front') {
+      const resolved = resolveCustomSkin(skin);
+      const isBuiltInRagdoll = skin.id === 'ragdoll';
+      const isBuiltInBlack = skin.id === 'black';
       const prevBreed = this.catBreed;
       const prevSkin = this.customSkin;
+      const prevLookX = this.eyeLookX;
+      const prevHeadTilt = this.headTilt;
+      const prevHeadphones = this.headphonesOn;
+
       this.catBreed = isBuiltInRagdoll ? 'ragdoll' : 'black';
       this.customSkin = isBuiltInBlack || isBuiltInRagdoll ? null : resolved;
-      ctx.translate(ax - this.catCenterX, (ay - groundY) * 0.5);
+      this.eyeLookX = pose.gazeX * 7.5;
+      this.headTilt = pose.headTilt;
+      this.headphonesOn = Boolean(accessories.headset);
+
+      ctx.save();
+      ctx.globalAlpha = pose.opacity;
+      const axFront = this.catCenterX + pose.x * stageSpanX;
+      ctx.translate(axFront - this.catCenterX, pose.y * 54);
       this.drawTail(ctx);
       this.drawCatBody(ctx, breath, 0);
       this.drawPaw(ctx, this.leftPaw, breath);
       this.drawPaw(ctx, this.rightPaw, breath);
-      // Render real wardrobe accessories on the front-facing seated cat!
       this.onRenderHandoverAccessories?.(ctx, this, accessories, skin);
-      // Also render crown if equipped as headTop='gold-crown' / 'crown'
       if (accessories.headTop && accessories.headTop.includes('crown')) {
         const headCenter = this.spinePoint(0.24, breath);
         const crownRelY = this.spinePoint(0.11, breath).y - headCenter.y;
         drawGoldenCrown2D(ctx, headCenter.x, headCenter.y + crownRelY - 10, this.headTilt, this.elapsed * 2.2, 0.95);
       }
+      ctx.restore();
+
       this.catBreed = prevBreed;
       this.customSkin = prevSkin;
-      ctx.restore();
+      this.eyeLookX = prevLookX;
+      this.headTilt = prevHeadTilt;
+      this.headphonesOn = prevHeadphones;
       return;
     }
 
-    // P0-1 #1 & #4: Full breed DNA + 1.18x taller punchier side-profile proportions
-    const dir = pose.facing === 'right' ? 1 : -1;
-    const puff = pose.puffScale * 1.16;
-    const arch = pose.bodyArch;
-    const isDark = isBuiltInBlack ? true : isBuiltInRagdoll ? false : Boolean(resolved.isDarkBase);
-    const fur = isBuiltInRagdoll ? '#f6f0e8' : isBuiltInBlack ? '#141314' : resolved.furColor || '#141314';
-    const outline = '#242537';
-    const eyeCol = isBuiltInBlack
-      ? '#d4f044'
-      : isBuiltInRagdoll
-        ? '#5a94d6'
-        : resolved.eyeColorTop || '#d4f044';
-    const maskCol = isBuiltInRagdoll ? '#9a897d' : resolved.maskColor || null;
-    const earOuterCol = isBuiltInRagdoll ? '#968579' : resolved.earOuterColor || fur;
-    const earTipCol = isBuiltInRagdoll ? '#837267' : resolved.earTipColor || earOuterCol;
-    const earInner = isBuiltInRagdoll ? '#f4c0c7' : resolved.earInnerColor || '#f2b8b5';
-    const tailCol = isBuiltInRagdoll ? '#9a897d' : resolved.tailColor || fur;
-    const tailTipCol = isBuiltInRagdoll ? '#837267' : resolved.tailTipColor || tailCol;
-    const headScaleW = Math.max(0.88, Math.min(1.12, resolved.contour?.headWidth ?? 1.0));
-    const headScaleH = Math.max(0.88, Math.min(1.12, resolved.contour?.bodyChubbiness ?? 1.0));
-    const headRx = 35 * headScaleW;
-    const headRy = 30 * headScaleH;
-
-    ctx.translate(ax, ay);
-    ctx.scale(dir * puff, puff);
-
-    // 1. Tail: P0-1 #3 — cleanly separate raised '?' duel hook (tailLift > 0.5) from smooth trailing retreat tail (tailLift <= 0.5)
-    ctx.save();
-    const tailBaseX = -46;
-    const tailBaseY = -58;
-    const tailW = 10.5 * (1 + 0.28 * arch);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    if (pose.tailLift > 0.5) {
-      const liftK = (pose.tailLift - 0.5) * 2;
-      const tailPeakY = -88 - liftK * 38;
-      ctx.moveTo(tailBaseX, tailBaseY);
-      ctx.bezierCurveTo(tailBaseX - 24, tailBaseY - 16, tailBaseX - 26, tailPeakY + 8, tailBaseX - 6, tailPeakY);
-    } else {
-      // Defeated / relaxed smooth trailing S-curve extending backward & downward (ZERO self-intersection!)
-      const dropK = 1 - pose.tailLift * 2;
-      ctx.moveTo(tailBaseX, tailBaseY + 4);
-      ctx.bezierCurveTo(
-        tailBaseX - 18,
-        tailBaseY + 6 + dropK * 10,
-        tailBaseX - 30,
-        tailBaseY + 24 + dropK * 12,
-        tailBaseX - 44,
-        tailBaseY + 20 + dropK * 10,
-      );
-    }
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = tailW + 4.2;
-    ctx.stroke();
-    ctx.strokeStyle = tailCol;
-    ctx.lineWidth = tailW;
-    ctx.stroke();
-    if (tailTipCol !== tailCol && pose.tailLift > 0.5) {
-      ctx.strokeStyle = tailTipCol;
-      ctx.lineWidth = tailW * 0.72;
-      ctx.stroke();
-    }
-    if (isDark) {
-      ctx.strokeStyle = 'rgba(255, 248, 232, 0.22)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // 2. Four taller legs (stand height ~50px; splayed +14deg front / -12deg back during arch)
-    const stride = Math.sin(pose.walkCycle) * 14;
-    const lift = Math.max(0, Math.cos(pose.walkCycle)) * 7;
-    const legs: Array<{ x: number; y: number; rot: number }> = [
-      { x: -38 + stride * 0.7, y: -23 - lift * 0.5, rot: -0.21 * arch },
-      { x: -23 - stride * 0.7, y: -21, rot: -0.15 * arch },
-      { x: 18 - stride * 0.8, y: -21, rot: 0.18 * arch },
-      { x: 32 + stride * 0.8, y: -23 - lift * 0.5, rot: 0.24 * arch },
-    ];
-    ctx.fillStyle = isBuiltInRagdoll ? '#f6f0e8' : resolved.pawColor || fur;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 2.1;
-    for (const leg of legs) {
-      ctx.save();
-      ctx.translate(leg.x, leg.y);
-      ctx.rotate(leg.rot);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 8.2, 23, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 3. Torso with full high-tension arched back (Δy = -30px back peak, Δy = -15px belly lift)
-    const backPeakY = -94 - arch * 30;
-    const bellyLiftY = -36 - arch * 15;
-    ctx.fillStyle = fur;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 2.1;
-    ctx.beginPath();
-    ctx.moveTo(-52, -52);
-    ctx.quadraticCurveTo(-4, backPeakY, 42, -60 + arch * 8);
-    ctx.quadraticCurveTo(54, -40, 38, -32);
-    ctx.quadraticCurveTo(-2, bellyLiftY, -42, -32);
-    ctx.quadraticCurveTo(-56, -40, -52, -52);
-    ctx.closePath();
-    ctx.fill();
-
-    // Coat markings clipped to torso (flank, belly bib, calico patch, tabby stripes, custom spots)
-    ctx.save();
-    ctx.clip();
-    if (resolved.flankColor) {
-      ctx.fillStyle = resolved.flankColor;
-      ctx.beginPath();
-      ctx.ellipse(-6, backPeakY + 34, 44, 22, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (resolved.bellyBibColor) {
-      ctx.fillStyle = resolved.bellyBibColor;
-      ctx.beginPath();
-      ctx.ellipse(26, -36, 18, 16, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (resolved.calicoPatchColor) {
-      ctx.fillStyle = resolved.calicoPatchColor;
-      ctx.beginPath();
-      ctx.ellipse(-18, backPeakY + 34, 24, 18, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (resolved.stripeColor) {
-      ctx.strokeStyle = resolved.stripeColor;
-      ctx.lineWidth = 3.2;
-      for (const sx of [-24, -10, 4, 18]) {
-        ctx.beginPath();
-        ctx.moveTo(sx, backPeakY + 14);
-        ctx.lineTo(sx - 4, backPeakY + 38);
-        ctx.stroke();
-      }
-    }
-    for (const spot of resolved.spots ?? []) {
-      if (spot.part !== 'body') continue;
-      ctx.fillStyle = spot.color;
-      ctx.globalAlpha = (spot.opacity ?? 0.85) * pose.opacity;
-      ctx.beginPath();
-      ctx.ellipse(spot.x * 36, -54 + spot.y * 22, Math.max(4, spot.rx * 0.7), Math.max(4, spot.ry * 0.7), 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 2.1;
-    ctx.stroke();
-
-    if (isDark) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(255, 248, 232, 0.22)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(-46, -54);
-      ctx.quadraticCurveTo(-4, backPeakY + 4, 36, -58 + arch * 8);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 4. Lowered head for forehead-to-forehead duel
-    const headX = 43;
-    const headY = -60 + arch * 12;
-    ctx.save();
-    ctx.translate(headX, headY);
-    ctx.rotate(pose.headTilt);
-
-    // Ears with breed earOuterColor / earTipColor / earInnerColor
-    const earRot =
-      pose.earFlat > 0.1
-        ? -0.75 * pose.earFlat
-        : pose.earDroop > 0.1
-          ? -0.44 * pose.earDroop - 0.55 * pose.earDroop
-          : -0.05;
-    const earHScale = pose.earFlat > 0.1 ? 1 - 0.42 * pose.earFlat : 1;
-    for (const earOffX of [-13, 6]) {
-      ctx.save();
-      ctx.translate(earOffX, -headRy * 0.78);
-      ctx.rotate(earRot);
-      ctx.scale(1, earHScale);
-      const earGrad = ctx.createLinearGradient(0, -21, 0, 8);
-      earGrad.addColorStop(0, earTipCol);
-      earGrad.addColorStop(1, earOuterCol);
-      ctx.fillStyle = earGrad;
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 2.1;
-      ctx.beginPath();
-      ctx.moveTo(-11, 8);
-      ctx.lineTo(-1, -21);
-      ctx.lineTo(11, 8);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = earInner;
-      ctx.beginPath();
-      ctx.moveTo(-5.5, 4);
-      ctx.lineTo(-1, -12);
-      ctx.lineTo(5.5, 4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Head silhouette (+ Ragdoll fluffy cheek tufts!)
-    ctx.fillStyle = fur;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 2.1;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, headRx, headRy, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Breed facial mask (Ragdoll / Siamese / Calico) clipped cleanly inside head
-    if (maskCol) {
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = maskCol;
-      ctx.beginPath();
-      ctx.ellipse(headRx * 0.34, -4, headRx * 0.66, headRy * 0.64, -0.1, 0, Math.PI * 2);
-      ctx.fill();
-      if (isBuiltInRagdoll) {
-        // Ragdoll snow-white inverted-V muzzle blaze
-        ctx.fillStyle = '#f8f3ec';
-        ctx.beginPath();
-        ctx.moveTo(headRx * 0.96, 14);
-        ctx.lineTo(headRx * 0.56, 2);
-        ctx.lineTo(headRx * 0.34, 20);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // Re-stroke head outline crisply over mask
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 2.1;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, headRx, headRy, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Ragdoll fluffy cheek tufts
-    if (isBuiltInRagdoll) {
-      ctx.fillStyle = fur;
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-headRx * 0.72, 10);
-      ctx.lineTo(-headRx * 1.04, 16);
-      ctx.lineTo(-headRx * 0.56, 20);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    if (isDark) {
-      ctx.strokeStyle = 'rgba(255, 248, 232, 0.22)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, headRx - 2.5, -Math.PI * 0.85, -Math.PI * 0.1);
-      ctx.stroke();
-    }
-
-    // Side-profile eye: 24deg slanted fierce eye or shocked wide round eye
-    ctx.save();
-    ctx.translate(headRx * 0.34, -3);
-    if (pose.shockEye > 0.2) {
-      ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.arc(0, 0, 9.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = outline;
-      ctx.beginPath();
-      ctx.arc(2, 0, 3.0, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = eyeCol;
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 8.2, 7.2, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      const pupilW = pose.fierceEye > 0.2 ? 2.2 : 3.6;
-      ctx.fillStyle = '#18181b';
-      ctx.beginPath();
-      ctx.ellipse(2.2, 0.4, pupilW, 5.2, 0, 0, Math.PI * 2);
-      ctx.fill();
-      if (pose.fierceEye > 0.1) {
-        ctx.fillStyle = maskCol || fur;
-        ctx.strokeStyle = outline;
-        ctx.lineWidth = 2.1;
-        ctx.beginPath();
-        ctx.moveTo(-9, -8);
-        ctx.lineTo(10, -8);
-        ctx.lineTo(10, -2 + pose.fierceEye * 3.5);
-        ctx.lineTo(-9, -6 + pose.fierceEye * 1.2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(-9, -6 + pose.fierceEye * 1.2);
-        ctx.lineTo(10, -2 + pose.fierceEye * 3.5);
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-
-    // Whiskers
-    ctx.strokeStyle = isDark ? 'rgba(220, 224, 232, 0.72)' : 'rgba(36, 37, 55, 0.55)';
-    ctx.lineWidth = 1.4;
-    for (const wy of [4, 9, 14]) {
-      ctx.beginPath();
-      ctx.moveTo(headRx * 0.55, wy);
-      ctx.lineTo(headRx * 0.98, wy + 2);
-      ctx.stroke();
-    }
-
-    ctx.restore(); // end head
-
-    // 5. Full wardrobeAccessories inheritance in side-profile (headTop / face / neck)
-    this.drawSideProfileAccessories2D(ctx, accessories, headX, headY, headRx, headRy, pose.headTilt);
-
-    ctx.restore();
-  }
-
-  private drawHandoverDuelSparks(
-    ctx: CanvasRenderingContext2D,
-    cx: number,
-    cy: number,
-    intensity: number,
-    phase: number,
-  ): void {
-    // Design Spec 1.4: anchored above forehead clash point (44x36), NEVER covering eyes
-    ctx.save();
-    ctx.translate(cx, cy - 22);
-    const scalePulse = 0.88 + 0.24 * Math.abs(Math.sin(phase));
-    ctx.scale(scalePulse, scalePulse);
-    ctx.globalAlpha = Math.max(0, Math.min(1, intensity));
-
-    // 2 jagged comic electric arcs (#FFCF45 + 1.8px #242537 outline)
-    const arcs: Array<Array<[number, number]>> = [
-      [
-        [-20, 4],
-        [-9, -10],
-        [-3, -2],
-        [0, -16],
-      ],
-      [
-        [20, 4],
-        [9, -10],
-        [3, -2],
-        [0, -16],
-      ],
-    ];
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const pts of arcs) {
-      ctx.strokeStyle = '#242537';
-      ctx.lineWidth = 5.4;
-      ctx.beginPath();
-      pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-      ctx.stroke();
-      ctx.strokeStyle = '#FFCF45';
-      ctx.lineWidth = 2.8;
-      ctx.stroke();
-    }
-
-    // 2 alternating 4-point comic sparks (#FF5E34 & #FFFDF1)
-    const stars: Array<{ x: number; y: number; r: number; fill: string }> = [
-      { x: -14, y: -14, r: 6.5, fill: '#FF5E34' },
-      { x: 15, y: -12, r: 5.5, fill: '#FFFDF1' },
-    ];
-    for (const st of stars) {
-      ctx.save();
-      ctx.translate(st.x, st.y);
-      ctx.fillStyle = st.fill;
-      ctx.strokeStyle = '#242537';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const r = i % 2 === 0 ? st.r : st.r * 0.36;
-        const a = (i * Math.PI) / 4 - Math.PI / 2;
-        const px = Math.cos(a) * r;
-        const py = Math.sin(a) * r;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
-    ctx.restore();
+    // High-fidelity 2D quadruped / 3/4 perspective feline renderer
+    const ax = duelMidX + pose.x * stageSpanX;
+    drawHighFidelitySideOr34Cat(ctx, {
+      skin,
+      accessories,
+      pose,
+      ax,
+      groundY,
+      scale: catScale,
+      elapsed: this.elapsed,
+    });
   }
 
   private roundRect(

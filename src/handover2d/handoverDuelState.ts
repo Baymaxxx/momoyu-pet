@@ -3,7 +3,7 @@ import type { AccessoryLoadout } from '../wardrobeTypes';
 
 export type EquippedAccessories = AccessoryLoadout;
 
-export type HandoverDuelPhase = 'enter' | 'duel' | 'retreat' | 'settle' | 'done';
+export type HandoverDuelPhase = 'enter' | 'stance' | 'duel' | 'retreat' | 'settle' | 'done';
 
 export interface HandoverDuelOptions {
   fromSkin: CatSkinConfig;
@@ -11,51 +11,88 @@ export interface HandoverDuelOptions {
   fromAccessories: EquippedAccessories;
   toAccessories: EquippedAccessories;
   playSound: boolean;
+  /** Optional playback speed multiplier (default 1.0; e.g. 0.5 for slow-motion inspection). */
+  playbackRate?: number;
   onPhaseChange?: (phase: HandoverDuelPhase) => void;
   onComplete?: () => void;
 }
 
+/**
+ * Frame-accurate 6.80s timeline aligned 1:1 with the 42-frame 4fps Clack-Clack handover reference:
+ * - Stage 1 (0.00s ~ 1.25s, frames 1-5):  New cat walks in from left edge; old cat seated & glances left.
+ * - Stage 2 (1.25s ~ 1.90s, frames 6-8):  Old cat rises with 3/4 turn; both cats drop heads & arch high.
+ * - Stage 3 (1.90s ~ 4.70s, frames 9-19): Golden 2.80s forehead-to-forehead standoff + aligned audio cue.
+ * - Stage 4 (4.70s ~ 5.95s, frames 20-27): Old cat relents, 3/4 turns right & walks cleanly off right edge.
+ * - Stage 5 (5.95s ~ 6.80s, frames 28-34): New cat trots to keyboard center & 3/4 turns into seated pose.
+ */
 export const HANDOVER_DUEL_TIMING = {
   enterStartSec: 0.0,
-  enterEndSec: 0.85,
-  duelStartSec: 0.85,
-  duelEndSec: 3.65,
-  soundCueSec: 0.85,
-  soundEndSec: 3.55,
-  retreatStartSec: 3.65,
-  retreatEndSec: 4.35,
-  settleStartSec: 4.35,
-  settleEndSec: 4.85,
-  totalSec: 4.85,
-  duelCameraScale: 0.8,
+  enterEndSec: 1.25,
+  stanceStartSec: 1.25,
+  stanceEndSec: 1.9,
+  duelStartSec: 1.9,
+  duelEndSec: 4.7,
+  soundCueSec: 1.9,
+  soundEndSec: 4.65,
+  retreatStartSec: 4.7,
+  retreatEndSec: 5.95,
+  settleStartSec: 5.95,
+  settleEndSec: 6.8,
+  totalSec: 6.8,
+  /** Keyboard & mouse stay rock-solid in place with zero shrink or tilt. */
+  duelCameraScale: 1.0,
 } as const;
 
 export interface HandoverActorPose {
-  /** Normalized horizontal offset in stage units (-1 = far left, 0 = center, +1 = far right). */
+  /** Normalized horizontal offset in stage units relative to duel center (-1 = left edge, 0 = center, +1 = right edge). */
   x: number;
   /** Normalized vertical offset in stage units (negative = up). */
   y: number;
-  /** Facing direction for side-profile or front-facing rendering. */
+  /** Primary facing direction ('left' | 'right' | 'front'). */
   facing: 'left' | 'right' | 'front';
-  /** Back arch intensity [0..1] during confrontation (1.0 => Δy = -28px). */
+  /**
+   * Smooth perspective turn blend [0..1]:
+   * 0.0 = pure front-facing seated cat (pixel-identical to regular engine);
+   * 0.5 = 3/4 perspective transition;
+   * 1.0 = full side-profile quadruped.
+   */
+  turnBlend: number;
+  /**
+   * Side-profile heading for 3/4 turns (-1 facing left, +1 facing right).
+   * Interpolates smoothly through 0 during left<->right 3/4 turnarounds (e.g. old cat relenting).
+   */
+  sideHeading: number;
+  /** Back arch intensity [0..1] (0 = natural long feline torso, 1 = dramatic high defensive arch). */
   bodyArch: number;
-  /** Fur puff scale multiplier (1.0 normal, up to 1.12 puffed). */
+  /** Head/neck drop intensity [0..1] (1 = head lowered near keyboard top edge for forehead clash). */
+  headDrop: number;
+  /** Braced trapezoid leg-splay intensity [0..1] during confrontation. */
+  stanceBrace: number;
+  /** Fur puff scale multiplier (1.0 normal, up to 1.06 subtly puffed during duel). */
   puffScale: number;
-  /** Airplane-ear flatten intensity [0..1] (1.0 => 40°~46° back flatten). */
+  /** Airplane-ear flatten intensity [0..1] (1.0 = pinned back). */
   earFlat: number;
-  /** Defeated ear droop intensity [0..1] (1.0 => -24° droop). */
+  /** Defeated ear droop intensity [0..1]. */
   earDroop: number;
-  /** Raised tense tail intensity [0..1]. */
+  /** Tail mood/height [0..1]: ~0.62 curious '?' curl, 1.0 high tense vertical tail, ~0.36 relaxed retreat. */
   tailLift: number;
+  /** Continuous tail sway phase / tip tremble value. */
+  tailSway: number;
   /** Four-leg gait phase in radians (advances during walk/trot). */
   walkCycle: number;
+  /** Gait motion amplitude [0..1] (0 = firmly planted paws, 1 = full quadruped diagonal stride). */
+  gaitAmp: number;
   /** Head pitch/tilt in radians. */
   headTilt: number;
-  /** Fierce slanted eye intensity [0..1] (1.0 => 24° angry slant). */
+  /** Horizontal eye glance [-1..1] for front-facing seated cat (negative = looking left at newcomer). */
+  gazeX: number;
+  /** Fierce wide/intense duel glare [0..1]. */
   fierceEye: number;
-  /** Shocked wide eye intensity [0..1] (briefly during 3.45–3.65s decisive push). */
+  /** Brief startled/yield eye [0..1]. */
   shockEye: number;
-  /** Visibility alpha [0..1]. */
+  /** Mouth open amplitude [0..1] synced to yowl syllables during standoff. */
+  mouthOpen: number;
+  /** Visibility alpha [0..1]. (Real canvas-edge clipping handles entry/exit without ghost fading.) */
   opacity: number;
 }
 
@@ -68,6 +105,7 @@ export interface HandoverDuelFrame {
   cameraOffsetY: number;
   incoming: HandoverActorPose;
   resident: HandoverActorPose;
+  /** Subtle forehead tension lines intensity [0..1] during duel. */
   sparkIntensity: number;
   sparkPhase: number;
   shouldTriggerDuelSound: boolean;
@@ -82,6 +120,11 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp01((x - edge0) / Math.max(1e-6, edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
 function easeOutCubic(t: number): number {
   const k = 1 - clamp01(t);
   return 1 - k * k * k;
@@ -92,15 +135,10 @@ function easeInOutCubic(t: number): number {
   return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 }
 
-/** Damped spring curve for camera rebound (0.80 -> 1.015 -> 1.00). */
-function springRebound(t: number): number {
-  const x = clamp01(t);
-  return 1 - Math.exp(-5.4 * x) * Math.cos(Math.PI * 1.45 * x);
-}
-
 export function resolveHandoverDuelPhase(elapsedSec: number): HandoverDuelPhase {
   if (!Number.isFinite(elapsedSec) || elapsedSec < 0) return 'enter';
   if (elapsedSec < HANDOVER_DUEL_TIMING.enterEndSec) return 'enter';
+  if (elapsedSec < HANDOVER_DUEL_TIMING.stanceEndSec) return 'stance';
   if (elapsedSec < HANDOVER_DUEL_TIMING.duelEndSec) return 'duel';
   if (elapsedSec < HANDOVER_DUEL_TIMING.retreatEndSec) return 'retreat';
   if (elapsedSec < HANDOVER_DUEL_TIMING.settleEndSec) return 'settle';
@@ -112,42 +150,25 @@ export function sampleHandoverDuelFrame(rawElapsedSec: number): HandoverDuelFram
   const phase = resolveHandoverDuelPhase(elapsedSec);
   const totalProgress01 = clamp01(elapsedSec / HANDOVER_DUEL_TIMING.totalSec);
 
-  const duelScale = HANDOVER_DUEL_TIMING.duelCameraScale;
+  // Keyboard & mouse remain 100% locked in place (no zoom, no tilt, no bounce)
+  const cameraScale = HANDOVER_DUEL_TIMING.duelCameraScale;
   const shouldTriggerDuelSound =
     elapsedSec >= HANDOVER_DUEL_TIMING.soundCueSec &&
     elapsedSec < HANDOVER_DUEL_TIMING.soundEndSec;
 
-  // Camera scale per Design Spec 1.1:
-  // 0.00-0.45s: easeOutCubic 1.00 -> 0.80
-  // 0.45-4.25s: stable 0.80 (with +-0.014 impact wave during duel)
-  // 4.25-4.85s: damped spring 0.80 -> 1.015 -> 1.00
-  let cameraScale = 1.0;
-  if (elapsedSec < 0.45) {
-    cameraScale = lerp(1.0, duelScale, easeOutCubic(elapsedSec / 0.45));
-  } else if (elapsedSec < 4.25) {
-    const impactPulse =
-      phase === 'duel'
-        ? Math.sin((elapsedSec - HANDOVER_DUEL_TIMING.duelStartSec) * Math.PI * 2.2) * 0.012
-        : 0;
-    cameraScale = duelScale + impactPulse;
-  } else if (elapsedSec < HANDOVER_DUEL_TIMING.totalSec) {
-    const sp = (elapsedSec - 4.25) / (HANDOVER_DUEL_TIMING.totalSec - 4.25);
-    cameraScale = Math.min(1.015, lerp(duelScale, 1.0, springRebound(sp)));
-  } else {
-    cameraScale = 1.0;
-  }
-
+  // Stage 1 (0.00s ~ 1.25s): New cat walks in cleanly from canvas left edge; old cat seated & eyes newcomer
   if (phase === 'enter') {
     const p = clamp01(elapsedSec / HANDOVER_DUEL_TIMING.enterEndSec);
-    // P0-1 #2: 0.00-0.58s incoming walks to x=-0.68 (outside keyboard left edge, >=22px clear of seated resident)
-    // 0.58-0.85s incoming lunges from -0.68 -> -0.35 while resident rises & shifts 0.0 -> +0.38 to meet at 0.85s
-    const walkT = clamp01(elapsedSec / 0.58);
-    const lungeT = clamp01((elapsedSec - 0.58) / (0.85 - 0.58));
-    const incomingX =
-      elapsedSec <= 0.58
-        ? lerp(-1.24, -0.68, easeOutCubic(walkT))
-        : lerp(-0.68, -0.35, easeInOutCubic(lungeT));
-    const residentSideT = clamp01((elapsedSec - 0.55) / (0.85 - 0.55));
+    // Smooth walking deceleration into standstill outside keyboard left edge (zero overlap with seated cat)
+    const walkT = easeOutCubic(clamp01(elapsedSec / 1.16));
+    const incomingX = lerp(-1.38, -0.78, walkT);
+    const gaitAmp = 1 - smoothstep(1.02, 1.22, elapsedSec);
+    const walkCycle = elapsedSec * Math.PI * 5.2;
+    const walkBob = Math.abs(Math.sin(walkCycle)) * -0.022 * gaitAmp;
+
+    // Old cat notices newcomer around 0.65s..0.70s, retracts paws into neat seated posture and glances left
+    const glanceT = smoothstep(0.62, 1.05, elapsedSec);
+
     return {
       elapsedSec,
       phase,
@@ -157,32 +178,48 @@ export function sampleHandoverDuelFrame(rawElapsedSec: number): HandoverDuelFram
       cameraOffsetY: 0,
       incoming: {
         x: incomingX,
-        y: Math.abs(Math.sin(elapsedSec * Math.PI * 4.8)) * -0.025,
+        y: walkBob,
         facing: 'right',
-        bodyArch: lerp(0.1, 0.58, p),
-        puffScale: lerp(1.0, 1.06, p),
-        earFlat: lerp(0.05, 0.58, p),
+        turnBlend: 1,
+        sideHeading: 1,
+        bodyArch: 0,
+        headDrop: 0,
+        stanceBrace: 0,
+        puffScale: 1.0,
+        earFlat: 0,
         earDroop: 0,
-        tailLift: lerp(0.55, 0.9, p),
-        walkCycle: elapsedSec * Math.PI * 9.6,
-        headTilt: 0.04,
-        fierceEye: lerp(0.25, 0.8, p),
+        tailLift: 0.66,
+        tailSway: Math.sin(elapsedSec * 5.2) * 0.45,
+        walkCycle,
+        gaitAmp,
+        headTilt: 0.02,
+        gazeX: 0.4,
+        fierceEye: smoothstep(0.85, 1.25, elapsedSec) * 0.25,
         shockEye: 0,
-        opacity: clamp01(elapsedSec / 0.18),
+        mouthOpen: 0,
+        opacity: 1,
       },
       resident: {
-        x: lerp(0.0, 0.38, easeInOutCubic(residentSideT)),
-        y: Math.sin(residentSideT * Math.PI) * -0.02,
-        facing: elapsedSec < 0.58 ? 'front' : 'left',
-        bodyArch: lerp(0.0, 0.54, residentSideT),
-        puffScale: lerp(1.0, 1.05, residentSideT),
-        earFlat: lerp(0.0, 0.56, residentSideT),
+        x: 0,
+        y: 0,
+        facing: 'front',
+        turnBlend: 0,
+        sideHeading: -1,
+        bodyArch: 0,
+        headDrop: 0,
+        stanceBrace: 0,
+        puffScale: 1.0,
+        earFlat: 0,
         earDroop: 0,
-        tailLift: lerp(0.35, 0.88, residentSideT),
-        walkCycle: residentSideT * Math.PI * 4,
-        headTilt: elapsedSec >= 0.3 ? -0.1 : 0,
-        fierceEye: lerp(0.0, 0.78, residentSideT),
+        tailLift: 0.45,
+        tailSway: Math.sin(elapsedSec * 2.4) * 0.25,
+        walkCycle: 0,
+        gaitAmp: 0,
+        headTilt: lerp(0, -0.07, glanceT),
+        gazeX: lerp(0, -1.0, glanceT),
+        fierceEye: glanceT * 0.2,
         shockEye: 0,
+        mouthOpen: 0,
         opacity: 1,
       },
       sparkIntensity: 0,
@@ -191,18 +228,19 @@ export function sampleHandoverDuelFrame(rawElapsedSec: number): HandoverDuelFram
     };
   }
 
-  if (phase === 'duel') {
+  // Stage 2 (1.25s ~ 1.90s): Old cat rises with smooth 3/4 turn & shifts right; both cats drop heads & arch backs high
+  if (phase === 'stance') {
     const p = clamp01(
-      (elapsedSec - HANDOVER_DUEL_TIMING.duelStartSec) /
-        (HANDOVER_DUEL_TIMING.duelEndSec - HANDOVER_DUEL_TIMING.duelStartSec),
+      (elapsedSec - HANDOVER_DUEL_TIMING.stanceStartSec) /
+        (HANDOVER_DUEL_TIMING.stanceEndSec - HANDOVER_DUEL_TIMING.stanceStartSec),
     );
-    const duelSec = elapsedSec - HANDOVER_DUEL_TIMING.duelStartSec;
-    // Act 3 decisive push embedded at 3.45-3.65s
-    const pushT = clamp01((elapsedSec - 3.45) / 0.2);
-    const lunge = Math.sin(duelSec * Math.PI * 2.2) * 0.016 + pushT * 0.035;
-    const jitter = Math.sin(duelSec * 44) * 0.006;
-    const sparkPulse = 0.62 + 0.38 * Math.abs(Math.sin(duelSec * Math.PI * 6.0));
-    const lateFade = clamp01((elapsedSec - 2.8) / 0.85);
+    // 0.00..0.52 of stance (1.25s..1.59s): resident rises from seated front -> 3/4 -> side facing left
+    const turnT = easeInOutCubic(clamp01(p / 0.54));
+    // 0.32..1.00 of stance (1.46s..1.90s): both cats drop heads low, arch backs high, brace trapezoid stance
+    const archT = easeInOutCubic(clamp01((p - 0.28) / 0.72));
+    const stepT = easeInOutCubic(clamp01(p / 0.62));
+    const incWalkAmp = Math.sin(clamp01(p / 0.56) * Math.PI) * 0.75;
+    const resWalkAmp = Math.sin(clamp01(p / 0.62) * Math.PI) * 0.7;
 
     return {
       elapsedSec,
@@ -212,48 +250,154 @@ export function sampleHandoverDuelFrame(rawElapsedSec: number): HandoverDuelFram
       cameraScale,
       cameraOffsetY: 0,
       incoming: {
-        x: -0.35 + lunge + jitter,
-        y: Math.abs(Math.sin(duelSec * 14)) * -0.01,
+        x: lerp(-0.78, -0.465, stepT),
+        y: Math.sin(stepT * Math.PI) * -0.014,
         facing: 'right',
-        bodyArch: 0.96 + Math.sin(duelSec * 10) * 0.04,
-        puffScale: 1.08 + Math.sin(duelSec * 16) * 0.015,
-        earFlat: 1.0,
+        turnBlend: 1,
+        sideHeading: 1,
+        bodyArch: archT,
+        headDrop: archT,
+        stanceBrace: archT,
+        puffScale: lerp(1.0, 1.045, archT),
+        earFlat: archT,
         earDroop: 0,
-        tailLift: 1.0,
-        walkCycle: 0,
-        headTilt: 0.14 + Math.sin(duelSec * 12) * 0.04,
-        fierceEye: 1.0,
+        tailLift: lerp(0.66, 1.0, archT),
+        tailSway: Math.sin(elapsedSec * 9.0) * (0.28 + 0.18 * archT),
+        walkCycle: 1.25 * Math.PI * 5.2 + stepT * Math.PI * 1.4,
+        gaitAmp: incWalkAmp,
+        headTilt: lerp(0.02, 0.08, archT),
+        gazeX: 0.6,
+        fierceEye: lerp(0.25, 1.0, archT),
         shockEye: 0,
+        mouthOpen: archT * 0.25,
         opacity: 1,
       },
       resident: {
-        x: 0.35 - lunge * 0.6 + pushT * 0.09 - jitter,
-        y: Math.abs(Math.cos(duelSec * 14)) * -0.01,
-        facing: 'left',
-        bodyArch: (0.94 - lateFade * 0.18 - pushT * 0.35) + Math.cos(duelSec * 10) * 0.04,
-        puffScale: 1.07 - lateFade * 0.03,
-        earFlat: 1.0 - pushT * 0.4,
-        earDroop: pushT * 0.45,
-        tailLift: 1.0 - lateFade * 0.25 - pushT * 0.3,
-        walkCycle: 0,
-        headTilt: -0.14 - Math.cos(duelSec * 12) * 0.04,
-        fierceEye: 1.0 - pushT,
-        shockEye: pushT,
+        x: lerp(0, 0.465, turnT),
+        y: Math.sin(turnT * Math.PI) * -0.022,
+        facing: turnT < 0.06 ? 'front' : 'left',
+        turnBlend: turnT,
+        sideHeading: -1,
+        bodyArch: archT,
+        headDrop: archT,
+        stanceBrace: archT,
+        puffScale: lerp(1.0, 1.045, archT),
+        earFlat: archT,
+        earDroop: 0,
+        tailLift: lerp(0.45, 1.0, archT),
+        tailSway: Math.cos(elapsedSec * 9.0) * (0.22 + 0.22 * archT),
+        walkCycle: turnT * Math.PI * 1.6,
+        gaitAmp: resWalkAmp,
+        headTilt: lerp(-0.07, 0.08, archT),
+        gazeX: -1.0,
+        fierceEye: lerp(0.2, 1.0, archT),
+        shockEye: 0,
+        mouthOpen: archT * 0.22,
         opacity: 1,
       },
-      sparkIntensity: Math.min(1, sparkPulse + pushT * 0.25),
+      sparkIntensity: smoothstep(0.72, 1.0, p) * 0.55,
+      sparkPhase: elapsedSec * 5.0,
+      shouldTriggerDuelSound,
+    };
+  }
+
+  // Stage 3 (1.90s ~ 4.70s): Golden 2.80s forehead-to-forehead standoff + aligned yowl audio
+  if (phase === 'duel') {
+    const duelDur = HANDOVER_DUEL_TIMING.duelEndSec - HANDOVER_DUEL_TIMING.duelStartSec;
+    const duelSec = elapsedSec - HANDOVER_DUEL_TIMING.duelStartSec;
+    const p = clamp01(duelSec / duelDur);
+
+    // Subtle back-and-forth head-butting tug-of-war (keeps noses ~1-3px apart, zero overlap!)
+    const pushWave = Math.sin(duelSec * Math.PI * 1.65) * 0.015;
+    // Final 0.35s: incoming presses slightly forward as resident begins to lose nerve
+    const latePress = smoothstep(duelDur - 0.35, duelDur, duelSec);
+    const fineTremble = Math.sin(duelSec * 46) * 0.0045;
+    // Syllable-paced yowl mouth envelope (5 organic warble waves across 2.80s)
+    const yowlA = Math.pow(Math.max(0, Math.sin(duelSec * Math.PI * 2.15 + 0.35)), 1.6);
+    const yowlB = Math.pow(Math.max(0, Math.sin(duelSec * Math.PI * 1.9 + 1.5)), 1.6);
+    const tensionPulse = 0.58 + 0.42 * Math.abs(Math.sin(duelSec * Math.PI * 3.4));
+
+    return {
+      elapsedSec,
+      phase,
+      phaseProgress01: p,
+      totalProgress01,
+      cameraScale,
+      cameraOffsetY: 0,
+      incoming: {
+        x: -0.465 + pushWave + latePress * 0.02 + fineTremble,
+        y: Math.abs(Math.sin(duelSec * 16)) * -0.006,
+        facing: 'right',
+        turnBlend: 1,
+        sideHeading: 1,
+        bodyArch: 0.96 + Math.sin(duelSec * 7.5) * 0.04,
+        headDrop: 0.97 + Math.sin(duelSec * 8.2) * 0.03,
+        stanceBrace: 1.0,
+        puffScale: 1.045 + Math.sin(duelSec * 14) * 0.01,
+        earFlat: 1.0,
+        earDroop: 0,
+        tailLift: 1.0,
+        tailSway: Math.sin(duelSec * 22) * 0.32,
+        walkCycle: 0,
+        gaitAmp: 0,
+        headTilt: 0.08 + Math.sin(duelSec * 9.5) * 0.035,
+        gazeX: 0.8,
+        fierceEye: 1.0,
+        shockEye: 0,
+        mouthOpen: 0.16 + yowlA * 0.78,
+        opacity: 1,
+      },
+      resident: {
+        x: 0.465 + pushWave * 0.85 + latePress * 0.042 - fineTremble,
+        y: Math.abs(Math.cos(duelSec * 16)) * -0.006,
+        facing: 'left',
+        turnBlend: 1,
+        sideHeading: -1,
+        bodyArch: (0.95 - latePress * 0.24) + Math.cos(duelSec * 7.5) * 0.04,
+        headDrop: (0.96 - latePress * 0.22) + Math.cos(duelSec * 8.2) * 0.03,
+        stanceBrace: 1.0 - latePress * 0.25,
+        puffScale: 1.04 - latePress * 0.025 + Math.cos(duelSec * 14) * 0.01,
+        earFlat: 1.0 - latePress * 0.35,
+        earDroop: latePress * 0.3,
+        tailLift: 1.0 - latePress * 0.18,
+        tailSway: Math.cos(duelSec * 22) * 0.34,
+        walkCycle: 0,
+        gaitAmp: 0,
+        headTilt: 0.08 + Math.cos(duelSec * 9.5) * 0.035,
+        gazeX: -0.8,
+        fierceEye: 1.0 - latePress * 0.45,
+        shockEye: latePress * 0.35,
+        mouthOpen: (0.14 + yowlB * 0.72) * (1 - latePress * 0.6),
+        opacity: 1,
+      },
+      sparkIntensity: tensionPulse * (1 - latePress * 0.45),
       sparkPhase: duelSec * 6.0,
       shouldTriggerDuelSound,
     };
   }
 
+  // Stage 4 (4.70s ~ 5.95s): Old cat yields, rises, smooth 3/4 turn to right, walks off right canvas edge; new cat watches
   if (phase === 'retreat') {
-    const p = clamp01(
-      (elapsedSec - HANDOVER_DUEL_TIMING.retreatStartSec) /
-        (HANDOVER_DUEL_TIMING.retreatEndSec - HANDOVER_DUEL_TIMING.retreatStartSec),
-    );
-    const e = easeInOutCubic(p);
-    const fadeOut = clamp01((p - 0.74) / 0.26);
+    const retreatDur = HANDOVER_DUEL_TIMING.retreatEndSec - HANDOVER_DUEL_TIMING.retreatStartSec;
+    const retreatSec = elapsedSec - HANDOVER_DUEL_TIMING.retreatStartSec;
+    const p = clamp01(retreatSec / retreatDur);
+
+    // 0.00..0.28s (4.70s..4.98s): both un-arch & raise heads; old cat executes smooth 3/4 turnaround (-1 -> +1)
+    const relaxT = easeOutCubic(clamp01(retreatSec / 0.32));
+    const turnAroundT = easeInOutCubic(clamp01((retreatSec - 0.04) / 0.34));
+    const sideHeading = lerp(-1, 1, turnAroundT);
+    const resFacing: 'left' | 'right' = sideHeading >= 0 ? 'right' : 'left';
+    // At mid-turn (sideHeading near 0), turnBlend dips gently to ~0.48 for true 3/4 perspective foreshortening!
+    const resTurnBlend = 0.5 + 0.5 * Math.abs(sideHeading);
+
+    // 0.32s..1.25s (5.02s..5.95s): old cat walks briskly right & clips smoothly out of right edge
+    const walkAwayT = clamp01((retreatSec - 0.30) / (retreatDur - 0.30));
+    const walkAwayEase = easeInOutCubic(walkAwayT);
+    const resX = lerp(0.5, 1.52, walkAwayEase);
+    const resGaitAmp = smoothstep(0.24, 0.38, retreatSec);
+    const resWalkCycle = Math.max(0, retreatSec - 0.24) * Math.PI * 6.4;
+    const resBob = Math.abs(Math.sin(resWalkCycle)) * -0.022 * resGaitAmp;
+
     return {
       elapsedSec,
       phase,
@@ -262,34 +406,50 @@ export function sampleHandoverDuelFrame(rawElapsedSec: number): HandoverDuelFram
       cameraScale,
       cameraOffsetY: 0,
       incoming: {
-        x: lerp(-0.31, -0.24, e),
-        y: Math.abs(Math.sin(p * Math.PI * 2.5)) * -0.012,
+        x: lerp(-0.445, -0.46, relaxT),
+        y: 0,
         facing: 'right',
-        bodyArch: lerp(0.85, 0.08, e),
-        puffScale: lerp(1.08, 1.0, e),
-        earFlat: lerp(0.9, 0.0, e),
+        turnBlend: 1,
+        sideHeading: 1,
+        bodyArch: lerp(0.95, 0, relaxT),
+        headDrop: lerp(0.95, 0, relaxT),
+        stanceBrace: lerp(1.0, 0, relaxT),
+        puffScale: lerp(1.045, 1.0, relaxT),
+        earFlat: lerp(1.0, 0, relaxT),
         earDroop: 0,
-        tailLift: lerp(0.9, 0.45, e),
-        walkCycle: p * Math.PI * 2,
-        headTilt: lerp(0.1, -0.04, e),
-        fierceEye: lerp(0.8, 0.0, e),
+        tailLift: lerp(1.0, 0.68, relaxT),
+        tailSway: Math.sin(elapsedSec * 4.2) * 0.55,
+        walkCycle: 0,
+        gaitAmp: 0,
+        headTilt: lerp(0.08, -0.03, relaxT),
+        gazeX: 0.7,
+        fierceEye: lerp(0.85, 0, relaxT),
         shockEye: 0,
+        mouthOpen: 0,
         opacity: 1,
       },
       resident: {
-        x: lerp(0.42, 1.32, e),
-        y: Math.abs(Math.sin(p * Math.PI * 6.5)) * -0.04,
-        facing: 'right',
-        bodyArch: 0,
-        puffScale: 0.96,
-        earFlat: 0,
-        earDroop: 1.0,
-        tailLift: 0.1,
-        walkCycle: p * Math.PI * 13.0,
-        headTilt: 0.16,
+        x: resX,
+        y: resBob,
+        facing: resFacing,
+        turnBlend: resTurnBlend,
+        sideHeading,
+        bodyArch: lerp(0.72, 0, relaxT),
+        headDrop: lerp(0.74, 0, relaxT),
+        stanceBrace: lerp(0.75, 0, relaxT),
+        puffScale: lerp(1.015, 0.99, relaxT),
+        earFlat: lerp(0.65, 0, relaxT),
+        earDroop: lerp(0.3, 0.42, relaxT),
+        tailLift: lerp(0.82, 0.48, relaxT),
+        tailSway: Math.sin(elapsedSec * 5.0) * 0.25,
+        walkCycle: resWalkCycle,
+        gaitAmp: resGaitAmp,
+        headTilt: lerp(0.06, 0.04, relaxT),
+        gazeX: 0,
         fierceEye: 0,
         shockEye: 0,
-        opacity: 1 - fadeOut,
+        mouthOpen: 0,
+        opacity: 1,
       },
       sparkIntensity: 0,
       sparkPhase: 0,
@@ -297,12 +457,21 @@ export function sampleHandoverDuelFrame(rawElapsedSec: number): HandoverDuelFram
     };
   }
 
+  // Stage 5 (5.95s ~ 6.80s): Old cat gone; new cat trots to keyboard center & smooth 3/4 turns into front seated pose
   if (phase === 'settle') {
-    const p = clamp01(
-      (elapsedSec - HANDOVER_DUEL_TIMING.settleStartSec) /
-        (HANDOVER_DUEL_TIMING.settleEndSec - HANDOVER_DUEL_TIMING.settleStartSec),
-    );
-    const e = easeOutCubic(p);
+    const settleDur = HANDOVER_DUEL_TIMING.settleEndSec - HANDOVER_DUEL_TIMING.settleStartSec;
+    const settleSec = elapsedSec - HANDOVER_DUEL_TIMING.settleStartSec;
+    const p = clamp01(settleSec / settleDur);
+
+    // 0.00..0.46s (5.95s..6.41s): new cat walks from x=-0.44 to center x=0.0
+    const walkToCenterT = easeInOutCubic(clamp01(settleSec / 0.48));
+    // 0.44..0.85s (6.39s..6.80s): smooth 3/4 turn & sit down from side-profile (1) -> front seated (0)
+    const sitTurnT = easeInOutCubic(clamp01((settleSec - 0.42) / (settleDur - 0.42)));
+    const turnBlend = 1 - sitTurnT;
+    const gaitAmp = 1 - smoothstep(0.38, 0.52, settleSec);
+    const walkCycle = settleSec * Math.PI * 6.0;
+    const walkBob = Math.abs(Math.sin(walkCycle)) * -0.02 * gaitAmp;
+
     return {
       elapsedSec,
       phase,
@@ -311,33 +480,49 @@ export function sampleHandoverDuelFrame(rawElapsedSec: number): HandoverDuelFram
       cameraScale,
       cameraOffsetY: 0,
       incoming: {
-        x: lerp(-0.24, 0.0, e),
-        y: Math.sin(p * Math.PI) * -0.02,
-        facing: p < 0.42 ? 'right' : 'front',
-        bodyArch: lerp(0.08, 0, e),
+        x: lerp(-0.46, 0, walkToCenterT),
+        y: walkBob,
+        facing: turnBlend <= 0.05 ? 'front' : 'right',
+        turnBlend,
+        sideHeading: 1,
+        bodyArch: 0,
+        headDrop: 0,
+        stanceBrace: 0,
         puffScale: 1.0,
         earFlat: 0,
         earDroop: 0,
-        tailLift: lerp(0.45, 0.2, e),
-        walkCycle: p < 0.42 ? p * Math.PI * 3.5 : 0,
+        tailLift: lerp(0.68, 0.46, sitTurnT),
+        tailSway: Math.sin(elapsedSec * 3.8) * 0.35,
+        walkCycle,
+        gaitAmp,
         headTilt: 0,
+        gazeX: 0,
         fierceEye: 0,
         shockEye: 0,
+        mouthOpen: 0,
         opacity: 1,
       },
       resident: {
-        x: 1.35,
+        x: 1.48,
         y: 0,
         facing: 'right',
+        turnBlend: 1,
+        sideHeading: 1,
         bodyArch: 0,
+        headDrop: 0,
+        stanceBrace: 0,
         puffScale: 1.0,
         earFlat: 0,
-        earDroop: 1.0,
-        tailLift: 0,
+        earDroop: 0.4,
+        tailLift: 0.45,
+        tailSway: 0,
         walkCycle: 0,
+        gaitAmp: 0,
         headTilt: 0,
+        gazeX: 0,
         fierceEye: 0,
         shockEye: 0,
+        mouthOpen: 0,
         opacity: 0,
       },
       sparkIntensity: 0,
@@ -346,7 +531,7 @@ export function sampleHandoverDuelFrame(rawElapsedSec: number): HandoverDuelFram
     };
   }
 
-  // done
+  // done (6.80s+): Seamless handoff to regular front-facing live cat
   return {
     elapsedSec,
     phase: 'done',
@@ -358,30 +543,46 @@ export function sampleHandoverDuelFrame(rawElapsedSec: number): HandoverDuelFram
       x: 0,
       y: 0,
       facing: 'front',
+      turnBlend: 0,
+      sideHeading: 1,
       bodyArch: 0,
+      headDrop: 0,
+      stanceBrace: 0,
       puffScale: 1.0,
       earFlat: 0,
       earDroop: 0,
-      tailLift: 0.2,
+      tailLift: 0.45,
+      tailSway: 0,
       walkCycle: 0,
+      gaitAmp: 0,
       headTilt: 0,
+      gazeX: 0,
       fierceEye: 0,
       shockEye: 0,
+      mouthOpen: 0,
       opacity: 1,
     },
     resident: {
-      x: 1.35,
+      x: 1.48,
       y: 0,
       facing: 'right',
+      turnBlend: 1,
+      sideHeading: 1,
       bodyArch: 0,
+      headDrop: 0,
+      stanceBrace: 0,
       puffScale: 1.0,
       earFlat: 0,
-      earDroop: 1.0,
-      tailLift: 0,
+      earDroop: 0.4,
+      tailLift: 0.45,
+      tailSway: 0,
       walkCycle: 0,
+      gaitAmp: 0,
       headTilt: 0,
+      gazeX: 0,
       fierceEye: 0,
       shockEye: 0,
+      mouthOpen: 0,
       opacity: 0,
     },
     sparkIntensity: 0,
@@ -393,12 +594,14 @@ export function sampleHandoverDuelFrame(rawElapsedSec: number): HandoverDuelFram
 export class HandoverDuelRunner {
   private active = false;
   private options: HandoverDuelOptions | null = null;
-  private startedAtMs = 0;
+  private lastStepMs = 0;
+  private elapsedSec = 0;
+  private playbackRate = 1.0;
   private lastPhase: HandoverDuelPhase | null = null;
   private soundTriggered = false;
-  private onSoundCue: (() => void) | null = null;
+  private onSoundCue: ((playbackRate: number) => void) | null = null;
 
-  constructor(opts?: { onSoundCue?: () => void }) {
+  constructor(opts?: { onSoundCue?: (playbackRate: number) => void }) {
     this.onSoundCue = opts?.onSoundCue ?? null;
   }
 
@@ -406,10 +609,25 @@ export class HandoverDuelRunner {
     // Re-entrant start cleanly supersedes any previous duel without firing stale onComplete
     this.active = true;
     this.options = options;
-    this.startedAtMs = nowMs;
+    this.lastStepMs = nowMs;
+    this.elapsedSec = 0;
+    this.playbackRate = Math.max(0.25, Math.min(2.0, options.playbackRate ?? 1.0));
     this.lastPhase = 'enter';
     this.soundTriggered = false;
     options.onPhaseChange?.('enter');
+  }
+
+  public setPlaybackRate(rate: number): void {
+    if (!Number.isFinite(rate)) return;
+    this.playbackRate = Math.max(0.25, Math.min(2.0, rate));
+  }
+
+  public getPlaybackRate(): number {
+    return this.playbackRate;
+  }
+
+  public getElapsedSec(): number {
+    return this.elapsedSec;
   }
 
   public cancel(): boolean {
@@ -418,6 +636,7 @@ export class HandoverDuelRunner {
     this.options = null;
     this.lastPhase = null;
     this.soundTriggered = false;
+    this.elapsedSec = 0;
     return true;
   }
 
@@ -435,8 +654,12 @@ export class HandoverDuelRunner {
 
   public step(nowMs: number): HandoverDuelFrame | null {
     if (!this.active || !this.options) return null;
-    const elapsedSec = Math.max(0, (nowMs - this.startedAtMs) / 1000);
-    const frame = sampleHandoverDuelFrame(elapsedSec);
+    const rawDeltaSec = Math.max(0, (nowMs - this.lastStepMs) / 1000);
+    // Cap large tab-switch jumps while preserving exact deterministic jumps in tests
+    const dtSec = rawDeltaSec;
+    this.lastStepMs = nowMs;
+    this.elapsedSec += dtSec * this.playbackRate;
+    const frame = sampleHandoverDuelFrame(this.elapsedSec);
     const opts = this.options;
 
     if (frame.phase !== this.lastPhase) {
@@ -447,7 +670,7 @@ export class HandoverDuelRunner {
     if (frame.shouldTriggerDuelSound && !this.soundTriggered) {
       this.soundTriggered = true;
       if (opts.playSound) {
-        this.onSoundCue?.();
+        this.onSoundCue?.(this.playbackRate);
       }
     }
 

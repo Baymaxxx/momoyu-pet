@@ -228,47 +228,101 @@ test('Live-cat StickerMorphQueueScheduler: 3600ms timeline, >=700ms hot-swap, ta
   assert.equal(logic.evaluateStickerMorphSuppression({ ...base, fullscreenYielded: true, source: 'manual_replay' }).suppressed, true);
 });
 
-test('HandoverDuel 5-act state machine: timeline, left-entry/right-retreat, zoom ~0.80, cancel & re-entry safety', async () => {
+test('Desktop right-click red line: zero desktopQuickMenu popup, 100% restored direct companion panel open', () => {
+  const mainSrc = fs.readFileSync(path.join(repoRoot, 'src/main.ts'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(repoRoot, 'src/pet.css'), 'utf8');
+  const indexSrc = fs.readFileSync(path.join(repoRoot, 'src/handover2d/index.ts'), 'utf8');
+
+  assert.equal(
+    fs.existsSync(path.join(repoRoot, 'src/handover2d/desktopQuickMenu.ts')),
+    false,
+    'desktopQuickMenu.ts must be completely removed',
+  );
+  assert.equal(mainSrc.includes('desktopQuickMenu'), false, 'src/main.ts must not reference desktopQuickMenu');
+  assert.equal(mainSrc.includes('openDesktopQuickMenuAt'), false, 'src/main.ts must not call openDesktopQuickMenuAt');
+  assert.equal(cssSrc.includes('desktop-quick-menu'), false, 'src/pet.css must not keep .desktop-quick-menu styles');
+  assert.equal(indexSrc.includes('desktopQuickMenu'), false, 'src/handover2d/index.ts must not export desktopQuickMenu');
+
+  // Verify handleCanvasContextMenu directly tracks and opens the original companion panel
+  const ctxMenuIdx = mainSrc.indexOf('const handleCanvasContextMenu');
+  assert.ok(ctxMenuIdx !== -1, 'handleCanvasContextMenu must exist');
+  const ctxMenuBlock = mainSrc.slice(ctxMenuIdx, ctxMenuIdx + 560);
+  assert.ok(ctxMenuBlock.includes("trackEvent('panel_open', { source: 'contextmenu' })"));
+  assert.ok(ctxMenuBlock.includes('openContextMenu(e.clientX, e.clientY)'));
+});
+
+test('HandoverDuel 5-stage 6.80s state machine: exact Clack-Clack timing, fixed keyboard scale 1.0, 3/4 turns, cancel & re-entry safety', async () => {
   const hd = await loadTsModule('src/handover2d/index.ts');
 
-  // Verify exact phase boundaries
+  // Verify exact 6.80s 5-stage boundaries aligned with 42-frame 4fps reference
+  assert.equal(hd.HANDOVER_DUEL_TIMING.totalSec, 6.8);
+  assert.equal(hd.HANDOVER_DUEL_TIMING.duelCameraScale, 1.0);
   assert.equal(hd.resolveHandoverDuelPhase(0.0), 'enter');
-  assert.equal(hd.resolveHandoverDuelPhase(0.84), 'enter');
-  assert.equal(hd.resolveHandoverDuelPhase(0.85), 'duel');
-  assert.equal(hd.resolveHandoverDuelPhase(3.64), 'duel');
-  assert.equal(hd.resolveHandoverDuelPhase(3.65), 'retreat');
-  assert.equal(hd.resolveHandoverDuelPhase(4.34), 'retreat');
-  assert.equal(hd.resolveHandoverDuelPhase(4.35), 'settle');
-  assert.equal(hd.resolveHandoverDuelPhase(4.84), 'settle');
-  assert.equal(hd.resolveHandoverDuelPhase(4.85), 'done');
+  assert.equal(hd.resolveHandoverDuelPhase(1.24), 'enter');
+  assert.equal(hd.resolveHandoverDuelPhase(1.25), 'stance');
+  assert.equal(hd.resolveHandoverDuelPhase(1.89), 'stance');
+  assert.equal(hd.resolveHandoverDuelPhase(1.9), 'duel');
+  assert.equal(hd.resolveHandoverDuelPhase(4.69), 'duel');
+  assert.equal(hd.resolveHandoverDuelPhase(4.7), 'retreat');
+  assert.equal(hd.resolveHandoverDuelPhase(5.94), 'retreat');
+  assert.equal(hd.resolveHandoverDuelPhase(5.95), 'settle');
+  assert.equal(hd.resolveHandoverDuelPhase(6.79), 'settle');
+  assert.equal(hd.resolveHandoverDuelPhase(6.8), 'done');
 
-  // Geometry & camera zoom invariants
+  // Stage 1: New cat walks cleanly from left edge (opacity 1, clipped by canvas), old cat seated & glances left
   const fEnter0 = hd.sampleHandoverDuelFrame(0.05);
-  assert.ok(fEnter0.incoming.x < -0.5, 'new cat enters from the left');
+  assert.ok(fEnter0.incoming.x < -1.0, 'new cat enters from beyond left canvas edge');
   assert.equal(fEnter0.incoming.facing, 'right');
+  assert.equal(fEnter0.incoming.opacity, 1);
+  assert.equal(fEnter0.resident.facing, 'front');
+  assert.equal(fEnter0.resident.turnBlend, 0);
+  assert.equal(fEnter0.cameraScale, 1.0);
 
-  const fDuel = hd.sampleHandoverDuelFrame(2.0);
+  const fEnterGlance = hd.sampleHandoverDuelFrame(1.1);
+  assert.ok(fEnterGlance.resident.gazeX < -0.8, 'seated old cat glances left toward newcomer');
+  assert.ok(fEnterGlance.incoming.x < -0.7, 'new cat stops cleanly outside seated old cat with zero overlap');
+
+  // Stage 2: Old cat executes smooth 3/4 turn & both cats rise into high arch
+  const fStanceMid = hd.sampleHandoverDuelFrame(1.5);
+  assert.equal(fStanceMid.phase, 'stance');
+  assert.ok(fStanceMid.resident.turnBlend > 0.2 && fStanceMid.resident.turnBlend < 0.99, 'smooth 3/4 turn transition');
+  assert.equal(fStanceMid.cameraScale, 1.0);
+
+  // Stage 3: Golden 2.80s forehead-to-forehead standoff + aligned audio cue
+  const fDuel = hd.sampleHandoverDuelFrame(3.1);
   assert.equal(fDuel.phase, 'duel');
-  assert.ok(fDuel.cameraScale >= 0.77 && fDuel.cameraScale <= 0.83, 'duel zooms smoothly near 0.80');
-  assert.ok(fDuel.incoming.bodyArch > 0.85 && fDuel.resident.bodyArch > 0.85, 'both cats arch back');
+  assert.equal(fDuel.cameraScale, 1.0, 'keyboard and mouse stay rock-solid at scale 1.0');
+  assert.ok(fDuel.incoming.bodyArch > 0.9 && fDuel.resident.bodyArch > 0.9, 'both cats arch back high');
+  assert.ok(fDuel.incoming.headDrop > 0.9 && fDuel.resident.headDrop > 0.9, 'both cats drop heads low');
   assert.equal(fDuel.incoming.earFlat, 1.0);
   assert.equal(fDuel.resident.earFlat, 1.0);
-  assert.ok(fDuel.sparkIntensity > 0.4, 'forehead clash sparks active during duel');
+  assert.ok(fDuel.sparkIntensity > 0.4, 'subtle tension lines active during duel');
   assert.equal(fDuel.shouldTriggerDuelSound, true);
 
-  const fRetreat = hd.sampleHandoverDuelFrame(4.1);
-  assert.equal(fRetreat.phase, 'retreat');
-  assert.equal(fRetreat.resident.facing, 'right');
-  assert.equal(fRetreat.resident.earDroop, 1.0);
-  assert.ok(fRetreat.resident.x > 0.5, 'old cat retreats to the right');
+  // Stage 4: Old cat relents, 3/4 turns right & walks past right canvas edge while new cat watches
+  const fRetreatTurn = hd.sampleHandoverDuelFrame(4.9);
+  assert.equal(fRetreatTurn.phase, 'retreat');
+  assert.ok(fRetreatTurn.resident.turnBlend < 0.95, 'old cat performs smooth 3/4 turnaround');
 
-  const fDone = hd.sampleHandoverDuelFrame(4.9);
+  const fRetreatWalk = hd.sampleHandoverDuelFrame(5.55);
+  assert.equal(fRetreatWalk.phase, 'retreat');
+  assert.equal(fRetreatWalk.resident.facing, 'right');
+  assert.ok(fRetreatWalk.resident.x > 0.85, 'old cat walks off toward right canvas border');
+  assert.equal(fRetreatWalk.incoming.facing, 'right');
+
+  // Stage 5: New cat trots to center & 3/4 turns into front seated pose
+  const fSettleSit = hd.sampleHandoverDuelFrame(6.6);
+  assert.equal(fSettleSit.phase, 'settle');
+  assert.ok(fSettleSit.incoming.turnBlend > 0.05 && fSettleSit.incoming.turnBlend < 0.9, 'smooth 3/4 sit turn');
+
+  const fDone = hd.sampleHandoverDuelFrame(6.85);
   assert.equal(fDone.phase, 'done');
   assert.equal(fDone.cameraScale, 1.0);
   assert.equal(fDone.incoming.facing, 'front');
+  assert.equal(fDone.incoming.turnBlend, 0);
   assert.equal(fDone.incoming.x, 0);
 
-  // Runner lifecycle + sound cue firing once + cancel + re-entry safety
+  // Runner lifecycle + playbackRate + sound cue firing once + cancel + re-entry safety
   let soundCues = 0;
   const runner = new hd.HandoverDuelRunner({
     onSoundCue: () => {
@@ -277,16 +331,17 @@ test('HandoverDuel 5-act state machine: timeline, left-entry/right-retreat, zoom
   });
   const phases = [];
   let completed = 0;
-  const dummySkin = { id: 'black', name: '黑猫' };
+  const dummySkin = { id: 'siamese', name: '暹罗猫' };
   const dummyAcc = { headTop: null, face: null, neck: null, deskProp: null, headset: false };
 
   runner.start(
     {
       fromSkin: dummySkin,
-      toSkin: { id: 'ragdoll', name: '布偶' },
+      toSkin: { id: 'orange-tabby', name: '大橘猫' },
       fromAccessories: dummyAcc,
       toAccessories: dummyAcc,
       playSound: true,
+      playbackRate: 1.0,
       onPhaseChange: (p) => phases.push(p),
       onComplete: () => {
         completed += 1;
@@ -295,17 +350,35 @@ test('HandoverDuel 5-act state machine: timeline, left-entry/right-retreat, zoom
     1000,
   );
   assert.equal(runner.isActive(), true);
-  runner.step(1400); // enter
-  runner.step(1900); // duel -> sound cue
-  runner.step(2500); // still duel -> sound must not double-fire
-  runner.step(4800); // retreat
-  runner.step(5500); // settle
-  runner.step(6000); // done
+  runner.step(1600); // enter (0.60s)
+  runner.step(2500); // stance (1.50s)
+  runner.step(3100); // duel (2.10s) -> sound cue
+  runner.step(4600); // still duel (3.60s) -> sound must not double-fire
+  runner.step(6100); // retreat (5.10s)
+  runner.step(7200); // settle (6.20s)
+  runner.step(8000); // done (7.00s)
 
-  assert.deepEqual(phases, ['enter', 'duel', 'retreat', 'settle', 'done']);
+  assert.deepEqual(phases, ['enter', 'stance', 'duel', 'retreat', 'settle', 'done']);
   assert.equal(soundCues, 1);
   assert.equal(completed, 1);
   assert.equal(runner.isActive(), false);
+
+  // Slow-motion playbackRate (0.5x) advances elapsed time at half speed
+  runner.start(
+    {
+      fromSkin: dummySkin,
+      toSkin: dummySkin,
+      fromAccessories: dummyAcc,
+      toAccessories: dummyAcc,
+      playSound: false,
+      playbackRate: 0.5,
+    },
+    20000,
+  );
+  runner.step(24000); // 4.0s wall time * 0.5 = 2.0s elapsed -> duel
+  assert.equal(runner.getPhase(), 'duel');
+  assert.ok(Math.abs(runner.getElapsedSec() - 2.0) < 0.01);
+  runner.cancel();
 
   // Re-entry & cancel safety: stale onComplete must never fire
   let staleCompleted = 0;
@@ -321,10 +394,9 @@ test('HandoverDuel 5-act state machine: timeline, left-entry/right-retreat, zoom
         staleCompleted += 1;
       },
     },
-    10000,
+    30000,
   );
-  runner.step(11000);
-  // Supersede mid-flight
+  runner.step(31000);
   runner.start(
     {
       fromSkin: dummySkin,
@@ -336,7 +408,7 @@ test('HandoverDuel 5-act state machine: timeline, left-entry/right-retreat, zoom
         freshCompleted += 1;
       },
     },
-    11200,
+    31200,
   );
   assert.equal(runner.cancel(), true);
   assert.equal(runner.isActive(), false);
