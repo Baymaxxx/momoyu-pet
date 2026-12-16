@@ -14194,9 +14194,9 @@ export class KuroCatEngine {
     const frontAx = this.catCenterX + pose.x * stageSpanX;
     const ax = sideAx + (frontAx - sideAx) * pose.sitAmount;
 
-    // Seamless crossfade in the final 0.02..0.22 seated band where both geometries match 1:1
-    if (pose.sitAmount >= 0.78 && pose.turnBlend <= 0.22) {
-      const frontWeight = Math.max(0, Math.min(1, (0.22 - pose.turnBlend) / 0.2));
+    // Tightened seamless crossfade in the final 0.02..0.11 seated band (eliminates slow-mo ghosting while keeping 1:1 lock)
+    if (pose.sitAmount >= 0.88 && pose.turnBlend <= 0.11) {
+      const frontWeight = Math.max(0, Math.min(1, (0.11 - pose.turnBlend) / 0.09));
       drawHighFidelitySideOr34Cat(ctx, {
         skin,
         accessories,

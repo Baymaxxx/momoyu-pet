@@ -522,6 +522,11 @@ function bootstrapPreview(): void {
   document.addEventListener(
     'touchend',
     (ev) => {
+      const target = ev.target instanceof Element ? ev.target : null;
+      if (target?.closest('button, summary')) {
+        lastTouchEndAt = 0;
+        return;
+      }
       const now = Date.now();
       if (now - lastTouchEndAt <= 300 && ev.touches.length === 0) {
         ev.preventDefault();
