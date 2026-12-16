@@ -20,6 +20,7 @@ import {
   type PublishedSquareRecord,
 } from './catSquareApi';
 import { mountSquareCatStage, type SquareCatStageHandle } from './squareCatCanvas';
+import { FEATURE_FLAGS } from '../featureFlags';
 
 export interface CompanionSquareHost {
   container: HTMLElement;
@@ -127,9 +128,13 @@ export class CompanionSquareController {
             <button type="button" class="cp-sq-pill ${this.breed === 'calico' ? 'active' : ''}" data-sq-breed="calico">三花</button>
             <button type="button" class="cp-sq-pill ${this.breed === 'black' ? 'active' : ''}" data-sq-breed="black">小黑</button>
           </div>
-          <button type="button" class="cp-sq-ext-btn" id="btn-sq-open-web" title="在浏览器打开网页版广场" aria-label="在浏览器打开网页版广场">
-            ${EXT_SVG}
-          </button>
+          ${
+            FEATURE_FLAGS.squareWebLink
+              ? `<button type="button" class="cp-sq-ext-btn" id="btn-sq-open-web" title="在浏览器打开网页版广场" aria-label="在浏览器打开网页版广场">
+                   ${EXT_SVG}
+                 </button>`
+              : ''
+          }
         </div>
       </div>
     `;
@@ -154,7 +159,7 @@ export class CompanionSquareController {
                 </div>
                 <div class="cp-sq-mood-row">
                   <span class="cp-sq-mood" style="--mood-bg:${mood.bg};--mood-fg:${mood.fg};--mood-dark-bg:${mood.darkBg};--mood-dark-fg:${mood.darkFg};">${esc(mood.label)}</span>
-                  ${card.isOfficial ? '<span class="cp-sq-official-tag">官方样板</span>' : ''}
+                  ${FEATURE_FLAGS.squareOfficialBadge && card.isOfficial ? '<span class="cp-sq-official-tag">官方样板</span>' : ''}
                 </div>
                 <div class="cp-sq-acc">${esc(accSummary)}</div>
                 <div class="cp-sq-purr" data-sq-count-id="${esc(card.id)}">
@@ -163,14 +168,18 @@ export class CompanionSquareController {
                 </div>
               </div>
             </div>
-            <div class="cp-sq-actions">
+            <div class="cp-sq-actions ${canPass || FEATURE_FLAGS.squareQuietPlaceholder ? '' : 'cols-2'}">
               <button type="button" class="cp-sq-act pet ${petted ? 'is-petted' : ''}" data-sq-pet="${esc(card.id)}">
                 ${HEART_SVG}<span>${petted ? '已云吸' : '云吸 +1'}</span>
               </button>
               <button type="button" class="cp-sq-act tryon" data-sq-tryon="${esc(card.id)}">穿同款</button>
-              <button type="button" class="cp-sq-act pass ${canPass ? '' : 'is-disabled'}" data-sq-pass="${esc(card.id)}" ${canPass ? '' : 'disabled'}>
-                ${canPass ? '递名片' : '安静晒猫'}
-              </button>
+              ${
+                canPass || FEATURE_FLAGS.squareQuietPlaceholder
+                  ? `<button type="button" class="cp-sq-act pass ${canPass ? '' : 'is-disabled'}" data-sq-pass="${esc(card.id)}" ${canPass ? '' : 'disabled'}>
+                       ${canPass ? '递名片' : '安静晒猫'}
+                     </button>`
+                  : ''
+              }
             </div>
           </article>
         `;

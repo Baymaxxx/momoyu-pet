@@ -9,6 +9,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { FEATURE_FLAGS, isToolboxPluginVisible } from '../featureFlags';
 import {
   loadSoloRewards,
   openGiftBoxInState,
@@ -81,6 +82,12 @@ export function getDropzoneActionsForFiles(files: HostDropFileEntry[]): Dropzone
     { id: 'stash', pluginId: 'stash', label: '暂存猫窝', primary: true },
     { id: 'cancel', pluginId: 'cancel', label: '取消' },
   ];
+}
+
+export function getVisibleDropzoneActionsForFiles(files: HostDropFileEntry[]): DropzoneActionSpec[] {
+  return getDropzoneActionsForFiles(files).filter(
+    (act) => act.pluginId === 'stash' || act.pluginId === 'cancel' || isToolboxPluginVisible(act.pluginId),
+  );
 }
 
 function fmtSizeShort(bytes: number): string {
@@ -347,13 +354,19 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
 
   const showDropPopoverForBatch = (batch: HostDropBatchPayload) => {
     if (!batch.files?.length || !dropPopoverEl || !dropSummaryEl || !dropActionsEl) return;
+    const actions = getVisibleDropzoneActionsForFiles(batch.files);
+    if (!actions.some((act) => act.pluginId !== 'cancel')) {
+      if (batch.batchId) {
+        void invoke('host_dropzone_clear_batch', { batchId: batch.batchId }).catch(() => {});
+      }
+      return;
+    }
     activeBatch = batch;
     // Hide gift pill & corner pin temporarily so top safety band never double-stacks
     giftPillEl?.classList.add('hidden');
     syncCornerPinVisibility();
 
     dropSummaryEl.textContent = formatDropSummary(batch.files);
-    const actions = getDropzoneActionsForFiles(batch.files);
     dropActionsEl.innerHTML = actions
       .map(
         (act) =>
@@ -562,6 +575,7 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
       opts.onCatHappy?.();
     });
     await listen('momoyu-clipboard-compress-trigger', () => {
+      if (!FEATURE_FLAGS.settingsClipboardCompress) return;
       void runClipboardImageCompress({
         onNotify: (msg, ms) => showTransientBubble(msg, ms || 3600),
         onCatHappy: opts.onCatHappy,
