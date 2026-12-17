@@ -68,14 +68,22 @@ test('resolveInitialBreedId respects explicit ?cat= override even on featured sr
   assert.equal(resolveInitialBreedId(null, 'cat_test'), 'ragdoll');
 });
 
-test('getSrcWelcomeCopy returns pure cat-lover copy for featured srcs and null otherwise', () => {
-  for (const src of ['xhs_felt_ep1', 'vc_felt_ep1', 'dy_felt_ep1', 'wx_sticker_v2', 'wx_redpacket_felt']) {
-    const copy = getSrcWelcomeCopy(src);
-    assert.ok(copy && copy.includes('黑米'));
+test('getSrcWelcomeCopy distinguishes video vs sticker/redpacket, <=17 chars, and tracks breed', () => {
+  for (const src of ['xhs_felt_ep1', 'vc_felt_ep1', 'dy_felt_ep1']) {
+    const copy = getSrcWelcomeCopy(src, 'black');
+    assert.equal(copy, '刷到同款拽猫？3 秒办证请黑米回桌角');
+    assert.equal(copy.replace(/\s+/g, '').length <= 17, true);
+    assert.equal(getSrcWelcomeCopy(src, 'calico'), '刷到同款拽猫？3 秒办证请花卷回桌角');
+    assert.equal(getSrcWelcomeCopy(src, 'ragdoll'), '刷到同款拽猫？3 秒办证请奶盖回桌角');
+  }
+  for (const src of ['wx_sticker_v2', 'wx_redpacket_felt']) {
+    const copy = getSrcWelcomeCopy(src, 'black');
+    assert.equal(copy, '领完同款拽猫？3 秒办证请黑米回桌角');
+    assert.equal(copy.replace(/\s+/g, '').length <= 17, true);
     assert.equal(/工具|番茄|效率|待办|toolbox|pomodoro/i.test(copy), false);
   }
-  assert.equal(getSrcWelcomeCopy('cat_test'), null);
-  assert.equal(getSrcWelcomeCopy('other_channel'), null);
+  assert.equal(getSrcWelcomeCopy('cat_test', 'black'), null);
+  assert.equal(getSrcWelcomeCopy('other_channel', 'ragdoll'), null);
 });
 
 test('buildAdoptHandoverUrl and buildDesktopAdoptHref preserve inbound src', () => {

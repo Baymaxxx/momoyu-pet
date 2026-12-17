@@ -3,15 +3,29 @@ import type { AdoptBreedId } from './card';
 export const DEFAULT_ADOPT_SRC = 'cat_test';
 export const MAX_ADOPT_SRC_LEN = 48;
 
-export const BLACK_CAT_FEATURED_SRCS = new Set<string>([
+export const VIDEO_FELT_SRCS = new Set<string>([
   'xhs_felt_ep1',
   'vc_felt_ep1',
   'dy_felt_ep1',
+]);
+
+export const STICKER_REDPACKET_SRCS = new Set<string>([
   'wx_sticker_v2',
   'wx_redpacket_felt',
 ]);
 
+export const BLACK_CAT_FEATURED_SRCS = new Set<string>([
+  ...VIDEO_FELT_SRCS,
+  ...STICKER_REDPACKET_SRCS,
+]);
+
 const VALID_BREEDS = new Set<string>(['ragdoll', 'calico', 'black']);
+
+const BREED_SHORT_NAME: Record<AdoptBreedId, string> = {
+  black: '黑米',
+  ragdoll: '奶盖',
+  calico: '花卷',
+};
 
 /**
  * 清洗落地页 URL 的 ?src= 归因参数：
@@ -47,11 +61,20 @@ export function resolveInitialBreedId(
 }
 
 /**
- * 特定黑米拉新渠道的场景迎宾条文案（纯爱猫情绪价值，0 工具词）。
+ * 特定拉新渠道的场景迎宾条文案（<=17字，纯爱猫情绪价值，0 工具词，随当前选中猫动态同步猫名）：
+ * - 短片渠道：刷到同款拽猫？3 秒办证请XX回桌角
+ * - 表情/红包渠道：领完同款拽猫？3 秒办证请XX回桌角
  */
-export function getSrcWelcomeCopy(inboundSrc: string): string | null {
-  if (BLACK_CAT_FEATURED_SRCS.has(inboundSrc)) {
-    return '领完同款拽猫啦？3 秒盖章办证，把黑米请回电脑桌角';
+export function getSrcWelcomeCopy(
+  inboundSrc: string,
+  breedId: AdoptBreedId = 'black',
+): string | null {
+  const shortName = BREED_SHORT_NAME[breedId] || '黑米';
+  if (VIDEO_FELT_SRCS.has(inboundSrc)) {
+    return `刷到同款拽猫？3 秒办证请${shortName}回桌角`;
+  }
+  if (STICKER_REDPACKET_SRCS.has(inboundSrc)) {
+    return `领完同款拽猫？3 秒办证请${shortName}回桌角`;
   }
   return null;
 }

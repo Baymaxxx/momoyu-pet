@@ -283,10 +283,12 @@ function spawnHearts() {
   }
 }
 
+const TRANSPARENT_PLACEHOLDER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E";
+
 function selectBreed(idx: number, announce = true) {
   selectedIndex = idx;
   const breed = BREEDS[idx];
-  catImg.src = breed.art;
+  catImg.src = breed.art || TRANSPARENT_PLACEHOLDER;
   catImg.alt = breed.name;
   breedBadge.textContent = `${breed.name} · ${breed.trait}`;
   if (announce) {
@@ -295,6 +297,15 @@ function selectBreed(idx: number, announce = true) {
   breedPicker.querySelectorAll<HTMLButtonElement>('.breed-card').forEach((btn, i) => {
     btn.setAttribute('aria-checked', String(i === idx));
   });
+  if (srcWelcomeEl) {
+    const welcomeCopy = getSrcWelcomeCopy(inboundSrc, breed.id);
+    if (welcomeCopy) {
+      srcWelcomeEl.textContent = welcomeCopy;
+      srcWelcomeEl.hidden = false;
+    } else {
+      srcWelcomeEl.hidden = true;
+    }
+  }
   syncDerivedUi();
 }
 
@@ -305,7 +316,7 @@ BREEDS.forEach((b, idx) => {
   btn.className = 'breed-card';
   btn.setAttribute('role', 'radio');
   btn.setAttribute('aria-checked', String(idx === 0));
-  btn.innerHTML = `<img data-adopt-breed="${b.id}" src="${b.art}" alt="${b.name}" decoding="async" /><b>${b.name}</b><span>${b.trait}</span>`;
+  btn.innerHTML = `<img data-adopt-breed="${b.id}" src="${b.art || TRANSPARENT_PLACEHOLDER}" alt="${b.name}" decoding="async" /><b>${b.name}</b><span>${b.trait}</span>`;
   btn.addEventListener('click', () => {
     selectBreed(idx);
     playPurrSound();
@@ -354,11 +365,6 @@ const initCatParam = urlParams.get('cat');
 const initBreedId = resolveInitialBreedId(initCatParam, inboundSrc);
 const initBreedIdx = BREEDS.findIndex((b) => b.id === initBreedId);
 const initNameParam = cleanText(urlParams.get('name') || '', 8);
-const welcomeCopy = getSrcWelcomeCopy(inboundSrc);
-if (srcWelcomeEl && welcomeCopy) {
-  srcWelcomeEl.textContent = welcomeCopy;
-  srcWelcomeEl.hidden = false;
-}
 
 catNameInput.value = initNameParam || FUNNY_NAMES[0];
 catMottoInput.value = MOTTOS[0];
@@ -530,6 +536,8 @@ async function copyHandoverToken(placement: string) {
   });
   if (copied) {
     showToast(`已复制！快发给微信「文件传输助手」，明天电脑点开领养「${currentCatName()}」`);
+  } else if (placement === 'cat_adopt_hero') {
+    showToast('请滑到下方虚线框长按复制领养口令发给电脑～');
   } else {
     showToast('请长按上方虚线框里的领养口令复制发给电脑～');
   }
