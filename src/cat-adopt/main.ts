@@ -1,6 +1,13 @@
 import './style.css';
 import { initWebAnalytics, trackBadgeShare, trackWebEvent } from '../analytics/webAnalytics';
 import { seaside } from '../landing-astra/scene';
+import {
+  buildAdoptHandoverUrl,
+  buildDesktopAdoptHref,
+  getSrcWelcomeCopy,
+  resolveInitialBreedId,
+  sanitizeAdoptSrc,
+} from './attribution';
 import type { AdoptBreedId, AdoptCardTheme } from './card';
 
 initWebAnalytics({ pagePath: '/cat/' });
@@ -82,6 +89,9 @@ const particles = el<HTMLDivElement>('particles');
 const breedBadge = el<HTMLSpanElement>('breedBadge');
 const purrCountEl = el<HTMLElement>('purrCount');
 const breedPicker = el<HTMLDivElement>('breedPicker');
+const srcWelcomeEl = document.getElementById('srcWelcome') as HTMLParagraphElement | null;
+const heroGenerateBtn = document.getElementById('heroGenerateBtn') as HTMLButtonElement | null;
+const heroCopyTokenBtn = document.getElementById('heroCopyTokenBtn') as HTMLButtonElement | null;
 
 const catNameInput = el<HTMLInputElement>('catName');
 const nameChips = el<HTMLDivElement>('nameChips');
@@ -169,6 +179,33 @@ let purrs = 0;
 let cardTheme: AdoptCardTheme = 'paper';
 let toastTimer = 0;
 const serial = `MMY-${String(Math.floor(1000 + Math.random() * 9000))}`;
+const urlParams = new URLSearchParams(location.search);
+const inboundSrc = sanitizeAdoptSrc(urlParams.get('src'));
+
+// 首屏立即渲染 Track 0 完整活猫三品种立绘（不依赖切到「自家猫工牌」Tab）
+let breedArtsPromise: Promise<void> | null = null;
+function ensureBreedArtsReady(): Promise<void> {
+  if (!breedArtsPromise) {
+    breedArtsPromise = import('../social/liveCatAvatar')
+      .then((mod) => {
+        BREEDS.forEach((b) => {
+          b.art = mod.renderLiveCatPortraitDataUrl(b.id, { sizePx: 320, framing: 'none' });
+        });
+        document.querySelectorAll<HTMLImageElement>('img[data-adopt-breed]').forEach((img) => {
+          const id = img.dataset.adoptBreed;
+          const found = BREEDS.find((b) => b.id === id);
+          if (found?.art) img.src = found.art;
+        });
+        if (BREEDS[selectedIndex]?.art) {
+          catImg.src = BREEDS[selectedIndex].art;
+        }
+      })
+      .catch(() => {
+        // 静默降级
+      });
+  }
+  return breedArtsPromise;
+}
 
 function showToast(msg: string) {
   toastEl.textContent = msg;
@@ -191,12 +228,11 @@ function currentMotto(): string {
 
 function buildAdoptUrl(): string {
   const breed = BREEDS[selectedIndex];
-  const params = new URLSearchParams({
-    cat: breed.id,
-    name: currentCatName(),
-    src: 'cat_test',
+  return buildAdoptHandoverUrl({
+    breedId: breed.id,
+    catName: currentCatName(),
+    src: inboundSrc,
   });
-  return `https://momoyu.dianmm.site/?${params.toString()}`;
 }
 
 function buildHandoverMessage(): string {
@@ -212,7 +248,11 @@ function syncDerivedUi() {
   handoverName.textContent = name;
   handoverBreed.textContent = breed.name;
   tokenPreview.textContent = buildHandoverMessage();
-  desktopAdoptLink.href = `../?cat=${encodeURIComponent(breed.id)}&name=${encodeURIComponent(name)}&src=cat_test`;
+  desktopAdoptLink.href = buildDesktopAdoptHref({
+    breedId: breed.id,
+    catName: name,
+    src: inboundSrc,
+  });
 }
 
 function spawnHearts() {
@@ -310,16 +350,22 @@ function highlightChips(container: HTMLElement, value: string) {
 }
 
 // 默认值 & URL 参数预填
-const urlParams = new URLSearchParams(location.search);
 const initCatParam = urlParams.get('cat');
-const initBreedIdx = BREEDS.findIndex((b) => b.id === initCatParam);
+const initBreedId = resolveInitialBreedId(initCatParam, inboundSrc);
+const initBreedIdx = BREEDS.findIndex((b) => b.id === initBreedId);
 const initNameParam = cleanText(urlParams.get('name') || '', 8);
+const welcomeCopy = getSrcWelcomeCopy(inboundSrc);
+if (srcWelcomeEl && welcomeCopy) {
+  srcWelcomeEl.textContent = welcomeCopy;
+  srcWelcomeEl.hidden = false;
+}
 
 catNameInput.value = initNameParam || FUNNY_NAMES[0];
 catMottoInput.value = MOTTOS[0];
 highlightChips(nameChips, catNameInput.value);
 highlightChips(mottoChips, catMottoInput.value);
 selectBreed(initBreedIdx >= 0 ? initBreedIdx : 0, false);
+void ensureBreedArtsReady();
 
 catNameInput.addEventListener('input', () => {
   highlightChips(nameChips, catNameInput.value.trim());
@@ -380,10 +426,17 @@ document.querySelectorAll<HTMLButtonElement>('[data-card-theme]').forEach((btn) 
 const generateBtn = el<HTMLButtonElement>('generateBtn');
 generateBtn.addEventListener('click', async () => {
   generateBtn.disabled = true;
+  if (heroGenerateBtn) heroGenerateBtn.disabled = true;
   const origText = generateBtn.textContent;
+  const origHeroText = heroGenerateBtn?.textContent ?? null;
   generateBtn.textContent = '正在盖章生成养猫证…';
+  if (heroGenerateBtn) heroGenerateBtn.textContent = '正在盖章生成…';
   try {
+    await ensureBreedArtsReady();
     const breed = BREEDS[selectedIndex];
+    if (breed.art && catImg.src !== breed.art) {
+      catImg.src = breed.art;
+    }
     if (!catImg.complete || catImg.naturalWidth === 0) {
       await catImg.decode().catch(() => {});
     }
@@ -410,13 +463,25 @@ generateBtn.addEventListener('click', async () => {
     } else {
       certDialog.setAttribute('open', '');
     }
-    trackBadgeShare('cat_cert_generate', { cat: breed.id, theme: cardTheme, purrs });
+    trackBadgeShare('cat_cert_generate', { cat: breed.id, theme: cardTheme, purrs, src: inboundSrc });
   } catch {
     showToast('生成遇到一点小波动，请再点一次试试');
   } finally {
     generateBtn.disabled = false;
     generateBtn.textContent = origText;
+    if (heroGenerateBtn) {
+      heroGenerateBtn.disabled = false;
+      if (origHeroText !== null) heroGenerateBtn.textContent = origHeroText;
+    }
   }
+});
+
+heroGenerateBtn?.addEventListener('click', () => {
+  generateBtn.click();
+});
+
+heroCopyTokenBtn?.addEventListener('click', () => {
+  void copyHandoverToken('cat_adopt_hero');
 });
 
 downloadCert.addEventListener('click', () => {
@@ -517,22 +582,6 @@ function initBadgeStudio(): void {
     { name: '花卷样例', id: 'calico' as const, src: '' },
     { name: '黑米样例', id: 'black' as const, src: '' },
   ];
-  void import('../social/liveCatAvatar').then((mod) => {
-    BREEDS.forEach((b) => {
-      b.art = mod.renderLiveCatPortraitDataUrl(b.id, { sizePx: 256, framing: 'head' });
-    });
-    sampleArts.forEach((s) => {
-      s.src = BREEDS.find((b) => b.id === s.id)?.art || '';
-    });
-    document.querySelectorAll<HTMLImageElement>('img[data-adopt-breed]').forEach((img) => {
-      const id = img.dataset.adoptBreed;
-      const found = BREEDS.find((b) => b.id === id);
-      if (found?.art) img.src = found.art;
-    });
-    if (BREEDS[selectedIndex]?.art) {
-      catImg.src = BREEDS[selectedIndex].art;
-    }
-  });
   let sampleIdx = 0;
   let activeTemplate: 'polaroid' | 'shell' | 'starlight' = 'polaroid';
   let previewMode: 'poster' | 'pendant-dark' | 'pendant-light' = 'poster';
@@ -681,7 +730,14 @@ function initBadgeStudio(): void {
   });
 
   // 初始载入默认试玩样例猫图，确保开屏即见完整效果
-  setPhotoSrc(sampleArts[0].src, '当前：奶盖样例（点此换自家猫照）');
+  void ensureBreedArtsReady().then(() => {
+    sampleArts.forEach((s) => {
+      s.src = BREEDS.find((b) => b.id === s.id)?.art || '';
+    });
+    if (sampleArts[0].src) {
+      setPhotoSrc(sampleArts[0].src, '当前：奶盖样例（点此换自家猫照）');
+    }
+  });
 }
 
 function switchCatPageTab(tab: 'adopt' | 'badge', syncUrl = true): void {

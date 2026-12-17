@@ -163,6 +163,24 @@ h1 span {
   color: var(--ink-soft);
 }
 
+.src-welcome {
+  margin: 8px auto 0;
+  padding: 6px 12px;
+  max-width: 500px;
+  border-radius: 10px;
+  background: #fff3df;
+  border: 1.5px solid rgba(228, 104, 53, 0.42);
+  color: #7c2d12;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.src-welcome[hidden] {
+  display: none;
+}
+
 .stage-wrap {
   position: relative;
   margin-top: 16px;
@@ -219,8 +237,8 @@ h1 span {
   display: flex;
   justify-content: center;
   align-items: center;
-  min-height: 214px;
-  margin: 6px 0 4px;
+  min-height: 170px;
+  margin: 4px 0 2px;
 }
 
 .pet-btn {
@@ -228,7 +246,7 @@ h1 span {
   appearance: none;
   border: none;
   background: transparent;
-  padding: 8px 18px 20px;
+  padding: 6px 16px 12px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -240,19 +258,19 @@ h1 span {
 
 .pet-halo {
   position: absolute;
-  width: 174px;
-  height: 174px;
+  width: 148px;
+  height: 148px;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(255, 255, 255, 0.88) 0%, rgba(255, 232, 194, 0.35) 68%, transparent 100%);
-  top: 14px;
+  top: 10px;
   pointer-events: none;
 }
 
 .cat-img {
   position: relative;
   z-index: 1;
-  width: 186px;
-  height: 186px;
+  width: 156px;
+  height: 156px;
   object-fit: contain;
   filter: drop-shadow(0 10px 10px rgba(39, 32, 27, 0.18));
   transition: transform 0.16s cubic-bezier(0.22, 1.4, 0.36, 1);
@@ -390,6 +408,98 @@ h1 span {
 .breed-card[aria-checked="true"] span {
   color: var(--accent-deep);
   font-weight: 700;
+}
+
+.hero-quick-bar {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.hero-quick-btn {
+  padding: 11px 10px;
+  font-size: 14.5px;
+  min-height: 46px;
+}
+
+@media (max-width: 460px) {
+  .topbar {
+    padding: 10px 14px 4px;
+  }
+  .shell {
+    padding: 4px 12px 32px;
+    gap: 14px;
+  }
+  .hero-card {
+    padding: 12px 12px 14px;
+  }
+  h1 {
+    margin: 6px 0 4px;
+    font-size: 24px;
+  }
+  .lead {
+    margin-top: 4px;
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+  .stage-wrap {
+    margin-top: 10px;
+    padding: 10px 10px 8px;
+  }
+  .bubble {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .pet-area {
+    min-height: 138px;
+    margin: 2px 0 0;
+  }
+  .pet-btn {
+    padding: 4px 12px 8px;
+  }
+  .cat-img {
+    width: 126px;
+    height: 126px;
+  }
+  .pet-halo {
+    width: 120px;
+    height: 120px;
+    top: 8px;
+  }
+  .purr-bar {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  .breed-picker {
+    margin-top: 10px;
+    gap: 7px;
+  }
+  .breed-card {
+    padding: 7px 4px 6px;
+    gap: 2px;
+  }
+  .breed-card img {
+    width: 42px;
+    height: 42px;
+  }
+  .breed-card b {
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .breed-card span {
+    font-size: 10px;
+  }
+  .hero-quick-bar {
+    margin-top: 10px;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .hero-quick-btn {
+    padding: 10px 12px;
+    font-size: 14.5px;
+    min-height: 44px;
+  }
 }
 
 .section-title {
