@@ -70,6 +70,9 @@ export interface FxCatalogV1 {
   schemaVersion: 1;
   generatedAt?: string;
   baseUrl?: string;
+  cdnBaseUrl?: string;
+  packCount?: number;
+  audioCount?: number;
   packs: FxPackEntry[];
 }
 

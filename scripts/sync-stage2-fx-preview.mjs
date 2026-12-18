@@ -88,6 +88,8 @@ if (fs.existsSync(fullCatalogPath)) {
     rawCatalog.cdnBaseUrl = './';
   }
   fs.writeFileSync(path.join(previewFxDir, 'fx-catalog.v1.json'), JSON.stringify(rawCatalog, null, 2));
+  fs.rmSync(previewAssetsDir, { recursive: true, force: true });
+  fs.mkdirSync(previewAssetsDir, { recursive: true });
   const srcAssets = path.join(stage2PackDir, 'assets');
   if (fs.existsSync(srcAssets)) {
     for (const file of fs.readdirSync(srcAssets)) {
@@ -286,6 +288,9 @@ if (hasExternalCdn) {
 
 const totalKB = (dirSizeBytes(outDir) / 1024).toFixed(1);
 const catalogParsed = JSON.parse(catalogText);
+const syncedFiles = fs.existsSync(previewAssetsDir) ? fs.readdirSync(previewAssetsDir) : [];
+const syncedMp3Count = syncedFiles.filter((f) => f.endsWith('.mp3')).length;
+const syncedWebpCount = syncedFiles.filter((f) => f.endsWith('.webp')).length;
 console.log(
-  `[sync-stage2-fx-preview] DONE mode=${mode}, packs=${catalogParsed.packs.length}, totalSize=${totalKB} KB, externalCDN=0`,
+  `[sync-stage2-fx-preview] DONE mode=${mode}, packs=${catalogParsed.packs.length}, audioCount=${catalogParsed.audioCount ?? syncedMp3Count}, webp=${syncedWebpCount}, mp3=${syncedMp3Count}, totalSize=${totalKB} KB, externalCDN=0`,
 );

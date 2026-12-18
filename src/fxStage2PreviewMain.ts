@@ -175,7 +175,7 @@ async function bootstrapStage2Preview(): Promise<void> {
 
   const catalog = await fxCache.loadCatalog(3000);
   packMeta.textContent = catalog
-    ? `已加载 ${catalog.packs.length} 套透明 Atlas · 本地离线`
+    ? `已加载 ${catalog.packs.length} 套透明 Atlas · ${catalog.audioCount ?? 14} 条纯物理拟音 · 本地离线`
     : '离线兜底模式（无 catalog）';
 
   const syncUi = () => {
@@ -229,9 +229,22 @@ async function bootstrapStage2Preview(): Promise<void> {
     syncUi();
   });
 
+  const advanceHandoverPairAfterLanding = (prevFromId: string, landedToId: string) => {
+    fromCatId = landedToId;
+    if (toCatId === fromCatId) {
+      toCatId =
+        prevFromId !== fromCatId
+          ? prevFromId
+          : (PREVIEW_CATS.find((c) => c.id !== fromCatId)?.id ?? 'calico');
+    }
+  };
+
   const triggerHandover = async () => {
     guestStage.clear();
     fxPlayer.stop();
+    if (fromCatId === toCatId) {
+      toCatId = PREVIEW_CATS.find((c) => c.id !== fromCatId)?.id ?? 'black';
+    }
     const resolvedStyle = resolveEffectiveFxStyle(currentStyle);
     const cat = fxCache.getCatalog() ?? (await fxCache.loadCatalog(2500));
     const pack = selectHandoverPack(cat, fromCatId, toCatId, resolvedStyle);
@@ -257,7 +270,7 @@ async function bootstrapStage2Preview(): Promise<void> {
           sfxVolume: 0.65,
           onComplete: () => {
             engine.setFxAtlasHandoverActive(false);
-            fromCatId = toMeta.id;
+            advanceHandoverPairAfterLanding(fromMeta.id, toMeta.id);
             accPopStartMs = performance.now();
             statusBadge.textContent = `${toMeta.label}已接班在岗`;
             layerPill.textContent = '分层：空闲';
@@ -277,6 +290,8 @@ async function bootstrapStage2Preview(): Promise<void> {
       toAccessories: accessoriesOn ? DEMO_ACCESSORIES : createEmptyLoadout(),
       playSound: false,
     });
+    advanceHandoverPairAfterLanding(fromMeta.id, toMeta.id);
+    syncUi();
     statusBadge.textContent = `换猫兜底演出 · ${fromMeta.label} → ${toMeta.label}`;
     return false;
   };
@@ -430,6 +445,8 @@ async function bootstrapStage2Preview(): Promise<void> {
       packMeta: packMeta.textContent,
       layer: layerPill.textContent,
       style: currentStyle,
+      fromCatId,
+      toCatId,
       handoverActive: engine.isFxAtlasHandoverActive(),
       hostOverrideActive: engine.isFxAtlasHostOverrideActive(),
       hostHidden: engine.isFxAtlasHostHidden(),

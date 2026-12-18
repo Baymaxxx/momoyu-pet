@@ -127,6 +127,29 @@ export function resolveGuestVisitKind(raw: string): GuestVisitKind {
   }
 }
 
+export const COUNTER_SLAP_DURATION_MS = 1900;
+
+export function getVisitDurationMs(
+  kind: GuestVisitKind,
+  direction: 'incoming' | 'outgoing' = 'incoming',
+): number {
+  const durationByKind: Record<GuestVisitKind, number> = {
+    peek: direction === 'outgoing' ? 4200 : 5200,
+    mischief: direction === 'outgoing' ? 4400 : 5400,
+    sync_typing: 5800,
+    highfive: 4400,
+    offer: direction === 'outgoing' ? 4600 : 5600,
+    wave: 4200,
+    coffee: direction === 'outgoing' ? 4500 : 5400,
+    fireworks: direction === 'outgoing' ? 4800 : 5800,
+    pomodoro: 4800,
+    counter_slap: COUNTER_SLAP_DURATION_MS,
+    counter_caught: 2800,
+    counter_hug: 3200,
+  };
+  return durationByKind[kind];
+}
+
 export function resolveCounterKindForVisit(
   kind: GuestVisitKind,
 ): 'counter_slap' | 'counter_caught' | 'counter_hug' {
@@ -678,20 +701,6 @@ export class GuestCatStage {
     const kind = this.normalizeKind(req.kind);
     const breed = this.normalizeBreed(req.breed);
     const direction = req.direction === 'outgoing' ? 'outgoing' : 'incoming';
-    const durationByKind: Record<GuestVisitKind, number> = {
-      peek: direction === 'outgoing' ? 4200 : 5200,
-      mischief: direction === 'outgoing' ? 4400 : 5400,
-      sync_typing: 5800,
-      highfive: 4400,
-      offer: direction === 'outgoing' ? 4600 : 5600,
-      wave: 4200,
-      coffee: direction === 'outgoing' ? 4500 : 5400,
-      fireworks: direction === 'outgoing' ? 4800 : 5800,
-      pomodoro: 4800,
-      counter_slap: 2600,
-      counter_caught: 2800,
-      counter_hug: 3200,
-    };
     this.active = {
       kind,
       direction,
@@ -699,7 +708,7 @@ export class GuestCatStage {
       breed,
       palette: GUEST_PALETTES[breed] ?? GUEST_PALETTES.black,
       startAt: performance.now(),
-      durationMs: durationByKind[kind],
+      durationMs: getVisitDurationMs(kind, direction),
       slapsDone: 0,
       reactionFired: false,
       highFiveBurstFired: false,
@@ -841,7 +850,7 @@ export class GuestCatStage {
         }
       }
 
-      // Play Lyria 4 SFX only if declared in catalog (or when no catalog loaded yet) to avoid 404 noise in hybrid preview
+      // Play Foley SFX only if declared in catalog (or when no catalog loaded yet) to avoid 404 noise in hybrid preview
       if (!playedMainAtlas && !muted) {
         const availableSfx = catalog
           ? new Set(catalog.packs.map((p) => p.sfxFile).filter((s): s is string => Boolean(s)))

@@ -564,6 +564,75 @@ test('R1 P0-1~P0-4 & P1 fixes: host override, redundant prop skip, Tier-1 loopCo
   assert.ok(previewTs.includes('fxPlayer.getActiveSlots()'), 'layerPill must read live active slots');
 });
 
+test('Foley 14-track audio routing: 6 Tier-2 packs use dedicated sfx_t2_*.mp3, audioCount===14, counter_slap durationMs===1900', async () => {
+  const guestMod = await loadTsModule('src/social/guestCatStage.ts');
+  const playerMod = await loadTsModule('src/fxAtlas/fxAtlasPlayer.ts');
+  const cacheMod = await loadTsModule('src/fxAtlas/fxAssetCache.ts');
+
+  // 1) counter_slap durationMs tuned to 1900ms (aligned to 1.6s slap Foley + 2 Atlas loops)
+  assert.equal(guestMod.COUNTER_SLAP_DURATION_MS, 1900);
+  assert.equal(guestMod.getVisitDurationMs('counter_slap'), 1900);
+  assert.equal(guestMod.getVisitDurationMs('counter_slap', 'outgoing'), 1900);
+
+  // 2) Verify fx-catalog.v1.json has audioCount===14 and 6 distinct dedicated Tier-2 sfx_t2_*.mp3
+  const scratchRoot =
+    process.env.FX_SCRATCH_ROOT ||
+    '/Users/zhongshuai/Library/Application Support/orca/chat-scratch/momoyu-fx-upgrade-20261218';
+  const catalogCandidates = [
+    path.join(scratchRoot, 'stage2-fx-pack', 'fx-catalog.v1.json'),
+    '/tmp/momoyu-fx-stage2-preview-dist/fx-packs/v1/fx-catalog.v1.json',
+  ];
+  const catalogPath = catalogCandidates.find((p) => fs.existsSync(p));
+  assert.ok(catalogPath, `Expected fx-catalog.v1.json at one of: ${catalogCandidates.join(', ')}`);
+
+  const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+  assert.equal(catalog.audioCount, 14, 'fx-catalog.v1.json audioCount must be 14');
+  assert.equal(catalog.packs.length, 24, 'fx-catalog.v1.json must contain 24 packs');
+
+  const tier2Ids = [
+    'handover-flat-black-calico',
+    'handover-flat-ragdoll-black',
+    'handover-felt-duel',
+    'visit-flat-coffee-slap',
+    'visit-felt-coffee-slap',
+    'visit-felt-fireworks',
+  ];
+
+  const playedSfx = [];
+  const player = new playerMod.FxAtlasPlayer({
+    cache: new cacheMod.FxAssetCache({ cachesImpl: null, storageImpl: createMemoryStorage() }),
+    nowImpl: () => 0,
+    onPlayAudio: (sfxFile) => playedSfx.push(sfxFile),
+  });
+
+  const tier2SfxSet = new Set();
+  for (const id of tier2Ids) {
+    const pack = catalog.packs.find((p) => p.packId === id);
+    assert.ok(pack, `Missing Tier-2 pack ${id} in catalog`);
+    assert.match(
+      pack.sfxFile || '',
+      /^assets\/sfx_t2_[a-z0-9_]+\.mp3$/,
+      `Tier-2 pack ${id} must route to dedicated sfx_t2_*.mp3, got ${pack.sfxFile}`,
+    );
+    tier2SfxSet.add(pack.sfxFile);
+
+    playedSfx.length = 0;
+    player.play({
+      slotId: 'tier2-audio-check',
+      pack,
+      bitmap: { width: 1280, height: 640 },
+      sfxMuted: false,
+    });
+    assert.deepEqual(playedSfx, [pack.sfxFile], `FxAtlasPlayer must play exact pack.sfxFile for ${id}`);
+  }
+  assert.equal(tier2SfxSet.size, 6, 'All 6 Tier-2 packs must have distinct dedicated sfx_t2_*.mp3 files');
+
+  // 3) Preview HTML copy cleaned of Lyria 4 & uses Foley copy
+  const previewHtml = fs.readFileSync(path.join(repoRoot, 'fx-stage2-preview.html'), 'utf8');
+  assert.ok(!/Lyria\s*4/i.test(previewHtml), 'fx-stage2-preview.html must not contain legacy Lyria 4 wording');
+  assert.ok(previewHtml.includes('纯物理拟音（14 条 Foley）'), 'fx-stage2-preview.html must mention 纯物理拟音（14 条 Foley）');
+});
+
 test('Repo guardrail: 0 lines diff on src-tauri/, package.json, package-lock.json against origin/main', () => {
   const diffOut = execFileSync(
     'git',
