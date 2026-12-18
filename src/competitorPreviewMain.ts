@@ -420,8 +420,48 @@ function bootShowcase(): void {
       `<div style="color:var(--ink-2);">${activeVisitor.moodLabel}${activeVisitor.accessorySummary ? ` · ${activeVisitor.accessorySummary}` : ''}</div>`;
   }
 
+  function waitMs(ms: number): Promise<void> {
+    if (ms <= 0) return Promise.resolve();
+    return new Promise((resolve) => {
+      window.setTimeout(resolve, ms);
+    });
+  }
+
+  function waitTwoFrames(): Promise<void> {
+    return new Promise((resolve) => {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => resolve());
+      });
+    });
+  }
+
   async function openDualPolaroid(pose: DualPolaroidPose): Promise<string> {
     const v = await ensureVisitor();
+    const targetKind = pose === 'cat_stack' ? 'cat_stack' : 'sync_typing';
+    let snap = guestStage.getActiveDualCatSnapshot();
+    const matchesPose =
+      snap.active &&
+      (pose === 'cat_stack' ? snap.isStacked : !snap.isStacked && snap.kind === 'sync_typing');
+    if (!matchesPose) {
+      guestStage.playVisit({
+        kind: targetKind,
+        sender: v.displayName,
+        breed: v.breed,
+        direction: 'incoming',
+        durationMs: pose === 'cat_stack' ? 60_000 : 6200,
+      });
+      snap = guestStage.getActiveDualCatSnapshot();
+    }
+    const settleMs = pose === 'cat_stack' ? 1120 : 1160;
+    const elapsed =
+      typeof snap.startedAt === 'number' && Number.isFinite(snap.startedAt)
+        ? Math.max(0, performance.now() - snap.startedAt)
+        : 0;
+    if (elapsed < settleMs) {
+      await waitMs(settleMs - elapsed);
+    }
+    await waitTwoFrames();
+
     const composite = document.createElement('canvas');
     composite.width = petCanvas.width || 920;
     composite.height = petCanvas.height || 880;
