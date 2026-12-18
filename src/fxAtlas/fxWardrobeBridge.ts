@@ -32,7 +32,10 @@ export function renderFxAtlasAccessories2D(
     return false;
   }
 
-  const headTuple = anchors.headTop ?? anchors.face;
+  // drawAccessories2D defines spinePoint(0.24) as the head/eye center (face),
+  // and draws headTop accessories above it. Bind headCenter to anchors.face first
+  // instead of anchors.headTop so hats/antlers never float into empty air.
+  const headTuple = anchors.face ?? anchors.headTop;
   const neckTuple = anchors.neck ?? headTuple;
   if (!headTuple || !neckTuple) return false;
 

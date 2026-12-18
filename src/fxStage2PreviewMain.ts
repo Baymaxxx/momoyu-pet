@@ -81,11 +81,13 @@ async function bootstrapStage2Preview(): Promise<void> {
   const bgBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.fxp-bg-btn'));
   const moveBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.fxp-move-btn'));
 
-  let fromCatId = 'black';
-  let toCatId = 'calico';
+  let fromCatId = 'calico';
+  let toCatId = 'black';
   let accessoriesOn = true;
   let sfxOn = true;
   let currentStyle: FxStylePref = getFxStylePreference();
+  let accPopStartMs = -1;
+  const ACC_POP_DURATION_MS = 320;
 
   const fxCache = new FxAssetCache({
     baseUrl: resolvePreviewFxBaseUrl(),
@@ -116,16 +118,42 @@ async function bootstrapStage2Preview(): Promise<void> {
   };
 
   engine.onAfterRender = () => {
-    if (!accessoriesOn || engine.isHandoverDuelActive()) return;
+    if (!accessoriesOn || engine.isHandoverDuelActive() || engine.isFxAtlasHostHidden()) return;
     const ctx = catCanvas.getContext('2d');
     if (!ctx) return;
-    drawAccessories2D(ctx, engine, DEMO_ACCESSORIES, performance.now() / 1000, false, false);
+    const nowMs = performance.now();
+    // P0-2 Plan A: Elastic pop-in transition when real 2D accessories appear on landing cat
+    if (accPopStartMs > 0) {
+      const t = Math.max(0, Math.min(1, (nowMs - accPopStartMs) / ACC_POP_DURATION_MS));
+      if (t >= 1) {
+        accPopStartMs = -1;
+      } else {
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        const popScale = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+        const cx = catCanvas.width * 0.47;
+        const cy = catCanvas.height * 0.28;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, t * 1.4);
+        ctx.translate(cx, cy);
+        ctx.scale(popScale, popScale);
+        ctx.translate(-cx, -cy);
+        drawAccessories2D(ctx, engine, DEMO_ACCESSORIES, nowMs / 1000, false, false);
+        ctx.restore();
+        return;
+      }
+    }
+    drawAccessories2D(ctx, engine, DEMO_ACCESSORIES, nowMs / 1000, false, false);
   };
 
   const guestStage = new GuestCatStage(guestCanvas, {
     fxAtlasPlayer: fxPlayer,
     fxAssetCache: fxCache,
     getHostBreed: () => fromCatId,
+    getSkinByBreed: (breedId) => getCat(breedId).skin,
+    setHostOverride: (active) => {
+      engine.setFxAtlasHostOverrideActive(active);
+    },
     isMuted: () => !sfxOn,
     onKeySlap: (vk) => {
       engine.onKeyDown(vk, false, false, true);
@@ -223,12 +251,14 @@ async function bootstrapStage2Preview(): Promise<void> {
           pack,
           bitmap: loaded.bitmap,
           tintSkin: pack.packId.includes('white-base') ? toMeta.skin : null,
-          accessories: accessoriesOn ? DEMO_ACCESSORIES : null,
+          // P0-2 Plan A: Hide flat 2D accessories during handover duel; pop them in cleanly on landing
+          accessories: null,
           sfxMuted: !sfxOn,
           sfxVolume: 0.65,
           onComplete: () => {
             engine.setFxAtlasHandoverActive(false);
             fromCatId = toMeta.id;
+            accPopStartMs = performance.now();
             statusBadge.textContent = `${toMeta.label}已接班在岗`;
             layerPill.textContent = '分层：空闲';
             syncUi();
@@ -266,7 +296,7 @@ async function bootstrapStage2Preview(): Promise<void> {
       direction: 'incoming',
     });
     statusBadge.textContent = `串门 · ${guestLabel} · ${kind}`;
-    layerPill.textContent = `分层：${kind === 'peek' ? 'behind-kb' : 'front-kb'}`;
+    layerPill.textContent = '分层：加载中…';
   };
 
   const resetStage = () => {
@@ -274,10 +304,47 @@ async function bootstrapStage2Preview(): Promise<void> {
     guestStage.clear();
     engine.cancelHandoverDuel();
     engine.setFxAtlasHandoverActive(false);
+    engine.setFxAtlasHostOverrideActive(false);
+    accPopStartMs = -1;
     applyStandingCat(fromCatId);
     statusBadge.textContent = `${getCat(fromCatId).label}在岗 · 待命`;
     layerPill.textContent = '分层：空闲';
   };
+
+  // Live layerPill synchronization reading real active FxAtlasPlayer slots (never hardcoded!)
+  const syncLayerPillLoop = () => {
+    const activeSlots = fxPlayer.getActiveSlots();
+    if (activeSlots.length > 0) {
+      layerPill.textContent = `分层：${activeSlots.map((s) => `${s.zLayer} · ${s.packId}`).join(' + ')}`;
+    } else if (guestStage.isActive()) {
+      layerPill.textContent = `分层：fallback · ${guestStage.getActiveKind() ?? 'visit'}`;
+    } else if (!engine.isHandoverDuelActive()) {
+      layerPill.textContent = '分层：空闲';
+    }
+    window.requestAnimationFrame(syncLayerPillLoop);
+  };
+  window.requestAnimationFrame(syncLayerPillLoop);
+
+  // Mobile 3-layer anti-zoom guard (blocks pinch & double-tap zoom without blocking vertical scroll)
+  document.addEventListener('gesturestart', (ev) => ev.preventDefault(), { passive: false });
+  document.addEventListener('gesturechange', (ev) => ev.preventDefault(), { passive: false });
+  let lastTouchEndAt = 0;
+  document.addEventListener(
+    'touchend',
+    (ev) => {
+      const target = ev.target instanceof Element ? ev.target : null;
+      if (target?.closest('button, select')) {
+        lastTouchEndAt = 0;
+        return;
+      }
+      const now = Date.now();
+      if (now - lastTouchEndAt <= 300 && ev.touches.length === 0) {
+        ev.preventDefault();
+      }
+      lastTouchEndAt = now;
+    },
+    { passive: false },
+  );
 
   btnHandover.addEventListener('click', () => {
     void triggerHandover();
@@ -364,6 +431,9 @@ async function bootstrapStage2Preview(): Promise<void> {
       layer: layerPill.textContent,
       style: currentStyle,
       handoverActive: engine.isFxAtlasHandoverActive(),
+      hostOverrideActive: engine.isFxAtlasHostOverrideActive(),
+      hostHidden: engine.isFxAtlasHostHidden(),
+      activeSlots: fxPlayer.getActiveSlots(),
       visitActive: guestStage.isActive(),
     }),
   };

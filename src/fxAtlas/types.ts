@@ -83,6 +83,10 @@ export interface FxPlayOptions {
   drawBoxOverride?: Partial<FxDrawBox>;
   flipX?: boolean;
   loop?: boolean;
+  /** Play a fixed number of full loops (e.g. 3 loops for 8-frame Tier 1 clips) before completing. */
+  loopCount?: number;
+  /** Smoothly fade out opacity over the final N milliseconds before completing. */
+  fadeOutMs?: number;
   playbackRate?: number;
   hitStopMs?: number;
   tintSkin?: CatSkinConfig | null;

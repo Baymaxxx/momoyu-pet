@@ -1,11 +1,14 @@
+import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from '../catSkins';
 import {
   getSharedFxAssetCache,
+  isDualCatPack,
   selectPropPack,
   selectVisitPack,
   type FxAssetCache,
 } from '../fxAtlas/fxAssetCache';
 import type { FxAtlasPlayer } from '../fxAtlas/fxAtlasPlayer';
 import { resolveEffectiveFxStyle } from '../fxAtlas/fxPreferences';
+import type { FxDrawBox, FxPackEntry, FxZLayer } from '../fxAtlas/types';
 
 export type GuestVisitKind =
   | 'peek'
@@ -34,7 +37,59 @@ export interface GuestCatCallbacks {
   fxAtlasPlayer?: FxAtlasPlayer | null;
   fxAssetCache?: FxAssetCache | null;
   getHostBreed?: () => string;
+  getSkinByBreed?: (breedId: string) => CatSkinConfig | null;
+  setHostOverride?: (active: boolean) => void;
   isMuted?: () => boolean;
+}
+
+/**
+ * Determines whether a visit pack should take over rendering the host cat
+ * (dual-cat panoramic scenes and host-cat counter_slap punches) to prevent
+ * double-host / triple-cat stacking artifacts.
+ */
+export function shouldTakeOverHostForVisitPack(
+  pack: FxPackEntry | null | undefined,
+  kind: GuestVisitKind,
+): boolean {
+  if (!pack) return false;
+  if (isDualCatPack(pack)) return true;
+  if (kind === 'counter_slap' && pack.packId.toLowerCase().startsWith('visit-slap-')) return true;
+  return false;
+}
+
+/**
+ * Determines whether a universal prop overlay should be skipped because the
+ * selected visit pack already renders that prop inside its own dual-cat scene.
+ */
+export function shouldSkipRedundantPropPack(
+  visitPack: FxPackEntry | null | undefined,
+  propKind: 'iced-coffee' | 'fireworks' | 'pomodoro' | 'impact-pow' | null,
+): boolean {
+  if (!visitPack || !propKind) return false;
+  if (propKind === 'pomodoro' || propKind === 'impact-pow') return false;
+  const id = visitPack.packId.toLowerCase();
+  if (propKind === 'iced-coffee') {
+    return isDualCatPack(visitPack) || id.includes('coffee');
+  }
+  if (propKind === 'fireworks') {
+    return isDualCatPack(visitPack) || id.includes('fireworks');
+  }
+  return false;
+}
+
+/**
+ * Resolves a CatSkinConfig for Tier 2 white-base offscreen tinting.
+ */
+export function resolveSkinForVisitActor(
+  breedId: string,
+  customResolver?: (breedId: string) => CatSkinConfig | null,
+): CatSkinConfig | null {
+  if (customResolver) {
+    const custom = customResolver(breedId);
+    if (custom) return custom;
+  }
+  const key = (breedId || '').trim().toLowerCase();
+  return DEFAULT_BUILTIN_CATS.find((c) => c.id.toLowerCase() === key) ?? null;
 }
 
 /**
@@ -306,6 +361,7 @@ export class GuestCatStage {
   private lastGuestCenterX = -999;
   private lastGuestCenterY = -999;
   private fxRequestSeq = 0;
+  private hostOverrideOwned = false;
 
   constructor(canvas: HTMLCanvasElement, callbacks: GuestCatCallbacks = {}) {
     this.canvas = canvas;
@@ -583,10 +639,17 @@ export class GuestCatStage {
     this.ensureLoop();
   }
 
+  private releaseHostOverride(): void {
+    if (!this.hostOverrideOwned) return;
+    this.hostOverrideOwned = false;
+    this.callbacks.setHostOverride?.(false);
+  }
+
   public clear(): void {
     this.fxRequestSeq += 1;
     this.callbacks.fxAtlasPlayer?.stop('visit');
     this.callbacks.fxAtlasPlayer?.stop('visit-prop');
+    this.releaseHostOverride();
     this.active = null;
     this.queue = [];
     this.particles = [];
@@ -609,6 +672,9 @@ export class GuestCatStage {
   }
 
   private startVisit(req: GuestVisitRequest): void {
+    this.releaseHostOverride();
+    this.callbacks.fxAtlasPlayer?.stop('visit');
+    this.callbacks.fxAtlasPlayer?.stop('visit-prop');
     const kind = this.normalizeKind(req.kind);
     const breed = this.normalizeBreed(req.breed);
     const direction = req.direction === 'outgoing' ? 'outgoing' : 'incoming';
@@ -665,12 +731,13 @@ export class GuestCatStage {
     const seq = ++this.fxRequestSeq;
     const style = resolveEffectiveFxStyle();
     const muted = Boolean(this.callbacks.isMuted?.());
+    const hostBreed = this.callbacks.getHostBreed?.() || 'black';
 
     try {
       const catalog = cache.getCatalog() ?? (await cache.loadCatalog(300));
       if (seq !== this.fxRequestSeq) return;
 
-      const visitPack = selectVisitPack(catalog, kind, actorBreed, style);
+      const visitPack = selectVisitPack(catalog, kind, actorBreed, style, hostBreed);
       const propKind =
         kind === 'coffee'
           ? 'iced-coffee'
@@ -681,29 +748,76 @@ export class GuestCatStage {
               : kind === 'counter_slap'
                 ? 'impact-pow'
                 : null;
-      const propPack = propKind ? selectPropPack(catalog, propKind) : null;
+      const skipProp = shouldSkipRedundantPropPack(visitPack, propKind);
+      const propPack = propKind && !skipProp ? selectPropPack(catalog, propKind) : null;
 
       let playedMainAtlas = false;
       if (visitPack) {
         const res = await cache.loadPackBitmap(visitPack, { timeoutMs: 300 });
         if (seq !== this.fxRequestSeq) return;
         if (res.ok && res.bitmap) {
-          const zLayer = kind === 'peek' ? 'behind-kb' : visitPack.zLayer;
+          // P0-1: Hide standing 2D host cat + standing 2D accessories during dual-cat scenes or host counter_slap
+          const takeOverHost = shouldTakeOverHostForVisitPack(visitPack, kind);
+          if (takeOverHost) {
+            this.hostOverrideOwned = true;
+            this.callbacks.setHostOverride?.(true);
+          } else {
+            this.releaseHostOverride();
+          }
+
+          // P0-1 & P1: Layering & drawBox calibration
+          // - Half-body flat coffee slap sits cleanly behind keyboard top edge (zero floating bottom cut)
+          // - Single-cat peek / mischief shift slightly right so host cat's long tail never blocks guest face
+          let zLayer: FxZLayer = kind === 'peek' ? 'behind-kb' : visitPack.zLayer;
+          let drawBoxOverride: Partial<FxDrawBox> | undefined;
+          const packIdLower = visitPack.packId.toLowerCase();
+          if (packIdLower.includes('visit-flat-coffee-slap')) {
+            zLayer = 'behind-kb';
+            drawBoxOverride = { bottomY: 636 };
+          } else if (packIdLower.startsWith('visit-peek-') || packIdLower.startsWith('visit-mischief-')) {
+            drawBoxOverride = {
+              cx: Math.max(visitPack.drawBox.cx, 566),
+              bottomY: 626,
+            };
+          }
+
+          // P0-4: Tier 1 short 8-frame clips loop 2~3 beats (~2.4s) with smooth fade-out,
+          // and end ActiveVisit cleanly on completion (NEVER fall back to old drawMiniGuestCat mid-visit!)
+          const isShortTier1 = !isDualCatPack(visitPack) && visitPack.frameCount <= 12;
+          const loopCount = isShortTier1 ? (kind === 'counter_slap' ? 2 : 3) : 1;
+          const fadeOutMs = isShortTier1 ? 260 : 0;
+
+          // P0-4: Pass real CatSkinConfig tintSkin for Tier 2 white-base packs (orange-tabby, tuxedo, siamese, etc.)
+          const tintSkin = packIdLower.includes('white-base')
+            ? resolveSkinForVisitActor(actorBreed, this.callbacks.getSkinByBreed)
+            : null;
+
           player.play({
             slotId: 'visit',
             pack: visitPack,
             bitmap: res.bitmap,
             zLayerOverride: zLayer,
+            drawBoxOverride,
+            loopCount,
+            fadeOutMs,
+            tintSkin,
             sfxMuted: muted,
             sfxVolume: 0.62,
             onComplete: () => {
+              if (seq !== this.fxRequestSeq) return;
+              this.releaseHostOverride();
               if (this.active && this.active.atlasDriving) {
-                this.active.atlasDriving = false;
+                // End visit cleanly instead of snapping back to old procedural mini-cat
+                this.active = null;
               }
             },
           });
           if (this.active && kind !== 'counter_slap') {
             this.active.atlasDriving = true;
+            // Extend ActiveVisit lifetime so it never expires before Atlas completes its loops
+            const fps = Math.max(1, visitPack.fps || 10);
+            const expectedAtlasMs = Math.ceil(((visitPack.frameCount / fps) * 1000) * loopCount) + 450;
+            this.active.durationMs = Math.max(this.active.durationMs, expectedAtlasMs);
           }
           playedMainAtlas = true;
         }
@@ -713,11 +827,14 @@ export class GuestCatStage {
         const propRes = await cache.loadPackBitmap(propPack, { timeoutMs: 300, slotKey: 'prop' });
         if (seq !== this.fxRequestSeq) return;
         if (propRes.ok && propRes.bitmap) {
+          const propLoopCount = propPack.frameCount <= 12 ? (propKind === 'impact-pow' ? 1 : 3) : 1;
           player.play({
             slotId: 'visit-prop',
             pack: propPack,
             bitmap: propRes.bitmap,
             zLayerOverride: 'front-kb',
+            loopCount: propLoopCount,
+            fadeOutMs: propLoopCount > 1 ? 220 : 0,
             sfxMuted: muted || playedMainAtlas,
             sfxVolume: 0.58,
           });
@@ -810,6 +927,7 @@ export class GuestCatStage {
 
       if (u >= 1) {
         this.active = null;
+        this.releaseHostOverride();
       } else {
         this.updateAndDrawVisit(ctx, v, u, now, w, h, scale);
       }

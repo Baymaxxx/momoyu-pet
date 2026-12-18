@@ -26,6 +26,9 @@ interface ActiveFxSlot {
   drawBox: { w: number; h: number; cx: number; bottomY: number };
   flipX: boolean;
   loop: boolean;
+  loopCount: number;
+  loopsCompleted: number;
+  fadeOutMs: number;
   playbackRate: number;
   hitStopMs: number;
   hitStopRemainingMs: number;
@@ -244,6 +247,9 @@ export class FxAtlasPlayer {
       },
       flipX: Boolean(opts.flipX),
       loop: Boolean(opts.loop),
+      loopCount: Math.max(1, Math.round(opts.loopCount ?? 1)),
+      loopsCompleted: 0,
+      fadeOutMs: Math.max(0, opts.fadeOutMs ?? 0),
       playbackRate: Math.max(0.1, opts.playbackRate ?? 1.0),
       hitStopMs: opts.hitStopMs ?? pack.hitStopMs ?? DEFAULT_HIT_STOP_MS,
       hitStopRemainingMs: 0,
@@ -304,6 +310,15 @@ export class FxAtlasPlayer {
     return false;
   }
 
+  public getActiveSlots(): FxPlaybackSnapshot[] {
+    const out: FxPlaybackSnapshot[] = [];
+    for (const slotId of this.slots.keys()) {
+      const snap = this.getSnapshot(slotId);
+      if (snap && !snap.finished) out.push(snap);
+    }
+    return out;
+  }
+
   public getSnapshot(slotId: string): FxPlaybackSnapshot | null {
     const slot = this.slots.get(slotId);
     if (!slot) return null;
@@ -345,6 +360,12 @@ export class FxAtlasPlayer {
       if (nextFrame >= totalFrames) {
         if (slot.loop) {
           nextFrame = nextFrame % totalFrames;
+          slot.hitStoppedFrames.clear();
+        } else if (slot.loopsCompleted + 1 < slot.loopCount) {
+          slot.loopsCompleted += 1;
+          slot.elapsedAnimMs = slot.elapsedAnimMs - (totalFrames / fps) * 1000;
+          if (slot.elapsedAnimMs < 0) slot.elapsedAnimMs = 0;
+          nextFrame = Math.min(totalFrames - 1, Math.floor((slot.elapsedAnimMs / 1000) * fps));
           slot.hitStoppedFrames.clear();
         } else {
           slot.currentFrame = totalFrames - 1;
@@ -414,6 +435,16 @@ export class FxAtlasPlayer {
       }
 
       ctx.save();
+      if (!slot.loop && slot.fadeOutMs > 0) {
+        const fps = Math.max(1, pack.fps || 12);
+        const loopDurMs = (pack.frameCount / fps) * 1000;
+        const totalDurMs = loopDurMs * slot.loopCount;
+        const totalElapsedMs = slot.loopsCompleted * loopDurMs + slot.elapsedAnimMs;
+        const remainingMs = totalDurMs - totalElapsedMs;
+        if (remainingMs < slot.fadeOutMs) {
+          ctx.globalAlpha = Math.max(0, Math.min(1, remainingMs / slot.fadeOutMs));
+        }
+      }
       try {
         if (slot.flipX) {
           ctx.translate(dest.x + dest.w * 0.5, 0);

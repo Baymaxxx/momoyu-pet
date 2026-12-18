@@ -444,22 +444,28 @@ test('Full 24-pack catalog selector coverage (including 4 new Tier 2 heavyweight
   assert.equal(fullCatalog.packs.length, 24);
   const hit = new Set();
 
-  // Handover 3 Tier-2 packs
-  const h1 = cacheMod.selectHandoverPack(fullCatalog, 'black', 'calico', 'flat');
-  const h2 = cacheMod.selectHandoverPack(fullCatalog, 'ragdoll', 'black', 'flat');
-  const h3 = cacheMod.selectHandoverPack(fullCatalog, 'black', 'calico', 'felt');
+  // Handover 3 Tier-2 packs (P1: strictly match winner === toBreedId!)
+  const h1 = cacheMod.selectHandoverPack(fullCatalog, 'calico', 'black', 'flat');
+  const h2 = cacheMod.selectHandoverPack(fullCatalog, 'black', 'ragdoll', 'flat');
+  const h3 = cacheMod.selectHandoverPack(fullCatalog, 'calico', 'black', 'felt');
+  const hNoWinner = cacheMod.selectHandoverPack(fullCatalog, 'black', 'calico', 'flat');
   assert.equal(h1?.packId, 'handover-flat-black-calico');
   assert.equal(h2?.packId, 'handover-flat-ragdoll-black');
   assert.equal(h3?.packId, 'handover-felt-duel');
+  assert.equal(hNoWinner, null, 'must return null when no pack has winner === toBreedId (prevents reversed ending)');
   [h1, h2, h3].forEach((p) => hit.add(p.packId));
 
-  // Visit Tier-2 heavyweights (flat coffee slap, felt coffee slap, felt fireworks)
-  const vFlatCoffee = cacheMod.selectVisitPack(fullCatalog, 'coffee', 'calico', 'flat');
-  const vFeltCoffee = cacheMod.selectVisitPack(fullCatalog, 'coffee', 'calico', 'felt');
-  const vFeltFw = cacheMod.selectVisitPack(fullCatalog, 'fireworks', 'calico', 'felt');
+  // Visit Tier-2 heavyweights (P1: dual-cat packs only match when {host, guest} strictly match actors)
+  const vFlatCoffee = cacheMod.selectVisitPack(fullCatalog, 'coffee', 'calico', 'flat', 'black');
+  const vFeltCoffee = cacheMod.selectVisitPack(fullCatalog, 'coffee', 'calico', 'felt', 'black');
+  const vFeltFw = cacheMod.selectVisitPack(fullCatalog, 'fireworks', 'calico', 'felt', 'black');
+  const vWrongHostCoffee = cacheMod.selectVisitPack(fullCatalog, 'coffee', 'calico', 'flat', 'ragdoll');
+  const vSameBreedCoffee = cacheMod.selectVisitPack(fullCatalog, 'coffee', 'black', 'flat', 'black');
   assert.equal(vFlatCoffee?.packId, 'visit-flat-coffee-slap');
   assert.equal(vFeltCoffee?.packId, 'visit-felt-coffee-slap');
   assert.equal(vFeltFw?.packId, 'visit-felt-fireworks');
+  assert.equal(vWrongHostCoffee, null, 'dual-cat coffee pack must NOT fire when host is ragdoll');
+  assert.equal(vSameBreedCoffee, null, 'dual-cat coffee pack must NOT fire when host === guest');
   [vFlatCoffee, vFeltCoffee, vFeltFw].forEach((p) => hit.add(p.packId));
 
   // Tier-1 single-cat visits + Tier-2 white-base fallbacks
@@ -488,6 +494,74 @@ test('Full 24-pack catalog selector coverage (including 4 new Tier 2 heavyweight
   }
 
   assert.equal(hit.size, 24, `All 24 packs must be reachable, got ${hit.size}`);
+});
+
+test('R1 P0-1~P0-4 & P1 fixes: host override, redundant prop skip, Tier-1 loopCount, orange-tabby tintSkin, mobile anti-zoom', async () => {
+  const guestMod = await loadTsModule('src/social/guestCatStage.ts');
+  const playerMod = await loadTsModule('src/fxAtlas/fxAtlasPlayer.ts');
+  const cacheMod = await loadTsModule('src/fxAtlas/fxAssetCache.ts');
+
+  // P0-1: Dual-cat visit packs and host counter_slap packs MUST take over host cat
+  const dualCoffee = makePack({ packId: 'visit-flat-coffee-slap', actors: ['black', 'calico'] });
+  const dualFw = makePack({ packId: 'visit-felt-fireworks', actors: ['black', 'calico'] });
+  const hostSlap = makePack({ packId: 'visit-slap-black', actors: ['black'] });
+  const singleMischief = makePack({ packId: 'visit-mischief-calico', actors: ['calico'] });
+  assert.equal(guestMod.shouldTakeOverHostForVisitPack(dualCoffee, 'coffee'), true);
+  assert.equal(guestMod.shouldTakeOverHostForVisitPack(dualFw, 'fireworks'), true);
+  assert.equal(guestMod.shouldTakeOverHostForVisitPack(hostSlap, 'counter_slap'), true);
+  assert.equal(guestMod.shouldTakeOverHostForVisitPack(singleMischief, 'mischief'), false);
+
+  // P0-3: Dual-cat coffee/fireworks skip redundant prop overlays; pomodoro & impact-pow never skipped
+  assert.equal(guestMod.shouldSkipRedundantPropPack(dualCoffee, 'iced-coffee'), true);
+  assert.equal(guestMod.shouldSkipRedundantPropPack(dualFw, 'fireworks'), true);
+  assert.equal(guestMod.shouldSkipRedundantPropPack(null, 'iced-coffee'), false);
+  assert.equal(guestMod.shouldSkipRedundantPropPack(dualCoffee, 'pomodoro'), false);
+  assert.equal(guestMod.shouldSkipRedundantPropPack(hostSlap, 'impact-pow'), false);
+
+  // P0-4: Orange-tabby resolves real CatSkinConfig with furColor for white-base tinting
+  const orangeSkin = guestMod.resolveSkinForVisitActor('orange-tabby');
+  assert.ok(orangeSkin, 'orange-tabby must resolve to a valid CatSkinConfig');
+  assert.ok(orangeSkin.furColor && orangeSkin.furColor.startsWith('#'));
+
+  // P0-4: Tier 1 loopCount=3 keeps clip alive past 0.8s (1.5s still active!) and completes cleanly after 3 loops
+  let now = 0;
+  let completed = false;
+  const player = new playerMod.FxAtlasPlayer({
+    cache: new cacheMod.FxAssetCache({ cachesImpl: null, storageImpl: createMemoryStorage() }),
+    nowImpl: () => now,
+    onPlayAudio: () => {},
+  });
+  player.play({
+    slotId: 'visit',
+    pack: makePack({ packId: 'visit-mischief-white-base', frameCount: 8, fps: 10, hitStopFrames: [] }),
+    bitmap: { width: 1280, height: 640 },
+    loopCount: 3,
+    fadeOutMs: 260,
+    onComplete: () => {
+      completed = true;
+    },
+  });
+  for (let t = 100; t <= 1500; t += 100) {
+    now = t;
+    player.step(now);
+  }
+  assert.equal(completed, false, '8-frame 10fps clip with loopCount=3 must still be active at 1500ms');
+  assert.equal(player.getActiveSlots().length, 1);
+
+  for (let t = 1600; t <= 2600; t += 100) {
+    now = t;
+    player.step(now);
+  }
+  assert.equal(completed, true, '3-loop clip must complete cleanly around 2400ms');
+
+  // P1: Mobile anti-zoom 3-layer guard in preview HTML/CSS/TS
+  const previewHtml = fs.readFileSync(path.join(repoRoot, 'fx-stage2-preview.html'), 'utf8');
+  const previewCss = fs.readFileSync(path.join(repoRoot, 'src/fxStage2Preview.css'), 'utf8');
+  const previewTs = fs.readFileSync(path.join(repoRoot, 'src/fxStage2PreviewMain.ts'), 'utf8');
+  assert.ok(previewHtml.includes('maximum-scale=1, user-scalable=no'));
+  assert.ok(previewCss.includes('touch-action: manipulation'));
+  assert.ok(previewTs.includes("addEventListener('gesturestart'"));
+  assert.ok(previewTs.includes('fxPlayer.getActiveSlots()'), 'layerPill must read live active slots');
 });
 
 test('Repo guardrail: 0 lines diff on src-tauri/, package.json, package-lock.json against origin/main', () => {

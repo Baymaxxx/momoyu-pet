@@ -615,6 +615,7 @@ export class KuroCatEngine {
     | ((ctx: CanvasRenderingContext2D, logicalW: number, logicalH: number) => void)
     | null = null;
   private fxAtlasHandoverActive = false;
+  private fxAtlasHostOverrideActive = false;
   public onHandoverDuelSoundCue: (() => void) | null = null;
   public onRenderHandoverAccessories:
     | ((
@@ -665,6 +666,20 @@ export class KuroCatEngine {
 
   public isFxAtlasHandoverActive(): boolean {
     return this.fxAtlasHandoverActive;
+  }
+
+  public setFxAtlasHostOverrideActive(active: boolean): void {
+    if (this.fxAtlasHostOverrideActive === active) return;
+    this.fxAtlasHostOverrideActive = active;
+    this.wakeAction();
+  }
+
+  public isFxAtlasHostOverrideActive(): boolean {
+    return this.fxAtlasHostOverrideActive;
+  }
+
+  public isFxAtlasHostHidden(): boolean {
+    return this.fxAtlasHandoverActive || this.fxAtlasHostOverrideActive;
   }
 
   public cancelHandoverDuel(): void {
@@ -6678,8 +6693,8 @@ export class KuroCatEngine {
     const breath = Math.sin(this.breathPhase) * (1.0 + this.sleepAmount * 0.65);
     const purrShift = this.squintAmount > 0.4 ? Math.sin(this.elapsed * 22) * 0.45 * this.squintAmount : 0;
 
-    if (this.fxAtlasHandoverActive) {
-      // Stage 2 Transparent WebP Atlas Handover Stage:
+    if (this.fxAtlasHandoverActive || this.fxAtlasHostOverrideActive) {
+      // Stage 2 Transparent WebP Atlas Host-Override Stage (Handover / Dual-Cat Visit / Counter-Slap):
       // Layer 0.5 (behind-kb) -> Layer 1 (real mechanical keyboard & mouse) -> Layer 4.5 (front-kb)
       this.onRenderFxBehindKeyboard?.(ctx, this.logicalW, this.logicalH);
       if (!this.gamepadActive && !this.hideDeskPeripherals) {

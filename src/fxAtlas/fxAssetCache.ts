@@ -714,6 +714,18 @@ export function normalizeActorId(breedId?: string | null): string {
   return 'white-base';
 }
 
+/**
+ * Resolves the victorious cat actor for a handover pack so the winner always matches toBreedId.
+ * - handover-flat-black-calico / handover-felt-duel -> 'black' wins
+ * - handover-flat-ragdoll-black -> 'ragdoll' wins
+ */
+export function resolveHandoverPackWinner(pack: FxPackEntry): string {
+  const id = pack.packId.toLowerCase();
+  if (id.includes('handover-flat-ragdoll-black')) return 'ragdoll';
+  if (id.includes('handover-flat-black-calico') || id.includes('handover-felt-duel')) return 'black';
+  return normalizeActorId(pack.actors[0] || 'black');
+}
+
 export function selectHandoverPack(
   catalog: FxCatalogV1 | null,
   fromBreedId: string,
@@ -724,23 +736,38 @@ export function selectHandoverPack(
   const handovers = catalog.packs.filter((p) => p.category === 'handover');
   if (handovers.length === 0) return null;
 
-  const a = normalizeActorId(fromBreedId);
-  const b = normalizeActorId(toBreedId);
+  const fromActor = normalizeActorId(fromBreedId);
+  const toActor = normalizeActorId(toBreedId);
   const byStyle = handovers.filter((p) => p.style === style || p.style === 'universal');
   const pool = byStyle.length > 0 ? byStyle : handovers;
 
-  // 1. Exact pair match (either order)
-  const exactPair = pool.find(
-    (p) => p.actors.includes(a) && p.actors.includes(b),
-  );
+  // Strictly enforce winner === toActor so the victorious cat is always the incoming cat taking over
+  const winnerMatched = pool.filter((p) => resolveHandoverPackWinner(p) === toActor);
+  if (winnerMatched.length === 0) {
+    // Also check alternate style if preferred style has no pack where toActor wins
+    const altWinnerMatched = handovers.filter((p) => resolveHandoverPackWinner(p) === toActor);
+    if (altWinnerMatched.length === 0) return null;
+    const altExact = altWinnerMatched.find((p) => p.actors.includes(fromActor));
+    return altExact ?? altWinnerMatched[0] ?? null;
+  }
+
+  // 1. Exact pair match where winner === toActor and opponent === fromActor
+  const exactPair = winnerMatched.find((p) => p.actors.includes(fromActor));
   if (exactPair) return exactPair;
 
-  // 2. At least one actor matches target or source cat
-  const singleMatch = pool.find((p) => p.actors.includes(b) || p.actors.includes(a));
-  if (singleMatch) return singleMatch;
+  // 2. Fallback to winner === toActor in preferred style
+  return winnerMatched[0] ?? null;
+}
 
-  // 3. Fallback to first pack in preferred style
-  return pool[0] ?? null;
+export function isDualCatPack(pack: FxPackEntry | null | undefined): boolean {
+  return Boolean(pack && Array.isArray(pack.actors) && pack.actors.length >= 2);
+}
+
+function dualCatActorsMatch(pack: FxPackEntry, hostActor: string, guestActor: string): boolean {
+  if (!isDualCatPack(pack)) return true;
+  if (hostActor === guestActor) return false;
+  const set = new Set(pack.actors.map((a) => normalizeActorId(a)));
+  return set.size >= 2 && set.has(hostActor) && set.has(guestActor);
 }
 
 export function selectVisitPack(
@@ -748,10 +775,12 @@ export function selectVisitPack(
   kind: string,
   actorBreedId: string,
   style: FxResolvedStyle,
+  hostBreedId?: string,
 ): FxPackEntry | null {
   if (!catalog || catalog.packs.length === 0) return null;
   const k = (kind || '').trim().toLowerCase();
   const actor = normalizeActorId(actorBreedId);
+  const hostActor = hostBreedId ? normalizeActorId(hostBreedId) : null;
 
   const actionToken =
     k === 'counter_slap'
@@ -774,9 +803,18 @@ export function selectVisitPack(
   const byAction = visits.filter((p) => p.packId.toLowerCase().includes(actionToken));
   if (byAction.length === 0) return null;
 
+  // Dual-cat panoramic packs (actors.length >= 2) are ONLY eligible when {hostBreed, guestBreed}
+  // strictly match pack.actors (prevents host cat face-swapping when host is ragdoll or same breed)
+  const castEligible = byAction.filter((p) => {
+    if (!isDualCatPack(p)) return true;
+    if (!hostActor) return true;
+    return dualCatActorsMatch(p, hostActor, actor);
+  });
+  if (castEligible.length === 0) return null;
+
   // Prefer matching style first (e.g. visit-felt-coffee-slap vs visit-flat-coffee-slap)
-  const styleMatched = byAction.filter((p) => p.style === style || p.style === 'universal');
-  const pool = styleMatched.length > 0 ? styleMatched : byAction;
+  const styleMatched = castEligible.filter((p) => p.style === style || p.style === 'universal');
+  const pool = styleMatched.length > 0 ? styleMatched : castEligible;
 
   // Exact actor match (e.g. visit-slap-black)
   const actorMatch = pool.find((p) => p.actors.includes(actor));

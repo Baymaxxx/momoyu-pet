@@ -986,7 +986,8 @@ function triggerCatHandoverDuel(
         pack,
         bitmap: loaded.bitmap,
         tintSkin: pack.packId.includes('white-base') ? toSkin : null,
-        accessories: toAccessories,
+        // P0-2 Plan A: Hide flat 2D accessories during handover duel; pop them in cleanly on landing
+        accessories: null,
         sfxMuted: !playSound,
         sfxVolume: 0.62,
         onComplete: () => {
@@ -1780,6 +1781,7 @@ function attachEngine2DAfterRender(target: KuroCatEngine): void {
     if (
       !target.isFishing2DSceneActive() &&
       !target.isHandoverDuelActive() &&
+      !target.isFxAtlasHostHidden() &&
       !target.getStickerPerformance()
     ) {
       const ctx = canvas.getContext('2d');
@@ -6863,6 +6865,10 @@ async function bootstrap(): Promise<void> {
     fxAtlasPlayer,
     fxAssetCache: fxAtlasCache,
     getHostBreed: () => appliedCatId || settings.catBreed || 'black',
+    getSkinByBreed: (breedId: string) => catList.find((c) => c.id.toLowerCase() === breedId.toLowerCase()) ?? null,
+    setHostOverride: (active: boolean) => {
+      engine?.setFxAtlasHostOverrideActive(active);
+    },
     onGuestKeySlap: (vk) => {
       if (settings.typingSoundEnabled) {
         try {
