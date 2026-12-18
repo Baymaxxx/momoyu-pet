@@ -258,6 +258,7 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
   onOverlayVisibilityChange?: () => void;
   onCatHappy?: () => void;
   onGiftOpened?: (label: string) => void;
+  onPresentationGuardChange?: (hidden: boolean, reason: string) => void;
   isMuted?: () => boolean;
 }): Promise<DesktopDropzoneGiftController> {
   const dropHaloEl = document.getElementById('momoyu-drop-halo');
@@ -586,8 +587,17 @@ export async function initDesktopDropzoneAndGiftHost(opts: {
         showDropPopoverForBatch(ev.payload);
       }
     });
-    await listen<{ reason?: string }>('momoyu-presentation-returned', () => {
-      showTransientBubble('投屏结束，我回来陪你啦', 1800);
+    await listen<{ hidden?: boolean; reason?: string }>('momoyu-presentation-guard', (ev) => {
+      const hidden = ev.payload?.hidden !== false;
+      const reason = String(ev.payload?.reason || '');
+      opts.onPresentationGuardChange?.(hidden, reason);
+    });
+    await listen<{ reason?: string }>('momoyu-presentation-returned', (ev) => {
+      const reason = String(ev.payload?.reason || '');
+      opts.onPresentationGuardChange?.(false, reason);
+      const line =
+        reason === 'meeting_share' ? '老板走啦？我回来陪你啦' : '投屏结束，我回来陪你啦';
+      showTransientBubble(line, reason === 'meeting_share' ? 2600 : 1800);
       opts.onCatHappy?.();
     });
     await listen('momoyu-clipboard-compress-trigger', () => {

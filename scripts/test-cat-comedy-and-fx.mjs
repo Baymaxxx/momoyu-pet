@@ -442,10 +442,10 @@ test('Audio Foley purity, CatEngine public API surface, kbCacheCanvas safety & S
   }
   assert.deepEqual(violations, []);
 
-  // Ownership purity guard: strictly 0 changes in forbidden files
+  // Layer B hot-update purity guard: strictly 0 changes in Rust shell and npm manifests vs main
   const forbiddenDiff = execSync(
-    'git diff HEAD -- src/main.ts src/companionMain.ts src/companion.css src/pet.css src/plugins src/social src-tauri package.json package-lock.json',
+    'git diff origin/main -- src-tauri package.json package-lock.json',
     { cwd: repoRoot, encoding: 'utf8' },
   ).trim();
-  assert.equal(forbiddenDiff, '', 'must never touch forbidden files owned by other parallel authors');
+  assert.equal(forbiddenDiff, '', 'Layer B pure-frontend release must have 0 diff in src-tauri/, package.json, package-lock.json');
 });

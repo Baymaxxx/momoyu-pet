@@ -184,6 +184,34 @@ import {
   type FishingSnapshot,
   type FishingTreatFlavor,
 } from './fishingTypes';
+import {
+  emotionDramaAudio,
+  getEmotionDramasEnabled,
+  setEmotionDramasEnabled,
+  type EmotionDramaId,
+} from './emotion2d';
+import { loadPluginKv } from './plugins/registry';
+import {
+  loadDeskPrefs,
+  saveDeskPrefs,
+  subscribeDeskPrefs,
+  type MomoyuDeskPrefs,
+} from './deskPrefs';
+import { readHolidayOverrideFromSearch } from './holidayHeadwear2d';
+import {
+  createHydrateReminderController,
+  HYDRATE_ACTIVE_DURATION_MS,
+} from './hydrateReminder';
+import {
+  loadMusicStageState,
+  publishMusicStageState,
+  subscribeMusicStageState,
+  type MusicStageState,
+} from './plugins/deskMusicStageBridge';
+import type { DeskMusicStageEngine } from './plugins/deskMusicStageEngine';
+import type { ActiveDualCatSnapshot } from './social/guestCatStage';
+import type { ReceivedPartnerGiftRecord } from './social/partnerGiftBox';
+import type { BlindBoxCatVisitor, BlindBoxVisitMode } from './social/blindBoxVisit';
 import type { HandoverStageGeometry, HandoverStageHost } from './handoverStage';
 import { TREAT_FLAVORS, type TreatFlavor, type TreatStatusSnapshot } from './treatTypes';
 import {
@@ -357,6 +385,273 @@ function isQuietModeEnabled(): boolean {
     return window.localStorage.getItem('momoyu_quiet_mode') === '1';
   } catch {
     return false;
+  }
+}
+
+function isSocialDndEnabled(): boolean {
+  try {
+    return window.localStorage.getItem('momoyu_social_dnd') === '1';
+  } catch {
+    return false;
+  }
+}
+
+let deskPrefs: MomoyuDeskPrefs = loadDeskPrefs();
+const holidayUrlOverride = readHolidayOverrideFromSearch();
+let musicStageState: MusicStageState = loadMusicStageState();
+let musicStageEngine: DeskMusicStageEngine | null = null;
+let musicStageLoadPromise: Promise<DeskMusicStageEngine | null> | null = null;
+let presentationGuardHidden = false;
+let presentationMuteBackup: { soundMuted: boolean } | null = null;
+
+const SOFT_HOVER_FADE_TARGET_OPACITY = 0.35;
+let softHoverOverCat = false;
+let softHoverFadeVisualActive = false;
+let pointerPressedOnPet = false;
+let petDragActiveFlag = false;
+
+function isMusicStageActive(): boolean {
+  return Boolean(musicStageState.active && musicStageEngine);
+}
+
+function isMusicStageDjActive(): boolean {
+  return Boolean(musicStageState.active && musicStageState.mode === 'dj');
+}
+
+function handlePresentationGuardChange(hidden: boolean, _reason: string): void {
+  if (hidden) {
+    presentationGuardHidden = true;
+    if (!presentationMuteBackup) {
+      presentationMuteBackup = { soundMuted: Boolean(settings.soundMuted) };
+    }
+    catAudio.setMuted(true);
+    syncEmotionDramaRuntime();
+    return;
+  }
+  presentationGuardHidden = false;
+  if (presentationMuteBackup) {
+    const restoreMuted = Boolean(settings.soundMuted) || presentationMuteBackup.soundMuted;
+    presentationMuteBackup = null;
+    catAudio.setMuted(restoreMuted);
+  }
+  syncEmotionDramaRuntime();
+}
+
+function ensureMusicStageEngineLoaded(): Promise<DeskMusicStageEngine | null> {
+  if (!musicStageState.active) return Promise.resolve(null);
+  if (musicStageEngine) {
+    musicStageEngine.updateState(musicStageState);
+    return Promise.resolve(musicStageEngine);
+  }
+  if (musicStageLoadPromise) return musicStageLoadPromise;
+  musicStageLoadPromise = import('./plugins/deskMusicStageEngine')
+    .then(({ createDeskMusicStageEngine }) => {
+      if (!musicStageState.active) return null;
+      const inst = createDeskMusicStageEngine({
+        state: musicStageState,
+        onBeat: (intensity, mode) => {
+          engine?.pulseMusicStageBeat(intensity, mode);
+        },
+      });
+      musicStageEngine = inst;
+      if (engine) syncEngine2DState();
+      return inst;
+    })
+    .catch(() => null)
+    .finally(() => {
+      musicStageLoadPromise = null;
+    });
+  return musicStageLoadPromise;
+}
+
+async function syncMusicStageFromState(
+  nextState: MusicStageState,
+  verifyTauriPlugin = false,
+): Promise<void> {
+  musicStageState = nextState;
+  if (!nextState.active) {
+    if (musicStageEngine) {
+      musicStageEngine.dispose();
+      musicStageEngine = null;
+    }
+    if (engine) {
+      engine.setExternalHeadphonesOverride(false);
+      engine.setExternalSunglassesOverride(false);
+    }
+    return;
+  }
+  if (verifyTauriPlugin && typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    try {
+      const snap = await invoke<{ enabled?: string[]; faulted?: Array<{ id?: string }> }>('plugin_list_state');
+      const enabled = Array.isArray(snap?.enabled) && snap.enabled.indexOf('desk-music-stage') >= 0;
+      const faulted = Array.isArray(snap?.faulted) && snap.faulted.some((f) => Boolean(f && f.id === 'desk-music-stage'));
+      if (!enabled || faulted) {
+        musicStageState = { ...musicStageState, active: false };
+        if (musicStageEngine) {
+          musicStageEngine.dispose();
+          musicStageEngine = null;
+        }
+        void publishMusicStageState({ active: false });
+        if (engine) {
+          engine.setExternalHeadphonesOverride(false);
+          engine.setExternalSunglassesOverride(false);
+        }
+        return;
+      }
+    } catch {
+      // Fall through in mock/older environments
+    }
+  }
+  if (musicStageEngine) {
+    musicStageEngine.updateState(musicStageState);
+  } else {
+    await ensureMusicStageEngineLoaded();
+  }
+  if (engine) {
+    engine.setExternalHeadphonesOverride(isMusicStageDjActive());
+    engine.setExternalSunglassesOverride(isMusicStageDjActive());
+  }
+}
+
+function triggerMusicStageKeyIfActive(repeat: boolean): boolean {
+  if (!musicStageState.active || !musicStageEngine) return false;
+  if (repeat || privacyActive || fullscreenYielded || displaySleeping || presentationGuardHidden) {
+    return true;
+  }
+  musicStageEngine.triggerKey({ muted: Boolean(settings.soundMuted) });
+  return true;
+}
+
+function syncDeskPrefsToEngine(): void {
+  if (engine) {
+    engine.setKeyboardRgbMode(deskPrefs.keyboardRgbMode);
+    engine.setComboStarsEnabled(deskPrefs.comboStarsEnabled);
+    engine.setHolidayHeadwearEnabled(deskPrefs.holidayHeadwearEnabled);
+    if (holidayUrlOverride) {
+      engine.setHolidayHeadwearOverride(holidayUrlOverride);
+    }
+  }
+  if (getEmotionDramasEnabled() !== deskPrefs.emotionDramasEnabled) {
+    setEmotionDramasEnabled(deskPrefs.emotionDramasEnabled);
+  }
+  syncEmotionDramaRuntime();
+  if (!deskPrefs.softHoverFadeEnabled) {
+    softHoverFadeVisualActive = false;
+  }
+  applyPetOpacity(previewOpacityOverride ?? settings.opacity);
+}
+
+const hydrateReminderCtrl = createHydrateReminderController({
+  onShow: (message) => {
+    engine?.triggerHydrateReminderPose(HYDRATE_ACTIVE_DURATION_MS);
+    friendStageCtrl?.showNotice(
+      settings.catBreed || 'ragdoll',
+      message,
+      [
+        {
+          label: '喝过啦',
+          onClick: () => {
+            hydrateReminderCtrl.acknowledge();
+            engine?.cancelHydrateReminderPose();
+          },
+        },
+      ],
+      HYDRATE_ACTIVE_DURATION_MS,
+    );
+  },
+  onHide: () => {
+    engine?.cancelHydrateReminderPose();
+  },
+});
+
+async function handleTryEquipPartnerGift(gift: ReceivedPartnerGiftRecord): Promise<void> {
+  if (!gift || !gift.itemId) return;
+  const cur = getEffectiveWardrobeLoadout();
+  const next: AccessoryLoadout = { ...cur };
+  if (gift.slot === 'headTop') next.headTop = gift.itemId;
+  else if (gift.slot === 'face') next.face = gift.itemId;
+  else if (gift.slot === 'neck') next.neck = gift.itemId;
+  wardrobeState.activeAccessories = next;
+  appliedCatAccessories = { ...next };
+  await loadWardrobeAccModule();
+  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    try {
+      await invoke('set_wardrobe_accessories', { accessories: next });
+    } catch {
+      // ignore offline/mock
+    }
+  }
+  if (active3d && engine3d) syncEngine3DState();
+  else if (engine) syncEngine2DState();
+  engine?.triggerHappyDemo(2200);
+}
+
+async function captureDualCatPolaroidFromHost(
+  snapshot?: Partial<ActiveDualCatSnapshot> | null,
+): Promise<void> {
+  try {
+    const activeSnap = friendStageCtrl?.getActiveDualCatSnapshot();
+    const guestName = snapshot?.guestName || activeSnap?.guestName || '工位搭子';
+    const guestBreed = snapshot?.guestBreed || activeSnap?.guestBreed || 'calico';
+    const isStacked =
+      typeof snapshot?.isStacked === 'boolean'
+        ? snapshot.isStacked
+        : Boolean(activeSnap?.isStacked);
+    const hostBreed = appliedCatId || settings.catBreed || 'black';
+    const hostSkin = catList.find((c) => c.id.toLowerCase() === hostBreed.toLowerCase()) ?? catList[0] ?? null;
+    const guestSkin = catList.find((c) => c.id.toLowerCase() === guestBreed.toLowerCase()) ?? null;
+    const prog = loadProgression();
+    const hostName =
+      prog.equipped.collarTagText?.trim() ||
+      localizeBreedName(hostBreed, hostSkin?.name || '我的小猫', hostSkin?.builtin !== false) ||
+      '我的小猫';
+
+    let compositeCanvas: HTMLCanvasElement | null = null;
+    const srcPet = active3d && engine3d ? canvas3d : canvas;
+    const srcGuest = document.getElementById('guest-cat-canvas') as HTMLCanvasElement | null;
+    if (srcPet && srcPet.width > 16 && srcPet.height > 16) {
+      compositeCanvas = document.createElement('canvas');
+      compositeCanvas.width = srcPet.width;
+      compositeCanvas.height = srcPet.height;
+      const cctx = compositeCanvas.getContext('2d');
+      if (cctx) {
+        cctx.drawImage(srcPet, 0, 0);
+        if (srcGuest && srcGuest.width > 16 && srcGuest.height > 16) {
+          cctx.drawImage(srcGuest, 0, 0, compositeCanvas.width, compositeCanvas.height);
+        }
+      }
+    }
+
+    const themeAttr = document.documentElement.dataset.momoyuTheme;
+    const theme = themeAttr === 'seaside' ? 'seaside' : 'warm';
+    const { exportDualCatPolaroidPng } = await import('./social/dualPolaroid');
+    const res = await exportDualCatPolaroidPng({
+      host: {
+        breedId: hostBreed,
+        name: hostName,
+        skin: hostSkin,
+        loadout: getRenderWardrobeLoadout(),
+      },
+      guest: {
+        breedId: guestBreed,
+        name: guestName,
+        skin: guestSkin,
+      },
+      theme,
+      pose: isStacked ? 'cat_stack' : 'side_by_side',
+      liveStageCanvas: compositeCanvas,
+      action: 'save',
+    });
+    if (res.ok) {
+      const tip =
+        res.mode === 'tauri_save'
+          ? '双猫拍立得合影已保存！'
+          : '双猫拍立得合影已导出！';
+      desktopDropzoneGiftCtrl?.showTransientBubble(tip, 2800);
+      engine?.triggerHappyDemo(1800);
+    }
+  } catch {
+    desktopDropzoneGiftCtrl?.showTransientBubble('生成双猫合影失败，请稍后再试', 2400);
   }
 }
 let lastKnownLockState: boolean | null = null;
@@ -593,6 +888,19 @@ function startAtelierCadenceAndPomodoroLoop(): void {
         7200,
       );
     }
+
+    // 5) Silent tap-glass hydrate & stretch reminder (0 extra timers, strict DND/quiet gates)
+    hydrateReminderCtrl.tick({
+      intervalMinutes: deskPrefs.hydrateReminderMinutes,
+      nowMs: now,
+      now: d,
+      quietMode: isQuietModeEnabled(),
+      dnd: isSocialDndEnabled(),
+      privacyActive,
+      fullscreenYielded: fullscreenYielded || presentationGuardHidden,
+      displaySleeping,
+      draggingOrSulking: Boolean(engine?.isDraggingOrSulking()),
+    });
   }, 5000);
 }
 
@@ -1406,28 +1714,50 @@ function isSantaHatActive(): boolean {
 
 function getRenderWardrobeLoadout(): AccessoryLoadout {
   const lo = getEffectiveWardrobeLoadout();
-  if (
-    !isPlazaAccessorySlotSupportedForBreed(settings.catBreed, 'headTop') ||
-    (!isGoldenCrownActive() && !isSantaHatActive()) ||
-    !hasPlazaHeadTop(lo)
-  ) {
+  const hideHeadTop =
+    isPlazaAccessorySlotSupportedForBreed(settings.catBreed, 'headTop') &&
+    (isGoldenCrownActive() || isSantaHatActive()) &&
+    hasPlazaHeadTop(lo);
+  const hideFace = Boolean(engine?.getComedyDebugState().suppressFaceAccessories);
+  if (!hideHeadTop && !hideFace) {
     return lo;
   }
-  const next: AccessoryLoadout = { ...lo, headTop: null };
-  if (lo.customSlotAccessories?.headTop) {
-    const restSlots = { ...lo.customSlotAccessories };
-    delete restSlots.headTop;
-    next.customSlotAccessories = restSlots;
+  const next: AccessoryLoadout = { ...lo };
+  if (hideHeadTop) {
+    next.headTop = null;
+    if (next.customSlotAccessories?.headTop) {
+      const restSlots = { ...next.customSlotAccessories };
+      delete restSlots.headTop;
+      next.customSlotAccessories = restSlots;
+    }
+    if (next.communitySlotAccessories?.headTop) {
+      const restCommunity = { ...next.communitySlotAccessories };
+      delete restCommunity.headTop;
+      next.communitySlotAccessories = restCommunity;
+    }
+    if (next.communitySlotMeta?.headTop) {
+      const restMeta = { ...next.communitySlotMeta };
+      delete restMeta.headTop;
+      next.communitySlotMeta = Object.keys(restMeta).length > 0 ? restMeta : undefined;
+    }
   }
-  if (lo.communitySlotAccessories?.headTop) {
-    const restCommunity = { ...lo.communitySlotAccessories };
-    delete restCommunity.headTop;
-    next.communitySlotAccessories = restCommunity;
-  }
-  if (lo.communitySlotMeta?.headTop) {
-    const restMeta = { ...lo.communitySlotMeta };
-    delete restMeta.headTop;
-    next.communitySlotMeta = Object.keys(restMeta).length > 0 ? restMeta : undefined;
+  if (hideFace) {
+    next.face = null;
+    if (next.customSlotAccessories?.face) {
+      const restSlots = { ...next.customSlotAccessories };
+      delete restSlots.face;
+      next.customSlotAccessories = restSlots;
+    }
+    if (next.communitySlotAccessories?.face) {
+      const restCommunity = { ...next.communitySlotAccessories };
+      delete restCommunity.face;
+      next.communitySlotAccessories = restCommunity;
+    }
+    if (next.communitySlotMeta?.face) {
+      const restMeta = { ...next.communitySlotMeta };
+      delete restMeta.face;
+      next.communitySlotMeta = Object.keys(restMeta).length > 0 ? restMeta : undefined;
+    }
   }
   return next;
 }
@@ -1764,8 +2094,21 @@ function renderWardrobe2DPass(
 }
 
 function attachEngine2DAfterRender(target: KuroCatEngine): void {
+  emotionDramaAudio.bindVolumeSource(catAudio);
   target.onHandoverDuelSoundCue = () => {
     catAudio.playHandoverDuelYowl({ forceAllowed: canPlayHandoverDuelSound() });
+  };
+  target.onEmotionSoundCue = (kind) => {
+    const allowed =
+      Boolean(settings.soundEnabled) &&
+      !settings.soundMuted &&
+      !presentationGuardHidden &&
+      !isQuietModeEnabled() &&
+      !privacyActive &&
+      !fullscreenYielded;
+    if (allowed) {
+      emotionDramaAudio.play(kind, { forceAllowed: true });
+    }
   };
   target.onRenderHandoverAccessories = (ctx, host, accessories) => {
     const lo: EquippedAccessories = {
@@ -1795,7 +2138,8 @@ function attachEngine2DAfterRender(target: KuroCatEngine): void {
       !target.isFishing2DSceneActive() &&
       !target.isHandoverDuelActive() &&
       !target.isFxAtlasHostHidden() &&
-      !target.getStickerPerformance()
+      !target.getStickerPerformance() &&
+      !target.isEmotionDramaActive()
     ) {
       const ctx = canvas.getContext('2d');
       if (ctx) {
@@ -1833,6 +2177,18 @@ function attachEngine2DAfterRender(target: KuroCatEngine): void {
             skipOverlays: false,
           });
         }
+        if (musicStageState.active && musicStageEngine) {
+          const cssW = canvas.clientWidth || canvas.width;
+          const cssH = canvas.clientHeight || canvas.height;
+          if (cssW > 4 && cssH > 4) {
+            const sx = canvas.width / cssW;
+            const sy = canvas.height / cssH;
+            ctx.save();
+            ctx.setTransform(sx, 0, 0, sy, 0, 0);
+            musicStageEngine.drawOverlay(ctx, cssW, cssH, performance.now() / 1000);
+            ctx.restore();
+          }
+        }
       }
     }
     win7AfterRenderHook?.();
@@ -1843,6 +2199,7 @@ function setAllPeekEdge(edge: PeekEdge): void {
   currentPeekEdge = edge;
   engine?.setPeekEdge(edge);
   engine3d?.setPeekEdge(edge);
+  syncSoftHoverFadeState(softHoverOverCat);
 }
 
 function setAllPeekPreview(edge: PeekEdge): void {
@@ -3653,13 +4010,17 @@ function syncEngine2DState(): void {
   engine.setPrivacyMode(privacyActive);
   engine.setCrownVisible((fishingSnapshot.crownUnlocked && fishingSnapshot.wearCrown) || prog2d.equipped.crown);
   engine.setSunglassesVisible(prog2d.equipped.sunglasses);
-  engine.setDndMoonVisible((() => { try { return localStorage.getItem('momoyu_social_dnd') === '1'; } catch { return false; } })());
+  engine.setExternalHeadphonesOverride(isMusicStageDjActive());
+  engine.setExternalSunglassesOverride(isMusicStageDjActive());
+  engine.setHasUserHeadTop(hasPlazaHeadTop(effectiveAcc2d));
+  engine.setDndMoonVisible(isSocialDndEnabled());
   engine.setSantaHatVisible(isSantaHatActive());
   engine.setEyeGazeMode(eyeGazeMode);
   engine.setFpsCap(fpsCapNum);
   engine.setPeekEdge(currentPeekEdge);
   engine.setPeekPreview(currentPeekPreviewEdge);
   engine.setDisplaySleeping(displaySleeping);
+  syncDeskPrefsToEngine();
   if (!sliderDragging) {
     engine.setRenderScale(settings.scale);
   }
@@ -3668,6 +4029,49 @@ function syncEngine2DState(): void {
   }
   engine.resize();
   scheduleAgentBubbleLayout();
+}
+
+let lastEmotionOffworkSyncAt = 0;
+
+function syncEmotionOffworkTimeFromPluginKv(force = false): void {
+  const now = performance.now();
+  if (!force && now - lastEmotionOffworkSyncAt < 60_000) return;
+  lastEmotionOffworkSyncAt = now;
+  void loadPluginKv<{ endHour?: number; endMin?: number } | null>('offwork-clock', null)
+    .then((kv) => {
+      if (!engine || !kv || typeof kv !== 'object') return;
+      if (typeof kv.endHour === 'number' && typeof kv.endMin === 'number') {
+        engine.setEmotionDramaSettings({
+          offworkEndHour: Math.max(0, Math.min(23, Math.floor(kv.endHour))),
+          offworkEndMin: Math.max(0, Math.min(59, Math.floor(kv.endMin))),
+        });
+      }
+    })
+    .catch(() => {});
+}
+
+function syncEmotionDramaRuntime(): void {
+  if (!engine) return;
+  const dndOn = isSocialDndEnabled();
+  engine.setEmotionDramaSettings({
+    enabled: getEmotionDramasEnabled(),
+  });
+  engine.setEmotionDramaGate({
+    quietMode: isQuietModeEnabled(),
+    paused: displaySleeping,
+    fullscreenYielded: fullscreenYielded || presentationGuardHidden,
+    privacyMode: privacyActive,
+    dndMode: dndOn,
+    fishingActive: fishingSnapshot.active,
+    treatActive: treatModeActive,
+    cafeActive: cafeModeActive,
+    draggingOrSulking: engine.isDraggingOrSulking(),
+  });
+  engine.setEmotionDramaAccessories({
+    ...getRenderWardrobeLoadout(),
+    headset: shouldWearHeadphonesNow(),
+  });
+  syncEmotionOffworkTimeFromPluginKv(false);
 }
 
 function disposeEngine2D(): void {
@@ -4143,10 +4547,46 @@ function setOpacityDraggingClass(dragging: boolean): void {
   canvas3d.classList.toggle('opacity-dragging', dragging);
 }
 
+function isSoftHoverFadeSuppressed(): boolean {
+  const draggingNow =
+    petDragActiveFlag ||
+    canvas.classList.contains('pet-dragging') ||
+    canvas3d.classList.contains('pet-dragging');
+  const menuOpen = Boolean(menuEl && !menuEl.classList.contains('hidden'));
+  return (
+    !deskPrefs.softHoverFadeEnabled ||
+    draggingNow ||
+    pointerPressedOnPet ||
+    Boolean(engine?.isBeingPetted()) ||
+    currentPeekEdge !== 'none' ||
+    altOverride ||
+    treatModeActive ||
+    fishingSnapshot.active ||
+    tailPickerOpen ||
+    privacyActive ||
+    menuOpen ||
+    opacitySliderDragging
+  );
+}
+
+function syncSoftHoverFadeState(overCat: boolean): void {
+  softHoverOverCat = overCat;
+  const nextActive = overCat && !isSoftHoverFadeSuppressed();
+  if (nextActive !== softHoverFadeVisualActive) {
+    softHoverFadeVisualActive = nextActive;
+    applyPetOpacity(previewOpacityOverride ?? settings.opacity);
+  }
+}
+
 function applyPetOpacity(opacityVal: number | undefined): void {
   const clamped = normalizeOpacity(opacityVal);
   const faded = hoverFadeVisualActive && !isHoverFadeSuppressedLocally();
-  const effective = faded ? Math.min(clamped, HOVER_FADE_TARGET_OPACITY) : clamped;
+  const softFaded = !faded && softHoverFadeVisualActive && !isSoftHoverFadeSuppressed();
+  const effective = faded
+    ? Math.min(clamped, HOVER_FADE_TARGET_OPACITY)
+    : softFaded
+      ? Math.min(clamped, SOFT_HOVER_FADE_TARGET_OPACITY)
+      : clamped;
   // On Win7/8 ULW mode, transparency is composited natively via UpdateLayeredWindow
   // SourceConstantAlpha, so keep the offscreen 2D canvas opaque to preserve alpha precision.
   const cssOpacity = isWin7Ulw ? '1' : effective.toFixed(3);
@@ -5421,6 +5861,14 @@ async function bootstrap(): Promise<void> {
         }
         return e.keyCode || 0;
       };
+      subscribeDeskPrefs((next) => {
+        deskPrefs = next;
+        syncDeskPrefsToEngine();
+      });
+      void syncMusicStageFromState(loadMusicStageState(), false);
+      subscribeMusicStageState((st) => {
+        void syncMusicStageFromState(st, false);
+      });
       window.addEventListener('keydown', (e) => {
         if (cafeModeActive) {
           if (e.key === 'Escape') stopCafeDesktop();
@@ -5429,7 +5877,15 @@ async function bootstrap(): Promise<void> {
         }
         const vk = mapCodeToVk(e);
         if (!vk) return;
-        if (!e.repeat && settings.typingSoundEnabled) {
+        if (!e.repeat) {
+          friendStageCtrl?.notifyHostKeyTap();
+          if (!privacyActive) {
+            const keySpec = resolveKeyByVk(vk, settings.keyboardLayout);
+            engine?.notifyEmotionUserKey(keySpec?.label);
+          }
+        }
+        const musicHandled = triggerMusicStageKeyIfActive(e.repeat);
+        if (!musicHandled && !e.repeat && settings.typingSoundEnabled) {
           catAudio.playKeyDown(vk, computeKeySoundPan(vk));
         }
         if (active3d && engine3d) engine3d.onKeyDown(vk, e.repeat, false);
@@ -5439,17 +5895,76 @@ async function bootstrap(): Promise<void> {
         if (cafeModeActive) return;
         const vk = mapCodeToVk(e);
         if (!vk) return;
-        if (settings.typingSoundEnabled) {
+        if (!isMusicStageActive() && settings.typingSoundEnabled) {
           catAudio.playKeyUp(vk, computeKeySoundPan(vk));
         }
         if (active3d && engine3d) engine3d.onKeyUp(vk);
         else engine?.onKeyUp(vk);
       });
-        const isInsideOverlayUi = (target: EventTarget | null): boolean =>
+      const isInsideOverlayUi = (target: EventTarget | null): boolean =>
         Boolean(target instanceof HTMLElement && target.closest('#update-toast, #cafe-top-bar, #momoyu-dev-studio, #momoyu-onboard-pill, #momoyu-away-note, #momoyu-mail-envelope, #momoyu-gift-pill, #momoyu-drop-popover, #momoyu-unread-badge, #friend-interaction-bubble'));
+
+      let devDragDown = false;
+      let devDragging = false;
+      let devSuppressNextClick = false;
+      let devDownX = 0;
+      let devDownY = 0;
+      let devLastX = 0;
+      let devLastY = 0;
+      let devPendingPeek: PeekEdge = 'none';
+
+      window.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || cafeModeActive || fishingSnapshot.active || isInsideOverlayUi(e.target)) return;
+        pointerPressedOnPet = true;
+        syncSoftHoverFadeState(softHoverOverCat);
+        if (!active3d && engine?.handleEmotionPointerDown(e.clientX, e.clientY)) {
+          devSuppressNextClick = true;
+          return;
+        }
+        devDragDown = true;
+        devDragging = false;
+        devPendingPeek = 'none';
+        devDownX = e.clientX;
+        devDownY = e.clientY;
+        devLastX = e.clientX;
+        devLastY = e.clientY;
+      });
       window.addEventListener('pointermove', (e) => {
         if (cafeModeActive || isInsideOverlayUi(e.target)) return;
         friendStageCtrl?.onPointerMove(e.clientX, e.clientY);
+        if (!privacyActive) {
+          engine?.notifyEmotionUserPointerMove();
+        }
+        if (devDragDown) {
+          const dist = Math.hypot(e.clientX - devDownX, e.clientY - devDownY);
+          if (!devDragging && dist >= 8) {
+            devDragging = true;
+            petDragActiveFlag = true;
+            canvas.classList.add('pet-dragging');
+            setAllPeekEdge('none');
+            engine?.setDragging(true);
+            syncSoftHoverFadeState(softHoverOverCat);
+          }
+          if (devDragging) {
+            const vx = (e.clientX - devLastX) / 24;
+            const vy = (e.clientY - devLastY) / 24;
+            devLastX = e.clientX;
+            devLastY = e.clientY;
+            engine?.updateDragVelocity(vx, vy);
+            const rect = canvas.getBoundingClientRect();
+            const edgePad = Math.max(28, rect.width * 0.12);
+            const nextPreview: PeekEdge =
+              e.clientX <= rect.left + edgePad
+                ? 'left'
+                : e.clientX >= rect.right - edgePad
+                  ? 'right'
+                  : 'none';
+            if (nextPreview !== devPendingPeek) {
+              devPendingPeek = nextPreview;
+              setAllPeekPreview(nextPreview);
+            }
+          }
+        }
         const nx = e.clientX / Math.max(1, window.innerWidth);
         const ny = e.clientY / Math.max(1, window.innerHeight);
         if (active3d && engine3d) {
@@ -5462,8 +5977,31 @@ async function bootstrap(): Promise<void> {
             const relY = (e.clientY - rect.top) / rect.height;
             const zone = engine.hitTestCatZoneAtClientPoint(e.clientX, e.clientY);
             engine.onWindowCursor(relX, relY, zone !== null);
+            syncSoftHoverFadeState(zone !== null);
           }
         }
+      });
+      const finishDevDrag = () => {
+        pointerPressedOnPet = false;
+        if (devDragging) {
+          devSuppressNextClick = true;
+          devDragging = false;
+          petDragActiveFlag = false;
+          canvas.classList.remove('pet-dragging');
+          engine?.setDragging(false);
+          setAllPeekPreview('none');
+          if (devPendingPeek !== 'none') {
+            setAllPeekEdge(devPendingPeek);
+          }
+          devPendingPeek = 'none';
+        }
+        devDragDown = false;
+        syncSoftHoverFadeState(softHoverOverCat);
+      };
+      window.addEventListener('pointerup', finishDevDrag);
+      window.addEventListener('pointercancel', finishDevDrag);
+      window.addEventListener('mouseleave', () => {
+        syncSoftHoverFadeState(false);
       });
       window.addEventListener('mousedown', (e) => {
         if (cafeModeActive || isInsideOverlayUi(e.target)) return;
@@ -5478,9 +6016,19 @@ async function bootstrap(): Promise<void> {
         else engine?.onMouseUp(btn);
       });
       window.addEventListener('click', (e) => {
+        if (devSuppressNextClick) {
+          devSuppressNextClick = false;
+          return;
+        }
         if (fishingSnapshot.active || cafeModeActive || isInsideOverlayUi(e.target)) return;
-        if (active3d && engine3d) engine3d.onCatTapAtClientPoint(e.clientX, e.clientY);
-        else engine?.onCatTapAtClientPoint(e.clientX, e.clientY);
+        if (!active3d && friendStageCtrl?.tryHandleClick(e.clientX, e.clientY)) return;
+        const zone =
+          active3d && engine3d
+            ? engine3d.onCatTapAtClientPoint(e.clientX, e.clientY)
+            : engine?.onCatTapAtClientPoint(e.clientX, e.clientY) ?? null;
+        if (zone === 'head' || zone === 'nose') {
+          engine?.notifyEmotionUserPetted();
+        }
       });
 
       // Instant browser audition studio (`?studio=1`): A/B compare & live-tune slimness + eye agility in 0.3s!
@@ -5690,6 +6238,10 @@ async function bootstrap(): Promise<void> {
         isMuted: () => settings.soundMuted === true,
         getAccessoryPresence: getCurrentAccessoryPresence,
         onStickerOverlayLayoutChange: () => onDesktopTopOverlayChange(),
+        onTryEquipPartnerGift: (gift) => handleTryEquipPartnerGift(gift),
+        onCaptureDualPolaroid: (snapshot) => {
+          void captureDualCatPolaroidFromHost(snapshot);
+        },
         onGuestKeySlap: (vk) => {
           if (settings.typingSoundEnabled) {
             try {
@@ -5801,8 +6353,93 @@ async function bootstrap(): Promise<void> {
         onCatHappy: () => {
           engine?.triggerHappyDemo(2200);
         },
+        onPresentationGuardChange: handlePresentationGuardChange,
         isMuted: () => Boolean(settings.soundMuted),
       });
+      window.addEventListener('momoyu-blindbox-visit', (ev) => {
+        const detail = (ev as CustomEvent<{ visitor?: BlindBoxCatVisitor; mode?: BlindBoxVisitMode }>).detail;
+        if (detail?.visitor) {
+          friendStageCtrl?.triggerBlindBoxVisit(detail.visitor, detail.mode || 'cat_stack');
+        }
+      });
+      window.addEventListener('momoyu-capture-dual-polaroid', (ev) => {
+        const detail = (ev as CustomEvent<Partial<ActiveDualCatSnapshot>>).detail;
+        void captureDualCatPolaroidFromHost(detail);
+      });
+      (window as unknown as Record<string, unknown>).__momoyuEnginePreview = {
+        getEngine: () => engine,
+        getFriendStage: () => friendStageCtrl,
+        getDeskPrefs: () => ({ ...deskPrefs }),
+        setDeskPrefs: (patch: Partial<MomoyuDeskPrefs>) => {
+          deskPrefs = saveDeskPrefs(patch);
+          syncDeskPrefsToEngine();
+          return { ...deskPrefs };
+        },
+        setCat: (catId: string) => {
+          settings.catBreed = catId;
+          syncEngine2DState();
+        },
+        setHoliday: (id: string | null) => {
+          engine?.setHolidayHeadwearOverride(id);
+        },
+        setPeekEdge: (edge: PeekEdge) => {
+          setAllPeekEdge(edge);
+        },
+        setPeekPreview: (edge: PeekEdge) => {
+          setAllPeekPreview(edge);
+        },
+        setSoftHover: (overCat: boolean) => {
+          syncSoftHoverFadeState(overCat);
+        },
+        setMusicStage: async (patch: Partial<MusicStageState>) => {
+          const next = await publishMusicStageState(patch);
+          await syncMusicStageFromState(next, false);
+          return next;
+        },
+        triggerMusicKey: () => triggerMusicStageKeyIfActive(false),
+        triggerHunting: (ms = 3600) => engine?.triggerHuntingDemo(ms),
+        triggerShakeRage: (stage: 0 | 1 | 2 | 3 | 4) => engine?.triggerShakeRageDemo(stage),
+        triggerForgiveHeadPet: () => engine?.triggerForgiveHeadPet(),
+        triggerMultiKey: (count: 3 | 4) => engine?.triggerMultiKeyDemo(count),
+        triggerHydrate: (ms = HYDRATE_ACTIVE_DURATION_MS) => {
+          engine?.triggerHydrateReminderPose(ms);
+          friendStageCtrl?.showNotice(
+            settings.catBreed || 'ragdoll',
+            '拍拍玻璃～喝口温水，顺便伸个懒腰吧',
+            [
+              {
+                label: '喝过啦',
+                onClick: () => {
+                  hydrateReminderCtrl.acknowledge();
+                  engine?.cancelHydrateReminderPose();
+                },
+              },
+            ],
+            ms,
+          );
+        },
+        cancelHydrate: () => engine?.cancelHydrateReminderPose(),
+        triggerEmotionDrama: (dramaId: EmotionDramaId) => {
+          syncEmotionDramaRuntime();
+          return engine?.triggerEmotionDrama(dramaId, { preview: true, startWithAwayTeaser: false }) ?? false;
+        },
+        cancelEmotionDrama: () => engine?.cancelEmotionDrama(),
+        triggerMeetingReturn: (reason = 'meeting_share') => {
+          handlePresentationGuardChange(false, reason);
+          const line = reason === 'meeting_share' ? '老板走啦？我回来陪你啦' : '投屏结束，我回来陪你啦';
+          desktopDropzoneGiftCtrl?.showTransientBubble(line, 2600);
+          engine?.triggerHappyDemo(2000);
+        },
+        getState: () => ({
+          breed: settings.catBreed,
+          peekEdge: currentPeekEdge,
+          softHoverFadeVisualActive,
+          deskPrefs: { ...deskPrefs },
+          musicStage: { ...musicStageState },
+          comedy: engine?.getComedyDebugState() ?? null,
+          emotionDramaActive: engine?.isEmotionDramaActive() ?? false,
+        }),
+      };
       const qVisit = q.get('visit')?.trim();
       if (qVisit) {
         const qGuest = q.get('guest')?.trim() || 'black';
@@ -5912,8 +6549,93 @@ async function bootstrap(): Promise<void> {
         onCatHappy: () => {
           engine?.triggerHappyDemo(2200);
         },
+        onPresentationGuardChange: handlePresentationGuardChange,
         isMuted: () => Boolean(settings.soundMuted),
       });
+      window.addEventListener('momoyu-blindbox-visit', (ev) => {
+        const detail = (ev as CustomEvent<{ visitor?: BlindBoxCatVisitor; mode?: BlindBoxVisitMode }>).detail;
+        if (detail?.visitor) {
+          friendStageCtrl?.triggerBlindBoxVisit(detail.visitor, detail.mode || 'cat_stack');
+        }
+      });
+      window.addEventListener('momoyu-capture-dual-polaroid', (ev) => {
+        const detail = (ev as CustomEvent<Partial<ActiveDualCatSnapshot>>).detail;
+        void captureDualCatPolaroidFromHost(detail);
+      });
+      (window as unknown as Record<string, unknown>).__momoyuEnginePreview = {
+        getEngine: () => engine,
+        getFriendStage: () => friendStageCtrl,
+        getDeskPrefs: () => ({ ...deskPrefs }),
+        setDeskPrefs: (patch: Partial<MomoyuDeskPrefs>) => {
+          deskPrefs = saveDeskPrefs(patch);
+          syncDeskPrefsToEngine();
+          return { ...deskPrefs };
+        },
+        setCat: (catId: string) => {
+          settings.catBreed = catId;
+          syncEngine2DState();
+        },
+        setHoliday: (id: string | null) => {
+          engine?.setHolidayHeadwearOverride(id);
+        },
+        setPeekEdge: (edge: PeekEdge) => {
+          setAllPeekEdge(edge);
+        },
+        setPeekPreview: (edge: PeekEdge) => {
+          setAllPeekPreview(edge);
+        },
+        setSoftHover: (overCat: boolean) => {
+          syncSoftHoverFadeState(overCat);
+        },
+        setMusicStage: async (patch: Partial<MusicStageState>) => {
+          const next = await publishMusicStageState(patch);
+          await syncMusicStageFromState(next, false);
+          return next;
+        },
+        triggerMusicKey: () => triggerMusicStageKeyIfActive(false),
+        triggerHunting: (ms = 3600) => engine?.triggerHuntingDemo(ms),
+        triggerShakeRage: (stage: 0 | 1 | 2 | 3 | 4) => engine?.triggerShakeRageDemo(stage),
+        triggerForgiveHeadPet: () => engine?.triggerForgiveHeadPet(),
+        triggerMultiKey: (count: 3 | 4) => engine?.triggerMultiKeyDemo(count),
+        triggerHydrate: (ms = HYDRATE_ACTIVE_DURATION_MS) => {
+          engine?.triggerHydrateReminderPose(ms);
+          friendStageCtrl?.showNotice(
+            settings.catBreed || 'ragdoll',
+            '拍拍玻璃～喝口温水，顺便伸个懒腰吧',
+            [
+              {
+                label: '喝过啦',
+                onClick: () => {
+                  hydrateReminderCtrl.acknowledge();
+                  engine?.cancelHydrateReminderPose();
+                },
+              },
+            ],
+            ms,
+          );
+        },
+        cancelHydrate: () => engine?.cancelHydrateReminderPose(),
+        triggerEmotionDrama: (dramaId: EmotionDramaId) => {
+          syncEmotionDramaRuntime();
+          return engine?.triggerEmotionDrama(dramaId, { preview: true, startWithAwayTeaser: false }) ?? false;
+        },
+        cancelEmotionDrama: () => engine?.cancelEmotionDrama(),
+        triggerMeetingReturn: (reason = 'meeting_share') => {
+          handlePresentationGuardChange(false, reason);
+          const line = reason === 'meeting_share' ? '老板走啦？我回来陪你啦' : '投屏结束，我回来陪你啦';
+          desktopDropzoneGiftCtrl?.showTransientBubble(line, 2600);
+          engine?.triggerHappyDemo(2000);
+        },
+        getState: () => ({
+          breed: settings.catBreed,
+          peekEdge: currentPeekEdge,
+          softHoverFadeVisualActive,
+          deskPrefs: { ...deskPrefs },
+          musicStage: { ...musicStageState },
+          comedy: engine?.getComedyDebugState() ?? null,
+          emotionDramaActive: engine?.isEmotionDramaActive() ?? false,
+        }),
+      };
       return;
     }
     console.error('Failed to load settings or cats:', err);
@@ -6459,6 +7181,7 @@ async function bootstrap(): Promise<void> {
       privacyActive ||
       treatModeActive ||
       fishingSnapshot.active ||
+      (!active3d && engine?.isEmotionDramaActive()) ||
       tailPickerOpen ||
       nativeDragActive ||
       dragInFlight ||
@@ -6522,6 +7245,9 @@ async function bootstrap(): Promise<void> {
     if (friendStageCtrl?.tryHandleStickerClick(clientX, clientY)) {
       return;
     }
+    if (!active3d && engine?.handleEmotionPointerDown(clientX, clientY)) {
+      return;
+    }
     if (isChankeActive() && chankeEngine) {
       const kind = chankeEngine.onCanvasClick(clientX, clientY);
       if (kind === 'key' && settings.typingSoundEnabled) {
@@ -6552,6 +7278,9 @@ async function bootstrap(): Promise<void> {
         : engine?.onCatTapAtClientPoint(clientX, clientY) ?? null;
     if (zone === 'head') {
       petQuietOpsCtrl?.onHeadTouched();
+    }
+    if (zone === 'head' || zone === 'nose') {
+      engine?.notifyEmotionUserPetted();
     }
     if (zone) {
       // 每日首次摸猫头呼噜静默掉落 1 枚欢迎贝壳（0 弹窗，收进伴侣面板）
@@ -6635,9 +7364,15 @@ async function bootstrap(): Promise<void> {
         }
         if (!p.repeat) {
           friendStageCtrl?.onUserActivity();
+          friendStageCtrl?.notifyHostKeyTap();
           onGlobalAtelierKeystroke();
+          if (!privacyActive) {
+            const keySpec = resolveKeyByVk(p.vk, settings.keyboardLayout);
+            engine?.notifyEmotionUserKey(keySpec?.label);
+          }
         }
-        if (!p.repeat && settings.typingSoundEnabled) {
+        const musicHandled = triggerMusicStageKeyIfActive(Boolean(p.repeat));
+        if (!musicHandled && !p.repeat && settings.typingSoundEnabled) {
           catAudio.playKeyDown(p.vk, computeKeySoundPan(p.vk));
         }
         if (isChankeActive() && chankeEngine) chankeEngine.onKeyDown(p.vk, p.repeat);
@@ -6649,7 +7384,7 @@ async function bootstrap(): Promise<void> {
         if (fishingSnapshot.active || cafeModeActive) {
           break;
         }
-        if (!tailPickerOpen && settings.typingSoundEnabled) {
+        if (!isMusicStageActive() && !tailPickerOpen && settings.typingSoundEnabled) {
           catAudio.playKeyUp(p.vk, computeKeySoundPan(p.vk));
         }
         if (isChankeActive() && chankeEngine) {
@@ -6678,6 +7413,9 @@ async function bootstrap(): Promise<void> {
         if (moveNow - lastAgentMouseInputAt >= 180) {
           lastAgentMouseInputAt = moveNow;
           agentCompanion.notifyRealUserInput();
+          if (!privacyActive) {
+            engine?.notifyEmotionUserPointerMove();
+          }
         }
         if (canvas.classList.contains('pet-dragging') || canvas3d.classList.contains('pet-dragging')) {
           const hasPx = Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -6838,11 +7576,14 @@ async function bootstrap(): Promise<void> {
       closeContextMenu();
     }
     friendStageCtrl?.cancelStickerMorph();
+    engine?.cancelEmotionDrama();
+    syncSoftHoverFadeState(false);
   };
 
   await listen<boolean>('kuro-pet-visibility', (ev) => {
     const visible = Boolean(ev.payload);
     fullscreenYielded = !visible;
+    syncEmotionDramaRuntime();
     if (!visible) {
       cleanupTransientPetOverlays();
     }
@@ -6851,6 +7592,7 @@ async function bootstrap(): Promise<void> {
   await listen<boolean>('kuro-pause-guard', (ev) => {
     const paused = Boolean(ev.payload);
     fullscreenYielded = paused;
+    syncEmotionDramaRuntime();
     if (paused) {
       cleanupTransientPetOverlays();
     }
@@ -6927,6 +7669,10 @@ async function bootstrap(): Promise<void> {
     isMuted: () => settings.soundMuted === true,
     getAccessoryPresence: getCurrentAccessoryPresence,
     onStickerOverlayLayoutChange: () => onDesktopTopOverlayChange(),
+    onTryEquipPartnerGift: (gift) => handleTryEquipPartnerGift(gift),
+    onCaptureDualPolaroid: (snapshot) => {
+      void captureDualCatPolaroidFromHost(snapshot);
+    },
     fxAtlasPlayer,
     fxAssetCache: fxAtlasCache,
     getHostBreed: () => appliedCatId || settings.catBreed || 'black',
@@ -7013,6 +7759,7 @@ async function bootstrap(): Promise<void> {
     onCatHappy: () => {
       engine?.triggerHappyDemo(2200);
     },
+    onPresentationGuardChange: handlePresentationGuardChange,
     isMuted: () => Boolean(settings.soundMuted),
   });
 
@@ -7038,6 +7785,7 @@ async function bootstrap(): Promise<void> {
   try {
     await listen<{ dnd?: boolean }>('momoyu-social-dnd-changed', (ev) => {
       engine?.setDndMoonVisible(Boolean(ev.payload?.dnd));
+      syncEmotionDramaRuntime();
     });
   } catch {}
   if (petStageEl && !petQuietOpsCtrl) {
@@ -7047,9 +7795,72 @@ async function bootstrap(): Promise<void> {
     await listen<{ enabled?: boolean }>('momoyu-quiet-mode-updated', (ev) => {
       const enabled = Boolean(ev.payload?.enabled);
       setQuietCatMode(enabled);
-      if (enabled) petQuietOpsCtrl?.clearActiveVisuals();
+      syncEmotionDramaRuntime();
+      if (enabled) {
+        petQuietOpsCtrl?.clearActiveVisuals();
+        engine?.cancelEmotionDrama();
+      }
     });
   } catch {}
+  try {
+    await listen<{ enabled?: boolean }>('momoyu-emotion-drama-config', (ev) => {
+      const enabled = ev.payload?.enabled !== false;
+      setEmotionDramasEnabled(enabled);
+      syncEmotionDramaRuntime();
+    });
+  } catch {}
+  try {
+    await listen<{ dramaId?: EmotionDramaId }>('momoyu-emotion-drama-preview', (ev) => {
+      const dramaId = ev.payload?.dramaId;
+      if (
+        dramaId !== 'screen_boop' &&
+        dramaId !== 'offwork_banner' &&
+        dramaId !== 'night_lamp' &&
+        dramaId !== 'fish_sneak'
+      ) {
+        return;
+      }
+      syncEmotionDramaRuntime();
+      if (active3d && engine3d) {
+        engine3d.triggerEmotionDrama(dramaId);
+      } else {
+        engine?.triggerEmotionDrama(dramaId, {
+          preview: true,
+          startWithAwayTeaser: false,
+        });
+      }
+    });
+  } catch {}
+  subscribeDeskPrefs((next) => {
+    deskPrefs = next;
+    syncDeskPrefsToEngine();
+  });
+  void syncMusicStageFromState(loadMusicStageState(), true);
+  subscribeMusicStageState((st) => {
+    void syncMusicStageFromState(st, false);
+  });
+  try {
+    await listen<{ visitor?: BlindBoxCatVisitor; mode?: BlindBoxVisitMode }>('momoyu-blindbox-visit', (ev) => {
+      if (ev.payload?.visitor) {
+        friendStageCtrl?.triggerBlindBoxVisit(ev.payload.visitor, ev.payload.mode || 'cat_stack');
+      }
+    });
+  } catch {}
+  try {
+    await listen<Partial<ActiveDualCatSnapshot>>('momoyu-capture-dual-polaroid', (ev) => {
+      void captureDualCatPolaroidFromHost(ev.payload);
+    });
+  } catch {}
+  window.addEventListener('momoyu-blindbox-visit', (ev) => {
+    const detail = (ev as CustomEvent<{ visitor?: BlindBoxCatVisitor; mode?: BlindBoxVisitMode }>).detail;
+    if (detail?.visitor) {
+      friendStageCtrl?.triggerBlindBoxVisit(detail.visitor, detail.mode || 'cat_stack');
+    }
+  });
+  window.addEventListener('momoyu-capture-dual-polaroid', (ev) => {
+    const detail = (ev as CustomEvent<Partial<ActiveDualCatSnapshot>>).detail;
+    void captureDualCatPolaroidFromHost(detail);
+  });
   try {
     await listen<{ delta?: number }>('momoyu-square-cloud-pet', (ev) => {
       petQuietOpsCtrl?.onCloudPetDelta(Math.max(1, Number(ev.payload?.delta) || 1));
@@ -7206,8 +8017,10 @@ async function bootstrap(): Promise<void> {
   await listen<boolean>('kuro-native-drag', (ev) => {
     const active = Boolean(ev.payload);
     nativeDragActive = active;
+    petDragActiveFlag = active || dragInFlight;
     if (active) {
       setHoverFadeState(false, true);
+      syncSoftHoverFadeState(softHoverOverCat);
       // macOS unfocused first-click fallback claimed this drag directly in Rust:
       // cancel any armed JS tap detector and enter scruff-lift + velocity sway seamlessly!
       cancelPendingTapVsDrag?.();
@@ -7237,6 +8050,7 @@ async function bootstrap(): Promise<void> {
       syncPetInteractionToLive({ kind: 'drag', active: false });
       scheduleAgentBubbleLayout();
     }
+    syncSoftHoverFadeState(softHoverOverCat);
   });
 
   // Subscribe to ALL live activity listeners BEFORE pulling initial snapshots so a startup
@@ -7440,6 +8254,7 @@ async function bootstrap(): Promise<void> {
       canvas.classList.toggle('pet-hover', petHover);
       canvas3d.classList.toggle('pet-hover', petHover);
     }
+    syncSoftHoverFadeState(Boolean(c.overCat));
   };
   (window as KuroWindowDispatchBridge).__kuroDispatchCursor = handleKuroCursor;
   (window as KuroWindowDispatchBridge).__kuroDispatchDragVel = (vel) => {
@@ -7568,6 +8383,8 @@ async function bootstrap(): Promise<void> {
     syncKeyboardHoverCursor(false);
     engine3d?.cancelHandover();
     dragInFlight = true;
+    petDragActiveFlag = true;
+    syncSoftHoverFadeState(softHoverOverCat);
     lastDragGlobalX = null;
     lastDragGlobalY = null;
     canvas.classList.add('pet-dragging');
@@ -7626,10 +8443,12 @@ async function bootstrap(): Promise<void> {
       }
     } finally {
       dragInFlight = false;
+      petDragActiveFlag = nativeDragActive;
       lastDragGlobalX = null;
       lastDragGlobalY = null;
       canvas.classList.remove('pet-dragging');
       canvas3d.classList.remove('pet-dragging');
+      syncSoftHoverFadeState(softHoverOverCat);
       if (!isFishingDrag) {
         chankeEngine?.setDragging(false);
         engine?.setDragging(false);
@@ -7667,8 +8486,23 @@ async function bootstrap(): Promise<void> {
   let lastDragTriggeredAt = 0;
   let lastTapDownX = 0;
   let lastTapDownY = 0;
+  window.addEventListener('mouseup', () => {
+    if (pointerPressedOnPet) {
+      pointerPressedOnPet = false;
+      syncSoftHoverFadeState(softHoverOverCat);
+    }
+  });
+  window.addEventListener('blur', () => {
+    if (pointerPressedOnPet) {
+      pointerPressedOnPet = false;
+      syncSoftHoverFadeState(softHoverOverCat);
+    }
+  });
+
   const handleCanvasMouseDown = async (e: MouseEvent) => {
     if (e.button !== 0) return;
+    pointerPressedOnPet = true;
+    syncSoftHoverFadeState(softHoverOverCat);
     lastTapDownX = e.clientX;
     lastTapDownY = e.clientY;
     // Only dismiss legacy inline menu; the floating companion panel stays open until explicitly closed.
@@ -7766,7 +8600,13 @@ async function bootstrap(): Promise<void> {
         active3d && engine3d
           ? engine3d.hitTestCatZoneAtClientPoint(downX, downY)
           : engine?.hitTestCatZoneAtClientPoint(downX, downY) ?? null;
-      if (!hitTag && !(settings.catBreed === 'naiwa' && zone !== null) && zone !== 'nose' && zone !== 'tail') {
+      if (
+        !hitTag &&
+        !(!active3d && engine?.isEmotionDramaActive()) &&
+        !(settings.catBreed === 'naiwa' && zone !== null) &&
+        zone !== 'nose' &&
+        zone !== 'tail'
+      ) {
         await runPetWindowDrag();
         return;
       }

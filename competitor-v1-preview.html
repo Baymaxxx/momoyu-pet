@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="zh-CN" data-showcase-theme="warm">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>摸摸鱼 · 早安互动验收总控台</title>
+  <style>
+    :root {
+      --bg: #f6f0e4;
+      --bg-grad: radial-gradient(circle at 18% 12%, #fff9ee 0%, #f5ecdc 58%, #ece0cb 100%);
+      --card: #fffdf8;
+      --soft: #f5ede0;
+      --soft-hover: #efe3cf;
+      --border: #e2d5c1;
+      --border-strong: #c9b597;
+      --shadow: 0 10px 28px rgba(74, 52, 28, 0.08);
+      --ink: #2c241d;
+      --ink-2: #615346;
+      --ink-3: #8c7b6a;
+      --accent: #d96331;
+      --accent-soft: #fdeadd;
+      --accent-text: #a53f16;
+      --accent-fg: #ffffff;
+      --green: #2c8f5d;
+      --green-soft: #e3f5eb;
+      --stage-bg: radial-gradient(circle at 50% 42%, #fffcf6 0%, #f5ebd9 70%, #eadbc3 100%);
+      --radius: 18px;
+      --btn-shadow: none;
+    }
+
+    :root[data-showcase-theme="seaside"] {
+      --bg: #dff2ff;
+      --bg-grad: linear-gradient(180deg, #b8e4ff 0%, #eaf6ff 48%, #fff6e0 100%);
+      --card: #fffdf1;
+      --soft: #f5edd8;
+      --soft-hover: #fff2b7;
+      --border: #242537;
+      --border-strong: #242537;
+      --shadow: 0 4px 0 #242537;
+      --ink: #242537;
+      --ink-2: #4e4d60;
+      --ink-3: #6c6a7c;
+      --accent: #ffcf45;
+      --accent-soft: #fff2b7;
+      --accent-text: #242537;
+      --accent-fg: #242537;
+      --green: #12613f;
+      --green-soft: #a4efc8;
+      --stage-bg: linear-gradient(180deg, #cfefff 0%, #eef9ff 58%, #fff6dd 100%);
+      --radius: 16px;
+      --btn-shadow: 0 2px 0 #242537;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background: var(--bg-grad);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .sc-shell {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 18px 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .sc-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+
+    .sc-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .sc-brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: var(--accent-soft);
+      border: 1.5px solid var(--border-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .sc-brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+
+    .sc-brand p {
+      margin: 2px 0 0;
+      font-size: 11.5px;
+      color: var(--ink-2);
+    }
+
+    .sc-top-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .sc-seg {
+      display: inline-flex;
+      padding: 3px;
+      gap: 3px;
+      border-radius: 999px;
+      background: var(--soft);
+      border: 1px solid var(--border);
+    }
+
+    .sc-seg button {
+      border: 0;
+      background: transparent;
+      color: var(--ink-2);
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .sc-seg button.is-active {
+      background: var(--accent);
+      color: var(--accent-fg);
+      box-shadow: var(--btn-shadow);
+    }
+
+    .sc-pill-btn {
+      border: 1.5px solid var(--border-strong);
+      background: var(--card);
+      color: var(--ink);
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: var(--btn-shadow);
+      transition: transform 120ms ease, background-color 140ms ease;
+    }
+
+    .sc-pill-btn:hover { background: var(--soft-hover); }
+    .sc-pill-btn:active { transform: scale(0.97); }
+    .sc-pill-btn.is-on {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: var(--border-strong);
+    }
+
+    .sc-main {
+      display: grid;
+      grid-template-columns: minmax(430px, 1.05fr) minmax(380px, 0.95fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .sc-main { grid-template-columns: 1fr; }
+    }
+
+    .sc-stage-card {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sc-stage-hud {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .sc-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      font-size: 11.5px;
+      font-weight: 750;
+      border: 1px solid var(--border);
+    }
+
+    .sc-stage-tip {
+      font-size: 11px;
+      color: var(--ink-3);
+    }
+
+    .sc-stage-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 460 / 440;
+      min-height: 410px;
+      border-radius: 14px;
+      background: var(--stage-bg);
+      border: 1.5px solid var(--border);
+      overflow: hidden;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .sc-stage-box canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #showcase-pet-canvas {
+      z-index: 2;
+      transition: opacity 150ms ease;
+    }
+
+    #showcase-guest-canvas {
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .sc-bubble {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 6;
+      max-width: calc(100% - 28px);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--ink);
+      border: 1.5px solid var(--border-strong);
+      box-shadow: 0 6px 18px rgba(44, 36, 29, 0.14);
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sc-bubble.is-hidden { display: none; }
+
+    .sc-bubble-act {
+      border: 1px solid var(--border-strong);
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-radius: 999px;
+      padding: 3px 9px;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 750;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .sc-stage-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: var(--soft);
+      font-size: 11.5px;
+      color: var(--ink-2);
+    }
+
+    .sc-metrics {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .sc-metrics strong { color: var(--ink); }
+
+    .sc-panel-card {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .sc-tabs {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 5px;
+      padding: 4px;
+      border-radius: 12px;
+      background: var(--soft);
+      border: 1px solid var(--border);
+    }
+
+    .sc-tab-btn {
+      border: 0;
+      background: transparent;
+      color: var(--ink-2);
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 750;
+      padding: 7px 4px;
+      border-radius: 9px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .sc-tab-btn.is-active {
+      background: var(--accent);
+      color: var(--accent-fg);
+      box-shadow: var(--btn-shadow);
+    }
+
+    .sc-pane { display: none; flex-direction: column; gap: 11px; }
+    .sc-pane.is-active { display: flex; }
+
+    .sc-group {
+      padding: 11px 12px;
+      border-radius: 13px;
+      background: var(--soft);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sc-group-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .sc-group-head h3 {
+      margin: 0;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .sc-group-head span {
+      font-size: 11px;
+      color: var(--ink-3);
+    }
+
+    .sc-btn-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .sc-btn {
+      border: 1.5px solid var(--border-strong);
+      background: var(--card);
+      color: var(--ink);
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 6px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      box-shadow: var(--btn-shadow);
+      transition: background-color 130ms ease, border-color 130ms ease, transform 110ms ease;
+    }
+
+    .sc-btn:hover { background: var(--soft-hover); }
+    .sc-btn:active { transform: scale(0.97); }
+    .sc-btn.is-primary,
+    .sc-btn.is-active {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: var(--border-strong);
+    }
+
+    .sc-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .sc-visitor-box {
+      padding: 9px 10px;
+      border-radius: 11px;
+      background: var(--card);
+      border: 1px dashed var(--border-strong);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 11.5px;
+    }
+
+    .sc-link-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sc-link-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 12px;
+      background: var(--card);
+      border: 1.5px solid var(--border-strong);
+      text-decoration: none;
+      color: var(--ink);
+      box-shadow: var(--btn-shadow);
+      transition: background-color 140ms ease, transform 120ms ease;
+    }
+
+    .sc-link-card:hover {
+      background: var(--soft-hover);
+      transform: translateY(-1px);
+    }
+
+    .sc-link-card strong {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+
+    .sc-link-card small {
+      display: block;
+      margin-top: 2px;
+      font-size: 11px;
+      color: var(--ink-2);
+    }
+
+    .sc-link-go {
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-fg);
+      flex-shrink: 0;
+    }
+
+    .sc-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(24, 20, 16, 0.56);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+
+    .sc-modal-backdrop.is-hidden { display: none; }
+
+    .sc-modal {
+      width: min(410px, 94vw);
+      max-height: 92vh;
+      overflow-y: auto;
+      background: var(--card);
+      border: 2px solid var(--border-strong);
+      border-radius: 18px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.28);
+    }
+
+    .sc-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .sc-modal-head strong { font-size: 14px; }
+
+    .sc-modal img {
+      width: 100%;
+      height: auto;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+
+    .sc-range {
+      width: 148px;
+      accent-color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="sc-shell">
+    <header class="sc-topbar">
+      <div class="sc-brand">
+        <div class="sc-brand-mark" aria-hidden="true">🐾</div>
+        <div>
+          <h1>摸摸鱼 · 早安互动验收总控台</h1>
+          <p>真实活猫互动舞台 · 支持直接敲键盘、晃鼠标、按住拖拽狂甩、拖到左右边缘偷看</p>
+        </div>
+      </div>
+
+      <div class="sc-top-controls">
+        <div class="sc-seg" role="group" aria-label="官猫切换">
+          <button type="button" class="is-active" data-cat-btn="black">黑米</button>
+          <button type="button" data-cat-btn="calico">花卷</button>
+          <button type="button" data-cat-btn="ragdoll">奶盖</button>
+        </div>
+
+        <div class="sc-seg" role="group" aria-label="主题切换">
+          <button type="button" class="is-active" data-theme-btn="warm">奶油暖纸</button>
+          <button type="button" data-theme-btn="seaside">海边工位</button>
+        </div>
+
+        <button type="button" class="sc-pill-btn" id="btn-sound-toggle" aria-pressed="false">🔇 声音关</button>
+        <button type="button" class="sc-pill-btn" id="btn-reset-all">↺ 恢复常态</button>
+      </div>
+    </header>
+
+    <main class="sc-main">
+      <section class="sc-stage-card">
+        <div class="sc-stage-hud">
+          <span class="sc-status-pill" id="stage-status-pill">常态伴随 · 黑米</span>
+          <span class="sc-stage-tip" id="stage-tip">直接敲键、晃鼠标或按住小猫左右狂甩试试看</span>
+        </div>
+
+        <div class="sc-stage-box" id="showcase-stage-box">
+          <canvas id="showcase-pet-canvas" aria-label="摸摸鱼桌面活猫舞台"></canvas>
+          <canvas id="showcase-guest-canvas" aria-label="双猫串门与叠叠乐舞台"></canvas>
+          <div class="sc-bubble is-hidden" id="showcase-bubble" role="status" aria-live="polite">
+            <span id="showcase-bubble-text"></span>
+            <button type="button" class="sc-bubble-act is-hidden" id="showcase-bubble-btn"></button>
+          </div>
+        </div>
+
+        <div class="sc-stage-footer">
+          <div class="sc-metrics">
+            <span>连击：<strong id="metric-combo">0</strong></span>
+            <span>怒气阶：<strong id="metric-rage">0/4</strong></span>
+            <span>键盘灯效：<strong id="metric-rgb">关</strong></span>
+            <span>贴边：<strong id="metric-peek">居中</strong></span>
+          </div>
+          <span id="metric-music-note">演奏台：未开启</span>
+        </div>
+      </section>
+
+      <aside class="sc-panel-card">
+        <nav class="sc-tabs" role="tablist" aria-label="功能验收分组">
+          <button type="button" class="sc-tab-btn is-active" data-tab-btn="comedy">活猫喜剧</button>
+          <button type="button" class="sc-tab-btn" data-tab-btn="music">摸鱼演奏台</button>
+          <button type="button" class="sc-tab-btn" data-tab-btn="desk">桌搭氛围</button>
+          <button type="button" class="sc-tab-btn" data-tab-btn="social">双猫社交</button>
+          <button type="button" class="sc-tab-btn" data-tab-btn="windows">实窗直达</button>
+        </nav>
+
+        <!-- Tab 1: 活猫喜剧 -->
+        <div class="sc-pane is-active" data-tab-pane="comedy">
+          <div class="sc-group">
+            <div class="sc-group-head">
+              <h3>狩猎波霸大眼 &amp; 多键喜剧</h3>
+              <span>晃鼠折返或同时按 3/4 键</span>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn" id="act-hunting">👀 狩猎波霸眼</button>
+              <button type="button" class="sc-btn" id="act-key-3">🦶 3 键抬后爪</button>
+              <button type="button" class="sc-btn" id="act-key-4">⚡ 4 键尾巴抽键帽</button>
+            </div>
+          </div>
+
+          <div class="sc-group">
+            <div class="sc-group-head">
+              <h3>狂甩情绪 4 阶 &amp; 摸头 3 下原谅</h3>
+              <span>也可直接按住小猫左右狂甩</span>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn" data-rage="1">1 阶不耐烦</button>
+              <button type="button" class="sc-btn" data-rage="2">2 阶鼓包子脸</button>
+              <button type="button" class="sc-btn" data-rage="3">3 阶红温冒蒸汽</button>
+              <button type="button" class="sc-btn" data-rage="4">4 阶背身赌气</button>
+              <button type="button" class="sc-btn is-primary" id="act-forgive-pet">🤍 轻摸猫头 (+1)</button>
+              <button type="button" class="sc-btn" data-rage="0">恢复平静</button>
+            </div>
+          </div>
+
+          <div class="sc-group">
+            <div class="sc-group-head">
+              <h3>拍玻璃喝水提醒（纯视觉无声）</h3>
+              <span>30 秒自动柔和收起</span>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn" id="act-hydrate-show">💧 触发拍玻璃喝水</button>
+              <button type="button" class="sc-btn" id="act-hydrate-ack">喝过啦 · 立刻收起</button>
+            </div>
+          </div>
+
+          <div class="sc-group">
+            <div class="sc-group-head">
+              <h3>活猫陪伴小剧场（3 套 4 幕）</h3>
+              <span>点屏幕或敲键与剧场互动</span>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn" data-drama="screen_boop">贴屏求摸头</button>
+              <button type="button" class="sc-btn" data-drama="offwork_banner">下班催走横幅</button>
+              <button type="button" class="sc-btn" data-drama="night_lamp">深夜暖灯陪护</button>
+              <button type="button" class="sc-btn" data-drama="fish_sneak">偷吃小鱼干抓包</button>
+              <button type="button" class="sc-btn" id="act-drama-cancel">结束剧场</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: 摸鱼演奏台 -->
+        <div class="sc-pane" data-tab-pane="music">
+          <div class="sc-group">
+            <div class="sc-group-head">
+              <h3>摸鱼演奏台开关与模式</h3>
+              <span>开启后敲任意键盘顺滑接音</span>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn" id="act-music-toggle">🎵 开启摸鱼演奏台</button>
+              <button type="button" class="sc-btn" data-music-mode="piano">🎹 古典钢琴厅</button>
+              <button type="button" class="sc-btn" data-music-mode="dj">🎧 Party Time DJ</button>
+            </div>
+          </div>
+
+          <div class="sc-group">
+            <div class="sc-group-head">
+              <h3>古典钢琴 4 首曲目</h3>
+              <span>含左手温暖低音和声</span>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn is-active" data-piano-song="canon">卡农</button>
+              <button type="button" class="sc-btn" data-piano-song="fur-elise">致爱丽丝</button>
+              <button type="button" class="sc-btn" data-piano-song="mariage">梦中的婚礼</button>
+              <button type="button" class="sc-btn" data-piano-song="blue-porcelain">青花瓷</button>
+            </div>
+          </div>
+
+          <div class="sc-group">
+            <div class="sc-group-head">
+              <h3>DJ 打碟 3 种氛围</h3>
+              <span>自动戴大耳机与酷墨镜踩点</span>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn is-active" data-dj-style="cyber">霓虹赛博</button>
+              <button type="button" class="sc-btn" data-dj-style="disco">复古迪斯科</button>
+              <button type="button" class="sc-btn" data-dj-style="lofi">深夜 Lo-Fi</button>
+            </div>
+          </div>
+
+          <div class="sc-group">
+            <div class="sc-row">
+              <span>演奏音量</span>
+              <input type="range" class="sc-range" id="rng-music-vol" min="0" max="100" value="62" />
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn is-primary" id="act-music-burst">✨ 连弹 8 拍试听</button>
+              <button type="button" class="sc-btn" id="act-music-step">单拍试弹</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: 桌搭氛围 -->
+        <div class="sc-pane" data-tab-pane="desk">
+          <div class="sc-group">
+            <div class="sc-group-head">
+              <h3>机械键盘 RGB 流光 &amp; 连击冒星星</h3>
+              <span>连续 15+ 敲击轻冒小星星</span>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn is-active" data-rgb-btn="off">关灯</button>
+              <button type="button" class="sc-btn" data-rgb-btn="warm">暖杏流光</button>
+              <button type="button" class="sc-btn" data-rgb-btn="cyber">赛博霓虹</button>
+              <button type="button" class="sc-btn" data-rgb-btn="starlight">呼吸星光</button>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn" id="act-combo-toggle">⭐ 连击冒星星：关</button>
+              <button type="button" class="sc-btn is-primary" id="act-combo-burst">⌨️ 一键 24 连击</button>
+            </div>
+          </div>
+
+          <div class="sc-group">
+            <div class="sc-group-head">
+              <h3>中国节假日自动限定头饰</h3>
+              <span>自动礼让手动佩戴的头饰</span>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn is-active" data-holiday-btn="none">无/自动</button>
+              <button type="button" class="sc-btn" data-holiday-btn="new-year">元旦烟花冠</button>
+              <button type="button" class="sc-btn" data-holiday-btn="spring-festival">春节醒狮帽</button>
+              <button type="button" class="sc-btn" data-holiday-btn="valentine">情人节爱心</button>
+              <button type="button" class="sc-btn" data-holiday-btn="dragon-boat">端午小粽子</button>
+              <button type="button" class="sc-btn" data-holiday-btn="mid-autumn">中秋玉兔月</button>
+              <button type="button" class="sc-btn" data-holiday-btn="christmas">圣诞红帽鹿角</button>
+            </div>
+          </div>
+
+          <div class="sc-group">
+            <div class="sc-group-head">
+              <h3>贴边偷看 · 悬停柔化 · 开会回归</h3>
+              <span>拖到舞台左右边缘也可直接吸附</span>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn is-active" data-peek-btn="none">居中</button>
+              <button type="button" class="sc-btn" data-peek-btn="left">左边扒边偷看</button>
+              <button type="button" class="sc-btn" data-peek-btn="right">右边扒边偷看</button>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn" id="act-soft-hover-toggle">🫧 悬停自动柔化：关</button>
+              <button type="button" class="sc-btn" id="act-meeting-return">💼 演示开会共享结束回来</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 4: 双猫社交 -->
+        <div class="sc-pane" data-tab-pane="social">
+          <div class="sc-group">
+            <div class="sc-group-head">
+              <h3>🎲 盲盒请一只加班猫 &amp; 双猫叠叠乐</h3>
+              <span>点叠在头顶的客猫会晃动抱稳</span>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn is-primary" id="act-blindbox-draw">🎲 盲盒摇一只猫</button>
+              <button type="button" class="sc-btn" id="act-social-stack">🐱 双猫叠叠乐</button>
+              <button type="button" class="sc-btn" id="act-social-sync">⌨️ 60s 同频串门</button>
+            </div>
+            <div class="sc-visitor-box" id="social-visitor-box">
+              还没摇盲盒，点击上方按钮马上请一只加班猫来工位串门～
+            </div>
+          </div>
+
+          <div class="sc-group">
+            <div class="sc-group-head">
+              <h3>📷 双猫 3:4 拍立得合影</h3>
+              <span>自动随主题切暖纸 / 海边画风</span>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn is-primary" id="act-polaroid-stack">📷 拍叠叠乐 3:4 拍立得</button>
+              <button type="button" class="sc-btn" id="act-polaroid-side">📷 拍并肩同频 3:4 拍立得</button>
+            </div>
+          </div>
+
+          <div class="sc-group">
+            <div class="sc-group-head">
+              <h3>🎁 1000 击帮搭子拆装扮礼盒</h3>
+              <span id="social-gift-status">千击礼盒演练</span>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn" id="act-gift-add-keys">+1000 击演练</button>
+              <button type="button" class="sc-btn is-primary" id="act-gift-send">🎁 帮搭子拆 1 份礼盒</button>
+              <button type="button" class="sc-btn" id="act-gift-receive">✨ 模拟收到礼盒并试戴</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 5: 实窗直达 -->
+        <div class="sc-pane" data-tab-pane="windows">
+          <div class="sc-group">
+            <div class="sc-group-head">
+              <h3>真实产品窗口直达验收</h3>
+              <span>点击打开完整真实页面</span>
+            </div>
+            <div class="sc-link-list">
+              <a class="sc-link-card" href="./cat-studio.html?tab=photo&demo=calico-lady" target="_blank" rel="noopener">
+                <div>
+                  <strong>📷 真猫照相馆（三花示范猫 1 秒上桌）</strong>
+                  <small>体验本机离线提取真猫毛色花纹、奶油绘本/原片还原、导出 3:4 上桌打工工牌</small>
+                </div>
+                <span class="sc-link-go">打开 ›</span>
+              </a>
+
+              <a class="sc-link-card" href="./menu.html?mockTauri=1&tab=friends" target="_blank" rel="noopener">
+                <div>
+                  <strong>🐾 伴侣面板 · 工位搭子 &amp; 盲盒请猫</strong>
+                  <small>查看真实伴侣面板工位搭子页，摇盲盒猫、进聊天室点叠叠乐/合影/拆礼盒</small>
+                </div>
+                <span class="sc-link-go">打开 ›</span>
+              </a>
+
+              <a class="sc-link-card" href="./menu.html?mockTauri=1&tab=toolbox" target="_blank" rel="noopener">
+                <div>
+                  <strong>🧰 伴侣面板 · 摸鱼百宝箱（含演奏台道具）</strong>
+                  <small>浏览摸鱼百宝箱，查看新增的「摸鱼演奏台」黑胶音符图标与按需领用卡片</small>
+                </div>
+                <span class="sc-link-go">打开 ›</span>
+              </a>
+
+              <a class="sc-link-card" href="./menu.html?mockTauri=1&tab=settings" target="_blank" rel="noopener">
+                <div>
+                  <strong>⚙️ 伴侣面板 · 常用设置与互动折叠组</strong>
+                  <small>展开「桌面互动与提醒」抽屉，检查情绪小剧场、喝水提醒、节假日头饰与悬停柔化</small>
+                </div>
+                <span class="sc-link-go">打开 ›</span>
+              </a>
+
+              <a class="sc-link-card" href="./emotion-preview.html" target="_blank" rel="noopener">
+                <div>
+                  <strong>🎭 活猫陪伴小剧场专场预览台</strong>
+                  <small>细看 3 套情绪小剧场逐幕节奏、透明桌面贴底构图与配饰兼容</small>
+                </div>
+                <span class="sc-link-go">打开 ›</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- 3:4 双猫拍立得高清预览弹窗 -->
+  <div class="sc-modal-backdrop is-hidden" id="polaroid-modal" role="dialog" aria-modal="true" aria-label="双猫 3:4 拍立得合影预览">
+    <div class="sc-modal">
+      <div class="sc-modal-head">
+        <strong>📷 双猫 3:4 拍立得合影</strong>
+        <button type="button" class="sc-pill-btn" id="btn-close-polaroid">关闭</button>
+      </div>
+      <img id="polaroid-preview-img" alt="双猫拍立得合影预览" />
+      <div class="sc-btn-grid">
+        <a class="sc-btn is-primary" id="btn-download-polaroid" download="Momoyu-DualCat.png" style="text-decoration:none;">⬇️ 下载高清原图</a>
+        <button type="button" class="sc-btn" id="btn-close-polaroid-2">继续验收</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/competitorPreviewMain.ts"></script>
+</body>
+</html>

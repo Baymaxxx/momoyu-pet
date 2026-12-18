@@ -41,6 +41,31 @@ import {
   setQuietCatMode,
   shouldRenderWeeklyFoldBar,
 } from './social/opsMoodPack';
+import {
+  getEmotionDramasEnabled,
+  setEmotionDramasEnabled,
+  type EmotionDramaId,
+} from './emotion2d';
+import {
+  loadDeskPrefs,
+  saveDeskPrefs,
+  type HydrateReminderMinutes,
+  type KeyboardRgbMode,
+} from './deskPrefs';
+import {
+  encodeCoopMessage,
+  stripCoopWireMarker,
+} from './social/coopProtocol';
+import {
+  canAddBlindBoxFriend,
+  drawBlindBoxVisitor,
+  type BlindBoxCatVisitor,
+  type BlindBoxVisitMode,
+} from './social/blindBoxVisit';
+import {
+  getPartnerGiftProgress,
+  spendTicketAndRollGift,
+} from './social/partnerGiftBox';
 import { createEmptyLoadout, type AccessoryLoadout, type WardrobeState } from './wardrobeTypes';
 import type { CatSkinConfig } from './catSkins';
 import {
@@ -1401,6 +1426,9 @@ async function hydrateEnabledPlugins(): Promise<void> {
 }
 
 function getToolIconSvg(iconKey: string): string {
+  if (iconKey === 'music-stage') {
+    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="7" y="9" width="34" height="30" rx="7" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.3"/><circle cx="20.5" cy="24" r="9.5" fill="var(--cp-soft-hover)" stroke="var(--cp-ink)" stroke-width="2.1"/><circle cx="20.5" cy="24" r="3.4" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.6"/><path d="M31.5 16v13.2a3 3 0 1 1-2-2.8V19l6.5-1.8v9.5a3 3 0 1 1-2-2.8V15l-2.5 1Z" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+  }
   if (iconKey === 'money-drawer') {
     return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="8" y="10" width="32" height="28" rx="6" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.3"/><path d="M8 21h32" stroke="var(--cp-ink-2)" stroke-width="2"/><path d="M19 15.5h10" stroke="var(--cp-accent)" stroke-width="2.5" stroke-linecap="round"/><circle cx="24" cy="29.5" r="6" fill="var(--cp-accent-soft)" stroke="var(--cp-accent)" stroke-width="2"/><path d="M21.5 27.5L24 30l2.5-2.5M24 30v3.2M21.5 31h5" stroke="var(--cp-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   }
@@ -1497,6 +1525,69 @@ function startSyncSession(peer: ContactCard): void {
     myBreed: settings.catBreed,
   }).catch(() => {});
   renderView();
+}
+
+const MOCK_PREVIEW_PEER_ID = '__mock_huajuan__';
+let activeBlindBoxVisitor: BlindBoxCatVisitor | null = null;
+let blindBoxDrawing = false;
+let deskPrefsDetailsOpen = false;
+
+function dispatchHostBridgeEvent(eventName: string, detail: unknown): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    try {
+      if (typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent(eventName, { detail }));
+      }
+    } catch {}
+  }
+  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    void emit(eventName, detail).catch(() => {});
+  }
+}
+
+async function captureCompanionDualPolaroid(opts: {
+  guestName: string;
+  guestBreed: string;
+  pose: 'side_by_side' | 'cat_stack';
+  moodLabel?: string;
+}): Promise<void> {
+  try {
+    const hostBreed = settings.catBreed || 'ragdoll';
+    const hostMeta = getBreedMeta(hostBreed);
+    const hostName = prog.equipped.collarTagText?.trim() || home?.profile?.name || hostMeta.name || '我的小猫';
+    const theme = document.documentElement.dataset.momoyuTheme === 'seaside' ? 'seaside' : 'warm';
+    const { exportDualCatPolaroidPng } = await import('./social/dualPolaroid');
+    const res = await exportDualCatPolaroidPng({
+      host: {
+        breedId: hostBreed,
+        name: hostName,
+        loadout: cachedWardrobeState?.activeAccessories ?? null,
+      },
+      guest: {
+        breedId: opts.guestBreed || 'calico',
+        name: opts.guestName || '工位搭子',
+      },
+      theme,
+      pose: opts.pose,
+      moodLabel: opts.moodLabel,
+      action: 'save',
+    });
+    if (res.ok) {
+      showToast(res.mode === 'tauri_save' ? '双猫拍立得合影已保存！' : '双猫拍立得合影已生成！');
+    }
+  } catch {
+    showToast('生成双猫拍立得失败，请稍后再试', true);
+  }
+}
+
+function sendBlindBoxToDesktop(visitor: BlindBoxCatVisitor, mode: BlindBoxVisitMode): void {
+  dispatchHostBridgeEvent('momoyu-blindbox-visit', { visitor, mode });
+  playWarmAtelierSound('bell', Boolean(settings.soundMuted));
+  showToast(
+    mode === 'cat_stack'
+      ? `已请「${visitor.displayName}」跳上小猫头顶叠叠乐！`
+      : `已请「${visitor.displayName}」来桌面陪你敲 60 秒键盘！`,
+  );
 }
 
 async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<void> {
@@ -1600,6 +1691,19 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
         preview: false,
       }).catch(() => {});
     }, 1600);
+    return;
+  }
+
+  if (peer.id === MOCK_PREVIEW_PEER_ID) {
+    roomMessages.push({
+      id: `mock_${Date.now()}`,
+      mine: true,
+      kind,
+      body: body || kind,
+      createdAt: '',
+    });
+    renderView();
+    showToast('预览模式已发出互动 ✓');
     return;
   }
 
@@ -1847,6 +1951,38 @@ function renderFriendsHub(): void {
     }
 
     ${groupChatCtrl.renderFriendsGroupsSectionHtml()}
+
+    <div class="cp-blindbox-card" id="cp-blindbox-card">
+      <div class="cp-blindbox-head">
+        <div class="cp-blindbox-copy">
+          <strong>🎲 盲盒请一只加班猫来串门</strong>
+          <small>不用先加好友，随时摇一只工位猫来桌面同频或叠叠乐</small>
+        </div>
+        <button type="button" class="cp-btn primary" id="btn-draw-blindbox" style="padding:5px 10px;font-size:11px;flex-shrink:0;" ${blindBoxDrawing ? 'disabled' : ''}>${blindBoxDrawing ? '抽取中…' : activeBlindBoxVisitor ? '换一只' : '摇一只'}</button>
+      </div>
+      ${
+        activeBlindBoxVisitor
+          ? `<div class="cp-blindbox-result" id="cp-blindbox-result">
+               <div class="cp-blindbox-visitor">
+                 ${renderCatPortraitSvg(activeBlindBoxVisitor.breed, 36, 'none')}
+                 <div class="cp-blindbox-meta">
+                   <div class="cp-blindbox-title-row">
+                     <strong>${esc(activeBlindBoxVisitor.displayName)}</strong>
+                     <span class="cp-blindbox-tag">${esc(activeBlindBoxVisitor.breedLabel)}</span>
+                   </div>
+                   <div class="cp-blindbox-mood">${esc(activeBlindBoxVisitor.moodLabel)}${activeBlindBoxVisitor.accessorySummary ? ` · ${esc(activeBlindBoxVisitor.accessorySummary)}` : ''}</div>
+                 </div>
+               </div>
+               <div class="cp-blindbox-acts">
+                 <button type="button" class="cp-coop-pill" id="btn-blindbox-visit">请上桌面</button>
+                 <button type="button" class="cp-coop-pill" id="btn-blindbox-stack">叠叠乐</button>
+                 <button type="button" class="cp-coop-pill" id="btn-blindbox-polaroid">📷 合影</button>
+                 ${canAddBlindBoxFriend(activeBlindBoxVisitor) ? `<button type="button" class="cp-coop-pill is-ready" id="btn-blindbox-add-friend">递名片加搭子</button>` : ''}
+               </div>
+             </div>`
+          : ''
+      }
+    </div>
 
     <div class="cp-sec-head">
       <span>工位搭子 · ${
@@ -2130,6 +2266,53 @@ function renderFriendsHub(): void {
     });
   });
   groupChatCtrl.wireFriendsHubGroups(bodyEl);
+
+  document.getElementById('btn-draw-blindbox')?.addEventListener('click', async () => {
+    if (blindBoxDrawing) return;
+    blindBoxDrawing = true;
+    renderView();
+    try {
+      const drawn = await drawBlindBoxVisitor({
+        myCatId: home?.profile?.id || null,
+      });
+      activeBlindBoxVisitor = drawn.visitor;
+      playWarmAtelierSound('bell', Boolean(settings.soundMuted));
+      showToast(`盲盒抽中「${drawn.visitor.displayName}」（${drawn.visitor.breedLabel}）！`);
+    } catch {
+      showToast('盲盒开小差了，请再摇一次', true);
+    } finally {
+      blindBoxDrawing = false;
+      renderView();
+    }
+  });
+  document.getElementById('btn-blindbox-visit')?.addEventListener('click', () => {
+    if (!activeBlindBoxVisitor) return;
+    sendBlindBoxToDesktop(activeBlindBoxVisitor, 'sync_typing');
+  });
+  document.getElementById('btn-blindbox-stack')?.addEventListener('click', () => {
+    if (!activeBlindBoxVisitor) return;
+    sendBlindBoxToDesktop(activeBlindBoxVisitor, 'cat_stack');
+  });
+  document.getElementById('btn-blindbox-polaroid')?.addEventListener('click', () => {
+    if (!activeBlindBoxVisitor) return;
+    void captureCompanionDualPolaroid({
+      guestName: activeBlindBoxVisitor.displayName,
+      guestBreed: activeBlindBoxVisitor.breed,
+      pose: 'cat_stack',
+      moodLabel: activeBlindBoxVisitor.moodLabel,
+    });
+  });
+  document.getElementById('btn-blindbox-add-friend')?.addEventListener('click', async () => {
+    const code = activeBlindBoxVisitor?.friendCode;
+    if (!code) return;
+    try {
+      await invoke('social_rpc', { operation: 'request', payload: { code } });
+      showToast(`已向「${activeBlindBoxVisitor?.displayName || '新搭子'}」递出工位名片！`);
+      await refreshHome(true);
+    } catch (err) {
+      showToast(String(err || '递名片失败，请稍后重试'), true);
+    }
+  });
 }
 
 const REPLAYABLE_VISIT_KINDS = new Set([
@@ -2227,6 +2410,20 @@ function renderFriendRoom(): void {
       ${isToolboxPluginVisible('focus-timer') && pluginSnapshot.enabled.includes('focus-timer') ? `<button type="button" class="cp-chip" data-room-act="pomodoro"><img src="${ATELIER_TOOL_ART.timer}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>番茄</span></button>` : ''}
     </div>
 
+    ${(() => {
+      const soloNow = loadSoloRewards();
+      const giftProg = getPartnerGiftProgress(soloNow.totalKeys);
+      const giftLabel =
+        giftProg.availableTickets > 0
+          ? `🎁 拆礼盒 ×${giftProg.availableTickets}`
+          : `🎁 拆礼盒 ${giftProg.inCycleKeys}/1000`;
+      return `<div class="cp-room-coop-bar" id="cp-room-coop-bar">
+        <button type="button" class="cp-coop-pill" id="btn-room-coop-stack" title="派小猫跳到搭子头顶一起敲键盘">叠叠乐</button>
+        <button type="button" class="cp-coop-pill" id="btn-room-coop-polaroid" title="拍一张 3:4 双猫拍立得合影">📷 合影</button>
+        <button type="button" class="cp-coop-pill ${giftProg.availableTickets > 0 ? 'is-ready' : ''}" id="btn-room-coop-gift" title="每敲满 1000 键可帮搭子拆 1 份装扮礼盒">${esc(giftLabel)}</button>
+      </div>`;
+    })()}
+
     ${
       syncActive
         ? `<div class="cp-sync-strip">
@@ -2269,7 +2466,7 @@ function renderFriendRoom(): void {
                 }
                 const isText = m.kind === 'text' || m.kind === 'whisper' || m.kind === 'sticker';
                 const cls = !isText ? 'event' : m.mine ? 'mine' : 'theirs';
-                let displayText = getReadableStickerFallbackText(m.kind, m.body);
+                let displayText = stripCoopWireMarker(getReadableStickerFallbackText(m.kind, m.body));
                 if (m.kind === 'travel_postcard' || m.kind === 'travel_reply') {
                   try {
                     const p = JSON.parse(m.body);
@@ -2378,6 +2575,44 @@ function renderFriendRoom(): void {
     btn.addEventListener('click', () => {
       void sendAction(peer, btn.dataset.roomAct || 'mischief');
     });
+  });
+  document.getElementById('btn-room-coop-stack')?.addEventListener('click', () => {
+    const wire = encodeCoopMessage({ v: 1, t: 'cat_stack' });
+    void sendAction(peer, wire.kind, wire.body);
+    if (isCoach || peer.id === MOCK_PREVIEW_PEER_ID) {
+      dispatchHostBridgeEvent('momoyu-preview-friend-visit', {
+        kind: wire.kind,
+        sender: displayName,
+        senderId: peer.id,
+        breed: peer.breed || 'calico',
+        body: wire.body,
+        preview: true,
+      });
+    }
+  });
+  document.getElementById('btn-room-coop-polaroid')?.addEventListener('click', () => {
+    dispatchHostBridgeEvent('momoyu-capture-dual-polaroid', {
+      guestName: displayName,
+      guestBreed: peer.breed || 'calico',
+      isStacked: false,
+    });
+    void captureCompanionDualPolaroid({
+      guestName: displayName,
+      guestBreed: peer.breed || 'calico',
+      pose: 'side_by_side',
+    });
+  });
+  document.getElementById('btn-room-coop-gift')?.addEventListener('click', () => {
+    const soloNow = loadSoloRewards();
+    const res = spendTicketAndRollGift(soloNow.totalKeys, displayName, { targetId: peer.id });
+    if (!res.ok || !res.wireMessage || !res.gift) {
+      showToast(`还差 ${res.progress.keysToNextTicket} 键即可帮「${displayName}」拆下一份装扮礼盒～`);
+      return;
+    }
+    void sendAction(peer, res.wireMessage.kind, res.wireMessage.body);
+    playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
+    showToast(`已帮「${displayName}」拆出「${res.gift.itemName}」并派猫送去啦！`);
+    renderView();
   });
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-quick-msg]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -3031,6 +3266,25 @@ function renderCatsGallery(): void {
                  </div>
                </div>
 
+               ${(() => {
+                 const dp = loadDeskPrefs();
+                 return `
+               <div class="cp-ctrl-row">
+                 <span>键盘 RGB 流光</span>
+                 <div class="cp-mini-seg" role="radiogroup" aria-label="键盘 RGB 流光">
+                   <button type="button" class="${dp.keyboardRgbMode === 'off' ? 'active' : ''}" data-kb-rgb="off">关</button>
+                   <button type="button" class="${dp.keyboardRgbMode === 'warm' ? 'active' : ''}" data-kb-rgb="warm">暖杏</button>
+                   <button type="button" class="${dp.keyboardRgbMode === 'cyber' ? 'active' : ''}" data-kb-rgb="cyber">霓虹</button>
+                   <button type="button" class="${dp.keyboardRgbMode === 'starlight' ? 'active' : ''}" data-kb-rgb="starlight">星光</button>
+                 </div>
+               </div>
+
+               <div class="cp-ctrl-row">
+                 <span>连击冒星星</span>
+                 <button type="button" class="cp-switch ${dp.comboStarsEnabled ? 'on' : ''}" id="sw-combo-stars" aria-pressed="${dp.comboStarsEnabled}"></button>
+               </div>`;
+               })()}
+
                <div class="cp-ctrl-row">
                  <span>铃铛项圈</span>
                  <div class="cp-dots">
@@ -3240,6 +3494,29 @@ function renderCatsGallery(): void {
       void applySettingsPatch({ whiteKeyboard: k !== 'dark', keyboardLayout: '65' });
       renderView();
     });
+  });
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-kb-rgb]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = (btn.dataset.kbRgb as KeyboardRgbMode) || 'off';
+      saveDeskPrefs({ keyboardRgbMode: mode });
+      const names: Record<KeyboardRgbMode, string> = {
+        off: '已关闭键盘流光',
+        warm: '已切换键盘暖杏流光',
+        cyber: '已切换键盘赛博霓虹流光',
+        starlight: '已切换键盘呼吸星光',
+      };
+      showToast(names[mode] || '已更新键盘流光');
+      renderView();
+    });
+  });
+
+  document.getElementById('sw-combo-stars')?.addEventListener('click', () => {
+    const cur = loadDeskPrefs();
+    const next = !cur.comboStarsEnabled;
+    saveDeskPrefs({ comboStarsEnabled: next });
+    showToast(next ? '已开启打字 15+ 连击冒星星' : '已关闭打字连击冒星星');
+    renderView();
   });
 
   bodyEl.querySelectorAll<HTMLElement>('[data-collar]').forEach((dot) => {
@@ -3519,6 +3796,53 @@ function renderSettingsView(): void {
         <input type="range" id="rng-scale" aria-labelledby="lbl-scale-pct" min="0" max="100" value="${scalePct}" style="width:136px;min-width:0;accent-color:var(--cp-accent);" />
         <button type="button" class="cp-link-btn" id="btn-reset-scale" title="恢复默认缩放 60%">重置</button>
       </div>
+
+      ${(() => {
+        const dp = loadDeskPrefs();
+        const emotionOn = getEmotionDramasEnabled();
+        return `
+      <details class="cp-version-details cp-desk-prefs-details" id="details-desk-prefs" ${deskPrefsDetailsOpen ? 'open' : ''}>
+        <summary class="cp-version-summary">桌面互动与提醒 ▾</summary>
+        <div class="cp-desk-prefs-body">
+          <div class="cp-emotion-drama-row" id="row-emotion-dramas">
+            <div class="cp-emotion-drama-top">
+              <div class="cp-ctrl-copy">
+                <strong style="font-size:12px;font-weight:700;color:var(--cp-ink);">活猫陪伴小剧场</strong>
+                <small style="font-size:10.5px;color:var(--cp-ink-3);display:block;margin-top:1px;">贴屏求摸头、下班横幅/深夜暖灯、偷吃抓包</small>
+              </div>
+              <button type="button" class="cp-switch ${emotionOn ? 'on' : ''}" id="sw-emotion-dramas" aria-pressed="${emotionOn}"></button>
+            </div>
+            <div class="cp-emotion-demo-bar" role="group" aria-label="试演活猫陪伴小剧场">
+              <span class="cp-emotion-demo-label">试演</span>
+              <button type="button" class="cp-emotion-demo-btn" id="btn-demo-emotion-boop" data-emotion-demo="screen_boop">贴屏</button>
+              <button type="button" class="cp-emotion-demo-btn" id="btn-demo-emotion-work" data-emotion-demo="work_cycle">下班&amp;深夜</button>
+              <button type="button" class="cp-emotion-demo-btn" id="btn-demo-emotion-sneak" data-emotion-demo="fish_sneak">偷吃抓包</button>
+            </div>
+          </div>
+
+          <div class="cp-ctrl-row">
+            <span>拍玻璃喝水提醒</span>
+            <div class="cp-mini-seg" role="radiogroup" aria-label="拍玻璃喝水提醒">
+              <button type="button" class="${dp.hydrateReminderMinutes === 0 ? 'active' : ''}" data-hydrate-min="0">关</button>
+              <button type="button" class="${dp.hydrateReminderMinutes === 45 ? 'active' : ''}" data-hydrate-min="45">45分</button>
+              <button type="button" class="${dp.hydrateReminderMinutes === 60 ? 'active' : ''}" data-hydrate-min="60">60分</button>
+            </div>
+          </div>
+
+          <div class="cp-ctrl-row">
+            <span>节假日自动限定头饰</span>
+            <button type="button" class="cp-switch ${dp.holidayHeadwearEnabled ? 'on' : ''}" id="sw-holiday-headwear" aria-pressed="${dp.holidayHeadwearEnabled}"></button>
+          </div>
+
+          <div class="cp-ctrl-row">
+            <span>鼠标经过自动柔化透明</span>
+            <button type="button" class="cp-switch ${dp.softHoverFadeEnabled ? 'on' : ''}" id="sw-soft-hover-fade" aria-pressed="${dp.softHoverFadeEnabled}"></button>
+          </div>
+
+          <div class="cp-desk-prefs-tip">小贴士：把小猫拖到屏幕左右边缘松手，它会自动扒边偷看。</div>
+        </div>
+      </details>`;
+      })()}
     </div>
 
     ${(() => {
@@ -3707,6 +4031,65 @@ function renderSettingsView(): void {
     showToast(nextQuiet ? '已开启安静养猫，桌面只留小猫陪打字' : '已恢复轻柔陪伴模式');
   });
 
+  const deskPrefsDetailsEl = document.getElementById('details-desk-prefs') as HTMLDetailsElement | null;
+  deskPrefsDetailsEl?.addEventListener('toggle', () => {
+    deskPrefsDetailsOpen = Boolean(deskPrefsDetailsEl.open);
+  });
+
+  document.getElementById('sw-emotion-dramas')?.addEventListener('click', () => {
+    const nextEnabled = !getEmotionDramasEnabled();
+    setEmotionDramasEnabled(nextEnabled);
+    saveDeskPrefs({ emotionDramasEnabled: nextEnabled });
+    void emit('momoyu-emotion-drama-config', { enabled: nextEnabled }).catch(() => {});
+    renderSettingsView();
+    showToast(nextEnabled ? '已开启活猫陪伴小剧场' : '已关闭活猫陪伴小剧场自然触发');
+  });
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-emotion-demo]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const raw = btn.dataset.emotionDemo || '';
+      let dramaId: EmotionDramaId = 'screen_boop';
+      let tip = '已让桌面小猫试演：贴屏大头杀求摸头';
+      if (raw === 'work_cycle') {
+        const nextIsNight = btn.dataset.nextWork === 'night';
+        btn.dataset.nextWork = nextIsNight ? 'offwork' : 'night';
+        dramaId = nextIsNight ? 'night_lamp' : 'offwork_banner';
+        tip = nextIsNight
+          ? '已让桌面小猫试演：深夜叼毯亮暖灯（再点切下班横幅）'
+          : '已让桌面小猫试演：下班拉横幅催走（再点切深夜暖灯）';
+      } else if (raw === 'fish_sneak') {
+        dramaId = 'fish_sneak';
+        tip = '已让桌面小猫试演：偷吃小鱼干（动鼠标或敲键 0.1 秒抓包）';
+      }
+      void emit('momoyu-emotion-drama-preview', { dramaId }).catch(() => {});
+      showToast(tip);
+    });
+  });
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-hydrate-min]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const raw = Number(btn.dataset.hydrateMin || 0);
+      const mins: HydrateReminderMinutes = raw === 45 ? 45 : raw === 60 ? 60 : 0;
+      saveDeskPrefs({ hydrateReminderMinutes: mins });
+      renderSettingsView();
+      showToast(mins === 0 ? '已关闭拍玻璃喝水提醒' : `已开启每 ${mins} 分钟无打扰拍玻璃喝水提醒`);
+    });
+  });
+
+  document.getElementById('sw-holiday-headwear')?.addEventListener('click', () => {
+    const next = !loadDeskPrefs().holidayHeadwearEnabled;
+    saveDeskPrefs({ holidayHeadwearEnabled: next });
+    renderSettingsView();
+    showToast(next ? '已开启节假日自动限定头饰' : '已关闭节假日自动限定头饰');
+  });
+
+  document.getElementById('sw-soft-hover-fade')?.addEventListener('click', () => {
+    const next = !loadDeskPrefs().softHoverFadeEnabled;
+    saveDeskPrefs({ softHoverFadeEnabled: next });
+    renderSettingsView();
+    showToast(next ? '已开启鼠标经过自动柔化透明' : '已关闭鼠标经过自动柔化透明');
+  });
+
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-fx-gag]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const nextGag = (btn.dataset.fxGag as HandoverGagPref) || 'random';
@@ -3866,6 +4249,7 @@ const TOOLBOX_FUZZY_ALIASES: Record<string, string> = {
   'desk-calendar': '暖纸桌历 月历 日历 节假日 小长假 放假 小记 rili zhuoli',
   'desk-weather': '窗边小天气 天气 温度 下雨 带伞 穿搭 预报 tianqi',
   'focus-timer': '番茄喝水钟 番茄钟 专注 喝水 久坐 计时器 fanqie heshui',
+  'desk-music-stage': '摸鱼演奏台 演奏 钢琴 卡农 致爱丽丝 梦中的婚礼 青花瓷 DJ 打碟 蹦迪 音乐 yanzou gangqin yinyue',
 };
 
 function matchesToolboxQuery(item: ReturnType<typeof buildMergedToolboxCatalog>[number], rawQ: string): boolean {
@@ -5317,14 +5701,59 @@ async function boot(): Promise<void> {
   });
   void loadOpsMoodPack();
 
-  // Support optional QA query parameters (?tab=square|settings|cats&theme=seaside|dark|light)
+  // Support optional QA query parameters (?tab=square|settings|cats&theme=seaside|dark|light&mockTauri=1)
   try {
     const qp = new URLSearchParams(window.location.search);
+    const isMockTauri = qp.get('mockTauri') === '1' && !('__TAURI_INTERNALS__' in window);
+    if (isMockTauri) {
+      home = {
+        profile: {
+          id: 'mock-self-naigai',
+          name: '奶盖',
+          breed: 'ragdoll',
+          mood: '专心敲字中',
+          dnd: false,
+        },
+        contacts: [
+          {
+            id: MOCK_PREVIEW_PEER_ID,
+            name: '花卷',
+            breed: 'calico',
+            mood: '在线摸鱼 · 等你来叠叠乐',
+            friend: true,
+            todayInteractions: 18,
+          },
+        ],
+        requests: [],
+        blocked: [],
+        invites: [],
+      };
+      homeHydrated = true;
+      roomMessages = [
+        {
+          id: 'mock_m1',
+          mine: false,
+          kind: 'whisper',
+          body: '今天敲键盘敲得好顺手，要不要一起叠叠乐拍张拍立得？',
+          createdAt: '',
+        },
+      ];
+      if (!selectedPeerId) {
+        selectedPeerId = MOCK_PREVIEW_PEER_ID;
+      }
+    }
     const qTheme = qp.get('theme') as AppleThemePreference | null;
     if (qTheme) saveAndBroadcastAppleTheme(qTheme);
     const qTab = qp.get('tab');
     if (qTab) {
-      activeView = resolveSafeCompanionView(qTab, qp.get('plugin'));
+      if (qTab === 'room' && isMockTauri) {
+        selectedPeerId = MOCK_PREVIEW_PEER_ID;
+        activeView = 'room';
+      } else {
+        activeView = resolveSafeCompanionView(qTab, qp.get('plugin'));
+      }
+      renderView();
+    } else if (isMockTauri) {
       renderView();
     }
   } catch {}
