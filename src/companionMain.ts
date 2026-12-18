@@ -635,6 +635,9 @@ const btnDnd = document.getElementById('btn-header-dnd') as HTMLButtonElement;
 const btnSettings = document.getElementById('btn-header-settings') as HTMLButtonElement;
 const btnClose = document.getElementById('btn-header-close') as HTMLButtonElement;
 let companionPinned = false;
+function resolveEffectiveCompanionPinned(requested: boolean): boolean {
+  return FEATURE_FLAGS.headerPinButton ? Boolean(requested) : false;
+}
 const HEADER_PIN_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`;
 const btnUpdate = document.getElementById('btn-check-update') as HTMLButtonElement;
 const btnQuit = document.getElementById('btn-quit-app') as HTMLButtonElement;
@@ -3163,6 +3166,8 @@ function renderCatsGallery(): void {
   document.getElementById('btn-open-cat-studio')?.addEventListener('click', async () => {
     trackEvent('studio_open', { source: 'my_cat_tab' });
     try {
+      companionPinned = false;
+      applySubwindowAlwaysOnTop(false);
       await invoke('set_companion_pinned', { pinned: false }).catch(() => {});
       await invoke('open_cat_studio_window');
     } catch (err) {
@@ -4821,6 +4826,10 @@ window.setInterval(() => {
 // Boot Sequence (SWR 0ms first paint + parallel IPC + non-blocking plugin hydration)
 async function boot(): Promise<void> {
   initAppleTheme();
+  if (!FEATURE_FLAGS.headerPinButton) {
+    companionPinned = false;
+    void invoke('set_companion_pinned', { pinned: false }).catch(() => {});
+  }
   scheduleSubwindowAlwaysOnTop(() => companionPinned);
   // Wire 8 edge/corner window resize handles:
   // - macOS: Rust polls NSEvent::mouseLocation() + pressedMouseButtons() at ~80Hz (works even outside window bounds)
@@ -5030,12 +5039,15 @@ async function boot(): Promise<void> {
   void socialBootPromise;
 
   window.addEventListener('focus', () => {
+    if (!companionPinned) {
+      applySubwindowAlwaysOnTop(false);
+    }
     void invoke<string | null>('social_check_clipboard_invite').catch(() => null);
   });
 
   window.addEventListener('blur', () => {
     if (!companionPinned) {
-      applySubwindowAlwaysOnTop(false);
+      scheduleSubwindowAlwaysOnTop(() => companionPinned);
     }
   });
 
@@ -5048,6 +5060,10 @@ async function boot(): Promise<void> {
   // When the kept-alive companion panel is reopened, silently refresh friends via SWR (<15ms).
   try {
     await listen('kuro-menu-opened', () => {
+      if (!FEATURE_FLAGS.headerPinButton) {
+        companionPinned = false;
+        void invoke('set_companion_pinned', { pinned: false }).catch(() => {});
+      }
       scheduleSubwindowAlwaysOnTop(() => companionPinned);
       void refreshHome(false);
     });
@@ -5174,7 +5190,11 @@ async function boot(): Promise<void> {
 
   try {
     await listen<boolean>('momoyu-companion-pin-state', (ev) => {
-      companionPinned = Boolean(ev.payload);
+      const nextPinned = resolveEffectiveCompanionPinned(Boolean(ev.payload));
+      companionPinned = nextPinned;
+      if (Boolean(ev.payload) && !nextPinned) {
+        void invoke('set_companion_pinned', { pinned: false }).catch(() => {});
+      }
       renderChrome();
       scheduleSubwindowAlwaysOnTop(() => companionPinned);
     });
@@ -5183,7 +5203,11 @@ async function boot(): Promise<void> {
   try {
     await listen<{ tab?: string; peerId?: string | null; pinned?: boolean }>('momoyu-companion-navigate', (ev) => {
       if (typeof ev.payload?.pinned === 'boolean') {
-        companionPinned = ev.payload.pinned;
+        const nextPinned = resolveEffectiveCompanionPinned(ev.payload.pinned);
+        companionPinned = nextPinned;
+        if (ev.payload.pinned && !nextPinned) {
+          void invoke('set_companion_pinned', { pinned: false }).catch(() => {});
+        }
       }
       scheduleSubwindowAlwaysOnTop(() => companionPinned);
       try {

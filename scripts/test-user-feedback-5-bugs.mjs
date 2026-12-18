@@ -108,9 +108,12 @@ test('Bug 4: room extra action chips do not hardcode misleading active red borde
   assert.match(src, /class="cp-chip"[^>]*data-room-act="offer"/);
 });
 
-test('Bug 5: petFriendStage never forces pinned:true and opening cat studio unpins companion panel', () => {
+test('Bug 5: petFriendStage never forces pinned:true and companion panel resists legacy Windows topmost lock', () => {
   const stageSrc = fs.readFileSync(petFriendStagePath, 'utf8');
   assert.doesNotMatch(stageSrc, /pinned:\s*true/);
   const compSrc = fs.readFileSync(companionMainPath, 'utf8');
   assert.match(compSrc, /set_companion_pinned',\s*\{\s*pinned:\s*false\s*\}/);
+  assert.match(compSrc, /function resolveEffectiveCompanionPinned\(/);
+  assert.match(compSrc, /addEventListener\('blur'[\s\S]{0,160}scheduleSubwindowAlwaysOnTop/);
+  assert.match(compSrc, /btn-open-cat-studio[\s\S]{0,260}applySubwindowAlwaysOnTop\(false\)/);
 });
