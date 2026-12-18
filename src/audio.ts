@@ -140,6 +140,14 @@ class CatAudio {
     return this.masterVolume;
   }
 
+  public getMasterVolume(): number {
+    return this.masterVolume;
+  }
+
+  public isMuted(): boolean {
+    return this.isEffectivelyMuted();
+  }
+
   public setMasterVolume(volume: number): void {
     const normalized =
       typeof volume === 'number' && Number.isFinite(volume)
@@ -2095,6 +2103,321 @@ class CatAudio {
       const t0 = ctx.currentTime + 0.015;
       this.scheduleHandoverCall(ctx, oldSpecies, t0, 0.94, 0.088, -0.24);
       this.scheduleHandoverCall(ctx, newSpecies, t0 + 0.11, 1.07, 0.092, 0.24);
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  /**
+   * 纯物理 Foley 干声：90ms 鼻腔闷哼气流（Stage 1/2 不耐烦/鼓包子脸），0 旋律/0 和弦。
+   */
+  public playHmphPuff(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + 0.005;
+      const dur = 0.09;
+      const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const u = i / len;
+        const env = Math.sin(Math.PI * Math.min(1, u * 1.1)) * Math.exp(-u * 2.2);
+        data[i] = (Math.random() * 2 - 1) * env;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(950, t0);
+      bp.frequency.exponentialRampToValueAtTime(520, t0 + dur);
+      bp.Q.value = 1.8;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.11, t0 + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.getMasterOutput(ctx));
+      src.onended = () => {
+        try {
+          src.disconnect();
+          bp.disconnect();
+          g.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+      src.start(t0);
+      src.stop(t0 + dur + 0.01);
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  /**
+   * 纯物理 Foley 干声：340ms 蒸汽噗嗤（Stage 3 红温冒蒸汽），0 旋律/0 和弦。
+   */
+  public playSteamHiss(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + 0.005;
+      const dur = 0.34;
+      const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const tSec = i / ctx.sampleRate;
+        const u = i / len;
+        const valveFlutter = 0.84 + 0.16 * Math.sin(2 * Math.PI * 18 * tSec);
+        const env = Math.min(1, u * 9) * Math.exp(-u * 2.1);
+        data[i] = (Math.random() * 2 - 1) * env * valveFlutter;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(900, t0);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(3200, t0);
+      bp.frequency.exponentialRampToValueAtTime(1450, t0 + dur);
+      bp.Q.value = 2.2;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.095, t0 + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(hp);
+      hp.connect(bp);
+      bp.connect(g);
+      g.connect(this.getMasterOutput(ctx));
+      src.onended = () => {
+        try {
+          src.disconnect();
+          hp.disconnect();
+          bp.disconnect();
+          g.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+      src.start(t0);
+      src.stop(t0 + dur + 0.015);
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  /**
+   * 纯物理 Foley 干声：220ms 炸毛哈气（双共振峰气声 + 低频喉音），0 旋律/0 和弦。
+   */
+  public playCatHiss(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + 0.004;
+      const dur = 0.22;
+      const out = this.getMasterOutput(ctx);
+      const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const u = i / len;
+        const env = Math.min(1, u * 14) * Math.exp(-u * 2.6);
+        data[i] = (Math.random() * 2 - 1) * env;
+      }
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const bp1 = ctx.createBiquadFilter();
+      bp1.type = 'bandpass';
+      bp1.frequency.setValueAtTime(1800, t0);
+      bp1.Q.value = 3.5;
+      const g1 = ctx.createGain();
+      g1.gain.setValueAtTime(0.085, t0);
+      g1.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      const bp2 = ctx.createBiquadFilter();
+      bp2.type = 'bandpass';
+      bp2.frequency.setValueAtTime(4200, t0);
+      bp2.Q.value = 2.5;
+      const g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0.065, t0);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      src.connect(bp1);
+      bp1.connect(g1);
+      g1.connect(out);
+      src.connect(bp2);
+      bp2.connect(g2);
+      g2.connect(out);
+      src.onended = () => {
+        try {
+          src.disconnect();
+          bp1.disconnect();
+          g1.disconnect();
+          bp2.disconnect();
+          g2.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+      src.start(t0);
+      src.stop(t0 + dur + 0.015);
+
+      const throat = ctx.createOscillator();
+      const throatLp = ctx.createBiquadFilter();
+      const throatG = ctx.createGain();
+      throat.type = 'sawtooth';
+      throat.frequency.setValueAtTime(130, t0);
+      throat.frequency.exponentialRampToValueAtTime(95, t0 + dur * 0.85);
+      throatLp.type = 'lowpass';
+      throatLp.frequency.setValueAtTime(360, t0);
+      throatG.gain.setValueAtTime(0.0001, t0);
+      throatG.gain.linearRampToValueAtTime(0.028, t0 + 0.02);
+      throatG.gain.exponentialRampToValueAtTime(0.0001, t0 + dur * 0.9);
+      throat.connect(throatLp);
+      throatLp.connect(throatG);
+      throatG.connect(out);
+      throat.onended = () => {
+        try {
+          throat.disconnect();
+          throatLp.disconnect();
+          throatG.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+      throat.start(t0);
+      throat.stop(t0 + dur);
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  /**
+   * 纯物理 Foley 干声：4 键尾巴抽键帽（25ms 高频抽风声 + 70ms 塑料敲击闷响），0 旋律/0 和弦。
+   */
+  public playTailWhipSlap(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + 0.004;
+      const out = this.getMasterOutput(ctx);
+
+      const whooshDur = 0.028;
+      const len = Math.max(1, Math.floor(ctx.sampleRate * whooshDur));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const u = i / len;
+        data[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * u);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2800, t0);
+      bp.Q.value = 1.6;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, t0);
+      ng.gain.linearRampToValueAtTime(0.085, t0 + 0.007);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t0 + whooshDur);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(out);
+      src.onended = () => {
+        try {
+          src.disconnect();
+          bp.disconnect();
+          ng.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+      src.start(t0);
+      src.stop(t0 + whooshDur + 0.01);
+
+      const impactT = t0 + 0.014;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(150, impactT);
+      osc.frequency.exponentialRampToValueAtTime(65, impactT + 0.07);
+      g.gain.setValueAtTime(0.0001, impactT);
+      g.gain.linearRampToValueAtTime(0.11, impactT + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, impactT + 0.072);
+      osc.connect(g);
+      g.connect(out);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          g.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+      osc.start(impactT);
+      osc.stop(impactT + 0.085);
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  /**
+   * 纯物理 Foley 干声：傲娇原谅短呼噜/喉音（26Hz AM 颤音，无任何乐音和弦）。
+   */
+  public playTsunderePurrChirp(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + 0.006;
+      const dur = 0.24;
+      const out = this.getMasterOutput(ctx);
+      const carrier = ctx.createOscillator();
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      const lp = ctx.createBiquadFilter();
+      const master = ctx.createGain();
+
+      carrier.type = 'triangle';
+      carrier.frequency.setValueAtTime(460, t0);
+      carrier.frequency.exponentialRampToValueAtTime(640, t0 + 0.11);
+      carrier.frequency.exponentialRampToValueAtTime(520, t0 + dur);
+
+      lfo.type = 'sine';
+      lfo.frequency.setValueAtTime(26, t0);
+      lfoGain.gain.setValueAtTime(0.028, t0);
+
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1600, t0);
+
+      master.gain.setValueAtTime(0.0001, t0);
+      master.gain.linearRampToValueAtTime(0.068, t0 + 0.025);
+      master.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      lfo.connect(lfoGain);
+      lfoGain.connect(master.gain);
+      carrier.connect(lp);
+      lp.connect(master);
+      master.connect(out);
+
+      carrier.onended = () => {
+        try {
+          carrier.disconnect();
+          lfo.disconnect();
+          lfoGain.disconnect();
+          lp.disconnect();
+          master.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+      carrier.start(t0);
+      lfo.start(t0);
+      carrier.stop(t0 + dur + 0.02);
+      lfo.stop(t0 + dur + 0.02);
     } catch {
       // Never throw on blocked autoplay or missing audio hardware
     }

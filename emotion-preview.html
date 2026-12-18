@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>摸摸鱼 0.6.5-hot.11 · 活猫陪伴小剧场真引擎预览</title>
+  <meta name="description" content="摸摸鱼真实 KuroCatEngine 2D 活猫陪伴小剧场动态预览：贴屏大头杀求摸头、下班拉横幅与深夜暖灯陪护、偷吃小鱼干零点一秒抓包装写周报。" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div class="brand-text">
+          <h1>摸摸鱼 · 活猫陪伴小剧场</h1>
+          <p class="brand-sub">真实 2D 活猫引擎 · 三猫换装实时演</p>
+        </div>
+      </div>
+      <button id="btnSound" class="sound-pill" type="button" aria-pressed="false">
+        <svg class="ico" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+          <path d="M3 8v4h3.2l4.3 3.5V4.5L6.2 8H3z" fill="currentColor" />
+          <path id="soundWave1" d="M13.2 7.2a4.2 4.2 0 0 1 0 5.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="opacity:0.2" />
+          <path id="soundWave2" d="M15.4 5a7.2 7.2 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="opacity:0.2" />
+        </svg>
+        <span id="soundLabel">拟声关</span>
+      </button>
+    </header>
+
+    <nav class="scene-tabs" role="tablist" aria-label="活猫陪伴小剧场方案切换">
+      <button class="scene-tab is-active" role="tab" aria-selected="true" data-scene="1" type="button">
+        <span class="tab-num">①</span>
+        <span class="tab-title">贴屏求摸头</span>
+      </button>
+      <button class="scene-tab" role="tab" aria-selected="false" data-scene="2" type="button">
+        <span class="tab-num">②</span>
+        <span class="tab-title">下班&amp;深夜</span>
+      </button>
+      <button class="scene-tab" role="tab" aria-selected="false" data-scene="3" type="button">
+        <span class="tab-num">③</span>
+        <span class="tab-title">偷吃抓包</span>
+      </button>
+    </nav>
+
+    <section class="quick-bar" aria-label="一键换猫与戴配饰">
+      <div class="quick-row">
+        <span class="quick-label">小猫</span>
+        <div class="chip-group" id="catSelector">
+          <button class="chip is-active" data-cat="black" type="button">
+            <span class="swatch swatch-heimi" aria-hidden="true"></span>黑米
+          </button>
+          <button class="chip" data-cat="ragdoll" type="button">
+            <span class="swatch swatch-naigai" aria-hidden="true"></span>奶盖
+          </button>
+          <button class="chip" data-cat="calico" type="button">
+            <span class="swatch swatch-huajuan" aria-hidden="true"></span>花卷
+          </button>
+        </div>
+      </div>
+      <div class="quick-row">
+        <span class="quick-label">配饰</span>
+        <div class="chip-group" id="accSelector">
+          <button class="chip is-active" data-acc="none" type="button">无</button>
+          <button class="chip" data-acc="bucket" type="button">渔夫帽</button>
+          <button class="chip" data-acc="sunglasses" type="button">酷墨镜</button>
+          <button class="chip" data-acc="bow" type="button">蝴蝶结</button>
+        </div>
+      </div>
+    </section>
+
+    <main class="workspace">
+      <section class="stage-column">
+        <div class="stage-card" id="stageCard">
+          <div class="stage-hud">
+            <span class="stage-badge" id="stageBadge">幕 1 · 警觉停爪逼近</span>
+            <span class="stage-hint" id="stageHint">点小猫可直接互动</span>
+          </div>
+
+          <div class="canvas-wrap" id="canvasWrap">
+            <canvas id="catCanvas" aria-label="摸摸鱼真实活猫引擎舞台"></canvas>
+            <div class="countdown-pill is-hidden" id="countdownPill" aria-live="polite"></div>
+          </div>
+
+          <div class="stage-actions" id="stageActions">
+            <button id="btnPrimary" class="btn-primary" type="button">触发贴屏大头杀</button>
+            <button id="btnSecondary" class="btn-secondary" type="button">点鼻头摸摸它</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="control-column">
+        <details class="panel-card insight-card" id="insightDetails" aria-label="真引擎集成说明">
+          <summary class="insight-summary">
+            <div class="insight-head">
+              <h2 id="insightTitle">方案 1 · 贴屏大头杀求摸头</h2>
+              <span class="cost-tag" id="costTag">真实 KuroCatEngine · 0.6.5-hot.11</span>
+            </div>
+            <span class="insight-toggle-hint" aria-hidden="true">详情 ▾</span>
+          </summary>
+          <div class="insight-body">
+            <p class="insight-why" id="insightWhy1">
+              <strong>桌面触发条件：</strong>连续活跃敲键累计 ≥ 25 分钟且期间未摸猫自动触发；12 秒无互动委屈轻哼自动退回，绝不永久挡屏。
+            </p>
+            <p class="insight-why" id="insightWhy2">
+              <strong>活猫本体演绎：</strong>完整继承全部品种毛色与衣橱配饰，酷墨镜大头杀/捂脸自动上推架额头，拍玻璃水波纹圆心精准对齐肉垫中心。
+            </p>
+          </div>
+        </details>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="/src/emotionPreviewMain.ts"></script>
+</body>
+</html>
