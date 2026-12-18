@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23e46835'/%3E%3C/svg%3E" />
-    <title>摸摸鱼 Stage 2 · 真引擎透明动效验收台</title>
+    <title>摸摸鱼 Comedy v3 · 换猫爆笑喜剧 &amp; 2D 串门验收台</title>
   </head>
   <body>
     <div class="fxp-shell">
@@ -13,10 +13,10 @@
           <span class="fxp-brand-dot" aria-hidden="true"></span>
           <div>
             <div class="fxp-brand-title-row">
-              <h1>摸摸鱼 Stage 2 真引擎动效验收台</h1>
-              <span class="fxp-version-badge" id="fxp-foley-version-badge">音效：纯 Foley v2（14条 0音乐 · 防缓存）</span>
+              <h1>摸摸鱼 Comedy v3 换猫喜剧验收台</h1>
+              <span class="fxp-version-badge" id="fxp-comedy-version-badge">Comedy v3 · 3套爆笑大招 · 纯Foley · v3防缓存</span>
             </div>
-            <p>真实 KuroCatEngine · FxAtlasPlayer 双分层 · 纯物理拟音（14 条 Foley） · 0 外链离线运行</p>
+            <p>真实 KuroCatEngine · 100% 2D 爆笑物理喜剧 · 任意猫换班 · 纯干声物理拟音 · 0 外链离线运行</p>
           </div>
         </div>
         <div class="fxp-bg-switch" role="group" aria-label="舞台背景">
@@ -26,11 +26,31 @@
         </div>
       </header>
 
+      <!-- Pinned top comedy gag quick-launch bar for instant one-tap testing -->
+      <section class="fxp-gag-hero-bar" aria-label="换猫爆笑大招直达">
+        <button type="button" class="fxp-gag-hero-btn is-dustball" id="fxp-btn-gag-dustball" data-gag-trigger="dustball">
+          <span class="fxp-gag-title">💥 打架踢飞</span>
+          <small>漫画打架球 · 踹飞变星星</small>
+        </button>
+        <button type="button" class="fxp-gag-hero-btn is-box" id="fxp-btn-gag-box" data-gag-trigger="box_shove">
+          <span class="fxp-gag-title">📦 纸箱打包</span>
+          <small>高拱背对峙 · 退货踢出屏</small>
+        </button>
+        <button type="button" class="fxp-gag-hero-btn is-pancake" id="fxp-btn-gag-pancake" data-gag-trigger="pancake_drop">
+          <span class="fxp-gag-title">🪨 泰山压顶</span>
+          <small>从天砸落 · 压成扁猫饼溜走</small>
+        </button>
+        <button type="button" class="fxp-gag-hero-btn is-random" id="fxp-btn-gag-random" data-gag-trigger="random">
+          <span class="fxp-gag-title">🎲 随机爆笑</span>
+          <small>三招连抽 · 任意猫全兼容</small>
+        </button>
+      </section>
+
       <main class="fxp-grid">
         <section class="fxp-stage-panel">
           <div class="fxp-stage-card is-bg-warm" id="fxp-stage-card">
             <div class="fxp-stage-hud">
-              <span class="fxp-badge" id="fxp-status-badge">黑米在岗 · 待命</span>
+              <span class="fxp-badge" id="fxp-status-badge">花卷在岗 · 待命</span>
               <span class="fxp-meta-pill" id="fxp-pack-meta">Catalog 加载中…</span>
             </div>
             <div class="fxp-canvas-wrap" id="fxp-canvas-wrap">
@@ -38,12 +58,12 @@
               <canvas id="fxp-guest-canvas" class="hidden" width="840" height="880"></canvas>
             </div>
             <div class="fxp-stage-tip">
-              <span>提示：串门冰美式 / 捣蛋时，直接点击客猫即可触发「一爪拍飞成流星」反击！</span>
+              <span>提示：点击上方 4 枚主按钮连点换猫试笑；串门冰美式 / 捣蛋时直点客猫可「一爪拍飞成流星」！</span>
               <span id="fxp-layer-pill" class="fxp-layer-pill">分层：空闲</span>
             </div>
           </div>
 
-          <!-- Companion Settings -> Interaction style switch live preview (340px width check) -->
+          <!-- Companion Settings -> Interaction handover gag switch live preview (340px width check) -->
           <div class="fxp-companion-mock">
             <div class="fxp-mock-head">
               <strong>伴侣面板「设置 → 互动」控件 1:1 实况</strong>
@@ -51,11 +71,12 @@
             </div>
             <div class="fxp-mock-card">
               <div class="fxp-ctrl-row">
-                <span>动效风格</span>
-                <div class="fxp-mini-seg" id="fxp-style-seg" role="radiogroup" aria-label="动效风格">
-                  <button type="button" class="active" data-fx-style="flat" role="radio" aria-checked="true">剧场 2D</button>
-                  <button type="button" data-fx-style="felt" role="radio" aria-checked="false">破次元毛毡</button>
-                  <button type="button" data-fx-style="random" role="radio" aria-checked="false">随机惊喜</button>
+                <span>换猫大招</span>
+                <div class="fxp-mini-seg" id="fxp-gag-seg" role="radiogroup" aria-label="换猫大招">
+                  <button type="button" class="active" data-fx-gag="random" role="radio" aria-checked="true">随机爆笑</button>
+                  <button type="button" data-fx-gag="dustball" role="radio" aria-checked="false">打架踢飞</button>
+                  <button type="button" data-fx-gag="box_shove" role="radio" aria-checked="false">纸箱打包</button>
+                  <button type="button" data-fx-gag="pancake_drop" role="radio" aria-checked="false">泰山压顶</button>
                 </div>
               </div>
             </div>
@@ -65,9 +86,9 @@
         <section class="fxp-controls-panel">
           <div class="fxp-card">
             <div class="fxp-card-head">
-              <h2>1. 换猫大招（透明 Atlas + 配饰骨点）</h2>
+              <h2>1. 换猫阵容（任意猫 → 任意猫）</h2>
               <div class="fxp-toggles">
-                <button type="button" class="fxp-toggle-btn" id="fxp-toggle-acc" aria-pressed="true">配饰：开</button>
+                <button type="button" class="fxp-toggle-btn is-on" id="fxp-toggle-acc" aria-pressed="true">配饰：开</button>
                 <button type="button" class="fxp-toggle-btn is-on" id="fxp-toggle-sfx" aria-pressed="true">拟音：开</button>
               </div>
             </div>
@@ -84,21 +105,21 @@
             </div>
 
             <div class="fxp-action-row">
-              <button type="button" class="fxp-primary-btn" id="fxp-btn-handover">触发换猫大招</button>
+              <button type="button" class="fxp-primary-btn" id="fxp-btn-handover">按当前设置换猫</button>
               <button type="button" class="fxp-secondary-btn" id="fxp-btn-reset">重置待命</button>
             </div>
           </div>
 
           <div class="fxp-card">
             <div class="fxp-card-head">
-              <h2>2. 串门全核心招式 &amp; 直点反击</h2>
+              <h2>2. 2D 串门全招式 &amp; 直点反击</h2>
               <div class="fxp-guest-picker">
                 <label class="fxp-label" for="fxp-guest-breed">来访客猫</label>
                 <select id="fxp-guest-breed">
                   <option value="calico">花卷（三花）</option>
                   <option value="black">黑米（小黑）</option>
                   <option value="ragdoll">奶盖（布偶）</option>
-                  <option value="orange-tabby">大橘（Tier 2 素白着色）</option>
+                  <option value="orange-tabby">大橘（素白实时着色）</option>
                 </select>
               </div>
             </div>

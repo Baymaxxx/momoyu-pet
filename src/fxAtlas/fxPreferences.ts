@@ -1,34 +1,46 @@
-import type { FxResolvedStyle, FxStylePref } from './types';
-export type { FxResolvedStyle, FxStylePref };
+import type { HandoverGagId, HandoverGagPref } from './types';
+export type { HandoverGagId, HandoverGagPref };
 
-export const FX_STYLE_STORAGE_KEY = 'momoyu_fx_style_pref_v1';
-export const FX_STYLE_CHANGED_EVENT = 'momoyu-fx-style-changed';
+export const FX_HANDOVER_GAG_STORAGE_KEY = 'momoyu_fx_handover_gag_pref_v3';
+export const FX_HANDOVER_GAG_CHANGED_EVENT = 'momoyu-fx-handover-gag-changed';
 
-export interface FxStyleOptionMeta {
-  id: FxStylePref;
+export const HANDOVER_GAG_IDS: readonly HandoverGagId[] = [
+  'dustball',
+  'box_shove',
+  'pancake_drop',
+] as const;
+
+export interface HandoverGagOptionMeta {
+  id: HandoverGagPref;
   label: string;
   shortLabel: string;
   hint: string;
 }
 
-export const FX_STYLE_OPTIONS: readonly FxStyleOptionMeta[] = [
-  {
-    id: 'flat',
-    label: '剧场 2D',
-    shortLabel: '剧场 2D',
-    hint: '番剧绘本手绘大招，无缝融入桌面',
-  },
-  {
-    id: 'felt',
-    label: '破次元毛毡',
-    shortLabel: '破次元毛毡',
-    hint: '手作羊毛毡定格动画质感，反差感拉满',
-  },
+export const FX_HANDOVER_GAG_OPTIONS: readonly HandoverGagOptionMeta[] = [
   {
     id: 'random',
-    label: '随机惊喜',
-    shortLabel: '随机惊喜',
-    hint: '每次换猫与串门大招随机切换 2D 或毛毡',
+    label: '随机爆笑',
+    shortLabel: '随机爆笑',
+    hint: '每次换猫随机触发三套高能 2D 喜剧大招',
+  },
+  {
+    id: 'dustball',
+    label: '打架踢飞',
+    shortLabel: '打架踢飞',
+    hint: '漫画尘土打架球狂转，一脚踹飞成远方小星星',
+  },
+  {
+    id: 'box_shove',
+    label: '纸箱打包',
+    shortLabel: '纸箱打包',
+    hint: '高拱背老吴对峙，退货纸箱扣住一脚踢滑出屏',
+  },
+  {
+    id: 'pancake_drop',
+    label: '泰山压顶',
+    shortLabel: '泰山压顶',
+    hint: '霸总从天而降砸落，旧猫压成扁猫饼委屈蠕动溜走',
   },
 ] as const;
 
@@ -49,30 +61,37 @@ function getDefaultStorage(): StorageLike | null {
   return null;
 }
 
-export function normalizeFxStylePreference(raw: unknown): FxStylePref {
-  if (raw === 'felt' || raw === 'random' || raw === 'flat') {
+export function normalizeHandoverGagPreference(raw: unknown): HandoverGagPref {
+  if (
+    raw === 'random' ||
+    raw === 'dustball' ||
+    raw === 'box_shove' ||
+    raw === 'pancake_drop'
+  ) {
     return raw;
   }
-  return 'flat';
+  return 'random';
 }
 
-export function getFxStylePreference(storage: StorageLike | null = getDefaultStorage()): FxStylePref {
-  if (!storage) return 'flat';
+export function getHandoverGagPreference(
+  storage: StorageLike | null = getDefaultStorage(),
+): HandoverGagPref {
+  if (!storage) return 'random';
   try {
-    return normalizeFxStylePreference(storage.getItem(FX_STYLE_STORAGE_KEY));
+    return normalizeHandoverGagPreference(storage.getItem(FX_HANDOVER_GAG_STORAGE_KEY));
   } catch {
-    return 'flat';
+    return 'random';
   }
 }
 
-export function setFxStylePreference(
-  pref: FxStylePref,
+export function setHandoverGagPreference(
+  pref: HandoverGagPref,
   storage: StorageLike | null = getDefaultStorage(),
-): FxStylePref {
-  const normalized = normalizeFxStylePreference(pref);
+): HandoverGagPref {
+  const normalized = normalizeHandoverGagPreference(pref);
   if (storage) {
     try {
-      storage.setItem(FX_STYLE_STORAGE_KEY, normalized);
+      storage.setItem(FX_HANDOVER_GAG_STORAGE_KEY, normalized);
     } catch {
       // ignore quota / private mode failures
     }
@@ -80,8 +99,8 @@ export function setFxStylePreference(
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     try {
       window.dispatchEvent(
-        new CustomEvent(FX_STYLE_CHANGED_EVENT, {
-          detail: { style: normalized },
+        new CustomEvent(FX_HANDOVER_GAG_CHANGED_EVENT, {
+          detail: { gag: normalized },
         }),
       );
     } catch {
@@ -91,36 +110,37 @@ export function setFxStylePreference(
   return normalized;
 }
 
-export function resolveEffectiveFxStyle(
-  pref?: FxStylePref,
+export function resolveEffectiveHandoverGag(
+  pref?: HandoverGagPref,
   rng: () => number = Math.random,
   storage: StorageLike | null = getDefaultStorage(),
-): FxResolvedStyle {
-  const chosen = pref ? normalizeFxStylePreference(pref) : getFxStylePreference(storage);
-  if (chosen === 'flat') return 'flat';
-  if (chosen === 'felt') return 'felt';
-  return rng() < 0.5 ? 'flat' : 'felt';
+): HandoverGagId {
+  const chosen = pref ? normalizeHandoverGagPreference(pref) : getHandoverGagPreference(storage);
+  if (chosen !== 'random') return chosen;
+  const r = Math.max(0, Math.min(0.999999, rng()));
+  const idx = Math.floor(r * HANDOVER_GAG_IDS.length);
+  return HANDOVER_GAG_IDS[idx] ?? 'dustball';
 }
 
-export function subscribeFxStylePreference(
-  listener: (pref: FxStylePref) => void,
+export function subscribeHandoverGagPreference(
+  listener: (pref: HandoverGagPref) => void,
 ): () => void {
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
     return () => {};
   }
   const onStorage = (ev: StorageEvent) => {
-    if (ev.key === FX_STYLE_STORAGE_KEY) {
-      listener(normalizeFxStylePreference(ev.newValue));
+    if (ev.key === FX_HANDOVER_GAG_STORAGE_KEY) {
+      listener(normalizeHandoverGagPreference(ev.newValue));
     }
   };
   const onCustom = (ev: Event) => {
-    const detail = (ev as CustomEvent<{ style?: FxStylePref }>).detail;
-    listener(normalizeFxStylePreference(detail?.style ?? getFxStylePreference()));
+    const detail = (ev as CustomEvent<{ gag?: HandoverGagPref }>).detail;
+    listener(normalizeHandoverGagPreference(detail?.gag ?? getHandoverGagPreference()));
   };
   window.addEventListener('storage', onStorage);
-  window.addEventListener(FX_STYLE_CHANGED_EVENT, onCustom);
+  window.addEventListener(FX_HANDOVER_GAG_CHANGED_EVENT, onCustom);
   return () => {
     window.removeEventListener('storage', onStorage);
-    window.removeEventListener(FX_STYLE_CHANGED_EVENT, onCustom);
+    window.removeEventListener(FX_HANDOVER_GAG_CHANGED_EVENT, onCustom);
   };
 }

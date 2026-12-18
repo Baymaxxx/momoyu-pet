@@ -151,13 +151,13 @@ import {
 } from './handover2d';
 import {
   FxAtlasPlayer,
+  HandoverComedyPlayer,
   getSharedFxAssetCache,
   normalizeActorId,
   renderFxAtlasAccessories2D,
-  resolveEffectiveFxStyle,
-  selectHandoverPack,
-  setFxStylePreference,
-  type FxStylePref,
+  resolveEffectiveHandoverGag,
+  setHandoverGagPreference,
+  type HandoverGagPref,
 } from './fxAtlas';
 import type { PlazaCharacter3DInput } from './plazaCharacter3d';
 import type { DesktopFishingController } from './fishingDesktop';
@@ -918,11 +918,18 @@ const fxAtlasPlayer = new FxAtlasPlayer({
     renderFxAtlasAccessories2D(req, performance.now() / 1000);
   },
 });
+const handoverComedyPlayer = new HandoverComedyPlayer({
+  cache: fxAtlasCache,
+});
 let handoverFxRequestSeq = 0;
+let handoverAccPopStartMs = -1;
+const HANDOVER_ACC_POP_MS = 320;
 
 function cancelActiveHandoverFx(): void {
   handoverFxRequestSeq += 1;
   fxAtlasPlayer.stop('handover');
+  handoverComedyPlayer.stop();
+  handoverAccPopStartMs = -1;
   engine?.setFxAtlasHandoverActive(false);
 }
 
@@ -952,51 +959,39 @@ function triggerCatHandoverDuel(
 
   const targetEngine = engine;
   const reqSeq = ++handoverFxRequestSeq;
-  const style = resolveEffectiveFxStyle();
-  const fromId = fromSkin.id || 'black';
-  const toId = toSkin.id || 'calico';
-
-  const startFallbackDuel = () => {
-    if (reqSeq !== handoverFxRequestSeq) return;
-    targetEngine.setFxAtlasHandoverActive(false);
-    if (playSound) catAudio.prewarmHandoverDuelYowl(true);
-    targetEngine.startHandoverDuel(duelOpts);
-  };
+  const gagId = resolveEffectiveHandoverGag();
 
   void (async () => {
     try {
-      const catalog = fxAtlasCache.getCatalog() ?? (await fxAtlasCache.loadCatalog(300));
-      if (reqSeq !== handoverFxRequestSeq) return;
-      const pack = selectHandoverPack(catalog, fromId, toId, style);
-      if (!pack) {
-        startFallbackDuel();
-        return;
-      }
-      const loaded = await fxAtlasCache.loadPackBitmap(pack, { timeoutMs: 300 });
-      if (reqSeq !== handoverFxRequestSeq) return;
-      if (!loaded.ok || !loaded.bitmap) {
-        startFallbackDuel();
-        return;
-      }
-
+      fxAtlasPlayer.stop('handover');
       targetEngine.cancelHandoverDuel();
-      targetEngine.setFxAtlasHandoverActive(true);
-      fxAtlasPlayer.play({
-        slotId: 'handover',
-        pack,
-        bitmap: loaded.bitmap,
-        tintSkin: pack.packId.includes('white-base') ? toSkin : null,
-        // P0-2 Plan A: Hide flat 2D accessories during handover duel; pop them in cleanly on landing
-        accessories: null,
+      const started = await handoverComedyPlayer.start({
+        gagId,
+        fromSkin,
+        toSkin,
         sfxMuted: !playSound,
-        sfxVolume: 0.62,
+        sfxVolume: 0.68,
+        timeoutMs: 1200,
+        onReady: () => {
+          if (reqSeq !== handoverFxRequestSeq) return;
+          targetEngine.setFxAtlasHandoverActive(true);
+        },
         onComplete: () => {
           if (reqSeq !== handoverFxRequestSeq) return;
           targetEngine.setFxAtlasHandoverActive(false);
+          handoverAccPopStartMs = performance.now();
         },
       });
+      if (reqSeq !== handoverFxRequestSeq) return;
+      if (!started) {
+        // Never fall back to legacy procedural quadruped cat; settle cleanly onto the new cat
+        targetEngine.setFxAtlasHandoverActive(false);
+        handoverAccPopStartMs = performance.now();
+      }
     } catch {
-      startFallbackDuel();
+      if (reqSeq !== handoverFxRequestSeq) return;
+      targetEngine.setFxAtlasHandoverActive(false);
+      handoverAccPopStartMs = performance.now();
     }
   })();
 
@@ -1786,11 +1781,40 @@ function attachEngine2DAfterRender(target: KuroCatEngine): void {
     ) {
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        renderWardrobe2DPass(ctx, target, {
-          inCatSpace: false,
-          skipArms: false,
-          skipOverlays: false,
-        });
+        if (handoverAccPopStartMs > 0) {
+          const t = Math.max(0, Math.min(1, (performance.now() - handoverAccPopStartMs) / HANDOVER_ACC_POP_MS));
+          if (t >= 1) {
+            handoverAccPopStartMs = -1;
+            renderWardrobe2DPass(ctx, target, {
+              inCatSpace: false,
+              skipArms: false,
+              skipOverlays: false,
+            });
+          } else {
+            const c1 = 1.70158;
+            const c3 = c1 + 1;
+            const popScale = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+            const cx = canvas.width * 0.47;
+            const cy = canvas.height * 0.28;
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, t * 1.4);
+            ctx.translate(cx, cy);
+            ctx.scale(popScale, popScale);
+            ctx.translate(-cx, -cy);
+            renderWardrobe2DPass(ctx, target, {
+              inCatSpace: false,
+              skipArms: false,
+              skipOverlays: false,
+            });
+            ctx.restore();
+          }
+        } else {
+          renderWardrobe2DPass(ctx, target, {
+            inCatSpace: false,
+            skipArms: false,
+            skipOverlays: false,
+          });
+        }
       }
     }
     win7AfterRenderHook?.();
@@ -3681,11 +3705,14 @@ function ensureEngine2D(): Promise<KuroCatEngine | null> {
       created.onInteractionSync = syncPetInteractionToLive;
       created.onTreatUpdate = (st) => handleTreatEngineUpdate('2d', st);
       created.onRenderFxBehindKeyboard = (ctx, logicalW, logicalH) => {
-        fxAtlasPlayer.step(performance.now());
+        const nowMs = performance.now();
+        fxAtlasPlayer.step(nowMs);
+        handoverComedyPlayer.step(nowMs);
         fxAtlasPlayer.renderLayer(ctx, 'behind-kb', logicalW, logicalH);
       };
       created.onRenderFxFrontKeyboard = (ctx, logicalW, logicalH) => {
         fxAtlasPlayer.renderLayer(ctx, 'front-kb', logicalW, logicalH);
+        handoverComedyPlayer.render(ctx, logicalW, logicalH);
       };
       attachEngine2DAfterRender(created);
       lastTreatFedCount2d = 0;
@@ -3716,11 +3743,9 @@ function confirmAfterEngineStart(): void {
     window.cancelAnimationFrame(frame);
     void confirmHotUpdateHealthy().then(reportHealthyBundle);
   }, 1500);
-  // L0 8-second idle prewarm for current hero cat handover + top 3 visit packs
+  // L0 8-second idle prewarm for top 2D visit packs
   const heroActor = normalizeActorId(settings.catBreed || 'black');
-  const handoverPref = heroActor === 'ragdoll' ? 'handover-flat-ragdoll-black' : 'handover-flat-black-calico';
   fxAtlasCache.scheduleIdlePrewarm([
-    handoverPref,
     `visit-mischief-${heroActor === 'white-base' ? 'white-base' : heroActor}`,
     `visit-offer-${heroActor === 'white-base' ? 'black' : heroActor}`,
     `visit-peek-${heroActor === 'white-base' ? 'black' : heroActor}`,
@@ -5610,9 +5635,9 @@ async function bootstrap(): Promise<void> {
         document.body.appendChild(panel);
       }
       initAppleTheme();
-      void listen<{ style?: FxStylePref }>('momoyu-fx-style-updated', (ev) => {
-    if (ev.payload?.style) {
-      setFxStylePreference(ev.payload.style);
+      void listen<{ gag?: HandoverGagPref }>('momoyu-fx-handover-gag-updated', (ev) => {
+    if (ev.payload?.gag) {
+      setHandoverGagPreference(ev.payload.gag);
     }
   });
 
@@ -6844,9 +6869,9 @@ async function bootstrap(): Promise<void> {
     engine?.setAgilityTuning(ev.payload);
   });
 
-  void listen<{ style?: FxStylePref }>('momoyu-fx-style-updated', (ev) => {
-    if (ev.payload?.style) {
-      setFxStylePreference(ev.payload.style);
+  void listen<{ gag?: HandoverGagPref }>('momoyu-fx-handover-gag-updated', (ev) => {
+    if (ev.payload?.gag) {
+      setHandoverGagPreference(ev.payload.gag);
     }
   });
 

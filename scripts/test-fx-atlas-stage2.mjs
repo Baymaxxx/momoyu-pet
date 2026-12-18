@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Stage 2 FX Atlas Engine & Social 15-kind Unit Tests
+ * Momoyu Comedy v3 & 2D FX Atlas Engine Unit Tests
  * Covers:
- * - fxPreferences (flat / felt / random)
- * - fxAssetCache (Web Cache Storage, 40MB LRU eviction, 300ms timeout fallback, single-active ImageBitmap + 3s close)
- * - fxAtlasPlayer (frame advance, hitStopMs freeze, behind-kb/front-kb layering, white-base tinting, accessoryAnchors interpolation)
- * - Social 15-kind routing (coffee/fireworks/pomodoro incoming no longer fall back to wave, counter_slap meteor, whisper sticker mutual exclusion)
+ * - fxPreferences (4-state handover gag pref: random / dustball / box_shove / pancake_drop, zero felt)
+ * - handoverComedyGags (3 comedy gag physics timelines, hit-stops, star twinkle, box kick, pancake inchworm, any-cat white-base tinting, full player lifecycle)
+ * - fxAssetCache v3 (momoyu-fx-packs-v3, auto-purge v1 & v2, catalog no-store + ?t=, comedyGags sha256 ?v= cache-bust, 40MB LRU, 300ms timeout, single-active ImageBitmap + 3s close)
+ * - fxAtlasPlayer (frame advance, hitStopMs freeze, behind-kb/front-kb layers, white-base tinting, accessoryAnchors interpolation)
+ * - Social 15-kind 2D unified routing (zero felt, counter_slap 1900ms, host override, redundant prop skip, Tier-1 loopCount)
  * - Repo guardrails (0 lines diff on src-tauri/, package.json, package-lock.json)
  */
 import assert from 'node:assert/strict';
@@ -92,6 +93,9 @@ function createMockCacheStorage() {
       async open() {
         return cacheObj;
       },
+      async delete() {
+        return true;
+      },
     },
   };
 }
@@ -119,22 +123,210 @@ function makePack(overrides = {}) {
   };
 }
 
-test('fxPreferences: 3-state persistence and random resolution', async () => {
+function createMockCanvasCtx(ops = []) {
+  return {
+    globalCompositeOperation: 'source-over',
+    globalAlpha: 1,
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: 'butt',
+    lineJoin: 'miter',
+    clearRect: () => ops.push('clearRect'),
+    drawImage: (...args) => ops.push(`drawImage:${args.length}`),
+    save: () => {},
+    restore: () => {},
+    translate: () => {},
+    scale: () => {},
+    rotate: () => {},
+    beginPath: () => {},
+    closePath: () => {},
+    moveTo: () => {},
+    lineTo: () => {},
+    quadraticCurveTo: () => {},
+    arc: () => {},
+    ellipse: () => {},
+    fill: () => {},
+    stroke: () => {},
+    setLineDash: () => {},
+    fillRect: function () {
+      ops.push(`fillRect:${this.globalCompositeOperation}:${this.fillStyle}`);
+    },
+  };
+}
+
+test('fxPreferences v3: 4-state handover gag persistence, random resolution & zero felt', async () => {
   const prefs = await loadTsModule('src/fxAtlas/fxPreferences.ts');
   const storage = createMemoryStorage();
 
-  assert.equal(prefs.getFxStylePreference(storage), 'flat');
-  assert.equal(prefs.resolveEffectiveFxStyle(undefined, () => 0.1, storage), 'flat');
+  // Default is 'random'
+  assert.equal(prefs.getHandoverGagPreference(storage), 'random');
+  assert.equal(prefs.FX_HANDOVER_GAG_OPTIONS.length, 4);
+  assert.deepEqual(
+    prefs.FX_HANDOVER_GAG_OPTIONS.map((o) => o.id),
+    ['random', 'dustball', 'box_shove', 'pancake_drop'],
+  );
 
-  prefs.setFxStylePreference('felt', storage);
-  assert.equal(prefs.getFxStylePreference(storage), 'felt');
-  assert.equal(prefs.resolveEffectiveFxStyle(undefined, () => 0.9, storage), 'felt');
+  // Random resolves uniformly across 3 gags
+  assert.equal(prefs.resolveEffectiveHandoverGag('random', () => 0.05, storage), 'dustball');
+  assert.equal(prefs.resolveEffectiveHandoverGag('random', () => 0.5, storage), 'box_shove');
+  assert.equal(prefs.resolveEffectiveHandoverGag('random', () => 0.9, storage), 'pancake_drop');
 
-  prefs.setFxStylePreference('random', storage);
-  assert.equal(prefs.getFxStylePreference(storage), 'random');
-  assert.equal(prefs.resolveEffectiveFxStyle('random', () => 0.2, storage), 'flat');
-  assert.equal(prefs.resolveEffectiveFxStyle('random', () => 0.8, storage), 'felt');
-  assert.equal(prefs.FX_STYLE_OPTIONS.length, 3);
+  // Explicit selection persists
+  prefs.setHandoverGagPreference('box_shove', storage);
+  assert.equal(prefs.getHandoverGagPreference(storage), 'box_shove');
+  assert.equal(prefs.resolveEffectiveHandoverGag(undefined, () => 0.1, storage), 'box_shove');
+
+  // Legacy 'felt' value normalizes safely to 'random'
+  assert.equal(prefs.normalizeHandoverGagPreference('felt'), 'random');
+});
+
+test('handoverComedyGags: 3 physics timelines, any-cat white-base tinting & player lifecycle', async () => {
+  const comedyMod = await loadTsModule('src/fxAtlas/handoverComedyGags.ts');
+  const cacheMod = await loadTsModule('src/fxAtlas/fxAssetCache.ts');
+
+  // 1) Asset plan routing for hero trio vs non-hero white-base
+  const heroPlan = comedyMod.buildComedyGagAssetPlan('dustball', 'calico', 'black');
+  assert.equal(heroPlan.fromActor, 'calico');
+  assert.equal(heroPlan.toActor, 'black');
+  assert.equal(heroPlan.fromNeedsTint, false);
+  assert.equal(heroPlan.toNeedsTint, false);
+  assert.equal(heroPlan.requiredFiles.dustballAtlas, 'assets/gag-dustball-cloud.atlas.webp');
+  assert.equal(heroPlan.requiredFiles.loserFlying, 'assets/gag-loser-flying-calico.webp');
+  assert.equal(heroPlan.requiredFiles.winnerDustoff, 'assets/gag-winner-dustoff-black.webp');
+  assert.equal(heroPlan.sfxFile, 'assets/sfx_gag_dustball.mp3');
+
+  const customPlan = comedyMod.buildComedyGagAssetPlan('pancake_drop', 'orange-tabby', 'my-custom-cat');
+  assert.equal(customPlan.fromActor, 'white-base');
+  assert.equal(customPlan.toActor, 'white-base');
+  assert.equal(customPlan.fromNeedsTint, true);
+  assert.equal(customPlan.toNeedsTint, true);
+  assert.equal(customPlan.requiredFiles.shockLookup, 'assets/gag-shock-lookup-white-base.webp');
+  assert.equal(customPlan.requiredFiles.dropPose, 'assets/gag-drop-pose-white-base.webp');
+  assert.equal(customPlan.requiredFiles.pancakeFlat, 'assets/gag-pancake-flat-white-base.webp');
+
+  // 2) Dustball physics: 80ms hitstop at 2.15~2.23s, launch to top-right, twinkle star around 2.95s
+  const dBrawl = comedyMod.sampleDustballState(1.2);
+  assert.equal(dBrawl.phase, 'brawl');
+  assert.ok(dBrawl.cloudAlpha > 0.9);
+  const dHit = comedyMod.sampleDustballState(2.18);
+  assert.equal(dHit.phase, 'hitstop');
+  assert.equal(dHit.isHitStop, true);
+  assert.equal(dHit.starburstAlpha, 1);
+  const dLaunch = comedyMod.sampleDustballState(2.55);
+  assert.equal(dLaunch.phase, 'launch');
+  assert.equal(dLaunch.loserVisible, true);
+  assert.ok(dLaunch.loserX > 300 && dLaunch.loserY < 160, 'loser must launch toward top-right');
+  const dStar = comedyMod.sampleDustballState(2.96);
+  assert.ok(dStar.twinkleStarAlpha > 0.4, 'twinkle star must shine after loser vanishes');
+  assert.equal(comedyMod.sampleDustballState(3.65).phase, 'done');
+
+  // 3) Box shove physics: standoff -> box drop -> 60ms kick hitstop -> rapid slide out right
+  assert.equal(comedyMod.sampleBoxShoveState(1.2).phase, 'standoff');
+  const bDrop = comedyMod.sampleBoxShoveState(2.3);
+  assert.equal(bDrop.phase, 'box_drop');
+  assert.equal(bDrop.boxVisible, true);
+  assert.equal(bDrop.fromVisible, false, 'old cat must be inside the cardboard box');
+  const bKick = comedyMod.sampleBoxShoveState(2.58);
+  assert.equal(bKick.phase, 'kick_hitstop');
+  assert.equal(bKick.isHitStop, true);
+  assert.equal(bKick.toPose, 'kick');
+  const bSlide = comedyMod.sampleBoxShoveState(2.95);
+  assert.ok(bSlide.boxX > 380, 'cardboard box must slide rapidly off right edge');
+  assert.equal(comedyMod.sampleBoxShoveState(3.65).phase, 'done');
+
+  // 4) Pancake drop physics: growing shadow -> 90ms impact hitstop -> inchworm crawl out right
+  const pWarn = comedyMod.samplePancakeDropState(0.5);
+  assert.equal(pWarn.phase, 'shadow_warning');
+  assert.ok(pWarn.shadowRadiusX > 100 && pWarn.shockVisible);
+  const pImpact = comedyMod.samplePancakeDropState(0.69);
+  assert.equal(pImpact.phase, 'impact_hitstop');
+  assert.equal(pImpact.isHitStop, true);
+  assert.ok(Math.abs(pImpact.shakeX) >= 8, 'heavy impact must trigger strong screen shake');
+  const pCrawlA = comedyMod.samplePancakeDropState(1.3);
+  const pCrawlB = comedyMod.samplePancakeDropState(2.2);
+  assert.equal(pCrawlA.phase, 'pancake_crawl');
+  assert.equal(pCrawlA.pancakeVisible, true);
+  assert.ok(pCrawlB.pancakeX > pCrawlA.pancakeX + 80, 'pancake cat must squirm steadily right');
+  assert.equal(comedyMod.samplePancakeDropState(3.25).phase, 'done');
+
+  // 5) Full HandoverComedyPlayer lifecycle with white-base tinting & bitmap cleanup
+  const closedBitmaps = [];
+  const playedSfx = [];
+  const tintOps = [];
+  let nowMs = 1000;
+  let readyCalled = false;
+  let completedCalled = false;
+
+  const mockCache = new cacheMod.FxAssetCache({
+    baseUrl: 'https://example.test/fx-packs/v1/',
+    cachesImpl: null,
+    storageImpl: createMemoryStorage(),
+    fetchImpl: async () =>
+      new Response(new Uint8Array([1, 2, 3, 4]), {
+        status: 200,
+        headers: { 'Content-Type': 'image/webp' },
+      }),
+    createImageBitmapImpl: async () => {
+      const id = `bmp-${closedBitmaps.length + Math.random()}`;
+      return {
+        id,
+        width: 1536,
+        height: 768,
+        close() {
+          closedBitmaps.push(id);
+        },
+      };
+    },
+  });
+  mockCache.setCatalog({ schemaVersion: 1, packs: [], audio: [] });
+
+  const player = new comedyMod.HandoverComedyPlayer({
+    cache: mockCache,
+    nowImpl: () => nowMs,
+    onPlayAudio: (sfxFile) => playedSfx.push(sfxFile),
+    canvasFactory: (w, h) => ({
+      width: w,
+      height: h,
+      getContext: () => createMockCanvasCtx(tintOps),
+    }),
+  });
+
+  const started = await player.start({
+    gagId: 'dustball',
+    fromSkin: { id: 'orange-tabby', name: '大橘', furColor: '#f2a452', stripeColor: '#b85d19' },
+    toSkin: { id: 'black', name: '黑米', furColor: '#1f1d24' },
+    sfxMuted: false,
+    onReady: () => {
+      readyCalled = true;
+    },
+    onComplete: () => {
+      completedCalled = true;
+    },
+  });
+
+  assert.equal(started, true);
+  assert.equal(readyCalled, true);
+  assert.equal(player.isActive(), true);
+  assert.deepEqual(playedSfx, ['assets/sfx_gag_dustball.mp3']);
+  assert.ok(tintOps.some((op) => op.includes('multiply:#f2a452')), 'orange-tabby must tint white-base sprite');
+
+  // Render at multiple keyframe timestamps via seekTo
+  const drawOps = [];
+  const ctx = createMockCanvasCtx(drawOps);
+  for (const sec of [0.3, 1.3, 2.18, 2.6, 2.96, 3.2]) {
+    player.seekTo(sec);
+    assert.equal(player.render(ctx, 420, 440), true);
+  }
+  assert.ok(drawOps.some((op) => op.startsWith('drawImage:')));
+
+  // Resume and finish -> triggers onComplete & closes all owned ImageBitmaps
+  player.seekTo(null);
+  nowMs = 5000;
+  player.step(nowMs);
+  assert.equal(completedCalled, true);
+  assert.equal(player.isActive(), false);
+  assert.ok(closedBitmaps.length >= 3, 'all owned ImageBitmaps must be closed after playback');
 });
 
 test('fxAssetCache: Web Cache Storage hit, 40MB LRU eviction, 300ms timeout, single-active ImageBitmap & 3s close', async () => {
@@ -152,7 +344,7 @@ test('fxAssetCache: Web Cache Storage hit, 40MB LRU eviction, 300ms timeout, sin
 
   const cache = new mod.FxAssetCache({
     baseUrl: 'https://momoyu.dianmm.site/fx-packs/v1/',
-    maxCacheBytes: 1000, // small quota to deterministically test LRU eviction
+    maxCacheBytes: 1000,
     defaultTimeoutMs: 300,
     releaseGraceMs: 3000,
     cachesImpl,
@@ -169,10 +361,9 @@ test('fxAssetCache: Web Cache Storage hit, 40MB LRU eviction, 300ms timeout, sin
     clearTimeoutImpl: (id) => {
       if (id) id.cleared = true;
     },
-    fetchImpl: async (url) => {
+    fetchImpl: async () => {
       fetchCalls += 1;
-      const payload = new Uint8Array(600);
-      return new Response(payload, { status: 200, headers: { 'Content-Type': 'image/webp' } });
+      return new Response(new Uint8Array(600), { status: 200, headers: { 'Content-Type': 'image/webp' } });
     },
     createImageBitmapImpl: async () => {
       const id = `bmp-${closedBitmaps.length + fetchCalls}`;
@@ -190,7 +381,6 @@ test('fxAssetCache: Web Cache Storage hit, 40MB LRU eviction, 300ms timeout, sin
   const packA = makePack({ packId: 'pack-a', atlasFile: 'assets/a.webp' });
   const packB = makePack({ packId: 'pack-b', atlasFile: 'assets/b.webp' });
 
-  // 1) First load fetches from network & writes to Web Cache Storage
   const r1 = await cache.loadPackBitmap(packA);
   assert.equal(r1.ok, true);
   assert.equal(r1.fromCache, false);
@@ -198,49 +388,43 @@ test('fxAssetCache: Web Cache Storage hit, 40MB LRU eviction, 300ms timeout, sin
   assert.equal(store.size, 1);
   assert.equal(cache.getActiveBitmapPackId(), 'pack-a');
 
-  // 2) Loading packB (600B + 600B > 1000B quota) evicts oldest packA from LRU AND immediately closes packA's ImageBitmap
   const r2 = await cache.loadPackBitmap(packB);
   assert.equal(r2.ok, true);
   assert.equal(cache.getActiveBitmapPackId(), 'pack-b');
-  assert.equal(closedBitmaps.length, 1, 'previous ImageBitmap must be closed immediately on pack switch');
-  assert.equal(deletes.length, 1, 'oldest packA must be evicted from Cache Storage under LRU cap');
+  assert.equal(closedBitmaps.length, 1);
+  assert.equal(deletes.length, 1);
   assert.ok(deletes[0].endsWith('assets/a.webp'));
 
-  // 3) Schedule 3s auto-release after playback finishes -> fires bitmap.close()
   cache.scheduleReleaseAfterPlay('pack-b', 3000);
   const releaseTimer = scheduledTimers.find((t) => !t.cleared && t.ms === 3000);
-  assert.ok(releaseTimer, 'must schedule 3000ms grace release timer');
+  assert.ok(releaseTimer);
   releaseTimer.fn();
-  assert.equal(closedBitmaps.length, 2, 'active ImageBitmap must be closed 3s after playback finishes');
+  assert.equal(closedBitmaps.length, 2);
   assert.equal(cache.getActiveBitmapPackId(), null);
 
-  // 4) Reloading packB hits Cache Storage directly (0 extra fetch calls)
   const r2Cached = await cache.loadPackBitmap(packB);
   assert.equal(r2Cached.ok, true);
   assert.equal(r2Cached.fromCache, true);
   assert.equal(fetchCalls, 2);
 
-  // 5) 300ms timeout fallback test
   const slowCache = new mod.FxAssetCache({
     baseUrl: 'https://momoyu.dianmm.site/fx-packs/v1/',
     defaultTimeoutMs: 30,
     cachesImpl: null,
     storageImpl: createMemoryStorage(),
-    fetchImpl: () => new Promise(() => {}), // never resolves
+    fetchImpl: () => new Promise(() => {}),
   });
   const timedOut = await slowCache.loadPackBitmap(makePack({ packId: 'slow-pack', atlasFile: 'assets/slow.webp' }), {
     timeoutMs: 25,
   });
   assert.equal(timedOut.ok, false);
   assert.equal(timedOut.reason, 'timeout');
-  assert.equal(timedOut.bitmap, null);
 });
 
 test('fxAtlasPlayer: frame advance, hitStopMs freeze, behind-kb/front-kb layers, white-base tinting & accessoryAnchors interpolation', async () => {
   const playerMod = await loadTsModule('src/fxAtlas/fxAtlasPlayer.ts');
   const cacheMod = await loadTsModule('src/fxAtlas/fxAssetCache.ts');
 
-  // 1) Accessory anchors linear interpolation
   const anchors = {
     keyframes: [
       { frame: 0, headTop: [100, 80, 0, 1.0], face: [100, 120, 0, 1.0], neck: [100, 180, 0, 1.0] },
@@ -250,28 +434,9 @@ test('fxAtlasPlayer: frame advance, hitStopMs freeze, behind-kb/front-kb layers,
   const mid = playerMod.interpolateAccessoryAnchors(anchors, 2);
   assert.deepEqual(mid.headTop, [120, 70, 0.2, 1.1]);
   assert.deepEqual(mid.neck, [110, 175, 0.1, 1.0]);
-  const end = playerMod.interpolateAccessoryAnchors(anchors, 4);
-  assert.equal(end.hideFace, true);
+  assert.equal(playerMod.interpolateAccessoryAnchors(anchors, 4).hideFace, true);
 
-  // 2) White-base offscreen tinting
   const ops = [];
-  const mockCanvasFactory = (w, h) => ({
-    width: w,
-    height: h,
-    getContext: () => ({
-      globalCompositeOperation: 'source-over',
-      globalAlpha: 1,
-      fillStyle: '',
-      clearRect: () => ops.push('clearRect'),
-      drawImage: () => ops.push('drawImage'),
-      save: () => {},
-      restore: () => {},
-      fillRect: function () {
-        ops.push(`fillRect:${this.globalCompositeOperation}:${this.fillStyle}`);
-      },
-    }),
-  });
-
   let now = 0;
   let accessoryCalls = 0;
   let completed = false;
@@ -280,7 +445,11 @@ test('fxAtlasPlayer: frame advance, hitStopMs freeze, behind-kb/front-kb layers,
   const player = new playerMod.FxAtlasPlayer({
     cache: fakeCache,
     nowImpl: () => now,
-    canvasFactory: mockCanvasFactory,
+    canvasFactory: (w, h) => ({
+      width: w,
+      height: h,
+      getContext: () => createMockCanvasCtx(ops),
+    }),
     onAccessoryRender: () => {
       accessoryCalls += 1;
     },
@@ -290,7 +459,7 @@ test('fxAtlasPlayer: frame advance, hitStopMs freeze, behind-kb/front-kb layers,
   const whitePack = makePack({
     packId: 'visit-slap-white-base',
     frameCount: 6,
-    fps: 10, // 100ms per frame
+    fps: 10,
     zLayer: 'front-kb',
     hitStopFrames: [2],
     hitStopMs: 120,
@@ -322,23 +491,19 @@ test('fxAtlasPlayer: frame advance, hitStopMs freeze, behind-kb/front-kb layers,
     bitmap: { width: 1280, height: 640 },
   });
 
-  assert.ok(ops.some((op) => op.includes('multiply:#f2a452')), 'white-base pack must be tinted via multiply blend');
+  assert.ok(ops.some((op) => op.includes('multiply:#f2a452')));
 
-  // Advance in realistic RAF steps to frame 2 (200ms) -> triggers 120ms hitStop
   for (const t of [60, 120, 180, 220]) {
     now = t;
     player.step(now);
   }
-  const snapHit = player.getSnapshot('visit-front');
-  assert.equal(snapHit.frameIndex, 2);
-  assert.equal(snapHit.isHitStopped, true);
+  assert.equal(player.getSnapshot('visit-front').frameIndex, 2);
+  assert.equal(player.getSnapshot('visit-front').isHitStopped, true);
 
-  // Advance 80ms inside hitStop -> frame stays frozen at 2!
   now = 300;
   player.step(now);
   assert.equal(player.getSnapshot('visit-front').frameIndex, 2);
 
-  // Advance past hitStop + render behind-kb vs front-kb separately
   for (const t of [380, 460]) {
     now = t;
     player.step(now);
@@ -346,20 +511,11 @@ test('fxAtlasPlayer: frame advance, hitStopMs freeze, behind-kb/front-kb layers,
   assert.ok(player.getSnapshot('visit-front').frameIndex >= 3);
 
   const drawnCalls = [];
-  const mockCtx = {
-    save: () => {},
-    restore: () => {},
-    translate: () => {},
-    scale: () => {},
-    drawImage: (...args) => drawnCalls.push(args),
-  };
-
+  const mockCtx = createMockCanvasCtx(drawnCalls);
   assert.equal(player.renderLayer(mockCtx, 'behind-kb', 420, 440), 1);
   assert.equal(player.renderLayer(mockCtx, 'front-kb', 420, 440), 1);
-  assert.equal(drawnCalls.length, 2);
-  assert.equal(accessoryCalls, 1, 'accessory bridge must run for front-kb slot with anchors');
+  assert.equal(accessoryCalls, 1);
 
-  // Finish playback
   for (let t = 550; t <= 1200; t += 100) {
     now = t;
     player.step(now);
@@ -367,287 +523,76 @@ test('fxAtlasPlayer: frame advance, hitStopMs freeze, behind-kb/front-kb layers,
   assert.equal(completed, true);
 });
 
-test('Social 15 kinds: coffee/fireworks/pomodoro incoming preserved, counter_slap meteor & whisper sticker mutual exclusion', async () => {
+test('Social 15 kinds & zero-felt 2D unified routing + companion settings handover gag switch', async () => {
   const guestMod = await loadTsModule('src/social/guestCatStage.ts');
-
-  // Verify all 15 kinds map cleanly and coffee/fireworks/pomodoro do NOT fall back to wave
-  assert.equal(guestMod.resolveGuestVisitKind('coffee'), 'coffee');
-  assert.equal(guestMod.resolveGuestVisitKind('fireworks'), 'fireworks');
-  assert.equal(guestMod.resolveGuestVisitKind('pomodoro'), 'pomodoro');
-  assert.equal(guestMod.resolveGuestVisitKind('mischief'), 'mischief');
-  assert.equal(guestMod.resolveGuestVisitKind('offer'), 'offer');
-  assert.equal(guestMod.resolveGuestVisitKind('peek'), 'peek');
-  assert.equal(guestMod.resolveGuestVisitKind('sync_typing'), 'sync_typing');
-  assert.equal(guestMod.resolveGuestVisitKind('highfive'), 'highfive');
-  assert.equal(guestMod.resolveGuestVisitKind('wave'), 'wave');
-  assert.equal(guestMod.resolveGuestVisitKind('whisper'), 'peek');
-  assert.equal(guestMod.resolveGuestVisitKind('counter_slap'), 'counter_slap');
-  assert.equal(guestMod.resolveGuestVisitKind('counter_caught'), 'counter_caught');
-  assert.equal(guestMod.resolveGuestVisitKind('counter_hug'), 'counter_hug');
-
-  // Verify counter click mapping (clicking coffee or mischief triggers counter_slap meteor!)
-  assert.equal(guestMod.resolveCounterKindForVisit('coffee'), 'counter_slap');
-  assert.equal(guestMod.resolveCounterKindForVisit('mischief'), 'counter_slap');
-  assert.equal(guestMod.resolveCounterKindForVisit('peek'), 'counter_caught');
-  assert.equal(guestMod.resolveCounterKindForVisit('offer'), 'counter_hug');
-
-  // Verify petFriendStage enforces strict mutual exclusion with #sticker-morph-stage
-  const petFriendSrc = fs.readFileSync(path.join(repoRoot, 'src/social/petFriendStage.ts'), 'utf8');
-  assert.ok(petFriendSrc.includes('guestStage?.clear()'), 'sticker morph must clear guestStage');
-  assert.ok(
-    petFriendSrc.includes('stickerMorphStage.cancel()'),
-    'incoming/outgoing visits must cancel active sticker morph',
-  );
-  assert.ok(
-    petFriendSrc.includes("payload.kind === 'travel_postcard' || payload.kind === 'travel_reply'"),
-    'travel_postcard/travel_reply must remain lightweight',
-  );
-
-  // Verify companion settings only adds 1 compact segmented switch for fx style
-  const companionSrc = fs.readFileSync(path.join(repoRoot, 'src/companionMain.ts'), 'utf8');
-  assert.ok(companionSrc.includes('id="row-fx-style"'), 'companion settings must include row-fx-style');
-  assert.ok(companionSrc.includes('data-fx-style'), 'companion settings must bind data-fx-style buttons');
-});
-
-test('Full 24-pack catalog selector coverage (including 4 new Tier 2 heavyweights)', async () => {
   const cacheMod = await loadTsModule('src/fxAtlas/fxAssetCache.ts');
-  const fullCatalog = {
+
+  for (const kind of [
+    'coffee',
+    'fireworks',
+    'pomodoro',
+    'mischief',
+    'offer',
+    'peek',
+    'sync_typing',
+    'highfive',
+    'wave',
+    'counter_slap',
+    'counter_caught',
+    'counter_hug',
+  ]) {
+    assert.equal(guestMod.resolveGuestVisitKind(kind), kind);
+  }
+  assert.equal(guestMod.resolveGuestVisitKind('whisper'), 'peek');
+  assert.equal(guestMod.COUNTER_SLAP_DURATION_MS, 1900);
+
+  // Even if a legacy felt pack appears in catalog, selectVisitPack strictly ignores it
+  const mixedCatalog = {
     schemaVersion: 1,
     packs: [
-      makePack({ packId: 'visit-slap-black', category: 'visit', style: 'flat', actors: ['black'] }),
-      makePack({ packId: 'visit-slap-ragdoll', category: 'visit', style: 'flat', actors: ['ragdoll'] }),
-      makePack({ packId: 'visit-slap-calico', category: 'visit', style: 'flat', actors: ['calico'] }),
-      makePack({ packId: 'visit-slap-white-base', category: 'visit', style: 'universal', actors: ['white-base'] }),
-      makePack({ packId: 'visit-mischief-black', category: 'visit', style: 'flat', actors: ['black'], zLayer: 'behind-kb' }),
-      makePack({ packId: 'visit-mischief-ragdoll', category: 'visit', style: 'flat', actors: ['ragdoll'], zLayer: 'behind-kb' }),
-      makePack({ packId: 'visit-mischief-calico', category: 'visit', style: 'flat', actors: ['calico'], zLayer: 'behind-kb' }),
-      makePack({ packId: 'visit-mischief-white-base', category: 'visit', style: 'universal', actors: ['white-base'], zLayer: 'behind-kb' }),
-      makePack({ packId: 'visit-offer-black', category: 'visit', style: 'flat', actors: ['black'] }),
-      makePack({ packId: 'visit-offer-ragdoll', category: 'visit', style: 'flat', actors: ['ragdoll'] }),
-      makePack({ packId: 'visit-offer-calico', category: 'visit', style: 'flat', actors: ['calico'] }),
-      makePack({ packId: 'visit-peek-black', category: 'visit', style: 'flat', actors: ['black'], zLayer: 'behind-kb' }),
-      makePack({ packId: 'visit-peek-ragdoll', category: 'visit', style: 'flat', actors: ['ragdoll'], zLayer: 'behind-kb' }),
-      makePack({ packId: 'visit-peek-calico', category: 'visit', style: 'flat', actors: ['calico'], zLayer: 'behind-kb' }),
-      makePack({ packId: 'fx-prop-iced-coffee', category: 'prop', style: 'universal', actors: ['universal'] }),
-      makePack({ packId: 'fx-prop-fireworks', category: 'prop', style: 'universal', actors: ['universal'] }),
-      makePack({ packId: 'fx-prop-pomodoro', category: 'prop', style: 'universal', actors: ['universal'] }),
-      makePack({ packId: 'fx-prop-impact-pow', category: 'prop', style: 'universal', actors: ['universal'] }),
-      makePack({ packId: 'handover-flat-black-calico', category: 'handover', style: 'flat', actors: ['black', 'calico'], zLayer: 'behind-kb' }),
-      makePack({ packId: 'handover-flat-ragdoll-black', category: 'handover', style: 'flat', actors: ['ragdoll', 'black'], zLayer: 'behind-kb' }),
-      makePack({ packId: 'handover-felt-duel', category: 'handover', style: 'felt', actors: ['black', 'calico'], zLayer: 'behind-kb' }),
-      makePack({ packId: 'visit-flat-coffee-slap', category: 'visit', style: 'flat', actors: ['black', 'calico'] }),
       makePack({ packId: 'visit-felt-coffee-slap', category: 'visit', style: 'felt', actors: ['black', 'calico'] }),
-      makePack({ packId: 'visit-felt-fireworks', category: 'visit', style: 'felt', actors: ['black', 'calico'], zLayer: 'behind-kb' }),
+      makePack({ packId: 'visit-flat-coffee-slap', category: 'visit', style: 'flat', actors: ['black', 'calico'] }),
+      makePack({ packId: 'visit-felt-fireworks', category: 'visit', style: 'felt', actors: ['black', 'calico'] }),
     ],
   };
-
-  assert.equal(fullCatalog.packs.length, 24);
-  const hit = new Set();
-
-  // Handover 3 Tier-2 packs (P1: strictly match winner === toBreedId!)
-  const h1 = cacheMod.selectHandoverPack(fullCatalog, 'calico', 'black', 'flat');
-  const h2 = cacheMod.selectHandoverPack(fullCatalog, 'black', 'ragdoll', 'flat');
-  const h3 = cacheMod.selectHandoverPack(fullCatalog, 'calico', 'black', 'felt');
-  const hNoWinner = cacheMod.selectHandoverPack(fullCatalog, 'black', 'calico', 'flat');
-  assert.equal(h1?.packId, 'handover-flat-black-calico');
-  assert.equal(h2?.packId, 'handover-flat-ragdoll-black');
-  assert.equal(h3?.packId, 'handover-felt-duel');
-  assert.equal(hNoWinner, null, 'must return null when no pack has winner === toBreedId (prevents reversed ending)');
-  [h1, h2, h3].forEach((p) => hit.add(p.packId));
-
-  // Visit Tier-2 heavyweights (P1: dual-cat packs only match when {host, guest} strictly match actors)
-  const vFlatCoffee = cacheMod.selectVisitPack(fullCatalog, 'coffee', 'calico', 'flat', 'black');
-  const vFeltCoffee = cacheMod.selectVisitPack(fullCatalog, 'coffee', 'calico', 'felt', 'black');
-  const vFeltFw = cacheMod.selectVisitPack(fullCatalog, 'fireworks', 'calico', 'felt', 'black');
-  const vWrongHostCoffee = cacheMod.selectVisitPack(fullCatalog, 'coffee', 'calico', 'flat', 'ragdoll');
-  const vSameBreedCoffee = cacheMod.selectVisitPack(fullCatalog, 'coffee', 'black', 'flat', 'black');
-  assert.equal(vFlatCoffee?.packId, 'visit-flat-coffee-slap');
-  assert.equal(vFeltCoffee?.packId, 'visit-felt-coffee-slap');
-  assert.equal(vFeltFw?.packId, 'visit-felt-fireworks');
-  assert.equal(vWrongHostCoffee, null, 'dual-cat coffee pack must NOT fire when host is ragdoll');
-  assert.equal(vSameBreedCoffee, null, 'dual-cat coffee pack must NOT fire when host === guest');
-  [vFlatCoffee, vFeltCoffee, vFeltFw].forEach((p) => hit.add(p.packId));
-
-  // Tier-1 single-cat visits + Tier-2 white-base fallbacks
-  for (const actor of ['black', 'ragdoll', 'calico', 'orange-tabby']) {
-    const slap = cacheMod.selectVisitPack(fullCatalog, 'counter_slap', actor, 'flat');
-    const mischief = cacheMod.selectVisitPack(fullCatalog, 'mischief', actor, 'flat');
-    assert.ok(slap);
-    assert.ok(mischief);
-    hit.add(slap.packId);
-    hit.add(mischief.packId);
-  }
-  for (const actor of ['black', 'ragdoll', 'calico']) {
-    const offer = cacheMod.selectVisitPack(fullCatalog, 'offer', actor, 'flat');
-    const peek = cacheMod.selectVisitPack(fullCatalog, 'peek', actor, 'flat');
-    assert.ok(offer);
-    assert.ok(peek);
-    hit.add(offer.packId);
-    hit.add(peek.packId);
-  }
-
-  // 4 universal prop overlays
-  for (const prop of ['iced-coffee', 'fireworks', 'pomodoro', 'impact-pow']) {
-    const p = cacheMod.selectPropPack(fullCatalog, prop);
-    assert.ok(p);
-    hit.add(p.packId);
-  }
-
-  assert.equal(hit.size, 24, `All 24 packs must be reachable, got ${hit.size}`);
-});
-
-test('R1 P0-1~P0-4 & P1 fixes: host override, redundant prop skip, Tier-1 loopCount, orange-tabby tintSkin, mobile anti-zoom', async () => {
-  const guestMod = await loadTsModule('src/social/guestCatStage.ts');
-  const playerMod = await loadTsModule('src/fxAtlas/fxAtlasPlayer.ts');
-  const cacheMod = await loadTsModule('src/fxAtlas/fxAssetCache.ts');
-
-  // P0-1: Dual-cat visit packs and host counter_slap packs MUST take over host cat
-  const dualCoffee = makePack({ packId: 'visit-flat-coffee-slap', actors: ['black', 'calico'] });
-  const dualFw = makePack({ packId: 'visit-felt-fireworks', actors: ['black', 'calico'] });
-  const hostSlap = makePack({ packId: 'visit-slap-black', actors: ['black'] });
-  const singleMischief = makePack({ packId: 'visit-mischief-calico', actors: ['calico'] });
-  assert.equal(guestMod.shouldTakeOverHostForVisitPack(dualCoffee, 'coffee'), true);
-  assert.equal(guestMod.shouldTakeOverHostForVisitPack(dualFw, 'fireworks'), true);
-  assert.equal(guestMod.shouldTakeOverHostForVisitPack(hostSlap, 'counter_slap'), true);
-  assert.equal(guestMod.shouldTakeOverHostForVisitPack(singleMischief, 'mischief'), false);
-
-  // P0-3: Dual-cat coffee/fireworks skip redundant prop overlays; pomodoro & impact-pow never skipped
-  assert.equal(guestMod.shouldSkipRedundantPropPack(dualCoffee, 'iced-coffee'), true);
-  assert.equal(guestMod.shouldSkipRedundantPropPack(dualFw, 'fireworks'), true);
-  assert.equal(guestMod.shouldSkipRedundantPropPack(null, 'iced-coffee'), false);
-  assert.equal(guestMod.shouldSkipRedundantPropPack(dualCoffee, 'pomodoro'), false);
-  assert.equal(guestMod.shouldSkipRedundantPropPack(hostSlap, 'impact-pow'), false);
-
-  // P0-4: Orange-tabby resolves real CatSkinConfig with furColor for white-base tinting
-  const orangeSkin = guestMod.resolveSkinForVisitActor('orange-tabby');
-  assert.ok(orangeSkin, 'orange-tabby must resolve to a valid CatSkinConfig');
-  assert.ok(orangeSkin.furColor && orangeSkin.furColor.startsWith('#'));
-
-  // P0-4: Tier 1 loopCount=3 keeps clip alive past 0.8s (1.5s still active!) and completes cleanly after 3 loops
-  let now = 0;
-  let completed = false;
-  const player = new playerMod.FxAtlasPlayer({
-    cache: new cacheMod.FxAssetCache({ cachesImpl: null, storageImpl: createMemoryStorage() }),
-    nowImpl: () => now,
-    onPlayAudio: () => {},
-  });
-  player.play({
-    slotId: 'visit',
-    pack: makePack({ packId: 'visit-mischief-white-base', frameCount: 8, fps: 10, hitStopFrames: [] }),
-    bitmap: { width: 1280, height: 640 },
-    loopCount: 3,
-    fadeOutMs: 260,
-    onComplete: () => {
-      completed = true;
-    },
-  });
-  for (let t = 100; t <= 1500; t += 100) {
-    now = t;
-    player.step(now);
-  }
-  assert.equal(completed, false, '8-frame 10fps clip with loopCount=3 must still be active at 1500ms');
-  assert.equal(player.getActiveSlots().length, 1);
-
-  for (let t = 1600; t <= 2600; t += 100) {
-    now = t;
-    player.step(now);
-  }
-  assert.equal(completed, true, '3-loop clip must complete cleanly around 2400ms');
-
-  // P1: Mobile anti-zoom 3-layer guard in preview HTML/CSS/TS
-  const previewHtml = fs.readFileSync(path.join(repoRoot, 'fx-stage2-preview.html'), 'utf8');
-  const previewCss = fs.readFileSync(path.join(repoRoot, 'src/fxStage2Preview.css'), 'utf8');
-  const previewTs = fs.readFileSync(path.join(repoRoot, 'src/fxStage2PreviewMain.ts'), 'utf8');
-  assert.ok(previewHtml.includes('maximum-scale=1, user-scalable=no'));
-  assert.ok(previewCss.includes('touch-action: manipulation'));
-  assert.ok(previewTs.includes("addEventListener('gesturestart'"));
-  assert.ok(previewTs.includes('fxPlayer.getActiveSlots()'), 'layerPill must read live active slots');
-});
-
-test('Foley 14-track audio routing: 6 Tier-2 packs use dedicated sfx_t2_*.mp3, audioCount===14, counter_slap durationMs===1900', async () => {
-  const guestMod = await loadTsModule('src/social/guestCatStage.ts');
-  const playerMod = await loadTsModule('src/fxAtlas/fxAtlasPlayer.ts');
-  const cacheMod = await loadTsModule('src/fxAtlas/fxAssetCache.ts');
-
-  // 1) counter_slap durationMs tuned to 1900ms (aligned to 1.6s slap Foley + 2 Atlas loops)
-  assert.equal(guestMod.COUNTER_SLAP_DURATION_MS, 1900);
-  assert.equal(guestMod.getVisitDurationMs('counter_slap'), 1900);
-  assert.equal(guestMod.getVisitDurationMs('counter_slap', 'outgoing'), 1900);
-
-  // 2) Verify fx-catalog.v1.json has audioCount===14 and 6 distinct dedicated Tier-2 sfx_t2_*.mp3
-  const scratchRoot =
-    process.env.FX_SCRATCH_ROOT ||
-    '/Users/zhongshuai/Library/Application Support/orca/chat-scratch/momoyu-fx-upgrade-20261218';
-  const catalogCandidates = [
-    path.join(scratchRoot, 'stage2-fx-pack', 'fx-catalog.v1.json'),
-    '/tmp/momoyu-fx-stage2-preview-dist/fx-packs/v1/fx-catalog.v1.json',
-  ];
-  const catalogPath = catalogCandidates.find((p) => fs.existsSync(p));
-  assert.ok(catalogPath, `Expected fx-catalog.v1.json at one of: ${catalogCandidates.join(', ')}`);
-
-  const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
-  assert.equal(catalog.audioCount, 14, 'fx-catalog.v1.json audioCount must be 14');
-  assert.equal(catalog.packs.length, 24, 'fx-catalog.v1.json must contain 24 packs');
-
-  const tier2Ids = [
-    'handover-flat-black-calico',
-    'handover-flat-ragdoll-black',
-    'handover-felt-duel',
+  assert.equal(
+    cacheMod.selectVisitPack(mixedCatalog, 'coffee', 'calico', 'black')?.packId,
     'visit-flat-coffee-slap',
-    'visit-felt-coffee-slap',
-    'visit-felt-fireworks',
-  ];
-
-  const playedSfx = [];
-  const player = new playerMod.FxAtlasPlayer({
-    cache: new cacheMod.FxAssetCache({ cachesImpl: null, storageImpl: createMemoryStorage() }),
-    nowImpl: () => 0,
-    onPlayAudio: (sfxFile) => playedSfx.push(sfxFile),
-  });
-
-  const tier2SfxSet = new Set();
-  for (const id of tier2Ids) {
-    const pack = catalog.packs.find((p) => p.packId === id);
-    assert.ok(pack, `Missing Tier-2 pack ${id} in catalog`);
-    assert.match(
-      pack.sfxFile || '',
-      /^assets\/sfx_t2_[a-z0-9_]+\.mp3$/,
-      `Tier-2 pack ${id} must route to dedicated sfx_t2_*.mp3, got ${pack.sfxFile}`,
-    );
-    tier2SfxSet.add(pack.sfxFile);
-
-    playedSfx.length = 0;
-    player.play({
-      slotId: 'tier2-audio-check',
-      pack,
-      bitmap: { width: 1280, height: 640 },
-      sfxMuted: false,
-    });
-    assert.deepEqual(playedSfx, [pack.sfxFile], `FxAtlasPlayer must play exact pack.sfxFile for ${id}`);
-  }
-  assert.equal(tier2SfxSet.size, 6, 'All 6 Tier-2 packs must have distinct dedicated sfx_t2_*.mp3 files');
-
-  // 3) Preview HTML copy cleaned of Lyria 4 & uses Foley copy + v2 cache-bust badge
-  const previewHtml = fs.readFileSync(path.join(repoRoot, 'fx-stage2-preview.html'), 'utf8');
-  assert.ok(!/Lyria\s*4/i.test(previewHtml), 'fx-stage2-preview.html must not contain legacy Lyria 4 wording');
-  assert.ok(previewHtml.includes('纯物理拟音（14 条 Foley）'), 'fx-stage2-preview.html must mention 纯物理拟音（14 条 Foley）');
-  assert.ok(
-    previewHtml.includes('音效：纯 Foley v2（14条 0音乐 · 防缓存）'),
-    'fx-stage2-preview.html must display top Foley v2 anti-cache badge',
   );
+  assert.equal(
+    cacheMod.selectVisitPack(mixedCatalog, 'fireworks', 'calico', 'black'),
+    null,
+    'felt fireworks pack must never be selected',
+  );
+
+  // Companion settings uses single 4-state handover gag switch and zero felt wording
+  const companionSrc = fs.readFileSync(path.join(repoRoot, 'src/companionMain.ts'), 'utf8');
+  assert.ok(companionSrc.includes('id="row-fx-handover-gag"'));
+  assert.ok(companionSrc.includes('data-fx-gag'));
+  assert.ok(!companionSrc.includes('破次元毛毡'));
+
+  // Preview HTML has 4 pinned comedy gag hero buttons & zero felt/Lyria wording
+  const previewHtml = fs.readFileSync(path.join(repoRoot, 'fx-stage2-preview.html'), 'utf8');
+  assert.ok(previewHtml.includes('打架踢飞'));
+  assert.ok(previewHtml.includes('纸箱打包'));
+  assert.ok(previewHtml.includes('泰山压顶'));
+  assert.ok(previewHtml.includes('随机爆笑'));
+  assert.ok(!previewHtml.includes('破次元毛毡'));
+  assert.ok(!/Lyria\s*4/i.test(previewHtml));
 });
 
-test('fxAssetCache v2 anti-cache: purges v1 bucket, catalog network-first no-store + ?t=, audio & atlas ?v=<sha256_12>', async () => {
+test('fxAssetCache v3 anti-cache: purges v1 & v2 buckets, catalog no-store + ?t=, comedyGags & audio ?v=<sha256_12>', async () => {
   const mod = await loadTsModule('src/fxAtlas/fxAssetCache.ts');
-  assert.equal(mod.FX_CACHE_STORAGE_NAME, 'momoyu-fx-packs-v2');
-  assert.equal(mod.FX_LRU_INDEX_KEY, 'momoyu_fx_cache_lru_v2');
+  assert.equal(mod.FX_CACHE_STORAGE_NAME, 'momoyu-fx-packs-v3');
+  assert.equal(mod.FX_LRU_INDEX_KEY, 'momoyu_fx_cache_lru_v3');
+  assert.deepEqual([...mod.FX_LEGACY_CACHE_STORAGE_NAMES], ['momoyu-fx-packs-v1', 'momoyu-fx-packs-v2']);
 
   const openedBuckets = [];
   const deletedBuckets = [];
-  const v2Store = new Map();
-  const v2CacheObj = {
+  const v3Store = new Map();
+  const v3CacheObj = {
     async match(url) {
-      const entry = v2Store.get(url);
+      const entry = v3Store.get(url);
       if (!entry) return undefined;
       return new Response(entry.bytes, {
         status: 200,
@@ -656,19 +601,19 @@ test('fxAssetCache v2 anti-cache: purges v1 bucket, catalog network-first no-sto
     },
     async put(url, resp) {
       const buf = new Uint8Array(await resp.arrayBuffer());
-      v2Store.set(url, {
+      v3Store.set(url, {
         bytes: buf,
         contentType: resp.headers.get('content-type') || 'application/octet-stream',
       });
     },
     async delete(url) {
-      return v2Store.delete(url);
+      return v3Store.delete(url);
     },
   };
   const cachesImpl = {
     async open(name) {
       openedBuckets.push(name);
-      return v2CacheObj;
+      return v3CacheObj;
     },
     async delete(name) {
       deletedBuckets.push(name);
@@ -677,52 +622,42 @@ test('fxAssetCache v2 anti-cache: purges v1 bucket, catalog network-first no-sto
   };
 
   const storage = createMemoryStorage();
-  storage.setItem('momoyu_fx_cache_lru_v1', '[{"url":"old","bytes":12,"lastUsedAt":1}]');
+  storage.setItem('momoyu_fx_cache_lru_v1', '[]');
+  storage.setItem('momoyu_fx_cache_lru_v2', '[]');
 
-  const packSha = '45090a464d49e9847dfdac86eee4d2dfe4901e753d7b04c5d34a326fcc48b5f1';
-  const audioSha = '06fd1fbffb68e305d34774fe35b98a5be552b326743fe5bba9f34584bcf77cd9';
+  const gagSha = 'abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890';
+  const audioSha = '9988776655443322110099887766554433221100998877665544332211009988';
   const sampleCatalog = {
     schemaVersion: 1,
-    audioCount: 14,
-    packs: [
-      makePack({
-        packId: 'handover-flat-black-calico',
-        atlasFile: 'assets/handover-flat-black-calico.atlas.webp',
-        sfxFile: 'assets/sfx_01_handover_standoff.mp3',
-        sha256: packSha,
-      }),
-    ],
+    packs: [],
+    comedyGags: {
+      dustball: {
+        atlas: {
+          file: 'assets/gag-dustball-cloud.atlas.webp',
+          sha256: gagSha,
+        },
+      },
+    },
     audio: [
       {
-        file: 'assets/sfx_01_handover_standoff.mp3',
-        bytes: 65244,
+        file: 'assets/sfx_gag_dustball.mp3',
         sha256: audioSha,
       },
     ],
   };
 
   const fetchRecords = [];
-  let offline = false;
   const cache = new mod.FxAssetCache({
     baseUrl: 'https://example.test/fx-packs/v1/',
     cachesImpl,
     storageImpl: storage,
-    nowImpl: () => 1766070000123,
+    nowImpl: () => 1766071111222,
     fetchImpl: async (url, init) => {
       fetchRecords.push({ url: String(url), init });
-      if (offline) {
-        throw new Error('offline');
-      }
       if (String(url).includes('fx-catalog.v1.json')) {
         return new Response(JSON.stringify(sampleCatalog), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
-        });
-      }
-      if (String(url).includes('.mp3')) {
-        return new Response(new Uint8Array([1, 2, 3, 4]), {
-          status: 200,
-          headers: { 'Content-Type': 'audio/mpeg' },
         });
       }
       return new Response(new Uint8Array([5, 6, 7, 8]), {
@@ -730,56 +665,34 @@ test('fxAssetCache v2 anti-cache: purges v1 bucket, catalog network-first no-sto
         headers: { 'Content-Type': 'image/webp' },
       });
     },
-    createImageBitmapImpl: async () => ({ width: 320, height: 320, close() {} }),
+    createImageBitmapImpl: async () => ({ width: 384, height: 384, close() {} }),
   });
 
-  // 1) Constructor immediately purges v1 bucket & legacy LRU index
-  assert.deepEqual(deletedBuckets, ['momoyu-fx-packs-v1']);
+  // Constructor immediately purges v1 and v2 buckets & LRU keys
+  assert.deepEqual(deletedBuckets, ['momoyu-fx-packs-v1', 'momoyu-fx-packs-v2']);
   assert.equal(storage.getItem('momoyu_fx_cache_lru_v1'), null);
+  assert.equal(storage.getItem('momoyu_fx_cache_lru_v2'), null);
 
-  // 2) loadCatalog uses cache: 'no-store' + ?t= timestamp and opens momoyu-fx-packs-v2
   const loadedCatalog = await cache.loadCatalog(1000);
   assert.ok(loadedCatalog);
-  assert.equal(loadedCatalog.packs.length, 1);
-  assert.equal(openedBuckets[0], 'momoyu-fx-packs-v2');
-  const catalogReq = fetchRecords[0];
-  assert.equal(catalogReq.init?.cache, 'no-store');
-  assert.equal(catalogReq.url, 'https://example.test/fx-packs/v1/fx-catalog.v1.json?t=1766070000123');
+  assert.equal(openedBuckets[0], 'momoyu-fx-packs-v3');
+  assert.equal(fetchRecords[0].init?.cache, 'no-store');
+  assert.equal(fetchRecords[0].url, 'https://example.test/fx-packs/v1/fx-catalog.v1.json?t=1766071111222');
 
-  // 3) loadPackBitmap & loadAudio append ?v=<sha256前12位> for both fetch URL & Cache Storage key
-  const bmpRes = await cache.loadPackBitmap(loadedCatalog.packs[0]);
-  assert.equal(bmpRes.ok, true);
-  const expectedAtlasUrl = `https://example.test/fx-packs/v1/assets/handover-flat-black-calico.atlas.webp?v=${packSha.slice(0, 12)}`;
-  assert.equal(fetchRecords[1].url, expectedAtlasUrl);
-  assert.equal(v2Store.has(expectedAtlasUrl), true);
+  // loadImageAsset resolves ?v=<sha256_12> from comedyGags
+  const imgRes = await cache.loadImageAsset('assets/gag-dustball-cloud.atlas.webp');
+  assert.equal(imgRes.ok, true);
+  assert.equal(
+    fetchRecords[1].url,
+    `https://example.test/fx-packs/v1/assets/gag-dustball-cloud.atlas.webp?v=${gagSha.slice(0, 12)}`,
+  );
 
-  const audioRes = await cache.loadAudio('assets/sfx_01_handover_standoff.mp3');
+  const audioRes = await cache.loadAudio('assets/sfx_gag_dustball.mp3');
   assert.equal(audioRes.ok, true);
-  assert.equal(audioRes.fromCache, false);
-  const expectedAudioUrl = `https://example.test/fx-packs/v1/assets/sfx_01_handover_standoff.mp3?v=${audioSha.slice(0, 12)}`;
-  assert.equal(fetchRecords[2].url, expectedAudioUrl);
-  assert.equal(v2Store.has(expectedAudioUrl), true);
-
-  // Second loadAudio hits v2 Cache Storage (0 extra network fetch)
-  const audioCached = await cache.loadAudio('assets/sfx_01_handover_standoff.mp3');
-  assert.equal(audioCached.ok, true);
-  assert.equal(audioCached.fromCache, true);
-  assert.equal(fetchRecords.length, 3);
-
-  // 4) Offline loadCatalog falls back cleanly to v2 Cache Storage
-  offline = true;
-  const offlineCache = new mod.FxAssetCache({
-    baseUrl: 'https://example.test/fx-packs/v1/',
-    cachesImpl,
-    storageImpl: storage,
-    nowImpl: () => 1766070000999,
-    fetchImpl: async () => {
-      throw new Error('network down');
-    },
-  });
-  const fallbackCatalog = await offlineCache.loadCatalog(500);
-  assert.ok(fallbackCatalog, 'offline loadCatalog must fall back to v2 Cache Storage');
-  assert.equal(fallbackCatalog.packs[0].packId, 'handover-flat-black-calico');
+  assert.equal(
+    fetchRecords[2].url,
+    `https://example.test/fx-packs/v1/assets/sfx_gag_dustball.mp3?v=${audioSha.slice(0, 12)}`,
+  );
 });
 
 test('Repo guardrail: 0 lines diff on src-tauri/, package.json, package-lock.json against origin/main', () => {

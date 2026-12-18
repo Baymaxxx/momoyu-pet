@@ -1412,22 +1412,24 @@ body {
 
 .cp-fx-style-row {
   flex-wrap: nowrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .cp-fx-style-row > span {
   flex-shrink: 0;
   white-space: nowrap;
+  font-size: 11.5px;
 }
 
 .cp-fx-style-seg {
   flex-shrink: 1;
   min-width: 0;
+  gap: 1px;
 }
 
 .cp-fx-style-seg button {
-  padding: 3px 6.5px;
-  font-size: 10px;
+  padding: 3px 5px;
+  font-size: 9.5px;
   white-space: nowrap;
 }
 

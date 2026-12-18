@@ -2,15 +2,20 @@ import type {
   FxCatalogV1,
   FxDrawableImage,
   FxPackEntry,
-  FxResolvedStyle,
 } from './types';
 import type { StorageLike } from './fxPreferences';
 
 export const DEFAULT_FX_CDN_BASE = 'https://momoyu.dianmm.site/fx-packs/v1/';
-export const FX_LEGACY_CACHE_STORAGE_NAMES = ['momoyu-fx-packs-v1'] as const;
-export const FX_CACHE_STORAGE_NAME = 'momoyu-fx-packs-v2';
-export const FX_LEGACY_LRU_INDEX_KEY = 'momoyu_fx_cache_lru_v1';
-export const FX_LRU_INDEX_KEY = 'momoyu_fx_cache_lru_v2';
+export const FX_LEGACY_CACHE_STORAGE_NAMES = [
+  'momoyu-fx-packs-v1',
+  'momoyu-fx-packs-v2',
+] as const;
+export const FX_CACHE_STORAGE_NAME = 'momoyu-fx-packs-v3';
+export const FX_LEGACY_LRU_INDEX_KEYS = [
+  'momoyu_fx_cache_lru_v1',
+  'momoyu_fx_cache_lru_v2',
+] as const;
+export const FX_LRU_INDEX_KEY = 'momoyu_fx_cache_lru_v3';
 export const FX_MAX_CACHE_BYTES = 40 * 1024 * 1024; // 40 MiB LRU cap
 export const FX_DEFAULT_TIMEOUT_MS = 300;
 export const FX_BITMAP_RELEASE_GRACE_MS = 3000;
@@ -268,6 +273,44 @@ export class FxAssetCache {
       }
     }
 
+    if (cat.comedyGags) {
+      const found = this.findSha256InObject(cat.comedyGags, target);
+      if (found) return found;
+    }
+
+    return null;
+  }
+
+  private findSha256InObject(node: unknown, target: string): string | null {
+    if (!node || typeof node !== 'object') return null;
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        const res = this.findSha256InObject(item, target);
+        if (res) return res;
+      }
+      return null;
+    }
+    const obj = node as Record<string, unknown>;
+    const candidateFile =
+      typeof obj.file === 'string'
+        ? obj.file
+        : typeof obj.atlasFile === 'string'
+          ? obj.atlasFile
+          : typeof obj.path === 'string'
+            ? obj.path
+            : null;
+    if (candidateFile && typeof obj.sha256 === 'string' && obj.sha256.trim()) {
+      const rel = normalizeRelAssetPath(candidateFile);
+      if (rel && (rel === target || target.endsWith(`/${rel}`))) {
+        return obj.sha256.trim();
+      }
+    }
+    for (const val of Object.values(obj)) {
+      if (val && typeof val === 'object') {
+        const res = this.findSha256InObject(val, target);
+        if (res) return res;
+      }
+    }
     return null;
   }
 
@@ -502,6 +545,38 @@ export class FxAssetCache {
   }
 
   /**
+   * Loads any standalone image asset (e.g. Comedy v3 single-frame WebP or 8-frame gag atlas)
+   * through v3 Web Cache Storage with ?v=<sha256_12> cache-busting.
+   * Caller owns lifecycle of the returned ImageBitmap / HTMLImageElement.
+   */
+  public async loadImageAsset(
+    filePath: string,
+    opts: { timeoutMs?: number; signal?: AbortSignal; sha256?: string } = {},
+  ): Promise<FxBitmapLoadResult> {
+    const url = this.resolveAssetUrl(filePath, opts.sha256);
+    if (!url) {
+      return { ok: false, bitmap: null, fromCache: false, reason: 'network' };
+    }
+    const timeoutMs = opts.timeoutMs ?? Math.max(this.defaultTimeoutMs, 1500);
+    const asset = await this.getOrFetchAsset(url, 'image/webp', timeoutMs, opts.signal);
+    if (!asset.ok || !asset.bytes) {
+      return {
+        ok: false,
+        bitmap: null,
+        fromCache: asset.fromCache,
+        reason: asset.reason ?? 'network',
+      };
+    }
+    try {
+      const blob = new Blob([toArrayBuffer(asset.bytes)], { type: asset.contentType || 'image/webp' });
+      const bitmap = await this.decodeImpl(blob);
+      return { ok: true, bitmap, fromCache: asset.fromCache };
+    } catch {
+      return { ok: false, bitmap: null, fromCache: asset.fromCache, reason: 'decode' };
+    }
+  }
+
+  /**
    * L0 8-second idle prewarm: warms up current cat handover + top 3 visit packs
    * into Cache Storage without decoding ImageBitmaps (zero GPU/V8 heap pressure).
    */
@@ -585,10 +660,12 @@ export class FxAssetCache {
       }
     }
     if (this.storageImpl && typeof this.storageImpl.removeItem === 'function') {
-      try {
-        this.storageImpl.removeItem(FX_LEGACY_LRU_INDEX_KEY);
-      } catch {
-        // ignore
+      for (const legacyKey of FX_LEGACY_LRU_INDEX_KEYS) {
+        try {
+          this.storageImpl.removeItem(legacyKey);
+        } catch {
+          // ignore
+        }
       }
     }
   }
@@ -850,13 +927,11 @@ export function normalizeActorId(breedId?: string | null): string {
 
 /**
  * Resolves the victorious cat actor for a handover pack so the winner always matches toBreedId.
- * - handover-flat-black-calico / handover-felt-duel -> 'black' wins
- * - handover-flat-ragdoll-black -> 'ragdoll' wins
  */
 export function resolveHandoverPackWinner(pack: FxPackEntry): string {
   const id = pack.packId.toLowerCase();
   if (id.includes('handover-flat-ragdoll-black')) return 'ragdoll';
-  if (id.includes('handover-flat-black-calico') || id.includes('handover-felt-duel')) return 'black';
+  if (id.includes('handover-flat-black-calico')) return 'black';
   return normalizeActorId(pack.actors[0] || 'black');
 }
 
@@ -864,32 +939,22 @@ export function selectHandoverPack(
   catalog: FxCatalogV1 | null,
   fromBreedId: string,
   toBreedId: string,
-  style: FxResolvedStyle,
 ): FxPackEntry | null {
   if (!catalog || catalog.packs.length === 0) return null;
-  const handovers = catalog.packs.filter((p) => p.category === 'handover');
+  const handovers = catalog.packs.filter(
+    (p) => p.category === 'handover' && (p.style as string) !== 'felt',
+  );
   if (handovers.length === 0) return null;
 
   const fromActor = normalizeActorId(fromBreedId);
   const toActor = normalizeActorId(toBreedId);
-  const byStyle = handovers.filter((p) => p.style === style || p.style === 'universal');
-  const pool = byStyle.length > 0 ? byStyle : handovers;
 
-  // Strictly enforce winner === toActor so the victorious cat is always the incoming cat taking over
-  const winnerMatched = pool.filter((p) => resolveHandoverPackWinner(p) === toActor);
-  if (winnerMatched.length === 0) {
-    // Also check alternate style if preferred style has no pack where toActor wins
-    const altWinnerMatched = handovers.filter((p) => resolveHandoverPackWinner(p) === toActor);
-    if (altWinnerMatched.length === 0) return null;
-    const altExact = altWinnerMatched.find((p) => p.actors.includes(fromActor));
-    return altExact ?? altWinnerMatched[0] ?? null;
-  }
+  const winnerMatched = handovers.filter((p) => resolveHandoverPackWinner(p) === toActor);
+  if (winnerMatched.length === 0) return null;
 
-  // 1. Exact pair match where winner === toActor and opponent === fromActor
   const exactPair = winnerMatched.find((p) => p.actors.includes(fromActor));
   if (exactPair) return exactPair;
 
-  // 2. Fallback to winner === toActor in preferred style
   return winnerMatched[0] ?? null;
 }
 
@@ -908,7 +973,6 @@ export function selectVisitPack(
   catalog: FxCatalogV1 | null,
   kind: string,
   actorBreedId: string,
-  style: FxResolvedStyle,
   hostBreedId?: string,
 ): FxPackEntry | null {
   if (!catalog || catalog.packs.length === 0) return null;
@@ -931,7 +995,10 @@ export function selectVisitPack(
                 ? 'peek'
                 : k;
 
-  const visits = catalog.packs.filter((p) => p.category === 'visit');
+  // Strictly 2D unified: never select legacy felt packs
+  const visits = catalog.packs.filter(
+    (p) => p.category === 'visit' && (p.style as string) !== 'felt',
+  );
   if (visits.length === 0) return null;
 
   const byAction = visits.filter((p) => p.packId.toLowerCase().includes(actionToken));
@@ -946,21 +1013,17 @@ export function selectVisitPack(
   });
   if (castEligible.length === 0) return null;
 
-  // Prefer matching style first (e.g. visit-felt-coffee-slap vs visit-flat-coffee-slap)
-  const styleMatched = castEligible.filter((p) => p.style === style || p.style === 'universal');
-  const pool = styleMatched.length > 0 ? styleMatched : castEligible;
-
   // Exact actor match (e.g. visit-slap-black)
-  const actorMatch = pool.find((p) => p.actors.includes(actor));
+  const actorMatch = castEligible.find((p) => p.actors.includes(actor));
   if (actorMatch) return actorMatch;
 
   // Tier 2 white-base fallback for non-hero cats
-  const whiteBase = pool.find(
+  const whiteBase = castEligible.find(
     (p) => p.packId.includes('white-base') || p.actors.includes('white-base'),
   );
   if (whiteBase) return whiteBase;
 
-  return pool[0] ?? null;
+  return castEligible[0] ?? null;
 }
 
 export function selectPropPack(

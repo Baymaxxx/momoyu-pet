@@ -1,11 +1,11 @@
 import type { CatSkinConfig } from '../catSkins';
 import type { EquippedAccessories } from '../handover2d/handoverDuelState';
 
-export type FxStylePref = 'flat' | 'felt' | 'random';
-export type FxResolvedStyle = 'flat' | 'felt';
+export type HandoverGagId = 'dustball' | 'box_shove' | 'pancake_drop';
+export type HandoverGagPref = 'random' | HandoverGagId;
 
 export type FxCategory = 'handover' | 'visit' | 'prop';
-export type FxPackStyle = 'flat' | 'felt' | 'universal';
+export type FxPackStyle = 'flat' | 'universal';
 export type FxZLayer = 'behind-kb' | 'front-kb';
 
 /**
@@ -75,6 +75,18 @@ export interface FxAudioEntry {
   truePeakDb?: number;
 }
 
+export interface FxComedyGagAssetRef {
+  file: string;
+  sha256?: string;
+  bytes?: number;
+  width?: number;
+  height?: number;
+  cols?: number;
+  rows?: number;
+  frameCount?: number;
+  fps?: number;
+}
+
 export interface FxCatalogV1 {
   schemaVersion: 1;
   generatedAt?: string;
@@ -84,6 +96,7 @@ export interface FxCatalogV1 {
   audioCount?: number;
   packs: FxPackEntry[];
   audio?: FxAudioEntry[];
+  comedyGags?: Record<string, unknown> | FxComedyGagAssetRef[];
 }
 
 export type FxDrawableImage = ImageBitmap | HTMLImageElement | HTMLCanvasElement;

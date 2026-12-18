@@ -10,10 +10,10 @@ import {
   type CompanionViewId,
 } from './featureFlags';
 import {
-  FX_STYLE_OPTIONS,
-  getFxStylePreference,
-  setFxStylePreference,
-  type FxStylePref,
+  FX_HANDOVER_GAG_OPTIONS,
+  getHandoverGagPreference,
+  setHandoverGagPreference,
+  type HandoverGagPref,
 } from './fxAtlas/fxPreferences';
 import { DEFAULT_PET_SCALE, scaleToSliderPct, sliderPctToScale } from './petScale';
 import { updateResult, watchErrors, workshopAction } from './analytics/clientSignals';
@@ -3464,12 +3464,12 @@ function renderSettingsView(): void {
         <button type="button" class="cp-switch ${getQuietCatMode() ? 'on' : ''}" id="sw-quiet-cat" aria-pressed="${getQuietCatMode()}"></button>
       </div>
 
-      <div class="cp-ctrl-row cp-fx-style-row" id="row-fx-style">
-        <span>动效风格</span>
-        <div class="cp-mini-seg cp-fx-style-seg" role="radiogroup" aria-label="动效风格">
-          ${FX_STYLE_OPTIONS.map((opt) => {
-            const active = getFxStylePreference() === opt.id;
-            return `<button type="button" class="${active ? 'active' : ''}" data-fx-style="${opt.id}" role="radio" aria-checked="${active ? 'true' : 'false'}" title="${esc(opt.hint)}">${esc(opt.shortLabel)}</button>`;
+      <div class="cp-ctrl-row cp-fx-style-row" id="row-fx-handover-gag">
+        <span>换猫大招</span>
+        <div class="cp-mini-seg cp-fx-style-seg" role="radiogroup" aria-label="换猫大招">
+          ${FX_HANDOVER_GAG_OPTIONS.map((opt) => {
+            const active = getHandoverGagPreference() === opt.id;
+            return `<button type="button" class="${active ? 'active' : ''}" data-fx-gag="${opt.id}" role="radio" aria-checked="${active ? 'true' : 'false'}" title="${esc(opt.hint)}">${esc(opt.shortLabel)}</button>`;
           }).join('')}
         </div>
       </div>
@@ -3707,14 +3707,14 @@ function renderSettingsView(): void {
     showToast(nextQuiet ? '已开启安静养猫，桌面只留小猫陪打字' : '已恢复轻柔陪伴模式');
   });
 
-  bodyEl.querySelectorAll<HTMLButtonElement>('[data-fx-style]').forEach((btn) => {
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-fx-gag]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const nextStyle = (btn.dataset.fxStyle as FxStylePref) || 'flat';
-      const saved = setFxStylePreference(nextStyle);
-      void emit('momoyu-fx-style-updated', { style: saved }).catch(() => {});
+      const nextGag = (btn.dataset.fxGag as HandoverGagPref) || 'random';
+      const saved = setHandoverGagPreference(nextGag);
+      void emit('momoyu-fx-handover-gag-updated', { gag: saved }).catch(() => {});
       renderSettingsView();
-      const chosen = FX_STYLE_OPTIONS.find((o) => o.id === saved);
-      showToast(`已切换动效风格：${chosen?.label ?? '剧场 2D'}`);
+      const chosen = FX_HANDOVER_GAG_OPTIONS.find((o) => o.id === saved);
+      showToast(`已切换换猫大招：${chosen?.label ?? '随机爆笑'}`);
     });
   });
 

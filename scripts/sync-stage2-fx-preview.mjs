@@ -87,12 +87,18 @@ if (fs.existsSync(fullCatalogPath)) {
   if ('cdnBaseUrl' in rawCatalog) {
     rawCatalog.cdnBaseUrl = './';
   }
+  // Enforce zero-felt 2D unified catalog
+  if (Array.isArray(rawCatalog.packs)) {
+    rawCatalog.packs = rawCatalog.packs.filter((p) => p && p.style !== 'felt' && !String(p.packId || '').includes('felt'));
+    rawCatalog.packCount = rawCatalog.packs.length;
+  }
   fs.writeFileSync(path.join(previewFxDir, 'fx-catalog.v1.json'), JSON.stringify(rawCatalog, null, 2));
   fs.rmSync(previewAssetsDir, { recursive: true, force: true });
   fs.mkdirSync(previewAssetsDir, { recursive: true });
   const srcAssets = path.join(stage2PackDir, 'assets');
   if (fs.existsSync(srcAssets)) {
     for (const file of fs.readdirSync(srcAssets)) {
+      if (file.includes('felt')) continue;
       const src = path.join(srcAssets, file);
       if (fs.statSync(src).isFile()) {
         fs.copyFileSync(src, path.join(previewAssetsDir, file));

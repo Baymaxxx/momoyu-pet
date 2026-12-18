@@ -2,14 +2,16 @@ import './fxStage2Preview.css';
 import { KuroCatEngine } from './catEngine';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
 import {
+  COMEDY_GAG_LABELS,
   FxAssetCache,
   FxAtlasPlayer,
-  getFxStylePreference,
+  HandoverComedyPlayer,
+  getHandoverGagPreference,
   renderFxAtlasAccessories2D,
-  resolveEffectiveFxStyle,
-  selectHandoverPack,
-  setFxStylePreference,
-  type FxStylePref,
+  resolveEffectiveHandoverGag,
+  setHandoverGagPreference,
+  type HandoverGagId,
+  type HandoverGagPref,
 } from './fxAtlas';
 import type { EquippedAccessories } from './handover2d';
 import { GuestCatStage, type GuestVisitKind } from './social/guestCatStage';
@@ -61,7 +63,7 @@ function resolvePreviewFxBaseUrl(): string {
   return './fx-packs/v1/';
 }
 
-async function bootstrapStage2Preview(): Promise<void> {
+async function bootstrapComedyV3Preview(): Promise<void> {
   const stageCard = byId<HTMLDivElement>('fxp-stage-card');
   const canvasWrap = byId<HTMLDivElement>('fxp-canvas-wrap');
   const catCanvas = byId<HTMLCanvasElement>('fxp-cat-canvas');
@@ -77,7 +79,8 @@ async function bootstrapStage2Preview(): Promise<void> {
   const btnAcc = byId<HTMLButtonElement>('fxp-toggle-acc');
   const btnSfx = byId<HTMLButtonElement>('fxp-toggle-sfx');
   const guestBreedSel = byId<HTMLSelectElement>('fxp-guest-breed');
-  const styleBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('#fxp-style-seg [data-fx-style]'));
+  const gagSegBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('#fxp-gag-seg [data-fx-gag]'));
+  const gagHeroBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-gag-trigger]'));
   const bgBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.fxp-bg-btn'));
   const moveBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.fxp-move-btn'));
 
@@ -85,7 +88,7 @@ async function bootstrapStage2Preview(): Promise<void> {
   let toCatId = 'black';
   let accessoriesOn = true;
   let sfxOn = true;
-  let currentStyle: FxStylePref = getFxStylePreference();
+  let currentGagPref: HandoverGagPref = getHandoverGagPreference();
   let accPopStartMs = -1;
   const ACC_POP_DURATION_MS = 320;
 
@@ -102,6 +105,10 @@ async function bootstrapStage2Preview(): Promise<void> {
     },
   });
 
+  const comedyPlayer = new HandoverComedyPlayer({
+    cache: fxCache,
+  });
+
   const engine = new KuroCatEngine(catCanvas);
   engine.setRenderScale(1.0);
   engine.setKeyboardConfig('65', 'viewer', true);
@@ -110,11 +117,14 @@ async function bootstrapStage2Preview(): Promise<void> {
   engine.setEyeGazeMode('window');
 
   engine.onRenderFxBehindKeyboard = (ctx, logicalW, logicalH) => {
-    fxPlayer.step(performance.now());
+    const nowMs = performance.now();
+    fxPlayer.step(nowMs);
+    comedyPlayer.step(nowMs);
     fxPlayer.renderLayer(ctx, 'behind-kb', logicalW, logicalH);
   };
   engine.onRenderFxFrontKeyboard = (ctx, logicalW, logicalH) => {
     fxPlayer.renderLayer(ctx, 'front-kb', logicalW, logicalH);
+    comedyPlayer.render(ctx, logicalW, logicalH);
   };
 
   engine.onAfterRender = () => {
@@ -122,7 +132,7 @@ async function bootstrapStage2Preview(): Promise<void> {
     const ctx = catCanvas.getContext('2d');
     if (!ctx) return;
     const nowMs = performance.now();
-    // P0-2 Plan A: Elastic pop-in transition when real 2D accessories appear on landing cat
+    // Hide flat 2D accessories during comedy handover; pop them back in elastically (320ms) on landing
     if (accPopStartMs > 0) {
       const t = Math.max(0, Math.min(1, (nowMs - accPopStartMs) / ACC_POP_DURATION_MS));
       if (t >= 1) {
@@ -175,7 +185,7 @@ async function bootstrapStage2Preview(): Promise<void> {
 
   const catalog = await fxCache.loadCatalog(3000);
   packMeta.textContent = catalog
-    ? `已加载 ${catalog.packs.length} 套透明 Atlas · ${catalog.audioCount ?? 14} 条纯 Foley v2 · 防缓存`
+    ? `Comedy v3 · 3套换猫大招 + ${catalog.packs.length}套2D串门 · ${catalog.audioCount ?? catalog.audio?.length ?? 0}条纯Foley`
     : '离线兜底模式（无 catalog）';
 
   const syncUi = () => {
@@ -191,8 +201,8 @@ async function bootstrapStage2Preview(): Promise<void> {
     btnSfx.classList.toggle('is-on', sfxOn);
     btnSfx.setAttribute('aria-pressed', String(sfxOn));
     btnSfx.textContent = `拟音：${sfxOn ? '开' : '关'}`;
-    for (const btn of styleBtns) {
-      const on = btn.dataset.fxStyle === currentStyle;
+    for (const btn of gagSegBtns) {
+      const on = btn.dataset.fxGag === currentGagPref;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-checked', String(on));
     }
@@ -239,64 +249,63 @@ async function bootstrapStage2Preview(): Promise<void> {
     }
   };
 
-  const triggerHandover = async () => {
+  const triggerComedyHandover = async (explicitPref?: HandoverGagPref): Promise<boolean> => {
     guestStage.clear();
     fxPlayer.stop();
+    comedyPlayer.stop();
     if (fromCatId === toCatId) {
       toCatId = PREVIEW_CATS.find((c) => c.id !== fromCatId)?.id ?? 'black';
     }
-    const resolvedStyle = resolveEffectiveFxStyle(currentStyle);
-    const cat = fxCache.getCatalog() ?? (await fxCache.loadCatalog(2500));
-    const pack = selectHandoverPack(cat, fromCatId, toCatId, resolvedStyle);
+
+    const chosenPref = explicitPref ?? currentGagPref;
+    const gagId: HandoverGagId = resolveEffectiveHandoverGag(chosenPref);
     const fromMeta = getCat(fromCatId);
     const toMeta = getCat(toCatId);
+
+    statusBadge.textContent = `加载中 · ${COMEDY_GAG_LABELS[gagId]} (${fromMeta.label} → ${toMeta.label})`;
+    layerPill.textContent = `大招：${gagId}`;
+
+    // Swap underlying standing cat immediately so landing is seamless
     applyStandingCat(toMeta.id);
 
-    if (pack) {
-      const loaded = await fxCache.loadPackBitmap(pack, { timeoutMs: 2500 });
-      if (loaded.ok && loaded.bitmap) {
-        engine.cancelHandoverDuel();
-        engine.setFxAtlasHandoverActive(true);
-        statusBadge.textContent = `换猫大招 · ${fromMeta.label} → ${toMeta.label} (${resolvedStyle === 'felt' ? '破次元毛毡' : '剧场 2D'})`;
-        layerPill.textContent = `分层：${pack.zLayer} · ${pack.packId}`;
-        fxPlayer.play({
-          slotId: 'handover',
-          pack,
-          bitmap: loaded.bitmap,
-          tintSkin: pack.packId.includes('white-base') ? toMeta.skin : null,
-          // P0-2 Plan A: Hide flat 2D accessories during handover duel; pop them in cleanly on landing
-          accessories: null,
-          sfxMuted: !sfxOn,
-          sfxVolume: 0.65,
-          onComplete: () => {
-            engine.setFxAtlasHandoverActive(false);
-            advanceHandoverPairAfterLanding(fromMeta.id, toMeta.id);
-            accPopStartMs = performance.now();
-            statusBadge.textContent = `${toMeta.label}已接班在岗`;
-            layerPill.textContent = '分层：空闲';
-            syncUi();
-          },
-        });
-        return true;
-      }
-    }
-
-    // Fallback to procedural duel if pack unavailable
-    engine.setFxAtlasHandoverActive(false);
-    engine.startHandoverDuel({
+    const started = await comedyPlayer.start({
+      gagId,
       fromSkin: fromMeta.skin,
       toSkin: toMeta.skin,
-      fromAccessories: accessoriesOn ? DEMO_ACCESSORIES : createEmptyLoadout(),
-      toAccessories: accessoriesOn ? DEMO_ACCESSORIES : createEmptyLoadout(),
-      playSound: false,
+      sfxMuted: !sfxOn,
+      sfxVolume: 0.72,
+      timeoutMs: 3000,
+      onReady: () => {
+        engine.cancelHandoverDuel();
+        engine.setFxAtlasHandoverActive(true);
+        statusBadge.textContent = `${COMEDY_GAG_LABELS[gagId]} · ${fromMeta.label} → ${toMeta.label}`;
+      },
+      onComplete: () => {
+        engine.setFxAtlasHandoverActive(false);
+        advanceHandoverPairAfterLanding(fromMeta.id, toMeta.id);
+        accPopStartMs = performance.now();
+        statusBadge.textContent = `${toMeta.label}已接班在岗`;
+        layerPill.textContent = '分层：空闲';
+        syncUi();
+      },
     });
-    advanceHandoverPairAfterLanding(fromMeta.id, toMeta.id);
-    syncUi();
-    statusBadge.textContent = `换猫兜底演出 · ${fromMeta.label} → ${toMeta.label}`;
-    return false;
+
+    if (!started) {
+      // Never fall back to legacy procedural quadruped cat
+      engine.setFxAtlasHandoverActive(false);
+      advanceHandoverPairAfterLanding(fromMeta.id, toMeta.id);
+      accPopStartMs = performance.now();
+      statusBadge.textContent = `${toMeta.label}已静默接班（喜剧素材待同步）`;
+      layerPill.textContent = '分层：空闲';
+      syncUi();
+      return false;
+    }
+
+    return true;
   };
 
   const triggerVisit = (kind: GuestVisitKind) => {
+    comedyPlayer.stop();
     fxPlayer.stop('handover');
     engine.setFxAtlasHandoverActive(false);
     engine.cancelHandoverDuel();
@@ -310,11 +319,12 @@ async function bootstrapStage2Preview(): Promise<void> {
       breed: guestBreed,
       direction: 'incoming',
     });
-    statusBadge.textContent = `串门 · ${guestLabel} · ${kind}`;
+    statusBadge.textContent = `2D 串门 · ${guestLabel} · ${kind}`;
     layerPill.textContent = '分层：加载中…';
   };
 
   const resetStage = () => {
+    comedyPlayer.stop();
     fxPlayer.stop();
     guestStage.clear();
     engine.cancelHandoverDuel();
@@ -326,13 +336,15 @@ async function bootstrapStage2Preview(): Promise<void> {
     layerPill.textContent = '分层：空闲';
   };
 
-  // Live layerPill synchronization reading real active FxAtlasPlayer slots (never hardcoded!)
   const syncLayerPillLoop = () => {
+    const comedySnap = comedyPlayer.getSnapshot();
     const activeSlots = fxPlayer.getActiveSlots();
-    if (activeSlots.length > 0) {
+    if (comedySnap.active) {
+      layerPill.textContent = `喜剧：${comedySnap.gagId} · ${comedySnap.phase} (${comedySnap.elapsedSec.toFixed(2)}s)`;
+    } else if (activeSlots.length > 0) {
       layerPill.textContent = `分层：${activeSlots.map((s) => `${s.zLayer} · ${s.packId}`).join(' + ')}`;
     } else if (guestStage.isActive()) {
-      layerPill.textContent = `分层：fallback · ${guestStage.getActiveKind() ?? 'visit'}`;
+      layerPill.textContent = `分层：visit · ${guestStage.getActiveKind() ?? 'visit'}`;
     } else if (!engine.isHandoverDuelActive()) {
       layerPill.textContent = '分层：空闲';
     }
@@ -340,7 +352,7 @@ async function bootstrapStage2Preview(): Promise<void> {
   };
   window.requestAnimationFrame(syncLayerPillLoop);
 
-  // Mobile 3-layer anti-zoom guard (blocks pinch & double-tap zoom without blocking vertical scroll)
+  // Mobile 3-layer anti-zoom guard
   document.addEventListener('gesturestart', (ev) => ev.preventDefault(), { passive: false });
   document.addEventListener('gesturechange', (ev) => ev.preventDefault(), { passive: false });
   let lastTouchEndAt = 0;
@@ -361,8 +373,15 @@ async function bootstrapStage2Preview(): Promise<void> {
     { passive: false },
   );
 
+  for (const btn of gagHeroBtns) {
+    btn.addEventListener('click', () => {
+      const trig = (btn.dataset.gagTrigger as HandoverGagPref) || 'random';
+      void triggerComedyHandover(trig);
+    });
+  }
+
   btnHandover.addEventListener('click', () => {
-    void triggerHandover();
+    void triggerComedyHandover();
   });
   btnReset.addEventListener('click', resetStage);
 
@@ -372,13 +391,16 @@ async function bootstrapStage2Preview(): Promise<void> {
   });
   btnSfx.addEventListener('click', () => {
     sfxOn = !sfxOn;
-    if (!sfxOn) fxPlayer.stopAllAudio();
+    if (!sfxOn) {
+      fxPlayer.stopAllAudio();
+      comedyPlayer.stopAllAudio();
+    }
     syncUi();
   });
 
-  for (const btn of styleBtns) {
+  for (const btn of gagSegBtns) {
     btn.addEventListener('click', () => {
-      currentStyle = setFxStylePreference((btn.dataset.fxStyle as FxStylePref) || 'flat');
+      currentGagPref = setHandoverGagPreference((btn.dataset.fxGag as HandoverGagPref) || 'random');
       syncUi();
     });
   }
@@ -429,31 +451,35 @@ async function bootstrapStage2Preview(): Promise<void> {
     setGuestBreed: (breed: string) => {
       guestBreedSel.value = breed;
     },
-    setStyle: (s: FxStylePref) => {
-      currentStyle = setFxStylePreference(s);
+    setHandoverGag: (g: HandoverGagPref) => {
+      currentGagPref = setHandoverGagPreference(g);
       syncUi();
     },
     setBg: (bg: 'warm' | 'dark' | 'checker') => {
       const btn = bgBtns.find((b) => b.dataset.bg === bg);
       btn?.click();
     },
-    triggerHandover: () => triggerHandover(),
+    triggerHandover: (gag?: HandoverGagPref) => triggerComedyHandover(gag),
+    triggerComedyGag: (gag: HandoverGagPref) => triggerComedyHandover(gag),
+    seekComedyTime: (sec: number | null) => comedyPlayer.seekTo(sec),
+    getComedySnapshot: () => comedyPlayer.getSnapshot(),
     triggerVisit: (kind: GuestVisitKind) => triggerVisit(kind),
     resetStage,
     getStatus: () => ({
       badge: statusBadge.textContent,
       packMeta: packMeta.textContent,
       layer: layerPill.textContent,
-      style: currentStyle,
+      gagPref: currentGagPref,
       fromCatId,
       toCatId,
       handoverActive: engine.isFxAtlasHandoverActive(),
       hostOverrideActive: engine.isFxAtlasHostOverrideActive(),
       hostHidden: engine.isFxAtlasHostHidden(),
+      comedy: comedyPlayer.getSnapshot(),
       activeSlots: fxPlayer.getActiveSlots(),
       visitActive: guestStage.isActive(),
     }),
   };
 }
 
-void bootstrapStage2Preview();
+void bootstrapComedyV3Preview();

@@ -7,7 +7,6 @@ import {
   type FxAssetCache,
 } from '../fxAtlas/fxAssetCache';
 import type { FxAtlasPlayer } from '../fxAtlas/fxAtlasPlayer';
-import { resolveEffectiveFxStyle } from '../fxAtlas/fxPreferences';
 import type { FxDrawBox, FxPackEntry, FxZLayer } from '../fxAtlas/types';
 
 export type GuestVisitKind =
@@ -738,7 +737,6 @@ export class GuestCatStage {
     if (!player || direction !== 'incoming') return;
     const cache = this.callbacks.fxAssetCache ?? getSharedFxAssetCache();
     const seq = ++this.fxRequestSeq;
-    const style = resolveEffectiveFxStyle();
     const muted = Boolean(this.callbacks.isMuted?.());
     const hostBreed = this.callbacks.getHostBreed?.() || 'black';
 
@@ -746,7 +744,7 @@ export class GuestCatStage {
       const catalog = cache.getCatalog() ?? (await cache.loadCatalog(300));
       if (seq !== this.fxRequestSeq) return;
 
-      const visitPack = selectVisitPack(catalog, kind, actorBreed, style, hostBreed);
+      const visitPack = selectVisitPack(catalog, kind, actorBreed, hostBreed);
       const propKind =
         kind === 'coffee'
           ? 'iced-coffee'
