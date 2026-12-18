@@ -175,7 +175,7 @@ async function bootstrapStage2Preview(): Promise<void> {
 
   const catalog = await fxCache.loadCatalog(3000);
   packMeta.textContent = catalog
-    ? `已加载 ${catalog.packs.length} 套透明 Atlas · ${catalog.audioCount ?? 14} 条纯物理拟音 · 本地离线`
+    ? `已加载 ${catalog.packs.length} 套透明 Atlas · ${catalog.audioCount ?? 14} 条纯 Foley v2 · 防缓存`
     : '离线兜底模式（无 catalog）';
 
   const syncUi = () => {

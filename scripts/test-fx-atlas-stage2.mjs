@@ -627,10 +627,159 @@ test('Foley 14-track audio routing: 6 Tier-2 packs use dedicated sfx_t2_*.mp3, a
   }
   assert.equal(tier2SfxSet.size, 6, 'All 6 Tier-2 packs must have distinct dedicated sfx_t2_*.mp3 files');
 
-  // 3) Preview HTML copy cleaned of Lyria 4 & uses Foley copy
+  // 3) Preview HTML copy cleaned of Lyria 4 & uses Foley copy + v2 cache-bust badge
   const previewHtml = fs.readFileSync(path.join(repoRoot, 'fx-stage2-preview.html'), 'utf8');
   assert.ok(!/Lyria\s*4/i.test(previewHtml), 'fx-stage2-preview.html must not contain legacy Lyria 4 wording');
   assert.ok(previewHtml.includes('纯物理拟音（14 条 Foley）'), 'fx-stage2-preview.html must mention 纯物理拟音（14 条 Foley）');
+  assert.ok(
+    previewHtml.includes('音效：纯 Foley v2（14条 0音乐 · 防缓存）'),
+    'fx-stage2-preview.html must display top Foley v2 anti-cache badge',
+  );
+});
+
+test('fxAssetCache v2 anti-cache: purges v1 bucket, catalog network-first no-store + ?t=, audio & atlas ?v=<sha256_12>', async () => {
+  const mod = await loadTsModule('src/fxAtlas/fxAssetCache.ts');
+  assert.equal(mod.FX_CACHE_STORAGE_NAME, 'momoyu-fx-packs-v2');
+  assert.equal(mod.FX_LRU_INDEX_KEY, 'momoyu_fx_cache_lru_v2');
+
+  const openedBuckets = [];
+  const deletedBuckets = [];
+  const v2Store = new Map();
+  const v2CacheObj = {
+    async match(url) {
+      const entry = v2Store.get(url);
+      if (!entry) return undefined;
+      return new Response(entry.bytes, {
+        status: 200,
+        headers: { 'Content-Type': entry.contentType },
+      });
+    },
+    async put(url, resp) {
+      const buf = new Uint8Array(await resp.arrayBuffer());
+      v2Store.set(url, {
+        bytes: buf,
+        contentType: resp.headers.get('content-type') || 'application/octet-stream',
+      });
+    },
+    async delete(url) {
+      return v2Store.delete(url);
+    },
+  };
+  const cachesImpl = {
+    async open(name) {
+      openedBuckets.push(name);
+      return v2CacheObj;
+    },
+    async delete(name) {
+      deletedBuckets.push(name);
+      return true;
+    },
+  };
+
+  const storage = createMemoryStorage();
+  storage.setItem('momoyu_fx_cache_lru_v1', '[{"url":"old","bytes":12,"lastUsedAt":1}]');
+
+  const packSha = '45090a464d49e9847dfdac86eee4d2dfe4901e753d7b04c5d34a326fcc48b5f1';
+  const audioSha = '06fd1fbffb68e305d34774fe35b98a5be552b326743fe5bba9f34584bcf77cd9';
+  const sampleCatalog = {
+    schemaVersion: 1,
+    audioCount: 14,
+    packs: [
+      makePack({
+        packId: 'handover-flat-black-calico',
+        atlasFile: 'assets/handover-flat-black-calico.atlas.webp',
+        sfxFile: 'assets/sfx_01_handover_standoff.mp3',
+        sha256: packSha,
+      }),
+    ],
+    audio: [
+      {
+        file: 'assets/sfx_01_handover_standoff.mp3',
+        bytes: 65244,
+        sha256: audioSha,
+      },
+    ],
+  };
+
+  const fetchRecords = [];
+  let offline = false;
+  const cache = new mod.FxAssetCache({
+    baseUrl: 'https://example.test/fx-packs/v1/',
+    cachesImpl,
+    storageImpl: storage,
+    nowImpl: () => 1766070000123,
+    fetchImpl: async (url, init) => {
+      fetchRecords.push({ url: String(url), init });
+      if (offline) {
+        throw new Error('offline');
+      }
+      if (String(url).includes('fx-catalog.v1.json')) {
+        return new Response(JSON.stringify(sampleCatalog), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (String(url).includes('.mp3')) {
+        return new Response(new Uint8Array([1, 2, 3, 4]), {
+          status: 200,
+          headers: { 'Content-Type': 'audio/mpeg' },
+        });
+      }
+      return new Response(new Uint8Array([5, 6, 7, 8]), {
+        status: 200,
+        headers: { 'Content-Type': 'image/webp' },
+      });
+    },
+    createImageBitmapImpl: async () => ({ width: 320, height: 320, close() {} }),
+  });
+
+  // 1) Constructor immediately purges v1 bucket & legacy LRU index
+  assert.deepEqual(deletedBuckets, ['momoyu-fx-packs-v1']);
+  assert.equal(storage.getItem('momoyu_fx_cache_lru_v1'), null);
+
+  // 2) loadCatalog uses cache: 'no-store' + ?t= timestamp and opens momoyu-fx-packs-v2
+  const loadedCatalog = await cache.loadCatalog(1000);
+  assert.ok(loadedCatalog);
+  assert.equal(loadedCatalog.packs.length, 1);
+  assert.equal(openedBuckets[0], 'momoyu-fx-packs-v2');
+  const catalogReq = fetchRecords[0];
+  assert.equal(catalogReq.init?.cache, 'no-store');
+  assert.equal(catalogReq.url, 'https://example.test/fx-packs/v1/fx-catalog.v1.json?t=1766070000123');
+
+  // 3) loadPackBitmap & loadAudio append ?v=<sha256前12位> for both fetch URL & Cache Storage key
+  const bmpRes = await cache.loadPackBitmap(loadedCatalog.packs[0]);
+  assert.equal(bmpRes.ok, true);
+  const expectedAtlasUrl = `https://example.test/fx-packs/v1/assets/handover-flat-black-calico.atlas.webp?v=${packSha.slice(0, 12)}`;
+  assert.equal(fetchRecords[1].url, expectedAtlasUrl);
+  assert.equal(v2Store.has(expectedAtlasUrl), true);
+
+  const audioRes = await cache.loadAudio('assets/sfx_01_handover_standoff.mp3');
+  assert.equal(audioRes.ok, true);
+  assert.equal(audioRes.fromCache, false);
+  const expectedAudioUrl = `https://example.test/fx-packs/v1/assets/sfx_01_handover_standoff.mp3?v=${audioSha.slice(0, 12)}`;
+  assert.equal(fetchRecords[2].url, expectedAudioUrl);
+  assert.equal(v2Store.has(expectedAudioUrl), true);
+
+  // Second loadAudio hits v2 Cache Storage (0 extra network fetch)
+  const audioCached = await cache.loadAudio('assets/sfx_01_handover_standoff.mp3');
+  assert.equal(audioCached.ok, true);
+  assert.equal(audioCached.fromCache, true);
+  assert.equal(fetchRecords.length, 3);
+
+  // 4) Offline loadCatalog falls back cleanly to v2 Cache Storage
+  offline = true;
+  const offlineCache = new mod.FxAssetCache({
+    baseUrl: 'https://example.test/fx-packs/v1/',
+    cachesImpl,
+    storageImpl: storage,
+    nowImpl: () => 1766070000999,
+    fetchImpl: async () => {
+      throw new Error('network down');
+    },
+  });
+  const fallbackCatalog = await offlineCache.loadCatalog(500);
+  assert.ok(fallbackCatalog, 'offline loadCatalog must fall back to v2 Cache Storage');
+  assert.equal(fallbackCatalog.packs[0].packId, 'handover-flat-black-calico');
 });
 
 test('Repo guardrail: 0 lines diff on src-tauri/, package.json, package-lock.json against origin/main', () => {

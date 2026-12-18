@@ -66,6 +66,15 @@ export interface FxPackEntry {
   edgeSpillPct?: number;
 }
 
+export interface FxAudioEntry {
+  file: string;
+  bytes?: number;
+  sha256?: string;
+  durationSec?: number;
+  lufs?: number;
+  truePeakDb?: number;
+}
+
 export interface FxCatalogV1 {
   schemaVersion: 1;
   generatedAt?: string;
@@ -74,6 +83,7 @@ export interface FxCatalogV1 {
   packCount?: number;
   audioCount?: number;
   packs: FxPackEntry[];
+  audio?: FxAudioEntry[];
 }
 
 export type FxDrawableImage = ImageBitmap | HTMLImageElement | HTMLCanvasElement;

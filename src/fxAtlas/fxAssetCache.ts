@@ -7,8 +7,10 @@ import type {
 import type { StorageLike } from './fxPreferences';
 
 export const DEFAULT_FX_CDN_BASE = 'https://momoyu.dianmm.site/fx-packs/v1/';
-export const FX_CACHE_STORAGE_NAME = 'momoyu-fx-packs-v1';
-export const FX_LRU_INDEX_KEY = 'momoyu_fx_cache_lru_v1';
+export const FX_LEGACY_CACHE_STORAGE_NAMES = ['momoyu-fx-packs-v1'] as const;
+export const FX_CACHE_STORAGE_NAME = 'momoyu-fx-packs-v2';
+export const FX_LEGACY_LRU_INDEX_KEY = 'momoyu_fx_cache_lru_v1';
+export const FX_LRU_INDEX_KEY = 'momoyu_fx_cache_lru_v2';
 export const FX_MAX_CACHE_BYTES = 40 * 1024 * 1024; // 40 MiB LRU cap
 export const FX_DEFAULT_TIMEOUT_MS = 300;
 export const FX_BITMAP_RELEASE_GRACE_MS = 3000;
@@ -28,6 +30,7 @@ export interface CacheLike {
 
 export interface CacheStorageLike {
   open(cacheName: string): Promise<CacheLike>;
+  delete?(cacheName: string): Promise<boolean>;
 }
 
 export interface FxAssetCacheDeps {
@@ -69,6 +72,27 @@ function normalizeBaseUrl(raw: string): string {
   const trimmed = (raw || '').trim();
   if (!trimmed) return DEFAULT_FX_CDN_BASE;
   return trimmed.endsWith('/') ? trimmed : `${trimmed}/`;
+}
+
+function appendQueryParam(url: string, key: string, value: string): string {
+  if (!url || /^(data:|blob:)/i.test(url)) return url;
+  const hashIdx = url.indexOf('#');
+  const base = hashIdx >= 0 ? url.slice(0, hashIdx) : url;
+  const hash = hashIdx >= 0 ? url.slice(hashIdx) : '';
+  const sep = base.includes('?') ? '&' : '?';
+  return `${base}${sep}${encodeURIComponent(key)}=${encodeURIComponent(value)}${hash}`;
+}
+
+function hasQueryParam(url: string, key: string): boolean {
+  const qIdx = url.indexOf('?');
+  if (qIdx < 0) return false;
+  const hashIdx = url.indexOf('#', qIdx);
+  const query = hashIdx >= 0 ? url.slice(qIdx + 1, hashIdx) : url.slice(qIdx + 1);
+  return new URLSearchParams(query).has(key);
+}
+
+function normalizeRelAssetPath(raw: string): string {
+  return (raw || '').trim().replace(/^\.\//, '').replace(/[?#].*$/, '');
 }
 
 export function resolveInitialFxBaseUrl(defaultBase = DEFAULT_FX_CDN_BASE): string {
@@ -162,6 +186,7 @@ export class FxAssetCache {
   private readonly clearTimeoutImpl: (id: ReturnType<typeof setTimeout>) => void;
 
   private cachePromise: Promise<CacheLike | null> | null = null;
+  private legacyCachesPurged = false;
   private memoryFallbackCache = new Map<string, { bytes: Uint8Array; contentType: string }>();
   private lruIndex = new Map<string, FxLruRecord>();
   private activeBitmaps = new Map<string, ActiveBitmapSlot>();
@@ -183,6 +208,7 @@ export class FxAssetCache {
     this.setTimeoutImpl = deps.setTimeoutImpl ?? ((fn, ms) => setTimeout(fn, ms));
     this.clearTimeoutImpl = deps.clearTimeoutImpl ?? ((id) => clearTimeout(id));
     this.loadLruIndex();
+    this.purgeLegacyCaches();
   }
 
   public getBaseUrl(): string {
@@ -198,13 +224,51 @@ export class FxAssetCache {
     }
   }
 
-  public resolveAssetUrl(filePath: string): string {
+  public resolveAssetUrl(filePath: string, explicitSha256?: string | null): string {
     const raw = (filePath || '').trim();
     if (!raw) return '';
-    if (/^(https?:|data:|blob:|\/)/i.test(raw)) {
-      return raw;
+    const resolved = /^(https?:|data:|blob:|\/)/i.test(raw)
+      ? raw
+      : `${this.baseUrl}${raw.replace(/^\.\//, '')}`;
+    if (/^(data:|blob:)/i.test(resolved) || hasQueryParam(resolved, 'v')) {
+      return resolved;
     }
-    return `${this.baseUrl}${raw.replace(/^\.\//, '')}`;
+    const sha256 = this.lookupAssetSha256(raw, explicitSha256);
+    if (sha256) {
+      return appendQueryParam(resolved, 'v', sha256.slice(0, 12));
+    }
+    return resolved;
+  }
+
+  private lookupAssetSha256(filePath: string, explicitSha256?: string | null): string | null {
+    const direct = (explicitSha256 || '').trim();
+    if (direct) return direct;
+    const cat = this.catalog;
+    if (!cat) return null;
+    const target = normalizeRelAssetPath(filePath);
+    if (!target) return null;
+
+    if (Array.isArray(cat.packs)) {
+      for (const pack of cat.packs) {
+        const rel = normalizeRelAssetPath(pack.atlasFile);
+        if (rel && (rel === target || target.endsWith(`/${rel}`))) {
+          const sha = (pack.sha256 || '').trim();
+          if (sha) return sha;
+        }
+      }
+    }
+
+    if (Array.isArray(cat.audio)) {
+      for (const item of cat.audio) {
+        const rel = normalizeRelAssetPath(item.file);
+        if (rel && (rel === target || target.endsWith(`/${rel}`))) {
+          const sha = (item.sha256 || '').trim();
+          if (sha) return sha;
+        }
+      }
+    }
+
+    return null;
   }
 
   public setCatalog(catalog: FxCatalogV1): void {
@@ -222,20 +286,66 @@ export class FxAssetCache {
     if (this.catalog) return this.catalog;
     if (this.catalogPromise) return this.catalogPromise;
 
-    const url = this.resolveAssetUrl('fx-catalog.v1.json');
+    const baseUrl = this.resolveAssetUrl('fx-catalog.v1.json');
+    const networkUrl = appendQueryParam(baseUrl, 't', String(this.nowImpl()));
     this.catalogPromise = (async () => {
-      const res = await this.fetchBytesWithTimeout(url, timeoutMs);
-      if (!res.ok || !res.bytes) return null;
-      try {
-        const text = new TextDecoder().decode(res.bytes);
-        const parsed = JSON.parse(text) as FxCatalogV1;
-        if (parsed && parsed.schemaVersion === 1 && Array.isArray(parsed.packs)) {
+      const parseCatalog = (bytes: Uint8Array): FxCatalogV1 | null => {
+        try {
+          const text = new TextDecoder().decode(bytes);
+          const parsed = JSON.parse(text) as FxCatalogV1;
+          if (parsed && parsed.schemaVersion === 1 && Array.isArray(parsed.packs)) {
+            return parsed;
+          }
+        } catch {
+          // ignore malformed catalog
+        }
+        return null;
+      };
+
+      // Always fetch fresh catalog from network first (bypass HTTP & CDN cache)
+      const res = await this.fetchBytesWithTimeout(networkUrl, timeoutMs, undefined, {
+        cache: 'no-store',
+      });
+      const cache = await this.openCache();
+      if (res.ok && res.bytes) {
+        const parsed = parseCatalog(res.bytes);
+        if (parsed) {
           this.catalog = parsed;
+          // Persist latest valid catalog into v2 Cache Storage for offline fallback only
+          if (cache && typeof Response !== 'undefined') {
+            try {
+              await cache.put(
+                baseUrl,
+                new Response(toArrayBuffer(res.bytes), {
+                  status: 200,
+                  headers: { 'Content-Type': 'application/json' },
+                }),
+              );
+            } catch {
+              // ignore cache write failure
+            }
+          }
           return parsed;
         }
-      } catch {
-        // ignore malformed catalog
       }
+
+      // Offline / timeout fallback: read last known catalog from v2 Cache Storage
+      if (cache) {
+        try {
+          const cached = await cache.match(baseUrl);
+          if (cached) {
+            const bytes = new Uint8Array(await cached.arrayBuffer());
+            const parsed = parseCatalog(bytes);
+            if (parsed) {
+              this.catalog = parsed;
+              return parsed;
+            }
+          }
+        } catch {
+          // ignore cache read failure
+        }
+      }
+
       return null;
     })();
 
@@ -280,7 +390,7 @@ export class FxAssetCache {
       return { ok: true, bitmap: existing.bitmap, fromCache: true };
     }
 
-    const url = this.resolveAssetUrl(entry.atlasFile);
+    const url = this.resolveAssetUrl(entry.atlasFile, entry.sha256);
     if (!url) {
       return { ok: false, bitmap: null, fromCache: false, reason: 'network' };
     }
@@ -350,12 +460,12 @@ export class FxAssetCache {
 
   public async loadAudio(
     sfxFile: string | null | undefined,
-    opts: { timeoutMs?: number; signal?: AbortSignal } = {},
+    opts: { timeoutMs?: number; signal?: AbortSignal; sha256?: string } = {},
   ): Promise<FxAudioLoadResult> {
     if (!sfxFile) {
       return { ok: false, arrayBuffer: null, blobUrl: null, fromCache: false, reason: 'network' };
     }
-    const url = this.resolveAssetUrl(sfxFile);
+    const url = this.resolveAssetUrl(sfxFile, opts.sha256);
     if (!url) {
       return { ok: false, arrayBuffer: null, blobUrl: null, fromCache: false, reason: 'network' };
     }
@@ -431,7 +541,7 @@ export class FxAssetCache {
     for (const id of packIds) {
       const entry = catalog.packs.find((p) => p.packId === id);
       if (!entry) continue;
-      const atlasUrl = this.resolveAssetUrl(entry.atlasFile);
+      const atlasUrl = this.resolveAssetUrl(entry.atlasFile, entry.sha256);
       const res = await this.getOrFetchAsset(atlasUrl, 'image/webp', 4500);
       if (res.ok) warmed += 1;
       if (entry.sfxFile) {
@@ -462,8 +572,30 @@ export class FxAssetCache {
 
   // ---- Internal Cache Storage + 40MB LRU Manager ----
 
+  private purgeLegacyCaches(): void {
+    if (this.legacyCachesPurged) return;
+    this.legacyCachesPurged = true;
+    if (this.cachesImpl && typeof this.cachesImpl.delete === 'function') {
+      for (const legacyName of FX_LEGACY_CACHE_STORAGE_NAMES) {
+        try {
+          void Promise.resolve(this.cachesImpl.delete(legacyName)).catch(() => {});
+        } catch {
+          // ignore legacy cache cleanup failure
+        }
+      }
+    }
+    if (this.storageImpl && typeof this.storageImpl.removeItem === 'function') {
+      try {
+        this.storageImpl.removeItem(FX_LEGACY_LRU_INDEX_KEY);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
   private async openCache(): Promise<CacheLike | null> {
     if (!this.cachesImpl) return null;
+    this.purgeLegacyCaches();
     if (!this.cachePromise) {
       this.cachePromise = this.cachesImpl
         .open(FX_CACHE_STORAGE_NAME)
@@ -534,6 +666,7 @@ export class FxAssetCache {
     url: string,
     timeoutMs: number,
     externalSignal?: AbortSignal,
+    extraInit?: RequestInit,
   ): Promise<{
     ok: boolean;
     bytes: Uint8Array | null;
@@ -570,6 +703,7 @@ export class FxAssetCache {
     const fetchPromise = (async () => {
       try {
         const resp = await this.fetchImpl!(url, {
+          ...extraInit,
           signal: controller?.signal,
           mode: 'cors',
           credentials: 'omit',
