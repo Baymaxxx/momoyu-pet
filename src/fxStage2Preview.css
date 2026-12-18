@@ -126,7 +126,7 @@ select,
 
 .fxp-gag-hero-bar {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 16px;
 }
@@ -156,7 +156,7 @@ select,
   transform: scale(0.97);
 }
 
-.fxp-gag-hero-btn.is-dustball {
+.fxp-gag-hero-btn.is-box {
   background: linear-gradient(135deg, #fffdf9 0%, #fff2e8 100%);
   border-color: rgba(228, 104, 53, 0.45);
 }

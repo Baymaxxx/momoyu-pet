@@ -5,7 +5,6 @@ export const FX_HANDOVER_GAG_STORAGE_KEY = 'momoyu_fx_handover_gag_pref_v3';
 export const FX_HANDOVER_GAG_CHANGED_EVENT = 'momoyu-fx-handover-gag-changed';
 
 export const HANDOVER_GAG_IDS: readonly HandoverGagId[] = [
-  'dustball',
   'box_shove',
   'pancake_drop',
 ] as const;
@@ -22,13 +21,7 @@ export const FX_HANDOVER_GAG_OPTIONS: readonly HandoverGagOptionMeta[] = [
     id: 'random',
     label: '随机爆笑',
     shortLabel: '随机爆笑',
-    hint: '每次换猫随机触发三套高能 2D 喜剧大招',
-  },
-  {
-    id: 'dustball',
-    label: '打架踢飞',
-    shortLabel: '打架踢飞',
-    hint: '漫画尘土打架球狂转，一脚踹飞成远方小星星',
+    hint: '每次换猫随机触发纸箱打包或泰山压顶 2D 喜剧大招',
   },
   {
     id: 'box_shove',
@@ -62,12 +55,7 @@ function getDefaultStorage(): StorageLike | null {
 }
 
 export function normalizeHandoverGagPreference(raw: unknown): HandoverGagPref {
-  if (
-    raw === 'random' ||
-    raw === 'dustball' ||
-    raw === 'box_shove' ||
-    raw === 'pancake_drop'
-  ) {
+  if (raw === 'random' || raw === 'box_shove' || raw === 'pancake_drop') {
     return raw;
   }
   return 'random';
@@ -119,7 +107,7 @@ export function resolveEffectiveHandoverGag(
   if (chosen !== 'random') return chosen;
   const r = Math.max(0, Math.min(0.999999, rng()));
   const idx = Math.floor(r * HANDOVER_GAG_IDS.length);
-  return HANDOVER_GAG_IDS[idx] ?? 'dustball';
+  return HANDOVER_GAG_IDS[idx] ?? 'box_shove';
 }
 
 export function subscribeHandoverGagPreference(

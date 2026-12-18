@@ -87,10 +87,29 @@ if (fs.existsSync(fullCatalogPath)) {
   if ('cdnBaseUrl' in rawCatalog) {
     rawCatalog.cdnBaseUrl = './';
   }
-  // Enforce zero-felt 2D unified catalog
+  // Enforce zero-felt, 2-gag (box_shove + pancake_drop) 2D unified catalog
   if (Array.isArray(rawCatalog.packs)) {
     rawCatalog.packs = rawCatalog.packs.filter((p) => p && p.style !== 'felt' && !String(p.packId || '').includes('felt'));
     rawCatalog.packCount = rawCatalog.packs.length;
+  }
+  if (Array.isArray(rawCatalog.audio)) {
+    rawCatalog.audio = rawCatalog.audio.filter(
+      (a) => a && !String(a.file || '').includes('felt') && !String(a.file || '').includes('dustball'),
+    );
+    rawCatalog.audioCount = rawCatalog.audio.length;
+  }
+  if (rawCatalog.comedyGags && typeof rawCatalog.comedyGags === 'object' && !Array.isArray(rawCatalog.comedyGags)) {
+    const winnerDustoff = rawCatalog.comedyGags.dustball?.sprites?.winnerDustoff;
+    delete rawCatalog.comedyGags.dustball;
+    if (winnerDustoff) {
+      if (rawCatalog.comedyGags.box_shove?.sprites && !rawCatalog.comedyGags.box_shove.sprites.winnerDustoff) {
+        rawCatalog.comedyGags.box_shove.sprites.winnerDustoff = winnerDustoff;
+      }
+      if (rawCatalog.comedyGags.pancake_drop?.sprites && !rawCatalog.comedyGags.pancake_drop.sprites.winnerDustoff) {
+        rawCatalog.comedyGags.pancake_drop.sprites.winnerDustoff = winnerDustoff;
+      }
+    }
+    rawCatalog.comedyGagCount = Object.keys(rawCatalog.comedyGags).length;
   }
   fs.writeFileSync(path.join(previewFxDir, 'fx-catalog.v1.json'), JSON.stringify(rawCatalog, null, 2));
   fs.rmSync(previewAssetsDir, { recursive: true, force: true });
@@ -98,7 +117,13 @@ if (fs.existsSync(fullCatalogPath)) {
   const srcAssets = path.join(stage2PackDir, 'assets');
   if (fs.existsSync(srcAssets)) {
     for (const file of fs.readdirSync(srcAssets)) {
-      if (file.includes('felt')) continue;
+      if (
+        file.includes('felt') ||
+        file.includes('dustball') ||
+        file.startsWith('gag-loser-flying-')
+      ) {
+        continue;
+      }
       const src = path.join(srcAssets, file);
       if (fs.statSync(src).isFile()) {
         fs.copyFileSync(src, path.join(previewAssetsDir, file));

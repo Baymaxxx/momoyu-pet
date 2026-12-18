@@ -8,19 +8,16 @@ export const COMEDY_REF_H = 440;
 export const COMEDY_GROUND_Y = 316;
 
 export const COMEDY_GAG_DURATIONS_SEC: Record<HandoverGagId, number> = {
-  dustball: 3.6,
   box_shove: 3.6,
   pancake_drop: 3.2,
 };
 
 export const COMEDY_GAG_SFX_FILES: Record<HandoverGagId, string> = {
-  dustball: 'assets/sfx_gag_dustball.mp3',
   box_shove: 'assets/sfx_gag_box_shove.mp3',
   pancake_drop: 'assets/sfx_gag_pancake_drop.mp3',
 };
 
 export const COMEDY_GAG_LABELS: Record<HandoverGagId, string> = {
-  dustball: '打架踢飞',
   box_shove: '纸箱打包',
   pancake_drop: '泰山压顶',
 };
@@ -51,26 +48,6 @@ export function buildComedyGagAssetPlan(
   const fromNeedsTint = fromActor === 'white-base';
   const toNeedsTint = toActor === 'white-base';
   const sfxFile = COMEDY_GAG_SFX_FILES[gagId];
-
-  if (gagId === 'dustball') {
-    return {
-      gagId,
-      fromActor,
-      toActor,
-      fromNeedsTint,
-      toNeedsTint,
-      sfxFile,
-      requiredFiles: {
-        dustballAtlas: 'assets/gag-dustball-cloud.atlas.webp',
-        loserFlying: `assets/gag-loser-flying-${fromActor}.webp`,
-        winnerDustoff: `assets/gag-winner-dustoff-${toActor}.webp`,
-      },
-      optionalFiles: {
-        fromGlare: `assets/gag-arch-glare-${fromActor}.webp`,
-        toGlare: `assets/gag-arch-glare-${toActor}.webp`,
-      },
-    };
-  }
 
   if (gagId === 'box_shove') {
     return {
@@ -163,7 +140,7 @@ export interface DustballSampleState {
 }
 
 export function sampleDustballState(tSec: number): DustballSampleState {
-  const dur = COMEDY_GAG_DURATIONS_SEC.dustball;
+  const dur = 3.6;
   const t = Math.max(0, tSec);
 
   if (t >= dur) {
@@ -1152,11 +1129,7 @@ export class HandoverComedyPlayer {
     const t = s.fixedElapsedSec !== null ? s.fixedElapsedSec : s.elapsedSec;
     let phase = 'playing';
     let isHitStop = false;
-    if (s.gagId === 'dustball') {
-      const st = sampleDustballState(t);
-      phase = st.phase;
-      isHitStop = st.isHitStop;
-    } else if (s.gagId === 'box_shove') {
+    if (s.gagId === 'box_shove') {
       const st = sampleBoxShoveState(t);
       phase = st.phase;
       isHitStop = st.isHitStop;
@@ -1371,9 +1344,7 @@ export class HandoverComedyPlayer {
     ctx.translate(offsetX, offsetY);
     ctx.scale(uniform, uniform);
 
-    if (s.gagId === 'dustball') {
-      this.renderDustball(ctx, s, t);
-    } else if (s.gagId === 'box_shove') {
+    if (s.gagId === 'box_shove') {
       this.renderBoxShove(ctx, s, t);
     } else {
       this.renderPancakeDrop(ctx, s, t);

@@ -1,7 +1,7 @@
 import type { CatSkinConfig } from '../catSkins';
 import type { EquippedAccessories } from '../handover2d/handoverDuelState';
 
-export type HandoverGagId = 'dustball' | 'box_shove' | 'pancake_drop';
+export type HandoverGagId = 'box_shove' | 'pancake_drop';
 export type HandoverGagPref = 'random' | HandoverGagId;
 
 export type FxCategory = 'handover' | 'visit' | 'prop';

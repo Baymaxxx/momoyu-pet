@@ -188,6 +188,8 @@ export function extractStaticReferences(relPath, content) {
       // The public Chanke renderer also lists upstream optional skins. Check
       // those against the shipped catalogue below, including computed URLs.
       if (relPath === 'chanke/renderer.js' && m[1] === 'assets/special/beagle-atlas.png') continue;
+      // Remote on-demand fx-packs/v1/ CDN assets (loaded via FxAssetCache, never bundled into dist/)
+      if (/^\/?assets\/(?:gag-[A-Za-z0-9._-]+\.webp|sfx_[A-Za-z0-9._-]+\.mp3)$/.test(m[1])) continue;
       const target = normalizeRefPath('', m[1].replace(/^\/+/, ''));
       if (target) refs.add(target);
     }

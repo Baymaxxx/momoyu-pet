@@ -2,7 +2,7 @@
 /**
  * Momoyu Comedy v3 & 2D FX Atlas Engine Unit Tests
  * Covers:
- * - fxPreferences (4-state handover gag pref: random / dustball / box_shove / pancake_drop, zero felt)
+ * - fxPreferences (3-state handover gag pref: random / box_shove / pancake_drop, zero dustball/felt)
  * - handoverComedyGags (3 comedy gag physics timelines, hit-stops, star twinkle, box kick, pancake inchworm, any-cat white-base tinting, full player lifecycle)
  * - fxAssetCache v3 (momoyu-fx-packs-v3, auto-purge v1 & v2, catalog no-store + ?t=, comedyGags sha256 ?v= cache-bust, 40MB LRU, 300ms timeout, single-active ImageBitmap + 3s close)
  * - fxAtlasPlayer (frame advance, hitStopMs freeze, behind-kb/front-kb layers, white-base tinting, accessoryAnchors interpolation)
@@ -155,46 +155,50 @@ function createMockCanvasCtx(ops = []) {
   };
 }
 
-test('fxPreferences v3: 4-state handover gag persistence, random resolution & zero felt', async () => {
+test('fxPreferences v3: 3-state handover gag persistence, random resolution & legacy dustball/felt fallback', async () => {
   const prefs = await loadTsModule('src/fxAtlas/fxPreferences.ts');
   const storage = createMemoryStorage();
 
   // Default is 'random'
   assert.equal(prefs.getHandoverGagPreference(storage), 'random');
-  assert.equal(prefs.FX_HANDOVER_GAG_OPTIONS.length, 4);
+  assert.equal(prefs.FX_HANDOVER_GAG_OPTIONS.length, 3);
   assert.deepEqual(
     prefs.FX_HANDOVER_GAG_OPTIONS.map((o) => o.id),
-    ['random', 'dustball', 'box_shove', 'pancake_drop'],
+    ['random', 'box_shove', 'pancake_drop'],
   );
 
-  // Random resolves uniformly across 3 gags
-  assert.equal(prefs.resolveEffectiveHandoverGag('random', () => 0.05, storage), 'dustball');
-  assert.equal(prefs.resolveEffectiveHandoverGag('random', () => 0.5, storage), 'box_shove');
-  assert.equal(prefs.resolveEffectiveHandoverGag('random', () => 0.9, storage), 'pancake_drop');
+  // Random resolves uniformly across 2 production gags
+  assert.equal(prefs.resolveEffectiveHandoverGag('random', () => 0.1, storage), 'box_shove');
+  assert.equal(prefs.resolveEffectiveHandoverGag('random', () => 0.8, storage), 'pancake_drop');
 
   // Explicit selection persists
   prefs.setHandoverGagPreference('box_shove', storage);
   assert.equal(prefs.getHandoverGagPreference(storage), 'box_shove');
-  assert.equal(prefs.resolveEffectiveHandoverGag(undefined, () => 0.1, storage), 'box_shove');
+  assert.equal(prefs.resolveEffectiveHandoverGag(undefined, () => 0.9, storage), 'box_shove');
 
-  // Legacy 'felt' value normalizes safely to 'random'
+  // Legacy 'dustball' and 'felt' values normalize safely to 'random'
+  assert.equal(prefs.normalizeHandoverGagPreference('dustball'), 'random');
   assert.equal(prefs.normalizeHandoverGagPreference('felt'), 'random');
+  storage.setItem(prefs.FX_HANDOVER_GAG_STORAGE_KEY, 'dustball');
+  assert.equal(prefs.getHandoverGagPreference(storage), 'random');
+  assert.equal(prefs.resolveEffectiveHandoverGag(undefined, () => 0.75, storage), 'pancake_drop');
 });
 
-test('handoverComedyGags: 3 physics timelines, any-cat white-base tinting & player lifecycle', async () => {
+test('handoverComedyGags: 2 production physics timelines (box_shove + pancake_drop), white-base tinting & player lifecycle', async () => {
   const comedyMod = await loadTsModule('src/fxAtlas/handoverComedyGags.ts');
   const cacheMod = await loadTsModule('src/fxAtlas/fxAssetCache.ts');
 
   // 1) Asset plan routing for hero trio vs non-hero white-base
-  const heroPlan = comedyMod.buildComedyGagAssetPlan('dustball', 'calico', 'black');
+  const heroPlan = comedyMod.buildComedyGagAssetPlan('box_shove', 'calico', 'black');
   assert.equal(heroPlan.fromActor, 'calico');
   assert.equal(heroPlan.toActor, 'black');
   assert.equal(heroPlan.fromNeedsTint, false);
   assert.equal(heroPlan.toNeedsTint, false);
-  assert.equal(heroPlan.requiredFiles.dustballAtlas, 'assets/gag-dustball-cloud.atlas.webp');
-  assert.equal(heroPlan.requiredFiles.loserFlying, 'assets/gag-loser-flying-calico.webp');
-  assert.equal(heroPlan.requiredFiles.winnerDustoff, 'assets/gag-winner-dustoff-black.webp');
-  assert.equal(heroPlan.sfxFile, 'assets/sfx_gag_dustball.mp3');
+  assert.equal(heroPlan.requiredFiles.boxAtlas, 'assets/gag-box-kicking.atlas.webp');
+  assert.equal(heroPlan.requiredFiles.fromGlare, 'assets/gag-arch-glare-calico.webp');
+  assert.equal(heroPlan.requiredFiles.winnerKick, 'assets/gag-winner-kick-black.webp');
+  assert.equal(heroPlan.optionalFiles.winnerDustoff, 'assets/gag-winner-dustoff-black.webp');
+  assert.equal(heroPlan.sfxFile, 'assets/sfx_gag_box_shove.mp3');
 
   const customPlan = comedyMod.buildComedyGagAssetPlan('pancake_drop', 'orange-tabby', 'my-custom-cat');
   assert.equal(customPlan.fromActor, 'white-base');
@@ -204,24 +208,9 @@ test('handoverComedyGags: 3 physics timelines, any-cat white-base tinting & play
   assert.equal(customPlan.requiredFiles.shockLookup, 'assets/gag-shock-lookup-white-base.webp');
   assert.equal(customPlan.requiredFiles.dropPose, 'assets/gag-drop-pose-white-base.webp');
   assert.equal(customPlan.requiredFiles.pancakeFlat, 'assets/gag-pancake-flat-white-base.webp');
+  assert.equal(customPlan.sfxFile, 'assets/sfx_gag_pancake_drop.mp3');
 
-  // 2) Dustball physics: 80ms hitstop at 2.15~2.23s, launch to top-right, twinkle star around 2.95s
-  const dBrawl = comedyMod.sampleDustballState(1.2);
-  assert.equal(dBrawl.phase, 'brawl');
-  assert.ok(dBrawl.cloudAlpha > 0.9);
-  const dHit = comedyMod.sampleDustballState(2.18);
-  assert.equal(dHit.phase, 'hitstop');
-  assert.equal(dHit.isHitStop, true);
-  assert.equal(dHit.starburstAlpha, 1);
-  const dLaunch = comedyMod.sampleDustballState(2.55);
-  assert.equal(dLaunch.phase, 'launch');
-  assert.equal(dLaunch.loserVisible, true);
-  assert.ok(dLaunch.loserX > 300 && dLaunch.loserY < 160, 'loser must launch toward top-right');
-  const dStar = comedyMod.sampleDustballState(2.96);
-  assert.ok(dStar.twinkleStarAlpha > 0.4, 'twinkle star must shine after loser vanishes');
-  assert.equal(comedyMod.sampleDustballState(3.65).phase, 'done');
-
-  // 3) Box shove physics: standoff -> box drop -> 60ms kick hitstop -> rapid slide out right
+  // 2) Box shove physics: standoff -> box drop -> 60ms kick hitstop -> rapid slide out right
   assert.equal(comedyMod.sampleBoxShoveState(1.2).phase, 'standoff');
   const bDrop = comedyMod.sampleBoxShoveState(2.3);
   assert.equal(bDrop.phase, 'box_drop');
@@ -293,7 +282,7 @@ test('handoverComedyGags: 3 physics timelines, any-cat white-base tinting & play
   });
 
   const started = await player.start({
-    gagId: 'dustball',
+    gagId: 'box_shove',
     fromSkin: { id: 'orange-tabby', name: '大橘', furColor: '#f2a452', stripeColor: '#b85d19' },
     toSkin: { id: 'black', name: '黑米', furColor: '#1f1d24' },
     sfxMuted: false,
@@ -308,13 +297,13 @@ test('handoverComedyGags: 3 physics timelines, any-cat white-base tinting & play
   assert.equal(started, true);
   assert.equal(readyCalled, true);
   assert.equal(player.isActive(), true);
-  assert.deepEqual(playedSfx, ['assets/sfx_gag_dustball.mp3']);
+  assert.deepEqual(playedSfx, ['assets/sfx_gag_box_shove.mp3']);
   assert.ok(tintOps.some((op) => op.includes('multiply:#f2a452')), 'orange-tabby must tint white-base sprite');
 
   // Render at multiple keyframe timestamps via seekTo
   const drawOps = [];
   const ctx = createMockCanvasCtx(drawOps);
-  for (const sec of [0.3, 1.3, 2.18, 2.6, 2.96, 3.2]) {
+  for (const sec of [0.3, 1.3, 2.3, 2.58, 2.95, 3.3]) {
     player.seekTo(sec);
     assert.equal(player.render(ctx, 420, 440), true);
   }
@@ -565,15 +554,16 @@ test('Social 15 kinds & zero-felt 2D unified routing + companion settings handov
     'felt fireworks pack must never be selected',
   );
 
-  // Companion settings uses single 4-state handover gag switch and zero felt wording
+  // Companion settings uses single 3-state handover gag switch and zero felt/dustball wording
   const companionSrc = fs.readFileSync(path.join(repoRoot, 'src/companionMain.ts'), 'utf8');
   assert.ok(companionSrc.includes('id="row-fx-handover-gag"'));
   assert.ok(companionSrc.includes('data-fx-gag'));
   assert.ok(!companionSrc.includes('破次元毛毡'));
 
-  // Preview HTML has 4 pinned comedy gag hero buttons & zero felt/Lyria wording
+  // Preview HTML has 3 pinned comedy gag hero buttons & zero dustball/felt/Lyria wording
   const previewHtml = fs.readFileSync(path.join(repoRoot, 'fx-stage2-preview.html'), 'utf8');
-  assert.ok(previewHtml.includes('打架踢飞'));
+  assert.ok(!previewHtml.includes('打架踢飞'));
+  assert.ok(!previewHtml.includes('dustball'));
   assert.ok(previewHtml.includes('纸箱打包'));
   assert.ok(previewHtml.includes('泰山压顶'));
   assert.ok(previewHtml.includes('随机爆笑'));
@@ -631,16 +621,20 @@ test('fxAssetCache v3 anti-cache: purges v1 & v2 buckets, catalog no-store + ?t=
     schemaVersion: 1,
     packs: [],
     comedyGags: {
-      dustball: {
+      box_shove: {
         atlas: {
-          file: 'assets/gag-dustball-cloud.atlas.webp',
-          sha256: gagSha,
+          boxKicking: {
+            file: 'assets/gag-box-kicking.atlas.webp',
+            sha256: gagSha,
+          },
         },
+        sfxFile: 'assets/sfx_gag_box_shove.mp3',
+        sfxSha256: audioSha,
       },
     },
     audio: [
       {
-        file: 'assets/sfx_gag_dustball.mp3',
+        file: 'assets/sfx_gag_box_shove.mp3',
         sha256: audioSha,
       },
     ],
@@ -680,18 +674,18 @@ test('fxAssetCache v3 anti-cache: purges v1 & v2 buckets, catalog no-store + ?t=
   assert.equal(fetchRecords[0].url, 'https://example.test/fx-packs/v1/fx-catalog.v1.json?t=1766071111222');
 
   // loadImageAsset resolves ?v=<sha256_12> from comedyGags
-  const imgRes = await cache.loadImageAsset('assets/gag-dustball-cloud.atlas.webp');
+  const imgRes = await cache.loadImageAsset('assets/gag-box-kicking.atlas.webp');
   assert.equal(imgRes.ok, true);
   assert.equal(
     fetchRecords[1].url,
-    `https://example.test/fx-packs/v1/assets/gag-dustball-cloud.atlas.webp?v=${gagSha.slice(0, 12)}`,
+    `https://example.test/fx-packs/v1/assets/gag-box-kicking.atlas.webp?v=${gagSha.slice(0, 12)}`,
   );
 
-  const audioRes = await cache.loadAudio('assets/sfx_gag_dustball.mp3');
+  const audioRes = await cache.loadAudio('assets/sfx_gag_box_shove.mp3');
   assert.equal(audioRes.ok, true);
   assert.equal(
     fetchRecords[2].url,
-    `https://example.test/fx-packs/v1/assets/sfx_gag_dustball.mp3?v=${audioSha.slice(0, 12)}`,
+    `https://example.test/fx-packs/v1/assets/sfx_gag_box_shove.mp3?v=${audioSha.slice(0, 12)}`,
   );
 });
 
