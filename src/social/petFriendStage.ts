@@ -115,6 +115,7 @@ export interface FriendStageController {
   onUserActivity: () => void;
   tryHandleClick: (clientX: number, clientY: number) => boolean;
   tryHandleStickerClick: (clientX: number, clientY: number) => boolean;
+  tryHandleOverlayClick: (clientX: number, clientY: number) => boolean;
   setLocalDnd: (dnd: boolean) => void;
 }
 
@@ -151,6 +152,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
 
   const syncUnreadBadge = () => {
     if (!unreadBadge) return;
+    const wasHidden = unreadBadge.classList.contains('hidden');
     const localMissed = loadProgression().missedVisits.length;
     const count = Math.max(localMissed, cloudUnreadCount);
     if (count > 0) {
@@ -158,6 +160,10 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       unreadBadge.classList.remove('hidden');
     } else {
       unreadBadge.classList.add('hidden');
+    }
+    const nowHidden = unreadBadge.classList.contains('hidden');
+    if (wasHidden !== nowHidden || !nowHidden) {
+      opts.onStickerOverlayLayoutChange?.();
     }
   };
   syncUnreadBadge();
@@ -216,6 +222,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       actionsEl.innerHTML = '';
       actionsEl.classList.add('hidden');
     }
+    opts.onStickerOverlayLayoutChange?.();
   };
 
   if (closeBtn) {
@@ -235,7 +242,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       void invoke('open_companion_panel', {
         tab: peerId ? 'room' : 'friends',
         peerId,
-        pinned: true,
+        pinned: false,
       }).catch(() => {});
     });
   }
@@ -278,7 +285,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       void invoke('open_companion_panel', {
         tab: targetPeerId ? 'room' : 'friends',
         peerId: targetPeerId,
-        pinned: true,
+        pinned: false,
       }).catch(() => {});
     });
   }
@@ -325,10 +332,13 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
   const renderBubble = (breedId: string, text: string, durationMs: number, actions: CounterActionDef[] = []) => {
     if (!bubble || !iconEl || !textEl) return;
     bubbleAvatarScope.disposeAll();
-    bubble.classList.remove('hidden');
+    if (bubble) {
+      bubble.classList.remove('hidden');
+    }
     iconEl.innerHTML = renderCatPortraitSvg(breedId, 18, 'none');
     bubbleAvatarScope.hydrate(iconEl, () => ({ interactive: false, framing: 'head' }));
     textEl.textContent = text;
+    opts.onStickerOverlayLayoutChange?.();
     if (actionsEl) {
       actionsEl.innerHTML = '';
       if (actions.length > 0) {
@@ -481,7 +491,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
               window.localStorage.setItem('momoyu_travel_open_album', '1');
               window.localStorage.setItem(PLUGIN_PENDING_OPEN_KEY, 'travel-frog');
             } catch {}
-            void invoke('open_companion_panel', { tab: 'plugin:travel-frog', peerId: null, pinned: true }).catch(() => {});
+            void invoke('open_companion_panel', { tab: 'plugin:travel-frog', peerId: null, pinned: false }).catch(() => {});
           },
         });
       } else if (payload.kind === 'mischief' || payload.kind === 'counter_slap') {
@@ -519,7 +529,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
           secondary: true,
           onClick: () => {
             hideBubble();
-            void invoke('open_companion_panel', { tab: 'room', peerId: senderId, pinned: true }).catch(() => {});
+            void invoke('open_companion_panel', { tab: 'room', peerId: senderId, pinned: false }).catch(() => {});
           },
         });
       }
@@ -760,6 +770,28 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     return true;
   };
 
+  const tryHandleOverlayClick = (clientX: number, clientY: number): boolean => {
+    const hitRect = (el: HTMLElement | null): boolean => {
+      if (!el || el.classList.contains('hidden')) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
+    };
+    if (unreadBadge && hitRect(unreadBadge)) {
+      unreadBadge.click();
+      return true;
+    }
+    if (bubble && hitRect(bubble)) {
+      const hitBtn = Array.from(bubble.querySelectorAll<HTMLButtonElement>('button:not(.hidden)')).find((b) => hitRect(b));
+      if (hitBtn) {
+        hitBtn.click();
+      } else {
+        bubble.click();
+      }
+      return true;
+    }
+    return false;
+  };
+
   return {
     triggerVisit,
     triggerOutgoing,
@@ -780,6 +812,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     },
     tryHandleClick,
     tryHandleStickerClick,
+    tryHandleOverlayClick,
     setLocalDnd: (dnd: boolean) => {
       localDnd = dnd;
       if (localDnd) {

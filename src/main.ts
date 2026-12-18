@@ -5291,7 +5291,7 @@ async function bootstrap(): Promise<void> {
         else engine?.onKeyUp(vk);
       });
         const isInsideOverlayUi = (target: EventTarget | null): boolean =>
-        Boolean(target instanceof HTMLElement && target.closest('#update-toast, #cafe-top-bar, #momoyu-dev-studio, #momoyu-onboard-pill, #momoyu-away-note, #momoyu-mail-envelope, #momoyu-gift-pill, #momoyu-drop-popover'));
+        Boolean(target instanceof HTMLElement && target.closest('#update-toast, #cafe-top-bar, #momoyu-dev-studio, #momoyu-onboard-pill, #momoyu-away-note, #momoyu-mail-envelope, #momoyu-gift-pill, #momoyu-drop-popover, #momoyu-unread-badge, #friend-interaction-bubble'));
       window.addEventListener('pointermove', (e) => {
         if (cafeModeActive || isInsideOverlayUi(e.target)) return;
         friendStageCtrl?.onPointerMove(e.clientX, e.clientY);
@@ -7010,6 +7010,7 @@ async function bootstrap(): Promise<void> {
       if (performance.now() - lastVirtualKeyDownAt < 380) return;
       if (desktopPresenceCtrl?.tryHandleClick(cx, cy)) return;
       if (desktopDropzoneGiftCtrl?.tryHandleClick(cx, cy)) return;
+      if (friendStageCtrl?.tryHandleOverlayClick(cx, cy)) return;
       if (friendStageCtrl?.tryHandleStickerClick(cx, cy)) return;
       const onboardEl = document.getElementById('momoyu-onboard-pill');
       if (onboardEl && !onboardEl.classList.contains('hidden')) {

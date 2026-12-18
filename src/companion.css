@@ -6643,6 +6643,21 @@ body.has-autostart-nudge .cp-mycat-studio-cta {
   opacity: 0.65;
 }
 
+.cp-group-member-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+
+.cp-group-member-name-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
 .cp-group-member-name {
   font-size: 12px;
   font-weight: 650;
@@ -6650,6 +6665,20 @@ body.has-autostart-nudge .cp-mycat-studio-cta {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.cp-group-member-raw-name {
+  font-size: 10.5px;
+  color: var(--cp-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-mention-sub {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--cp-ink-3);
 }
 
 .cp-group-me-tag {

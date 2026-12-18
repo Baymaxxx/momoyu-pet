@@ -1883,7 +1883,7 @@ html.win7-ulw-mode .santa-hat-bubble::after {
 .momoyu-unread-badge {
   position: fixed;
   right: 8px;
-  top: 24px;
+  top: 10px;
   z-index: 64;
   appearance: none;
   border: 1px solid rgba(228, 104, 53, 0.5);

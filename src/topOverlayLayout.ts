@@ -2,6 +2,8 @@ export type DesktopTopOverlayId =
   | 'momoyu-gift-pill'
   | 'momoyu-drop-popover'
   | 'momoyu-onboard-pill'
+  | 'momoyu-unread-badge'
+  | 'friend-interaction-bubble'
   | 'momoyu-drop-hover-hint'
   | 'momoyu-return-pill'
   | 'momoyu-corner-pin'
@@ -39,6 +41,20 @@ export const DESKTOP_TOP_OVERLAY_SPECS: readonly DesktopTopOverlaySpec[] = [
     minStageWidthLog: 280,
     minHeightPx: 38,
     minTopPx: 10,
+    interactive: true,
+  },
+  {
+    id: 'momoyu-unread-badge',
+    minStageWidthLog: 220,
+    minHeightPx: 30,
+    minTopPx: 10,
+    interactive: true,
+  },
+  {
+    id: 'friend-interaction-bubble',
+    minStageWidthLog: 260,
+    minHeightPx: 44,
+    minTopPx: 8,
     interactive: true,
   },
   {

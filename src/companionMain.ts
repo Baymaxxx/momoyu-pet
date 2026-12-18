@@ -1,4 +1,5 @@
 import { newClientId } from './social/clientId';
+import { isStaleRequestOrInviteError, partitionFriendRequests } from './social/friendRequestsHelper';
 import {
   FEATURE_FLAGS,
   filterVisibleToolboxPlugins,
@@ -259,6 +260,7 @@ interface ContactCard {
   friend: boolean;
   muted?: boolean;
   unread?: number;
+  incoming?: boolean;
 }
 
 interface HomePayload {
@@ -446,6 +448,18 @@ const groupChatCtrl = new GroupChatController({
       skin: previewGroupFriendAccessories[f.id]?.skin ?? null,
       accessories: previewGroupFriendAccessories[f.id]?.accessories ?? null,
     })),
+  getMemberDisplayName: (petId: string, fallbackName: string) =>
+    resolveFriendDisplayName(prog, petId, fallbackName),
+  getMemberAlias: (petId: string) => prog.aliases[petId] || '',
+  setMemberAlias: (petId: string, alias: string) => {
+    const clean = alias.trim().slice(0, 14);
+    if (clean) {
+      prog.aliases[petId] = clean;
+    } else {
+      delete prog.aliases[petId];
+    }
+    saveProgression(prog);
+  },
   isGlobalDnd: () => Boolean(home?.profile.dnd ?? summary?.dnd ?? localDndFallback),
   isQuietCatMode: () => getQuietCatMode(),
   isActiveGroupRoom: () => activeView === 'group-room',
@@ -1681,7 +1695,11 @@ async function connectIfNeeded(): Promise<void> {
 
 function renderFriendsHub(): void {
   const realFriends = getAllFriends();
-  const requests = home?.requests ?? [];
+  const realFriendIdSet = new Set(realFriends.map((f) => f.id));
+  const { incoming: incomingRequests, outgoing: outgoingRequests } = partitionFriendRequests(
+    home?.requests,
+    realFriendIdSet,
+  );
   const isInitialLoading = !homeHydrated && realFriends.length === 0;
   const showCoach =
     FEATURE_FLAGS.friendsCoachCat && !isInitialLoading && realFriends.length === 0 && !prog.coachHidden;
@@ -1773,12 +1791,12 @@ function renderFriendsHub(): void {
     }
 
     ${
-      requests.length > 0
+      incomingRequests.length > 0
         ? `<div class="cp-card" style="border-color:var(--cp-accent);gap:7px;">
              <div class="cp-sec-head" style="color:var(--cp-accent);">
-               <span>收到 ${requests.length} 条新搭子申请</span>
+               <span>收到 ${incomingRequests.length} 条新搭子申请</span>
              </div>
-             ${requests
+             ${incomingRequests
                .map(
                  (r) => `
                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -1790,6 +1808,28 @@ function renderFriendsHub(): void {
                    <button type="button" class="cp-btn primary" style="padding:4px 9px;font-size:11px;" data-accept="${esc(r.id)}">同意</button>
                    <button type="button" class="cp-btn" style="padding:4px 8px;font-size:11px;" data-decline="${esc(r.id)}">忽略</button>
                  </div>
+               </div>`,
+               )
+               .join('')}
+           </div>`
+        : ''
+    }
+
+    ${
+      outgoingRequests.length > 0
+        ? `<div class="cp-card" style="gap:7px;">
+             <div class="cp-sec-head" style="color:var(--cp-ink-2);">
+               <span>已发出 ${outgoingRequests.length} 条申请 · 等待对方确认</span>
+             </div>
+             ${outgoingRequests
+               .map(
+                 (r) => `
+               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                 <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+                   ${renderCatPortraitSvg(r.breed, 28, 'none')}
+                   <strong style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.name)}</strong>
+                 </div>
+                 <button type="button" class="cp-btn" style="padding:4px 8px;font-size:11px;" data-cancel-req="${esc(r.id)}">撤回</button>
                </div>`,
                )
                .join('')}
@@ -1910,22 +1950,66 @@ function renderFriendsHub(): void {
   // Wire events
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-accept]').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      const petId = btn.dataset.accept;
+      if (!petId || btn.disabled) return;
+      btn.disabled = true;
       try {
-        await invoke('social_rpc', { operation: 'accept', payload: { petId: btn.dataset.accept } });
+        await invoke('social_rpc', { operation: 'accept', payload: { petId } });
         trackEvent('friend_accept', { via: 'request' });
         showToast('已同意好友申请！双方立刻解锁「工位降噪头戴耳机」');
         await refreshHome(true);
       } catch (e) {
-        showToast(String(e), true);
+        if (isStaleRequestOrInviteError(e)) {
+          if (home?.requests) {
+            home = { ...home, requests: home.requests.filter((r) => r.id !== petId) };
+            renderView();
+          }
+          showToast('该好友申请已处理或已失效，已为你刷新列表');
+          await refreshHome(true);
+        } else {
+          btn.disabled = false;
+          showToast(String(e), true);
+        }
       }
     });
   });
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-decline]').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      const petId = btn.dataset.decline;
+      if (!petId || btn.disabled) return;
+      btn.disabled = true;
       try {
-        await invoke('social_rpc', { operation: 'reject', payload: { petId: btn.dataset.decline } });
+        await invoke('social_rpc', { operation: 'reject', payload: { petId } });
+        if (home?.requests) {
+          home = { ...home, requests: home.requests.filter((r) => !(r.id === petId && r.incoming !== false)) };
+          renderView();
+        }
         await refreshHome(true);
-      } catch {}
+      } catch (e) {
+        btn.disabled = false;
+        showToast(String(e || '忽略申请失败，请稍后重试'), true);
+        await refreshHome(true);
+      }
+    });
+  });
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-cancel-req]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const petId = btn.dataset.cancelReq;
+      if (!petId || btn.disabled) return;
+      btn.disabled = true;
+      try {
+        await invoke('social_rpc', { operation: 'cancel', payload: { petId } });
+        if (home?.requests) {
+          home = { ...home, requests: home.requests.filter((r) => !(r.id === petId && r.incoming === false)) };
+          renderView();
+        }
+        showToast('已撤回好友申请');
+        await refreshHome(true);
+      } catch (e) {
+        btn.disabled = false;
+        showToast(String(e || '撤回申请失败，请稍后重试'), true);
+        await refreshHome(true);
+      }
     });
   });
 
@@ -1936,21 +2020,38 @@ function renderFriendsHub(): void {
       await invoke('social_rpc', { operation: 'redeem', payload: { token: tok } });
       pendingInvitePreview = null;
       previewingInviteToken = '';
+      if (summary) summary = { ...summary, pendingInvite: null };
+      try {
+        await invoke('social_dismiss_invite');
+      } catch {}
       trackEvent('friend_accept', { via: 'invite_card' });
       playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
       showToast('牵手成功！已互加搭子并解锁「工位降噪头戴耳机」');
       await refreshHome(true);
     } catch (err) {
-      showToast(String(err || '接受邀请失败'));
+      if (isStaleRequestOrInviteError(err)) {
+        pendingInvitePreview = null;
+        previewingInviteToken = '';
+        if (summary) summary = { ...summary, pendingInvite: null };
+        try {
+          await invoke('social_dismiss_invite');
+        } catch {}
+        showToast('这条邀请已失效或已被使用，已为你收起');
+        renderView();
+        await refreshHome(true);
+      } else {
+        showToast(String(err || '接受邀请失败'), true);
+      }
     }
   });
   document.getElementById('btn-dismiss-pending-invite')?.addEventListener('click', async () => {
     pendingInvitePreview = null;
     previewingInviteToken = '';
+    if (summary) summary = { ...summary, pendingInvite: null };
+    renderView();
     try {
       await invoke('social_dismiss_invite');
     } catch {}
-    renderView();
   });
   document.getElementById('btn-dismiss-hot-banner')?.addEventListener('click', () => {
     if (hotContentPack?.banner?.id) hotBannerDismissedId = hotContentPack.banner.id;
@@ -2108,8 +2209,8 @@ function renderFriendRoom(): void {
     }
 
     <div class="cp-room-extra-moves">
-      <button type="button" class="cp-chip active" data-room-act="mischief" title="钻去乱踩键盘 · 对方直点可反拍"><img src="${ATELIER_PROP_ART.paw}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>抢键捣蛋</span></button>
-      <button type="button" class="cp-chip active" data-room-act="offer" title="叼小鱼干蹭脸留爪印"><img src="${ATELIER_PROP_ART.fish}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /><span>投喂贴贴</span></button>
+      <button type="button" class="cp-chip" data-room-act="mischief" title="钻去乱踩键盘 · 对方直点可反拍"><img src="${ATELIER_PROP_ART.paw}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>抢键捣蛋</span></button>
+      <button type="button" class="cp-chip" data-room-act="offer" title="叼小鱼干蹭脸留爪印"><img src="${ATELIER_PROP_ART.fish}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /><span>投喂贴贴</span></button>
       <button type="button" class="cp-chip" data-room-act="peek" title="屏边偷瞄 · 被点炸毛">${ATELIER_ICONS.eye}<span>探头</span></button>
       <button type="button" class="cp-chip" data-room-act="sync_typing" title="真双猫 60s 同步敲键">${ATELIER_ICONS.bolt}<span>同频</span></button>
       ${hasCoffee ? `<button type="button" class="cp-chip" data-room-act="coffee"><img src="${ATELIER_PROP_ART.coffee}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>冰美式</span></button>` : ''}
@@ -3062,6 +3163,7 @@ function renderCatsGallery(): void {
   document.getElementById('btn-open-cat-studio')?.addEventListener('click', async () => {
     trackEvent('studio_open', { source: 'my_cat_tab' });
     try {
+      await invoke('set_companion_pinned', { pinned: false }).catch(() => {});
       await invoke('open_cat_studio_window');
     } catch (err) {
       showToast(`打开捏脸工坊失败：${String(err)}`, true);

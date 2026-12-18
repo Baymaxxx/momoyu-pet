@@ -162,16 +162,20 @@ export function formatGroupMessagePreview(group: GroupSummary): string {
 export function renderMentionHighlightedText(
   rawText: string,
   members: readonly Pick<GroupMember, 'petId' | 'name'>[],
+  resolveDisplayName?: (petId: string, fallbackName: string) => string,
 ): string {
   const text = String(rawText ?? '');
   if (!text) return '';
-  const names = Array.from(
-    new Set(
-      members
-        .map((m) => String(m.name || '').trim())
-        .filter((n) => n.length > 0),
-    ),
-  ).sort((a, b) => b.length - a.length);
+  const nameSet = new Set<string>();
+  for (const m of members) {
+    const raw = String(m.name || '').trim();
+    if (raw) nameSet.add(raw);
+    if (resolveDisplayName && m.petId) {
+      const aliased = String(resolveDisplayName(m.petId, raw) || '').trim();
+      if (aliased) nameSet.add(aliased);
+    }
+  }
+  const names = Array.from(nameSet).sort((a, b) => b.length - a.length);
 
   if (names.length === 0) {
     return escGroupHtml(text).replace(/\n/g, '<br/>');
@@ -200,11 +204,14 @@ export function extractMentionedPetIdsFromText(
   text: string,
   members: readonly Pick<GroupMember, 'petId' | 'name'>[],
   myPetId: string,
+  resolveDisplayName?: (petId: string, fallbackName: string) => string,
 ): string[] {
   const found = new Set<string>();
   for (const m of members) {
-    if (!m.petId || m.petId === myPetId || !m.name) continue;
-    if (text.includes(`@${m.name}`)) {
+    if (!m.petId || m.petId === myPetId) continue;
+    const raw = String(m.name || '').trim();
+    const aliased = resolveDisplayName ? String(resolveDisplayName(m.petId, raw) || '').trim() : '';
+    if ((raw && text.includes(`@${raw}`)) || (aliased && text.includes(`@${aliased}`))) {
       found.add(m.petId);
     }
   }
@@ -258,6 +265,9 @@ export interface GroupChatControllerDeps {
   goBackToFriendsView: () => void;
   openAddFriendView: () => void;
   sendFriendRequest: (petId: string) => Promise<boolean>;
+  getMemberDisplayName?: (petId: string, fallbackName: string) => string;
+  getMemberAlias?: (petId: string) => string;
+  setMemberAlias?: (petId: string, alias: string) => void;
   onTypingTap: () => void;
   onEmitDesktopSignal: (payload: GroupDesktopSignalPayload) => void;
   onStateChanged: () => void;
@@ -306,6 +316,7 @@ export class GroupChatController {
   private selectedAddMemberIds = new Set<string>();
   private confirmKickPetId: string | null = null;
   private confirmLeaveOpen = false;
+  private editingMemberAliasPetId: string | null = null;
   private requestedFriendIds = new Set<string>();
 
   // Room input & mention popover state
@@ -353,6 +364,7 @@ export class GroupChatController {
   public closeSheet(): void {
     if (this.sheetKind === 'none') return;
     this.sheetKind = 'none';
+    this.editingMemberAliasPetId = null;
     this.highlightInviteCard = false;
     this.editingGroupName = false;
     this.showAddFriendsInline = false;
@@ -397,6 +409,19 @@ export class GroupChatController {
       loadout: normalizeLiveLoadout(member.accessories),
       framing: ctx.framing,
     };
+  }
+
+  private resolveMemberName(petId: string, fallbackName: string): string {
+    if (petId && this.deps.getMemberDisplayName) {
+      const resolved = this.deps.getMemberDisplayName(petId, fallbackName);
+      if (resolved && resolved.trim()) return resolved.trim();
+    }
+    return fallbackName || '小猫';
+  }
+
+  private getMemberAlias(petId: string): string {
+    if (!petId || !this.deps.getMemberAlias) return '';
+    return (this.deps.getMemberAlias(petId) || '').trim();
   }
 
   private indexMembers(members: readonly GroupMember[]): void {
@@ -918,11 +943,16 @@ export class GroupChatController {
               </div>
             `);
           } else {
+            const senderDisplay = this.resolveMemberName(m.senderPetId, m.senderName);
+            const senderAlias = this.getMemberAlias(m.senderPetId);
+            const senderTitle = senderAlias && senderAlias !== m.senderName
+              ? `${senderDisplay}（原昵称：${m.senderName}）`
+              : senderDisplay;
             parts.push(`
               <div class="cp-gmsg-row theirs is-sticker${isFresh ? ' is-fresh' : ''}">
-                <button type="button" class="cp-gmsg-avatar-btn" data-quick-mention="${escGroupHtml(m.senderName)}" title="点我 @TA" aria-label="@${escGroupHtml(m.senderName)}">${avatarHtml}</button>
+                <button type="button" class="cp-gmsg-avatar-btn" data-quick-mention="${escGroupHtml(senderDisplay)}" title="点我 @${escGroupHtml(senderTitle)}" aria-label="@${escGroupHtml(senderDisplay)}">${avatarHtml}</button>
                 <div class="cp-gmsg-col theirs">
-                  <span class="cp-gmsg-sender">${escGroupHtml(m.senderName)}</span>
+                  <span class="cp-gmsg-sender" title="${escGroupHtml(senderTitle)}">${escGroupHtml(senderDisplay)}</span>
                   <div class="cp-gmsg-sticker-wrap theirs">${stickerImg}${collectBtn}</div>
                 </div>
               </div>
@@ -932,7 +962,7 @@ export class GroupChatController {
         }
       }
 
-      const bodyHtml = renderMentionHighlightedText(m.body, members);
+      const bodyHtml = renderMentionHighlightedText(m.body, members, (pid, raw) => this.resolveMemberName(pid, raw));
       const mentionedMe = !isMine && Boolean(myPetId && Array.isArray(m.mentions) && m.mentions.includes(myPetId));
 
       if (isMine) {
@@ -945,11 +975,16 @@ export class GroupChatController {
           </div>
         `);
       } else {
+        const senderDisplay = this.resolveMemberName(m.senderPetId, m.senderName);
+        const senderAlias = this.getMemberAlias(m.senderPetId);
+        const senderTitle = senderAlias && senderAlias !== m.senderName
+          ? `${senderDisplay}（原昵称：${m.senderName}）`
+          : senderDisplay;
         parts.push(`
           <div class="cp-gmsg-row theirs">
-            <button type="button" class="cp-gmsg-avatar-btn" data-quick-mention="${escGroupHtml(m.senderName)}" title="点我 @TA" aria-label="@${escGroupHtml(m.senderName)}">${avatarHtml}</button>
+            <button type="button" class="cp-gmsg-avatar-btn" data-quick-mention="${escGroupHtml(senderDisplay)}" title="点我 @${escGroupHtml(senderTitle)}" aria-label="@${escGroupHtml(senderDisplay)}">${avatarHtml}</button>
             <div class="cp-gmsg-col theirs">
-              <span class="cp-gmsg-sender">${escGroupHtml(m.senderName)}</span>
+              <span class="cp-gmsg-sender" title="${escGroupHtml(senderTitle)}">${escGroupHtml(senderDisplay)}</span>
               <div class="cp-msg theirs cp-gmsg-bubble${mentionedMe ? ' is-mentioned' : ''}" title="${escGroupHtml(exactTime)}">${bodyHtml}</div>
             </div>
           </div>
@@ -1071,7 +1106,12 @@ export class GroupChatController {
     const getMentionCandidates = (query: string): GroupMember[] => {
       const q = query.trim().toLowerCase();
       return members
-        .filter((m) => m.petId !== myPetId && (!q || m.name.toLowerCase().includes(q)))
+        .filter((m) => {
+          if (m.petId === myPetId) return false;
+          if (!q) return true;
+          const display = this.resolveMemberName(m.petId, m.name).toLowerCase();
+          return m.name.toLowerCase().includes(q) || display.includes(q);
+        })
         .sort((a, b) => Number(b.online) - Number(a.online));
     };
 
@@ -1090,7 +1130,7 @@ export class GroupChatController {
       const start = this.mentionStartIdx >= 0 ? this.mentionStartIdx : caret;
       const before = val.slice(0, start);
       const after = val.slice(caret);
-      const inserted = `@${member.name} `;
+      const inserted = `@${this.resolveMemberName(member.petId, member.name)} `;
       inputEl.value = `${before}${inserted}${after}`;
       const nextCaret = before.length + inserted.length;
       inputEl.setSelectionRange(nextCaret, nextCaret);
@@ -1114,12 +1154,17 @@ export class GroupChatController {
       mentionPopEl.classList.remove('hidden');
       mentionPopEl.innerHTML = list
         .map(
-          (m, idx) => `
+          (m, idx) => {
+            const display = this.resolveMemberName(m.petId, m.name);
+            const alias = this.getMemberAlias(m.petId);
+            const subRaw = alias && alias !== m.name ? ` <small class="cp-mention-sub">(${escGroupHtml(m.name)})</small>` : '';
+            return `
           <button type="button" class="cp-mention-item ${idx === this.mentionActiveIndex ? 'active' : ''}" data-mention-idx="${idx}" role="option" aria-selected="${idx === this.mentionActiveIndex}">
             ${this.renderMemberAvatarHtml(m, 22)}
-            <span class="cp-mention-name">${escGroupHtml(m.name)}</span>
+            <span class="cp-mention-name">${escGroupHtml(display)}${subRaw}</span>
             <span class="cp-mention-dot ${m.online ? 'online' : ''}" title="${m.online ? '在线' : '离线'}"></span>
-          </button>`,
+          </button>`;
+          },
         )
         .join('');
       this.mentionAvatarScope.hydrate(mentionPopEl, (ctx) => this.resolveAvatarOptions(ctx));
@@ -1182,7 +1227,9 @@ export class GroupChatController {
       if (!this.activeGroupId || !inputEl) return;
       const text = inputEl.value.trim();
       if (!text) return;
-      const mentions = extractMentionedPetIdsFromText(text, members, myPetId);
+      const mentions = extractMentionedPetIdsFromText(text, members, myPetId, (pid, raw) =>
+        this.resolveMemberName(pid, raw),
+      );
       inputEl.value = '';
       this.roomDraft = '';
       if (sendBtn) sendBtn.disabled = true;
@@ -1721,6 +1768,11 @@ export class GroupChatController {
                   const isFriend = isMe || friendIdSet.has(m.petId);
                   const alreadyReq = this.requestedFriendIds.has(m.petId);
                   const kickingThis = this.confirmKickPetId === m.petId;
+                  const editingAlias = !isMe && this.editingMemberAliasPetId === m.petId;
+                  const displayName = isMe ? m.name : this.resolveMemberName(m.petId, m.name);
+                  const alias = isMe ? '' : this.getMemberAlias(m.petId);
+                  const hasAlias = Boolean(alias && alias !== m.name);
+                  const canEditAlias = !isMe && Boolean(this.deps.setMemberAlias);
                   const av = this.renderMemberAvatarHtml(m, 28);
                   return `
                     <div class="cp-group-member-wrap">
@@ -1730,9 +1782,22 @@ export class GroupChatController {
                             ${av}
                             <span class="cp-online-dot ${m.online ? '' : 'offline'}"></span>
                           </span>
-                          <span class="cp-group-member-name">${escGroupHtml(m.name)}</span>
-                          ${isMe ? `<span class="cp-group-me-tag">(我)</span>` : ''}
-                          ${isMemberOwner ? `<span class="cp-group-owner-pill">群主</span>` : ''}
+                          ${
+                            editingAlias
+                              ? `<div class="cp-remark-inline">
+                                   <input class="cp-remark-input" id="group-member-alias-input-${escGroupHtml(m.petId)}" value="${escGroupHtml(alias || m.name)}" maxlength="14" placeholder="输入备注（留空恢复原昵称）" />
+                                   <button type="button" class="cp-remark-save" data-save-group-alias="${escGroupHtml(m.petId)}">保存</button>
+                                 </div>`
+                              : `<div class="cp-group-member-meta">
+                                   <div class="cp-group-member-name-row">
+                                     <span class="cp-group-member-name" title="${escGroupHtml(hasAlias ? `${displayName}（原昵称：${m.name}）` : displayName)}">${escGroupHtml(displayName)}</span>
+                                     ${canEditAlias ? `<button type="button" class="cp-remark-btn" data-edit-group-alias="${escGroupHtml(m.petId)}" title="修改备注（仅自己可见）">${ATELIER_ICONS.pencil}</button>` : ''}
+                                     ${isMe ? `<span class="cp-group-me-tag">(我)</span>` : ''}
+                                     ${isMemberOwner ? `<span class="cp-group-owner-pill">群主</span>` : ''}
+                                   </div>
+                                   ${hasAlias ? `<span class="cp-group-member-raw-name">原昵称「${escGroupHtml(m.name)}」</span>` : ''}
+                                 </div>`
+                          }
                         </div>
                         <div class="cp-group-member-acts">
                           ${
@@ -1921,6 +1986,52 @@ export class GroupChatController {
         this.deps.showToast(res.message || '拉人进群失败', true);
       }
       if (this.sheetKind === 'settings') this.renderSheet();
+    });
+
+    this.backdropEl.querySelectorAll<HTMLButtonElement>('[data-edit-group-alias]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const pid = btn.dataset.editGroupAlias || null;
+        this.editingMemberAliasPetId = pid;
+        this.renderSheet();
+        if (pid) {
+          const inp = this.backdropEl?.querySelector<HTMLInputElement>(`#group-member-alias-input-${CSS.escape(pid)}`);
+          inp?.focus();
+          inp?.select();
+        }
+      });
+    });
+
+    const commitGroupMemberAlias = (pid: string) => {
+      const inp = this.backdropEl?.querySelector<HTMLInputElement>(`#group-member-alias-input-${CSS.escape(pid)}`);
+      const nextVal = (inp?.value || '').trim();
+      this.deps.setMemberAlias?.(pid, nextVal);
+      this.editingMemberAliasPetId = null;
+      this.deps.showToast(nextVal ? `备注已更新为「${nextVal}」` : '已恢复原昵称');
+      this.renderSheet();
+      this.deps.onStateChanged();
+    };
+
+    this.backdropEl.querySelectorAll<HTMLButtonElement>('[data-save-group-alias]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const pid = btn.dataset.saveGroupAlias;
+        if (pid) commitGroupMemberAlias(pid);
+      });
+    });
+
+    this.backdropEl.querySelectorAll<HTMLInputElement>('[id^="group-member-alias-input-"]').forEach((inp) => {
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          const pid = inp.id.replace('group-member-alias-input-', '');
+          if (pid) commitGroupMemberAlias(pid);
+        }
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          this.editingMemberAliasPetId = null;
+          this.renderSheet();
+        }
+      });
     });
 
     this.backdropEl.querySelectorAll<HTMLButtonElement>('[data-add-buddy]').forEach((btn) => {
