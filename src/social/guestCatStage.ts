@@ -1,3 +1,12 @@
+import {
+  getSharedFxAssetCache,
+  selectPropPack,
+  selectVisitPack,
+  type FxAssetCache,
+} from '../fxAtlas/fxAssetCache';
+import type { FxAtlasPlayer } from '../fxAtlas/fxAtlasPlayer';
+import { resolveEffectiveFxStyle } from '../fxAtlas/fxPreferences';
+
 export type GuestVisitKind =
   | 'peek'
   | 'mischief'
@@ -7,7 +16,10 @@ export type GuestVisitKind =
   | 'wave'
   | 'coffee'
   | 'fireworks'
-  | 'pomodoro';
+  | 'pomodoro'
+  | 'counter_slap'
+  | 'counter_caught'
+  | 'counter_hug';
 
 export interface GuestVisitRequest {
   kind: GuestVisitKind | string;
@@ -19,7 +31,69 @@ export interface GuestVisitRequest {
 export interface GuestCatCallbacks {
   onKeySlap?: (vk: number) => void;
   onHostReaction?: (reaction: 'cross' | 'happy' | 'curious' | 'chin') => void;
+  fxAtlasPlayer?: FxAtlasPlayer | null;
+  fxAssetCache?: FxAssetCache | null;
+  getHostBreed?: () => string;
+  isMuted?: () => boolean;
 }
+
+/**
+ * Pure visit kind normalizer covering all 15 Momoyu social interaction kinds.
+ * Preserves coffee / fireworks / pomodoro / counter_slap / counter_caught / counter_hug
+ * instead of collapsing them back into wave or mischief.
+ */
+export function resolveGuestVisitKind(raw: string): GuestVisitKind {
+  switch ((raw || '').trim().toLowerCase()) {
+    case 'peek':
+    case 'whisper':
+      return 'peek';
+    case 'mischief':
+      return 'mischief';
+    case 'sync_typing':
+      return 'sync_typing';
+    case 'highfive':
+      return 'highfive';
+    case 'offer':
+      return 'offer';
+    case 'coffee':
+      return 'coffee';
+    case 'fireworks':
+      return 'fireworks';
+    case 'pomodoro':
+      return 'pomodoro';
+    case 'counter_slap':
+      return 'counter_slap';
+    case 'counter_caught':
+      return 'counter_caught';
+    case 'counter_hug':
+      return 'counter_hug';
+    default:
+      return 'wave';
+  }
+}
+
+export function resolveCounterKindForVisit(
+  kind: GuestVisitKind,
+): 'counter_slap' | 'counter_caught' | 'counter_hug' {
+  if (kind === 'peek') return 'counter_caught';
+  if (kind === 'mischief' || kind === 'coffee') return 'counter_slap';
+  return 'counter_hug';
+}
+
+const VISIT_FALLBACK_SFX: Record<GuestVisitKind, string> = {
+  mischief: 'assets/sfx_05_visit_mischief_keys.mp3',
+  offer: 'assets/sfx_03_visit_dried_fish.mp3',
+  coffee: 'assets/sfx_02_visit_iced_coffee.mp3',
+  fireworks: 'assets/sfx_06_visit_fireworks.mp3',
+  peek: 'assets/sfx_07_visit_peek_caught.mp3',
+  pomodoro: 'assets/sfx_08_visit_pomodoro_hug.mp3',
+  counter_slap: 'assets/sfx_04_visit_paw_slap.mp3',
+  counter_caught: 'assets/sfx_07_visit_peek_caught.mp3',
+  counter_hug: 'assets/sfx_08_visit_pomodoro_hug.mp3',
+  sync_typing: 'assets/sfx_05_visit_mischief_keys.mp3',
+  highfive: 'assets/sfx_04_visit_paw_slap.mp3',
+  wave: 'assets/sfx_03_visit_dried_fish.mp3',
+};
 
 interface GuestPalette {
   fur: string;
@@ -199,6 +273,10 @@ interface ActiveVisit {
   pawPrintsLeft: boolean;
   startledUntil: number;
   comboCount: number;
+  atlasDriving: boolean;
+  meteorLaunchAt: number | null;
+  meteorOriginX: number;
+  meteorOriginY: number;
 }
 
 function clamp01(v: number): number {
@@ -227,6 +305,7 @@ export class GuestCatStage {
   private pointerY = -999;
   private lastGuestCenterX = -999;
   private lastGuestCenterY = -999;
+  private fxRequestSeq = 0;
 
   constructor(canvas: HTMLCanvasElement, callbacks: GuestCatCallbacks = {}) {
     this.canvas = canvas;
@@ -319,51 +398,75 @@ export class GuestCatStage {
 
     const now = performance.now();
     const { kind, sender, breed } = this.active;
+    const counterKind = resolveCounterKindForVisit(kind);
     const labelMap: Record<GuestVisitKind, string> = {
-      mischief: '一爪拍飞!',
-      peek: '抓到你啦!',
+      mischief: 'POW! 一爪拍飞!',
+      peek: '抓包定格!',
       offer: '贴贴回礼!',
       sync_typing: '默契击掌!',
       highfive: '击掌回礼!',
       wave: '摇尾回礼!',
-      coffee: '干杯续命!',
+      coffee: 'POW! 拍飞冰美式!',
       fireworks: '烟花同庆!',
       pomodoro: '一起专注!',
+      counter_slap: '反拍回击!',
+      counter_caught: '抓包成功!',
+      counter_hug: '双倍贴贴!',
     };
-    const isPlayfulSlap = kind === 'mischief' || kind === 'peek';
-    for (let i = 0; i < 7; i++) {
-      const ang = (i / 7) * Math.PI * 2;
+    const isSlapMeteor = counterKind === 'counter_slap';
+    const isCaught = counterKind === 'counter_caught';
+
+    for (let i = 0; i < (isSlapMeteor ? 11 : 7); i++) {
+      const ang = (i / (isSlapMeteor ? 11 : 7)) * Math.PI * 2;
       this.spawnParticle({
-        kind: isPlayfulSlap ? (i % 2 === 0 ? 'spark' : 'pawprint') : (i % 2 === 0 ? 'heart' : 'star'),
+        kind: isSlapMeteor ? (i % 2 === 0 ? 'spark' : 'star') : isCaught ? 'spark' : (i % 2 === 0 ? 'heart' : 'star'),
         x: this.lastGuestCenterX,
         y: this.lastGuestCenterY - 8,
-        vx: Math.cos(ang) * (54 + i * 5),
-        vy: Math.sin(ang) * (44 + i * 4) - 24,
-        size: 11 + (i % 3) * 2,
+        vx: Math.cos(ang) * (isSlapMeteor ? 78 + i * 6 : 54 + i * 5),
+        vy: Math.sin(ang) * (isSlapMeteor ? 62 + i * 5 : 44 + i * 4) - 24,
+        size: (isSlapMeteor ? 13 : 11) + (i % 3) * 2,
         rot: ang * 0.3,
-        color: i % 2 === 0 ? '#e46835' : '#f0b443',
+        color: isSlapMeteor ? (i % 2 === 0 ? '#ff4d2e' : '#ffd84d') : (i % 2 === 0 ? '#e46835' : '#f0b443'),
         born: now,
-        life: 920,
+        life: isSlapMeteor ? 1050 : 920,
       });
     }
     this.spawnParticle({
       kind: 'text',
       x: this.lastGuestCenterX,
       y: Math.max(26, this.lastGuestCenterY - 46),
-      vx: 0,
-      vy: -22,
-      size: 11.5,
-      rot: 0,
-      color: '#e46835',
+      vx: isSlapMeteor ? 18 : 0,
+      vy: -24,
+      size: isSlapMeteor ? 13 : 11.5,
+      rot: isSlapMeteor ? -0.08 : 0,
+      color: isSlapMeteor ? '#ff4d2e' : '#e46835',
       label: labelMap[kind] || '贴贴回礼!',
       born: now,
-      life: 1150,
+      life: 1250,
     });
-    this.callbacks.onHostReaction?.(isPlayfulSlap ? 'happy' : 'chin');
-    // Fast playful retreat after being bonked / hugged
-    const elapsed = now - this.active.startAt;
-    this.active.durationMs = Math.min(this.active.durationMs, elapsed + 520);
-    this.active.startledUntil = now + 700;
+    this.callbacks.onHostReaction?.(isSlapMeteor || isCaught ? 'happy' : 'chin');
+
+    if (isSlapMeteor) {
+      // Launch guest cat along a meteor parabola off the top-right + play host slap Atlas & POW!
+      this.active.kind = 'counter_slap';
+      this.active.meteorLaunchAt = now;
+      this.active.meteorOriginX = this.lastGuestCenterX;
+      this.active.meteorOriginY = this.lastGuestCenterY;
+      this.active.atlasDriving = false;
+      this.active.durationMs = Math.max(this.active.durationMs, now - this.active.startAt + 960);
+      void this.triggerFxAtlasForVisit('counter_slap', this.callbacks.getHostBreed?.() || 'black', 'incoming');
+    } else if (isCaught) {
+      this.active.kind = 'counter_caught';
+      this.active.startledUntil = now + 900;
+      const elapsed = now - this.active.startAt;
+      this.active.durationMs = Math.min(this.active.durationMs, elapsed + 820);
+      void this.triggerFxAtlasForVisit('counter_caught', breed, 'incoming');
+    } else {
+      const elapsed = now - this.active.startAt;
+      this.active.durationMs = Math.min(this.active.durationMs, elapsed + 620);
+      this.active.startledUntil = now + 700;
+      void this.triggerFxAtlasForVisit('counter_hug', breed, 'incoming');
+    }
     return { hit: true, kind, sender, breed };
   }
 
@@ -481,6 +584,9 @@ export class GuestCatStage {
   }
 
   public clear(): void {
+    this.fxRequestSeq += 1;
+    this.callbacks.fxAtlasPlayer?.stop('visit');
+    this.callbacks.fxAtlasPlayer?.stop('visit-prop');
     this.active = null;
     this.queue = [];
     this.particles = [];
@@ -488,31 +594,12 @@ export class GuestCatStage {
     this.canvas.classList.add('hidden');
   }
 
+  public getActiveKind(): GuestVisitKind | null {
+    return this.active?.kind ?? null;
+  }
+
   private normalizeKind(raw: string): GuestVisitKind {
-    switch ((raw || '').toLowerCase()) {
-      case 'peek':
-      case 'whisper':
-        return 'peek';
-      case 'mischief':
-      case 'counter_slap':
-        return 'mischief';
-      case 'sync_typing':
-        return 'sync_typing';
-      case 'highfive':
-      case 'counter_caught':
-        return 'highfive';
-      case 'offer':
-      case 'counter_hug':
-        return 'offer';
-      case 'coffee':
-        return 'coffee';
-      case 'fireworks':
-        return 'fireworks';
-      case 'pomodoro':
-        return 'pomodoro';
-      default:
-        return 'wave';
-    }
+    return resolveGuestVisitKind(raw);
   }
 
   private normalizeBreed(raw?: string): string {
@@ -534,7 +621,10 @@ export class GuestCatStage {
       wave: 4200,
       coffee: direction === 'outgoing' ? 4500 : 5400,
       fireworks: direction === 'outgoing' ? 4800 : 5800,
-      pomodoro: 4600,
+      pomodoro: 4800,
+      counter_slap: 2600,
+      counter_caught: 2800,
+      counter_hug: 3200,
     };
     this.active = {
       kind,
@@ -550,9 +640,109 @@ export class GuestCatStage {
       pawPrintsLeft: false,
       startledUntil: -1000,
       comboCount: 0,
+      atlasDriving: false,
+      meteorLaunchAt: kind === 'counter_slap' && direction === 'incoming' ? performance.now() + 280 : null,
+      meteorOriginX: 300,
+      meteorOriginY: 230,
     };
     this.canvas.classList.remove('hidden');
     this.ensureLoop();
+
+    if (direction === 'incoming') {
+      const actorBreed = kind === 'counter_slap' ? (this.callbacks.getHostBreed?.() || 'black') : breed;
+      void this.triggerFxAtlasForVisit(kind, actorBreed, direction);
+    }
+  }
+
+  private async triggerFxAtlasForVisit(
+    kind: GuestVisitKind,
+    actorBreed: string,
+    direction: 'incoming' | 'outgoing',
+  ): Promise<void> {
+    const player = this.callbacks.fxAtlasPlayer;
+    if (!player || direction !== 'incoming') return;
+    const cache = this.callbacks.fxAssetCache ?? getSharedFxAssetCache();
+    const seq = ++this.fxRequestSeq;
+    const style = resolveEffectiveFxStyle();
+    const muted = Boolean(this.callbacks.isMuted?.());
+
+    try {
+      const catalog = cache.getCatalog() ?? (await cache.loadCatalog(300));
+      if (seq !== this.fxRequestSeq) return;
+
+      const visitPack = selectVisitPack(catalog, kind, actorBreed, style);
+      const propKind =
+        kind === 'coffee'
+          ? 'iced-coffee'
+          : kind === 'fireworks'
+            ? 'fireworks'
+            : kind === 'pomodoro'
+              ? 'pomodoro'
+              : kind === 'counter_slap'
+                ? 'impact-pow'
+                : null;
+      const propPack = propKind ? selectPropPack(catalog, propKind) : null;
+
+      let playedMainAtlas = false;
+      if (visitPack) {
+        const res = await cache.loadPackBitmap(visitPack, { timeoutMs: 300 });
+        if (seq !== this.fxRequestSeq) return;
+        if (res.ok && res.bitmap) {
+          const zLayer = kind === 'peek' ? 'behind-kb' : visitPack.zLayer;
+          player.play({
+            slotId: 'visit',
+            pack: visitPack,
+            bitmap: res.bitmap,
+            zLayerOverride: zLayer,
+            sfxMuted: muted,
+            sfxVolume: 0.62,
+            onComplete: () => {
+              if (this.active && this.active.atlasDriving) {
+                this.active.atlasDriving = false;
+              }
+            },
+          });
+          if (this.active && kind !== 'counter_slap') {
+            this.active.atlasDriving = true;
+          }
+          playedMainAtlas = true;
+        }
+      }
+
+      if (propPack) {
+        const propRes = await cache.loadPackBitmap(propPack, { timeoutMs: 300, slotKey: 'prop' });
+        if (seq !== this.fxRequestSeq) return;
+        if (propRes.ok && propRes.bitmap) {
+          player.play({
+            slotId: 'visit-prop',
+            pack: propPack,
+            bitmap: propRes.bitmap,
+            zLayerOverride: 'front-kb',
+            sfxMuted: muted || playedMainAtlas,
+            sfxVolume: 0.58,
+          });
+        }
+      }
+
+      // Play Lyria 4 SFX only if declared in catalog (or when no catalog loaded yet) to avoid 404 noise in hybrid preview
+      if (!playedMainAtlas && !muted) {
+        const availableSfx = catalog
+          ? new Set(catalog.packs.map((p) => p.sfxFile).filter((s): s is string => Boolean(s)))
+          : null;
+        const preferred = visitPack?.sfxFile || propPack?.sfxFile || VISIT_FALLBACK_SFX[kind];
+        const sfxToPlay =
+          preferred && (!availableSfx || availableSfx.has(preferred))
+            ? preferred
+            : availableSfx && availableSfx.size > 0
+              ? Array.from(availableSfx)[0]
+              : null;
+        if (sfxToPlay) {
+          void player.playSfxViaCache(sfxToPlay, 0.58);
+        }
+      }
+    } catch {
+      // Graceful fallback to procedural rendering
+    }
   }
 
   private ensureLoop(): void {
@@ -1087,6 +1277,264 @@ export class GuestCatStage {
           });
         }
       }
+    } else if (v.kind === 'coffee') {
+      // Incoming Iced Coffee delivery (clinking ice cubes + clickable for counter_slap!)
+      const slide = clamp01(presence);
+      const serve = u > 0.28 && u < 0.72 ? Math.sin(((u - 0.28) / 0.44) * Math.PI) : 0;
+      gx = w + 52 * scale - slide * (w * 0.24 + 46 * scale) - serve * 20 * scale;
+      gy = h * 0.55 - serve * 6 * scale;
+      rot = -0.05 - serve * 0.08;
+      expression = serve > 0.2 ? 'happy' : 'curious';
+      pawAction = 'wave';
+
+      // Draw crisp iced Americano cup with clinking ice cubes in front of guest cat
+      if (!v.atlasDriving && presence > 0.25) {
+        const cupX = gx - 34 * scale;
+        const cupY = gy + 4 * scale + Math.sin(now * 0.014) * 2.5 * scale;
+        ctx.save();
+        ctx.translate(cupX, cupY);
+        ctx.rotate(-0.08 + Math.sin(now * 0.012) * 0.05);
+        // Translucent plastic cup
+        ctx.fillStyle = 'rgba(248, 244, 236, 0.92)';
+        ctx.strokeStyle = '#3b2b20';
+        ctx.lineWidth = 1.6 * scale;
+        ctx.beginPath();
+        ctx.moveTo(-11 * scale, -14 * scale);
+        ctx.lineTo(11 * scale, -14 * scale);
+        ctx.lineTo(8.5 * scale, 14 * scale);
+        ctx.lineTo(-8.5 * scale, 14 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Coffee amber gradient fill
+        ctx.fillStyle = '#5c3317';
+        ctx.beginPath();
+        ctx.moveTo(-9.5 * scale, -6 * scale);
+        ctx.lineTo(9.5 * scale, -6 * scale);
+        ctx.lineTo(7.5 * scale, 12.5 * scale);
+        ctx.lineTo(-7.5 * scale, 12.5 * scale);
+        ctx.closePath();
+        ctx.fill();
+        // Floating ice cubes
+        ctx.fillStyle = 'rgba(225, 244, 255, 0.82)';
+        ctx.fillRect(-5.5 * scale, -4 * scale, 5 * scale, 5 * scale);
+        ctx.fillRect(1 * scale, -2 * scale, 4.8 * scale, 4.8 * scale);
+        // Straw
+        ctx.strokeStyle = '#e46835';
+        ctx.lineWidth = 2.4 * scale;
+        ctx.beginPath();
+        ctx.moveTo(2 * scale, -14 * scale);
+        ctx.lineTo(6 * scale, -24 * scale);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (!v.reactionFired && u > 0.34) {
+        v.reactionFired = true;
+        this.callbacks.onHostReaction?.('chin');
+        this.spawnParticle({
+          kind: 'text',
+          x: gx - 20 * scale,
+          y: gy - 78 * scale,
+          vx: -4,
+          vy: -16,
+          size: 11.5,
+          rot: -0.04,
+          color: '#6b3e20',
+          label: '冰美式续命! (可点拍飞)',
+          born: now,
+          life: 1450,
+        });
+      }
+    } else if (v.kind === 'fireworks') {
+      // Incoming Fireworks celebration (multi-color golden bursts + star rain)
+      const slide = clamp01(presence);
+      gx = w + 52 * scale - slide * (w * 0.23 + 44 * scale);
+      hopY = Math.abs(Math.sin(now * 0.016)) * -6 * scale;
+      gy = h * 0.56 + hopY;
+      rot = -0.04 + Math.sin(now * 0.016) * 0.06;
+      expression = 'happy';
+      pawAction = 'wave';
+
+      const targetBursts = u > 0.16 && u < 0.80 ? Math.floor(((u - 0.16) / 0.64) * 4) + 1 : v.slapsDone;
+      const burstColors = ['#ffd84d', '#ff6e9c', '#5ce1e6', '#ff9f1c'];
+      while (v.slapsDone < targetBursts && v.slapsDone < 4) {
+        const idx = v.slapsDone;
+        v.slapsDone += 1;
+        const bx = w * (0.28 + idx * 0.16);
+        const by = h * (0.24 + (idx % 2) * 0.11);
+        for (let i = 0; i < 9; i++) {
+          const ang = (i / 9) * Math.PI * 2;
+          this.spawnParticle({
+            kind: i % 2 === 0 ? 'star' : 'spark',
+            x: bx,
+            y: by,
+            vx: Math.cos(ang) * (42 + (i % 3) * 14),
+            vy: Math.sin(ang) * (42 + (i % 3) * 14),
+            size: (8 + (i % 3) * 2) * scale,
+            rot: ang,
+            color: burstColors[(idx + i) % burstColors.length],
+            born: now,
+            life: 950,
+          });
+        }
+      }
+      if (!v.reactionFired && u > 0.26) {
+        v.reactionFired = true;
+        this.callbacks.onHostReaction?.('happy');
+        this.spawnParticle({
+          kind: 'text',
+          x: w * 0.54,
+          y: h * 0.22,
+          vx: 0,
+          vy: -14,
+          size: 12,
+          rot: 0,
+          color: '#e46835',
+          label: '暖金烟花齐放!',
+          born: now,
+          life: 1500,
+        });
+      }
+    } else if (v.kind === 'pomodoro') {
+      // Incoming Pomodoro focus timer buddy (bouncing tomato timer + focus steam)
+      const slide = clamp01(presence);
+      const bounce = Math.abs(Math.sin(now * 0.012)) * 5 * scale;
+      gx = w + 52 * scale - slide * (w * 0.23 + 44 * scale);
+      gy = h * 0.56 - bounce;
+      rot = -0.03 + Math.sin(now * 0.012) * 0.05;
+      expression = 'happy';
+      pawAction = 'wave';
+
+      if (!v.atlasDriving && presence > 0.25) {
+        const tx = gx - 34 * scale;
+        const ty = gy + 6 * scale - bounce * 0.4;
+        ctx.save();
+        ctx.translate(tx, ty);
+        // Cute tomato body
+        ctx.fillStyle = '#eb5746';
+        ctx.strokeStyle = '#3b241c';
+        ctx.lineWidth = 1.6 * scale;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12 * scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Green stem
+        ctx.fillStyle = '#4ba673';
+        ctx.beginPath();
+        ctx.ellipse(0, -11 * scale, 6 * scale, 3 * scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Dial hands
+        ctx.strokeStyle = '#fff8ee';
+        ctx.lineWidth = 1.6 * scale;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -6 * scale);
+        ctx.moveTo(0, 0);
+        ctx.lineTo(5 * scale, 2 * scale);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (!v.reactionFired && u > 0.28) {
+        v.reactionFired = true;
+        this.callbacks.onHostReaction?.('happy');
+        this.spawnParticle({
+          kind: 'text',
+          x: gx - 22 * scale,
+          y: gy - 78 * scale,
+          vx: 0,
+          vy: -14,
+          size: 11.5,
+          rot: 0,
+          color: '#d9483b',
+          label: '25m 专注番茄!',
+          born: now,
+          life: 1450,
+        });
+      }
+    } else if (v.kind === 'counter_slap') {
+      // Counter-slap meteor launch! Guest cat spins out along a blazing parabola
+      const launchAt = v.meteorLaunchAt ?? v.startAt + 220;
+      const mt = clamp01((now - launchAt) / 760);
+      const ox = v.meteorOriginX || w * 0.74;
+      const oy = v.meteorOriginY || h * 0.56;
+      gx = ox + mt * (w * 0.52);
+      gy = oy - Math.sin(mt * Math.PI * 0.85) * 145 * scale - mt * 75 * scale;
+      rot = -0.1 + mt * Math.PI * 3.4;
+      expression = 'curious';
+      pawAction = 'slap';
+      if (mt > 0.05 && mt < 0.92 && Math.random() < 0.65) {
+        this.spawnParticle({
+          kind: 'star',
+          x: gx - 10 * scale,
+          y: gy + 6 * scale,
+          vx: -28 - Math.random() * 18,
+          vy: 14 + Math.random() * 16,
+          size: (9 + Math.random() * 4) * scale,
+          rot: mt * 4,
+          color: Math.random() < 0.5 ? '#ffd84d' : '#ff5a36',
+          born: now,
+          life: 460,
+        });
+      }
+      if (!v.reactionFired && mt > 0.04) {
+        v.reactionFired = true;
+        this.callbacks.onHostReaction?.('happy');
+      }
+    } else if (v.kind === 'counter_caught') {
+      // Caught red-handed! Bristled freeze-frame shake
+      const slide = clamp01(presence);
+      const jitter = Math.sin(now * 0.065) * 3.5 * scale;
+      gx = w + 46 * scale - slide * (w * 0.22 + 44 * scale) + jitter;
+      gy = h * 0.50 - 8 * scale;
+      rot = -0.18 + Math.sin(now * 0.055) * 0.1;
+      expression = 'curious';
+      pawAction = 'wave';
+      if (!v.reactionFired && u > 0.12) {
+        v.reactionFired = true;
+        this.callbacks.onHostReaction?.('curious');
+        this.spawnParticle({
+          kind: 'text',
+          x: gx - 12 * scale,
+          y: gy - 72 * scale,
+          vx: 0,
+          vy: -16,
+          size: 13,
+          rot: -0.08,
+          color: '#ff4d4f',
+          label: '?! 当场抓包!',
+          born: now,
+          life: 1200,
+        });
+      }
+    } else if (v.kind === 'counter_hug') {
+      // Warm nuzzle hug return with floating hearts halo
+      const slide = clamp01(presence);
+      const hug = Math.sin(u * Math.PI);
+      gx = w + 52 * scale - slide * (w * 0.25 + 46 * scale) - hug * 24 * scale;
+      gy = h * 0.55 - hug * 5 * scale;
+      rot = -0.06 - hug * 0.1;
+      expression = 'happy';
+      pawAction = 'hold_fish';
+      if (!v.reactionFired && u > 0.2) {
+        v.reactionFired = true;
+        this.callbacks.onHostReaction?.('chin');
+        for (let i = 0; i < 5; i++) {
+          this.spawnParticle({
+            kind: 'heart',
+            x: gx - 18 * scale + (i - 2) * 12 * scale,
+            y: gy - 32 * scale,
+            vx: (i - 2) * 8,
+            vy: -26 - i * 4,
+            size: 11 * scale,
+            rot: 0,
+            color: i % 2 === 0 ? '#ff6e9c' : '#e46835',
+            born: now + i * 70,
+            life: 1150,
+          });
+        }
+      }
     } else {
       // wave
       const slide = clamp01(presence);
@@ -1104,12 +1552,14 @@ export class GuestCatStage {
     this.lastGuestCenterX = gx;
     this.lastGuestCenterY = gy;
 
-    ctx.save();
-    ctx.translate(gx, gy);
-    ctx.rotate(rot);
-    ctx.scale(scale, scale);
-    this.drawMiniGuestCat(ctx, v.palette, v.breed, now, expression, pawAction);
-    ctx.restore();
+    if (!v.atlasDriving) {
+      ctx.save();
+      ctx.translate(gx, gy);
+      ctx.rotate(rot);
+      ctx.scale(scale, scale);
+      this.drawMiniGuestCat(ctx, v.palette, v.breed, now, expression, pawAction);
+      ctx.restore();
+    }
 
     // Floating name badge above guest cat
     const badgeAlpha = clamp01(presence * 1.15);

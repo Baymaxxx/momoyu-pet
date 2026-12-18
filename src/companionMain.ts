@@ -9,6 +9,12 @@ import {
   resolveSafeCompanionView,
   type CompanionViewId,
 } from './featureFlags';
+import {
+  FX_STYLE_OPTIONS,
+  getFxStylePreference,
+  setFxStylePreference,
+  type FxStylePref,
+} from './fxAtlas/fxPreferences';
 import { DEFAULT_PET_SCALE, scaleToSliderPct, sliderPctToScale } from './petScale';
 import { updateResult, watchErrors, workshopAction } from './analytics/clientSignals';
 import { CompanionSquareController } from './social/companionSquareView';
@@ -3458,6 +3464,16 @@ function renderSettingsView(): void {
         <button type="button" class="cp-switch ${getQuietCatMode() ? 'on' : ''}" id="sw-quiet-cat" aria-pressed="${getQuietCatMode()}"></button>
       </div>
 
+      <div class="cp-ctrl-row cp-fx-style-row" id="row-fx-style">
+        <span>动效风格</span>
+        <div class="cp-mini-seg cp-fx-style-seg" role="radiogroup" aria-label="动效风格">
+          ${FX_STYLE_OPTIONS.map((opt) => {
+            const active = getFxStylePreference() === opt.id;
+            return `<button type="button" class="${active ? 'active' : ''}" data-fx-style="${opt.id}" role="radio" aria-checked="${active ? 'true' : 'false'}" title="${esc(opt.hint)}">${esc(opt.shortLabel)}</button>`;
+          }).join('')}
+        </div>
+      </div>
+
       <div class="cp-ctrl-row">
         <span>敲键与提示音效</span>
         <button type="button" class="cp-switch ${!settings.soundMuted && settings.typingSoundEnabled ? 'on' : ''}" id="sw-typing-sound"></button>
@@ -3689,6 +3705,17 @@ function renderSettingsView(): void {
     renderSettingsView();
     renderWeeklyFoldBar(false);
     showToast(nextQuiet ? '已开启安静养猫，桌面只留小猫陪打字' : '已恢复轻柔陪伴模式');
+  });
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-fx-style]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextStyle = (btn.dataset.fxStyle as FxStylePref) || 'flat';
+      const saved = setFxStylePreference(nextStyle);
+      void emit('momoyu-fx-style-updated', { style: saved }).catch(() => {});
+      renderSettingsView();
+      const chosen = FX_STYLE_OPTIONS.find((o) => o.id === saved);
+      showToast(`已切换动效风格：${chosen?.label ?? '剧场 2D'}`);
+    });
   });
 
   document.getElementById('sw-typing-sound')?.addEventListener('click', () => {

@@ -1,0 +1,115 @@
+import type { CatSkinConfig } from '../catSkins';
+import type { EquippedAccessories } from '../handover2d/handoverDuelState';
+
+export type FxStylePref = 'flat' | 'felt' | 'random';
+export type FxResolvedStyle = 'flat' | 'felt';
+
+export type FxCategory = 'handover' | 'visit' | 'prop';
+export type FxPackStyle = 'flat' | 'felt' | 'universal';
+export type FxZLayer = 'behind-kb' | 'front-kb';
+
+/**
+ * Draw box coordinates in the 840x880 @2x reference stage (groundY = 628).
+ * Scaled automatically at runtime to match 65% (420x440), 98-key (480x450),
+ * or 108-key (540x456) logical stages.
+ */
+export interface FxDrawBox {
+  w: number;
+  h: number;
+  cx: number;
+  bottomY: number;
+}
+
+/** [x, y, rotationRad, scale] in pack frame pixel coordinates (or normalized if <= 1). */
+export type FxAccessoryAnchorTuple = [number, number, number, number];
+
+export interface FxAccessoryKeyframe {
+  frame: number;
+  headTop?: FxAccessoryAnchorTuple;
+  face?: FxAccessoryAnchorTuple;
+  neck?: FxAccessoryAnchorTuple;
+  hideFace?: boolean;
+}
+
+export interface FxAccessoryAnchors {
+  keyframes: FxAccessoryKeyframe[];
+}
+
+export interface FxInterpolatedAnchors {
+  headTop: FxAccessoryAnchorTuple | null;
+  face: FxAccessoryAnchorTuple | null;
+  neck: FxAccessoryAnchorTuple | null;
+  hideFace: boolean;
+}
+
+export interface FxPackEntry {
+  packId: string;
+  category: FxCategory;
+  style: FxPackStyle;
+  actors: string[];
+  atlasFile: string;
+  frameWidth: number;
+  frameHeight: number;
+  cols: number;
+  rows: number;
+  frameCount: number;
+  fps: number;
+  zLayer: FxZLayer;
+  anchor: [number, number];
+  drawBox: FxDrawBox;
+  sfxFile: string | null;
+  hitStopFrames?: number[];
+  hitStopMs?: number;
+  accessoryAnchors?: FxAccessoryAnchors;
+  sha256?: string;
+  bytes?: number;
+  edgeSpillPct?: number;
+}
+
+export interface FxCatalogV1 {
+  schemaVersion: 1;
+  generatedAt?: string;
+  baseUrl?: string;
+  packs: FxPackEntry[];
+}
+
+export type FxDrawableImage = ImageBitmap | HTMLImageElement | HTMLCanvasElement;
+
+export interface FxPlayOptions {
+  slotId?: string;
+  pack: FxPackEntry;
+  bitmap: FxDrawableImage;
+  zLayerOverride?: FxZLayer;
+  drawBoxOverride?: Partial<FxDrawBox>;
+  flipX?: boolean;
+  loop?: boolean;
+  playbackRate?: number;
+  hitStopMs?: number;
+  tintSkin?: CatSkinConfig | null;
+  accessories?: EquippedAccessories | null;
+  sfxMuted?: boolean;
+  sfxVolume?: number;
+  sfxCueFrame?: number;
+  onFrame?: (frameIndex: number, progress01: number) => void;
+  onComplete?: () => void;
+}
+
+export interface FxAccessoryRenderRequest {
+  ctx: CanvasRenderingContext2D;
+  anchors: FxInterpolatedAnchors;
+  accessories: EquippedAccessories;
+  drawRect: { x: number; y: number; w: number; h: number };
+  pack: FxPackEntry;
+  frameIndex: number;
+}
+
+export interface FxPlaybackSnapshot {
+  slotId: string;
+  packId: string;
+  zLayer: FxZLayer;
+  frameIndex: number;
+  frameCount: number;
+  progress01: number;
+  isHitStopped: boolean;
+  finished: boolean;
+}

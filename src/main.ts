@@ -149,6 +149,16 @@ import {
   type EquippedAccessories,
   type HandoverDuelOptions,
 } from './handover2d';
+import {
+  FxAtlasPlayer,
+  getSharedFxAssetCache,
+  normalizeActorId,
+  renderFxAtlasAccessories2D,
+  resolveEffectiveFxStyle,
+  selectHandoverPack,
+  setFxStylePreference,
+  type FxStylePref,
+} from './fxAtlas';
 import type { PlazaCharacter3DInput } from './plazaCharacter3d';
 import type { DesktopFishingController } from './fishingDesktop';
 import type { DesktopFishingController2D } from './fishingDesktop2d';
@@ -901,6 +911,21 @@ function canPlayHandoverDuelSound(): boolean {
   });
 }
 
+const fxAtlasCache = getSharedFxAssetCache();
+const fxAtlasPlayer = new FxAtlasPlayer({
+  cache: fxAtlasCache,
+  onAccessoryRender: (req) => {
+    renderFxAtlasAccessories2D(req, performance.now() / 1000);
+  },
+});
+let handoverFxRequestSeq = 0;
+
+function cancelActiveHandoverFx(): void {
+  handoverFxRequestSeq += 1;
+  fxAtlasPlayer.stop('handover');
+  engine?.setFxAtlasHandoverActive(false);
+}
+
 function triggerCatHandoverDuel(
   fromSkin: CatSkinConfig,
   toSkin: CatSkinConfig,
@@ -908,9 +933,6 @@ function triggerCatHandoverDuel(
   toAccessories: EquippedAccessories,
 ): boolean {
   const playSound = canPlayHandoverDuelSound();
-  if (playSound) {
-    catAudio.prewarmHandoverDuelYowl(true);
-  }
   const duelOpts: HandoverDuelOptions = {
     fromSkin,
     toSkin,
@@ -919,17 +941,65 @@ function triggerCatHandoverDuel(
     playSound,
   };
   if (active3d && engine3d && !engine3d.isContextLost()) {
+    if (playSound) catAudio.prewarmHandoverDuelYowl(true);
     engine3d.onHandoverDuelSoundCue = () => {
       catAudio.playHandoverDuelYowl({ forceAllowed: canPlayHandoverDuelSound() });
     };
     engine3d.startHandoverDuel(duelOpts);
     return true;
   }
-  if (engine) {
-    engine.startHandoverDuel(duelOpts);
-    return true;
-  }
-  return false;
+  if (!engine) return false;
+
+  const targetEngine = engine;
+  const reqSeq = ++handoverFxRequestSeq;
+  const style = resolveEffectiveFxStyle();
+  const fromId = fromSkin.id || 'black';
+  const toId = toSkin.id || 'calico';
+
+  const startFallbackDuel = () => {
+    if (reqSeq !== handoverFxRequestSeq) return;
+    targetEngine.setFxAtlasHandoverActive(false);
+    if (playSound) catAudio.prewarmHandoverDuelYowl(true);
+    targetEngine.startHandoverDuel(duelOpts);
+  };
+
+  void (async () => {
+    try {
+      const catalog = fxAtlasCache.getCatalog() ?? (await fxAtlasCache.loadCatalog(300));
+      if (reqSeq !== handoverFxRequestSeq) return;
+      const pack = selectHandoverPack(catalog, fromId, toId, style);
+      if (!pack) {
+        startFallbackDuel();
+        return;
+      }
+      const loaded = await fxAtlasCache.loadPackBitmap(pack, { timeoutMs: 300 });
+      if (reqSeq !== handoverFxRequestSeq) return;
+      if (!loaded.ok || !loaded.bitmap) {
+        startFallbackDuel();
+        return;
+      }
+
+      targetEngine.cancelHandoverDuel();
+      targetEngine.setFxAtlasHandoverActive(true);
+      fxAtlasPlayer.play({
+        slotId: 'handover',
+        pack,
+        bitmap: loaded.bitmap,
+        tintSkin: pack.packId.includes('white-base') ? toSkin : null,
+        accessories: toAccessories,
+        sfxMuted: !playSound,
+        sfxVolume: 0.62,
+        onComplete: () => {
+          if (reqSeq !== handoverFxRequestSeq) return;
+          targetEngine.setFxAtlasHandoverActive(false);
+        },
+      });
+    } catch {
+      startFallbackDuel();
+    }
+  })();
+
+  return true;
 }
 
 function getCurrentAccessoryPresence(): {
@@ -3608,6 +3678,13 @@ function ensureEngine2D(): Promise<KuroCatEngine | null> {
       };
       created.onInteractionSync = syncPetInteractionToLive;
       created.onTreatUpdate = (st) => handleTreatEngineUpdate('2d', st);
+      created.onRenderFxBehindKeyboard = (ctx, logicalW, logicalH) => {
+        fxAtlasPlayer.step(performance.now());
+        fxAtlasPlayer.renderLayer(ctx, 'behind-kb', logicalW, logicalH);
+      };
+      created.onRenderFxFrontKeyboard = (ctx, logicalW, logicalH) => {
+        fxAtlasPlayer.renderLayer(ctx, 'front-kb', logicalW, logicalH);
+      };
       attachEngine2DAfterRender(created);
       lastTreatFedCount2d = 0;
       engine = created;
@@ -3637,6 +3714,16 @@ function confirmAfterEngineStart(): void {
     window.cancelAnimationFrame(frame);
     void confirmHotUpdateHealthy().then(reportHealthyBundle);
   }, 1500);
+  // L0 8-second idle prewarm for current hero cat handover + top 3 visit packs
+  const heroActor = normalizeActorId(settings.catBreed || 'black');
+  const handoverPref = heroActor === 'ragdoll' ? 'handover-flat-ragdoll-black' : 'handover-flat-black-calico';
+  fxAtlasCache.scheduleIdlePrewarm([
+    handoverPref,
+    `visit-mischief-${heroActor === 'white-base' ? 'white-base' : heroActor}`,
+    `visit-offer-${heroActor === 'white-base' ? 'black' : heroActor}`,
+    `visit-peek-${heroActor === 'white-base' ? 'black' : heroActor}`,
+    `visit-slap-${heroActor === 'white-base' ? 'white-base' : heroActor}`,
+  ]);
 }
 
 function activateRenderEngine(): void {
@@ -4327,6 +4414,7 @@ function syncMenuUI(): void {
   const nextIsOpenChar = isActiveOpenCharacter(nextCatId);
   const prevIsOpenChar = isActiveOpenCharacter(prevCatId ?? undefined);
   if (!allowHandoverV2 || isNonCatBreedId(nextCatId) || nextIsOpenChar) {
+    cancelActiveHandoverFx();
     engine?.cancelHandoverDuel();
     engine3d?.cancelHandoverDuel();
     engine3d?.cancelHandover();
@@ -5520,7 +5608,13 @@ async function bootstrap(): Promise<void> {
         document.body.appendChild(panel);
       }
       initAppleTheme();
-      friendStageCtrl = await initPetFriendStage({
+      void listen<{ style?: FxStylePref }>('momoyu-fx-style-updated', (ev) => {
+    if (ev.payload?.style) {
+      setFxStylePreference(ev.payload.style);
+    }
+  });
+
+  friendStageCtrl = await initPetFriendStage({
         getTarget: () => ({ target: engine, is3d: false }),
         isPrivacyActive: () => privacyActive,
         isFullscreenYielded: () => fullscreenYielded,
@@ -6748,6 +6842,12 @@ async function bootstrap(): Promise<void> {
     engine?.setAgilityTuning(ev.payload);
   });
 
+  void listen<{ style?: FxStylePref }>('momoyu-fx-style-updated', (ev) => {
+    if (ev.payload?.style) {
+      setFxStylePreference(ev.payload.style);
+    }
+  });
+
   friendStageCtrl = await initPetFriendStage({
     getTarget: () => ({
       target: isChankeActive() && chankeEngine ? chankeEngine : active3d && engine3d ? engine3d : engine,
@@ -6760,6 +6860,9 @@ async function bootstrap(): Promise<void> {
     isMuted: () => settings.soundMuted === true,
     getAccessoryPresence: getCurrentAccessoryPresence,
     onStickerOverlayLayoutChange: () => onDesktopTopOverlayChange(),
+    fxAtlasPlayer,
+    fxAssetCache: fxAtlasCache,
+    getHostBreed: () => appliedCatId || settings.catBreed || 'black',
     onGuestKeySlap: (vk) => {
       if (settings.typingSoundEnabled) {
         try {

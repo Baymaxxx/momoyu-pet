@@ -608,6 +608,13 @@ export class KuroCatEngine {
   private treatNextHeartAt = 0;
   private treatLastEmitMs = 0;
   private presenceAway = false;
+  public onRenderFxBehindKeyboard:
+    | ((ctx: CanvasRenderingContext2D, logicalW: number, logicalH: number) => void)
+    | null = null;
+  public onRenderFxFrontKeyboard:
+    | ((ctx: CanvasRenderingContext2D, logicalW: number, logicalH: number) => void)
+    | null = null;
+  private fxAtlasHandoverActive = false;
   public onHandoverDuelSoundCue: (() => void) | null = null;
   public onRenderHandoverAccessories:
     | ((
@@ -650,8 +657,19 @@ export class KuroCatEngine {
     this.render();
   }
 
+  public setFxAtlasHandoverActive(active: boolean): void {
+    if (this.fxAtlasHandoverActive === active) return;
+    this.fxAtlasHandoverActive = active;
+    this.wakeAction();
+  }
+
+  public isFxAtlasHandoverActive(): boolean {
+    return this.fxAtlasHandoverActive;
+  }
+
   public cancelHandoverDuel(): void {
     this.handoverDuelFixedElapsedSec = null;
+    this.fxAtlasHandoverActive = false;
     if (this.handoverDuelRunner.cancel()) {
       catAudio.stopHandoverDuelYowl();
       this.wakeAction();
@@ -659,7 +677,7 @@ export class KuroCatEngine {
   }
 
   public isHandoverDuelActive(): boolean {
-    return this.handoverDuelRunner.isActive();
+    return this.fxAtlasHandoverActive || this.handoverDuelRunner.isActive();
   }
 
   public setStickerPerformance(script: StickerPerformanceScript, progress01: number): void {
@@ -6660,6 +6678,51 @@ export class KuroCatEngine {
     const breath = Math.sin(this.breathPhase) * (1.0 + this.sleepAmount * 0.65);
     const purrShift = this.squintAmount > 0.4 ? Math.sin(this.elapsed * 22) * 0.45 * this.squintAmount : 0;
 
+    if (this.fxAtlasHandoverActive) {
+      // Stage 2 Transparent WebP Atlas Handover Stage:
+      // Layer 0.5 (behind-kb) -> Layer 1 (real mechanical keyboard & mouse) -> Layer 4.5 (front-kb)
+      this.onRenderFxBehindKeyboard?.(ctx, this.logicalW, this.logicalH);
+      if (!this.gamepadActive && !this.hideDeskPeripherals) {
+        if (this.tabletActive) {
+          this.drawDrawingTablet(ctx);
+        } else if (this.mouseVisible) {
+          this.drawMiniMouse(ctx);
+        }
+        if (!this.chromaKeyBg) {
+          ctx.save();
+          const shadowGrad = ctx.createRadialGradient(
+            this.kbCenterX,
+            this.kbCenterY + this.kbHeight * 0.48,
+            10,
+            this.kbCenterX,
+            this.kbCenterY + this.kbHeight * 0.48,
+            this.kbWidth * 0.62,
+          );
+          shadowGrad.addColorStop(0, 'rgba(72, 48, 24, 0.16)');
+          shadowGrad.addColorStop(0.65, 'rgba(72, 48, 24, 0.06)');
+          shadowGrad.addColorStop(1, 'rgba(72, 48, 24, 0)');
+          ctx.fillStyle = shadowGrad;
+          ctx.beginPath();
+          ctx.ellipse(
+            this.kbCenterX,
+            this.kbCenterY + this.kbHeight * 0.48,
+            this.kbWidth * 0.62,
+            14,
+            0,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+          ctx.restore();
+        }
+        this.drawKeyboard(ctx);
+        if (!this.tabletActive && this.mouseVisible) this.drawPadClick(ctx);
+      }
+      this.onRenderFxFrontKeyboard?.(ctx, this.logicalW, this.logicalH);
+      ctx.restore();
+      return;
+    }
+
     if (this.handoverDuelRunner.isActive()) {
       const duelOpts = this.handoverDuelRunner.getOptions();
       const duelFrame =
@@ -7040,6 +7103,11 @@ export class KuroCatEngine {
     const fishing2dScene = Boolean(this.fishing2dHook && !this.treatActive);
     const fishing2dActive = Boolean(fishing2dScene && !this.privacyMode);
     let fishingRc: Fishing2DRenderContext | null = null;
+    // Layer 0.5: Stage 2 Transparent FX Atlas behind-keyboard channel (e.g. peeking behind keyboard)
+    if (!fishing2dScene && peekP < 0.35) {
+      this.onRenderFxBehindKeyboard?.(ctx, this.logicalW, this.logicalH);
+    }
+
     if (fishing2dScene && this.fishing2dHook) {
       const catShiftY = (this.fishing2dHook.catOffsetY ?? 0) + (this.fishing2dPose?.hopY ?? 0);
       const headCenter = this.spinePoint(0.24, breath);
@@ -7278,6 +7346,11 @@ export class KuroCatEngine {
     // Layer 4.8: Screen-edge-aligned 2D gripping paws hugging flush around the vertical left/right screen border!
     if (peekP > 0.22 && !fishingRc) {
       this.drawScreenEdgePeekPaws(ctx, peekP);
+    }
+
+    // Layer 4.9: Stage 2 Transparent FX Atlas front-keyboard channel (e.g. slap/coffee/fireworks/props)
+    if (!fishingRc && peekP < 0.35) {
+      this.onRenderFxFrontKeyboard?.(ctx, this.logicalW, this.logicalH);
     }
 
     // Layer 5: Organic bouncing 3D keycap bubbles & crisp mouse click badges (hidden while peeking, fishing, or holding gamepad)

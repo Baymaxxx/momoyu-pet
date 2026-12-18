@@ -2,7 +2,8 @@ import { newClientId } from './clientId';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { applyPetInteraction, type PetInteractionTarget } from '../petInteraction';
-import { GuestCatStage } from './guestCatStage';
+import { GuestCatStage, resolveCounterKindForVisit } from './guestCatStage';
+import type { FxAssetCache, FxAtlasPlayer } from '../fxAtlas';
 import { renderCatPortraitSvg } from './catIcons';
 import { LiveCatAvatarScope } from './liveCatAvatar';
 import { publishDesktopMail, PLUGIN_PENDING_OPEN_KEY } from '../plugins/desktopPresenceBridge';
@@ -61,6 +62,9 @@ export interface FriendStageOptions {
   onAudioFeedback?: (kind: string) => void;
   onCustomPlay?: (kind: string) => boolean;
   onGuestKeySlap?: (vk: number) => void;
+  fxAtlasPlayer?: FxAtlasPlayer | null;
+  fxAssetCache?: FxAssetCache | null;
+  getHostBreed?: () => string;
 }
 
 const ACTION_COPY: Record<string, { verb: string; emotion: string; durationMs: number }> = {
@@ -203,6 +207,10 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
             durationMs: 3200,
           });
         },
+        fxAtlasPlayer: opts.fxAtlasPlayer ?? null,
+        fxAssetCache: opts.fxAssetCache ?? null,
+        getHostBreed: opts.getHostBreed,
+        isMuted: opts.isMuted,
       })
     : null;
 
@@ -434,7 +442,14 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     lastSenderName = sender;
     lastSenderBreed = breed;
 
-    if (guestStage) {
+    const isTravelMail = payload.kind === 'travel_postcard' || payload.kind === 'travel_reply';
+
+    // Strict mutual exclusion with #sticker-morph-stage: cancel active sticker before visit stage
+    if (!isTravelMail && stickerMorphStage.isActive()) {
+      stickerMorphStage.cancel();
+    }
+
+    if (guestStage && !isTravelMail) {
       guestStage.enqueueVisit({
         kind: payload.kind,
         sender,
@@ -462,7 +477,6 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     opts.onAudioFeedback?.(payload.kind);
     playWarmAtelierSound(payload.kind === 'mischief' ? 'boop' : 'bell', opts.isMuted?.());
 
-    const isTravelMail = payload.kind === 'travel_postcard' || payload.kind === 'travel_reply';
     const travelMeta = isTravelMail ? parseTravelPayload(payload.body) : null;
 
     if (isTravelMail && !payload.preview) {
@@ -509,7 +523,17 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
           label: '抓包',
           onClick: () => sendCounterMove(senderId, sender, breed, 'counter_caught'),
         });
-      } else if (payload.kind === 'offer' || payload.kind === 'coffee') {
+      } else if (payload.kind === 'coffee') {
+        actions.push({
+          label: '一爪拍飞',
+          onClick: () => sendCounterMove(senderId, sender, breed, 'counter_slap'),
+        });
+        actions.push({
+          label: '贴贴回礼',
+          secondary: true,
+          onClick: () => sendCounterMove(senderId, sender, breed, 'counter_hug'),
+        });
+      } else if (payload.kind === 'offer') {
         actions.push({
           label: '回礼',
           onClick: () => sendCounterMove(senderId, sender, breed, 'counter_hug'),
@@ -624,8 +648,13 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       window.setTimeout(() => opts.onGuestKeySlap?.(vk), i * 110);
     });
 
+    // Strict mutual exclusion with #sticker-morph-stage
+    if (stickerMorphStage.isActive()) {
+      stickerMorphStage.cancel();
+    }
+
     // Sender-Side Dual-Cat Mirror Stage: show friend's REAL breed cat reacting inside Remote Desk Portal!
-    if (guestStage) {
+    if (guestStage && payload.kind !== 'travel_postcard' && payload.kind !== 'travel_reply') {
       guestStage.playOutgoingMirrorVisit({
         kind: payload.kind === 'whisper' ? 'wave' : payload.kind,
         targetName,
@@ -751,12 +780,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     const peerId = lastSenderId;
     const peerName = lastSenderName;
     const peerBreed = lastSenderBreed;
-    const counterKind =
-      hit.kind === 'offer' || hit.kind === 'coffee'
-        ? 'counter_hug'
-        : hit.kind === 'peek'
-          ? 'counter_caught'
-          : 'counter_slap';
+    const counterKind = resolveCounterKindForVisit(hit.kind || 'wave');
     if (peerId) {
       sendCounterMove(peerId, peerName, peerBreed, counterKind);
     }
@@ -765,7 +789,9 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
         ? `摸了摸来访的 ${peerName}，触发贴贴回礼！`
         : counterKind === 'counter_caught'
           ? `命中！当场把偷瞄的 ${peerName} 抓包啦！`
-          : `命中！一爪把捣蛋的 ${peerName} 拍飞反击！`;
+          : hit.kind === 'coffee'
+            ? `POW！一爪把 ${peerName} 递来的冰美式拍飞成流星！`
+            : `POW！一爪把捣蛋的 ${peerName} 拍飞成流星！`;
     renderBubble(peerBreed, line, 3600, []);
     return true;
   };

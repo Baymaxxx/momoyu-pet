@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23e46835'/%3E%3C/svg%3E" />
+    <title>摸摸鱼 Stage 2 · 真引擎透明动效验收台</title>
+  </head>
+  <body>
+    <div class="fxp-shell">
+      <header class="fxp-header">
+        <div class="fxp-brand">
+          <span class="fxp-brand-dot" aria-hidden="true"></span>
+          <div>
+            <h1>摸摸鱼 Stage 2 真引擎动效验收台</h1>
+            <p>真实 KuroCatEngine · FxAtlasPlayer 双分层 · Lyria 4 拟音 · 0 外链离线运行</p>
+          </div>
+        </div>
+        <div class="fxp-bg-switch" role="group" aria-label="舞台背景">
+          <button type="button" class="fxp-bg-btn is-active" data-bg="warm" aria-pressed="true">浅色暖纸</button>
+          <button type="button" class="fxp-bg-btn" data-bg="dark" aria-pressed="false">深色桌面</button>
+          <button type="button" class="fxp-bg-btn" data-bg="checker" aria-pressed="false">透明棋盘</button>
+        </div>
+      </header>
+
+      <main class="fxp-grid">
+        <section class="fxp-stage-panel">
+          <div class="fxp-stage-card is-bg-warm" id="fxp-stage-card">
+            <div class="fxp-stage-hud">
+              <span class="fxp-badge" id="fxp-status-badge">黑米在岗 · 待命</span>
+              <span class="fxp-meta-pill" id="fxp-pack-meta">Catalog 加载中…</span>
+            </div>
+            <div class="fxp-canvas-wrap" id="fxp-canvas-wrap">
+              <canvas id="fxp-cat-canvas" width="840" height="880"></canvas>
+              <canvas id="fxp-guest-canvas" class="hidden" width="840" height="880"></canvas>
+            </div>
+            <div class="fxp-stage-tip">
+              <span>提示：串门冰美式 / 捣蛋时，直接点击客猫即可触发「一爪拍飞成流星」反击！</span>
+              <span id="fxp-layer-pill" class="fxp-layer-pill">分层：空闲</span>
+            </div>
+          </div>
+
+          <!-- Companion Settings -> Interaction style switch live preview (340px width check) -->
+          <div class="fxp-companion-mock">
+            <div class="fxp-mock-head">
+              <strong>伴侣面板「设置 → 互动」控件 1:1 实况</strong>
+              <span class="fxp-mock-tag">340px 窄宽验证</span>
+            </div>
+            <div class="fxp-mock-card">
+              <div class="fxp-ctrl-row">
+                <span>动效风格</span>
+                <div class="fxp-mini-seg" id="fxp-style-seg" role="radiogroup" aria-label="动效风格">
+                  <button type="button" class="active" data-fx-style="flat" role="radio" aria-checked="true">剧场 2D</button>
+                  <button type="button" data-fx-style="felt" role="radio" aria-checked="false">破次元毛毡</button>
+                  <button type="button" data-fx-style="random" role="radio" aria-checked="false">随机惊喜</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="fxp-controls-panel">
+          <div class="fxp-card">
+            <div class="fxp-card-head">
+              <h2>1. 换猫大招（透明 Atlas + 配饰骨点）</h2>
+              <div class="fxp-toggles">
+                <button type="button" class="fxp-toggle-btn" id="fxp-toggle-acc" aria-pressed="true">配饰：开</button>
+                <button type="button" class="fxp-toggle-btn is-on" id="fxp-toggle-sfx" aria-pressed="true">拟音：开</button>
+              </div>
+            </div>
+
+            <div class="fxp-pair-row">
+              <div>
+                <label class="fxp-label">在岗老猫</label>
+                <div class="fxp-cat-pills" id="fxp-from-cats"></div>
+              </div>
+              <div>
+                <label class="fxp-label">接班新猫</label>
+                <div class="fxp-cat-pills" id="fxp-to-cats"></div>
+              </div>
+            </div>
+
+            <div class="fxp-action-row">
+              <button type="button" class="fxp-primary-btn" id="fxp-btn-handover">触发换猫大招</button>
+              <button type="button" class="fxp-secondary-btn" id="fxp-btn-reset">重置待命</button>
+            </div>
+          </div>
+
+          <div class="fxp-card">
+            <div class="fxp-card-head">
+              <h2>2. 串门全核心招式 &amp; 直点反击</h2>
+              <div class="fxp-guest-picker">
+                <label class="fxp-label" for="fxp-guest-breed">来访客猫</label>
+                <select id="fxp-guest-breed">
+                  <option value="calico">花卷（三花）</option>
+                  <option value="black">黑米（小黑）</option>
+                  <option value="ragdoll">奶盖（布偶）</option>
+                  <option value="orange-tabby">大橘（Tier 2 素白着色）</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="fxp-moves-grid" id="fxp-moves-grid">
+              <button type="button" class="fxp-move-btn" data-kind="mischief">
+                <strong>抢键捣蛋</strong>
+                <small>mischief · 狂拍键帽</small>
+              </button>
+              <button type="button" class="fxp-move-btn" data-kind="coffee">
+                <strong>递冰美式</strong>
+                <small>coffee · 可直点拍飞</small>
+              </button>
+              <button type="button" class="fxp-move-btn" data-kind="offer">
+                <strong>投喂小鱼干</strong>
+                <small>offer · 哗啦落盘</small>
+              </button>
+              <button type="button" class="fxp-move-btn" data-kind="fireworks">
+                <strong>暖金烟花</strong>
+                <small>fireworks · 彩爆星雨</small>
+              </button>
+              <button type="button" class="fxp-move-btn" data-kind="peek">
+                <strong>键盘后偷窥</strong>
+                <small>peek · behind-kb 探头</small>
+              </button>
+              <button type="button" class="fxp-move-btn" data-kind="pomodoro">
+                <strong>专注番茄</strong>
+                <small>pomodoro · 弹跳计时</small>
+              </button>
+              <button type="button" class="fxp-move-btn is-accent" data-kind="counter_slap">
+                <strong>一爪拍飞流星</strong>
+                <small>counter_slap · POW! 顿帧</small>
+              </button>
+              <button type="button" class="fxp-move-btn" data-kind="counter_caught">
+                <strong>抓包炸毛</strong>
+                <small>counter_caught · 惊吓定格</small>
+              </button>
+              <button type="button" class="fxp-move-btn" data-kind="counter_hug">
+                <strong>贴贴回礼</strong>
+                <small>counter_hug · 爱心光环</small>
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="/src/fxStage2PreviewMain.ts"></script>
+  </body>
+</html>
