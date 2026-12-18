@@ -50,6 +50,17 @@ import {
   type ProgressionState,
 } from './social/progression';
 import { copyOrDownloadPoster, drawRealQrCode } from './social/posterGenerator';
+import {
+  analyzeCatPhotoElement,
+  CAT_WORK_TITLES,
+  DEMO_CAT_PRESETS,
+  packRecipeSpots,
+  renderDemoCatPhotoDataUrl,
+  unpackRecipeSpots,
+  type CatPhotoAnalysisResult,
+  type DemoCatPresetId,
+  type PhotoStyleMode,
+} from './catPhotoAnalyzer';
 import { flushTelemetry, trackEvent } from './analytics/telemetry';
 import { watchErrors } from './analytics/clientSignals';
 watchErrors('cat-studio');
@@ -270,6 +281,18 @@ let soundMuted = false;
 let toastTimer: number | null = null;
 let tapToggle = 0;
 
+// Offline Real-Cat Photo Studio State
+let photoSourceImg: HTMLImageElement | null = null;
+let photoSourceObjectUrl: string | null = null;
+let photoAnalysis: CatPhotoAnalysisResult | null = null;
+let photoStyleMode: PhotoStyleMode = 'storybook';
+let photoCropZoom = 1.0;
+let photoCropOffsetY = 0;
+let photoJobTitle = '首席呼噜官';
+let photoDemoId: DemoCatPresetId | null = null;
+let photoReanalyzeTimer: number | null = null;
+let userEditedCatName = false;
+
 // DOM Refs
 const nameInput = document.getElementById('st-cat-name') as HTMLInputElement;
 const pickerBody = document.getElementById('st-picker-body') as HTMLElement;
@@ -282,6 +305,21 @@ const recipeBox = document.getElementById('st-recipe-box') as HTMLElement;
 const recipeInput = document.getElementById('st-recipe-input') as HTMLInputElement;
 const liveCanvas = document.getElementById('st-live-canvas') as HTMLCanvasElement;
 const diceIconEl = document.getElementById('st-ic-dice') as HTMLElement;
+const exportCardBtn = document.getElementById('st-btn-export-card') as HTMLButtonElement;
+const photoBtn = document.getElementById('st-btn-photo') as HTMLButtonElement | null;
+const photoBox = document.getElementById('st-photo-box') as HTMLElement | null;
+const photoFileInput = document.getElementById('st-photo-file') as HTMLInputElement | null;
+const photoDropzone = document.getElementById('st-photo-dropzone') as HTMLElement | null;
+const photoEmptyEl = document.getElementById('st-photo-empty') as HTMLElement | null;
+const photoPreviewRow = document.getElementById('st-photo-preview-row') as HTMLElement | null;
+const photoCropCanvas = document.getElementById('st-photo-crop-canvas') as HTMLCanvasElement | null;
+const photoCoatLabelEl = document.getElementById('st-photo-coat-label') as HTMLElement | null;
+const photoJobLabelEl = document.getElementById('st-photo-job-label') as HTMLElement | null;
+const photoSwatchesEl = document.getElementById('st-photo-swatches') as HTMLElement | null;
+const photoNoteEl = document.getElementById('st-photo-note') as HTMLElement | null;
+const photoControlsEl = document.getElementById('st-photo-controls') as HTMLElement | null;
+const photoZoomInput = document.getElementById('st-photo-zoom') as HTMLInputElement | null;
+const photoOffsetYInput = document.getElementById('st-photo-offset-y') as HTMLInputElement | null;
 
 function showToast(msg: string): void {
   toastEl.textContent = msg;
@@ -382,41 +420,46 @@ function updateSummaryAndTryon(): void {
 }
 
 function encodeCatRecipe(d: StudioDraft): string {
+  const packedSpots = packRecipeSpots(d.skin.spots);
+  const compactSkin: Record<string, unknown> = {
+    furColor: d.skin.furColor,
+    furSecondaryColor: d.skin.furSecondaryColor,
+    pattern: d.skin.pattern,
+    maskColor: d.skin.maskColor,
+    stripeColor: d.skin.stripeColor,
+    calicoPatchColor: d.skin.calicoPatchColor,
+    earInnerColor: d.skin.earInnerColor,
+    tailFluffy: d.skin.tailFluffy,
+    tailStripes: d.skin.tailStripes,
+    tailStyle: d.skin.tailStyle,
+    eyeColorTop: d.skin.eyeColorTop,
+    eyeColorBottom: d.skin.eyeColorBottom,
+    rightEyeColorTop: d.skin.rightEyeColorTop,
+    rightEyeColorBottom: d.skin.rightEyeColorBottom,
+    pupilShape: d.skin.pupilShape,
+    eyeCatchlight: d.skin.eyeCatchlight,
+    eyeCatchlightStyle: d.skin.eyeCatchlightStyle,
+    eyeEyeliner: d.skin.eyeEyeliner,
+    eyeScale: d.skin.eyeScale,
+    faceShape: d.skin.faceShape,
+    earShape: d.skin.earShape,
+    mouthShape: d.skin.mouthShape,
+    eyebrowStyle: d.skin.eyebrowStyle,
+    noseShape: d.skin.noseShape,
+    whiskerLength: d.skin.whiskerLength,
+    blushAlways: d.skin.blushAlways,
+    blushScale: d.skin.blushScale,
+    bodyChubbiness: d.skin.bodyChubbiness,
+    headWidth: d.skin.headWidth,
+    jawSquareness: d.skin.jawSquareness,
+  };
+  if (packedSpots.length > 0) {
+    compactSkin.spots = packedSpots;
+  }
   const compact = {
     v: 1,
     n: d.name,
-    s: {
-      furColor: d.skin.furColor,
-      furSecondaryColor: d.skin.furSecondaryColor,
-      pattern: d.skin.pattern,
-      maskColor: d.skin.maskColor,
-      stripeColor: d.skin.stripeColor,
-      calicoPatchColor: d.skin.calicoPatchColor,
-      earInnerColor: d.skin.earInnerColor,
-      tailFluffy: d.skin.tailFluffy,
-      tailStripes: d.skin.tailStripes,
-      tailStyle: d.skin.tailStyle,
-      eyeColorTop: d.skin.eyeColorTop,
-      eyeColorBottom: d.skin.eyeColorBottom,
-      rightEyeColorTop: d.skin.rightEyeColorTop,
-      rightEyeColorBottom: d.skin.rightEyeColorBottom,
-      pupilShape: d.skin.pupilShape,
-      eyeCatchlight: d.skin.eyeCatchlight,
-      eyeCatchlightStyle: d.skin.eyeCatchlightStyle,
-      eyeEyeliner: d.skin.eyeEyeliner,
-      eyeScale: d.skin.eyeScale,
-      faceShape: d.skin.faceShape,
-      earShape: d.skin.earShape,
-      mouthShape: d.skin.mouthShape,
-      eyebrowStyle: d.skin.eyebrowStyle,
-      noseShape: d.skin.noseShape,
-      whiskerLength: d.skin.whiskerLength,
-      blushAlways: d.skin.blushAlways,
-      blushScale: d.skin.blushScale,
-      bodyChubbiness: d.skin.bodyChubbiness,
-      headWidth: d.skin.headWidth,
-      jawSquareness: d.skin.jawSquareness,
-    },
+    s: compactSkin,
     a: {
       headTop: d.accessories.headTop,
       headTopColor: d.accessories.headTopColor,
@@ -463,12 +506,14 @@ function decodeCatRecipe(raw: string): StudioDraft | null {
       typeof obj.s.jawSquareness === 'number' && Number.isFinite(obj.s.jawSquareness)
         ? obj.s.jawSquareness
         : undefined;
+    const importedSpots = unpackRecipeSpots(obj.s.spots);
     next.skin = {
       ...next.skin,
       ...obj.s,
       faceShape: importedFaceShape,
       headWidth: importedHeadWidth,
       jawSquareness: importedJawSquareness,
+      spots: importedSpots,
       id: 'momoyu-custom-cat-2d',
       name: next.name,
       builtin: false,
@@ -1336,7 +1381,246 @@ function captureCatSquareThumbnail(): string | null {
   }
 }
 
-async function exportIdentityCard(): Promise<void> {
+/** Safari 13-15 safe rounded rectangle path using arcTo (never calls ctx.roundRect). */
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number,
+): void {
+  const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawCroppedCatPhoto(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  zoom = 1.0,
+  offsetY = 0,
+): void {
+  const sw = img.naturalWidth || img.width;
+  const sh = img.naturalHeight || img.height;
+  if (sw <= 0 || sh <= 0) return;
+  const safeZoom = Math.max(1, Math.min(2.4, zoom));
+  const baseSide = Math.min(sw, sh);
+  const cropSide = Math.max(8, baseSide / safeZoom);
+  const cx = sw * 0.5;
+  const cy = sh * 0.5 - offsetY * baseSide;
+  const sx = Math.max(0, Math.min(sw - cropSide, cx - cropSide * 0.5));
+  const sy = Math.max(0, Math.min(sh - cropSide, cy - cropSide * 0.5));
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, sx, sy, cropSide, cropSide, dx, dy, dw, dh);
+}
+
+function drawPhotoCropPreview(): void {
+  if (!photoCropCanvas || !photoSourceImg) return;
+  const ctx = photoCropCanvas.getContext('2d');
+  if (!ctx) return;
+  ctx.clearRect(0, 0, photoCropCanvas.width, photoCropCanvas.height);
+  drawCroppedCatPhoto(
+    ctx,
+    photoSourceImg,
+    0,
+    0,
+    photoCropCanvas.width,
+    photoCropCanvas.height,
+    photoCropZoom,
+    photoCropOffsetY,
+  );
+}
+
+function syncExportButtonLabel(): void {
+  if (!exportCardBtn) return;
+  if (photoSourceImg) {
+    exportCardBtn.textContent = '存打工工牌';
+    exportCardBtn.title = '保存 3:4 真猫对照主子上桌打工工牌 PNG';
+    exportCardBtn.classList.add('is-badge-ready');
+  } else {
+    exportCardBtn.textContent = '存形象卡';
+    exportCardBtn.title = '保存高清暖纸晒图形象卡 PNG';
+    exportCardBtn.classList.remove('is-badge-ready');
+  }
+}
+
+function setPhotoDrawerOpen(open: boolean): void {
+  if (!photoBox) return;
+  photoBox.classList.toggle('hidden', !open);
+  photoBtn?.classList.toggle('is-open', open);
+  if (open) {
+    recipeBox.classList.add('hidden');
+  }
+}
+
+function updatePhotoDrawerUi(): void {
+  const hasPhoto = Boolean(photoSourceImg && photoAnalysis);
+  photoEmptyEl?.classList.toggle('hidden', hasPhoto);
+  photoPreviewRow?.classList.toggle('hidden', !hasPhoto);
+  photoControlsEl?.classList.toggle('hidden', !hasPhoto);
+  syncExportButtonLabel();
+
+  document.querySelectorAll<HTMLButtonElement>('[data-demo-cat]').forEach((btn) => {
+    btn.classList.toggle('active', Boolean(photoDemoId && btn.dataset.demoCat === photoDemoId));
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-photo-style]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.photoStyle === photoStyleMode);
+  });
+
+  if (!hasPhoto || !photoAnalysis) return;
+
+  drawPhotoCropPreview();
+  if (photoCoatLabelEl) photoCoatLabelEl.textContent = photoAnalysis.coatLabel;
+  if (photoJobLabelEl) photoJobLabelEl.textContent = photoJobTitle;
+  if (photoNoteEl) photoNoteEl.textContent = photoAnalysis.confidenceNote;
+  if (photoSwatchesEl) {
+    photoSwatchesEl.innerHTML = photoAnalysis.palettePreview
+      .map((hex) => `<span class="st-photo-swatch-dot" style="background:${hex}" title="${hex}"></span>`)
+      .join('');
+  }
+}
+
+function applyPhotoAnalysisToDraft(
+  result: CatPhotoAnalysisResult,
+  opts?: { autoName?: boolean; preferredName?: string; celebrate?: boolean },
+): void {
+  photoAnalysis = result;
+  const targetSkin = photoStyleMode === 'faithful' ? result.faithfulSkin : result.storybookSkin;
+  const nextFace = targetSkin.faceShape || 'round';
+  const nextChubby = targetSkin.bodyChubbiness ?? 1.0;
+
+  draft.skin = {
+    ...draft.skin,
+    ...JSON.parse(JSON.stringify(targetSkin)),
+    faceShape: nextFace,
+    bodyChubbiness: nextChubby,
+    headWidth: computeStudioHeadWidth(nextFace, nextChubby),
+    jawSquareness: getDefaultJawSquarenessForFaceShape(nextFace),
+    id: 'momoyu-custom-cat-2d',
+    builtin: false,
+  };
+
+  syncBothEyes = !result.heterochromia;
+  if (!syncBothEyes) {
+    eyeColorTarget = 'right';
+  }
+
+  if (opts?.autoName) {
+    const candidateName = (opts.preferredName || result.suggestedName || '').trim().slice(0, 12);
+    if (candidateName && (!userEditedCatName || Boolean(opts.preferredName))) {
+      draft.name = candidateName;
+      draft.skin.name = candidateName;
+      nameInput.value = candidateName;
+    }
+  } else {
+    draft.skin.name = draft.name;
+  }
+
+  photoJobTitle = result.jobTitle;
+  updatePhotoDrawerUi();
+  applyDraftToStage();
+  renderPicker();
+  if (opts?.celebrate) {
+    engine?.triggerHappyDemo(1800);
+    playWarmAtelierSound('boop', soundMuted);
+  }
+}
+
+function reanalyzeCurrentPhoto(autoName = false, preferredName?: string, celebrate = false): void {
+  if (!photoSourceImg) return;
+  const res = analyzeCatPhotoElement(
+    photoSourceImg,
+    { zoom: photoCropZoom, offsetY: photoCropOffsetY },
+    { style: photoStyleMode, baseName: preferredName || (userEditedCatName ? draft.name : undefined) },
+  );
+  applyPhotoAnalysisToDraft(res, { autoName, preferredName, celebrate });
+}
+
+function loadPhotoFromSrc(
+  src: string,
+  opts: { demoId?: DemoCatPresetId | null; preferredName?: string; objectUrl?: string | null },
+): void {
+  const img = new Image();
+  img.onload = () => {
+    if (photoSourceObjectUrl && photoSourceObjectUrl !== opts.objectUrl) {
+      try {
+        URL.revokeObjectURL(photoSourceObjectUrl);
+      } catch {}
+    }
+    photoSourceObjectUrl = opts.objectUrl || null;
+    photoSourceImg = img;
+    photoDemoId = opts.demoId ?? null;
+    photoCropZoom = 1.0;
+    photoCropOffsetY = 0;
+    if (photoZoomInput) photoZoomInput.value = '1';
+    if (photoOffsetYInput) photoOffsetYInput.value = '0';
+    reanalyzeCurrentPhoto(true, opts.preferredName, true);
+    trackEvent('studio_photo_analyze', {
+      demo: Boolean(opts.demoId),
+      pattern: photoAnalysis?.pattern || 'solid',
+      heterochromia: Boolean(photoAnalysis?.heterochromia),
+    });
+    showToast(
+      `已离线识别「${photoAnalysis?.coatLabel || '自家主子'}」！可微调或一键上桌打字`,
+    );
+  };
+  img.onerror = () => {
+    if (opts.objectUrl) {
+      try {
+        URL.revokeObjectURL(opts.objectUrl);
+      } catch {}
+    }
+    showToast('这张照片暂时打不开，换一张常见照片格式试试吧');
+  };
+  img.src = src;
+}
+
+function handleSelectedPhotoFile(file: File | null | undefined): void {
+  if (!file) return;
+  if (!file.type || file.type.indexOf('image/') !== 0) {
+    showToast('请挑选一张猫咪图片照片哦');
+    return;
+  }
+  const objectUrl = URL.createObjectURL(file);
+  loadPhotoFromSrc(objectUrl, { demoId: null, objectUrl });
+}
+
+function loadDemoCatPreset(presetId: DemoCatPresetId): void {
+  const meta = DEMO_CAT_PRESETS.find((item) => item.id === presetId);
+  const dataUrl = renderDemoCatPhotoDataUrl(presetId, 240);
+  if (!dataUrl) return;
+  loadPhotoFromSrc(dataUrl, {
+    demoId: presetId,
+    preferredName: meta?.name,
+    objectUrl: null,
+  });
+}
+
+function buildWorkBadgePillTags(): string[] {
+  if (photoAnalysis && photoAnalysis.tags.length > 0) {
+    return photoAnalysis.tags.slice(0, 3);
+  }
+  const patName = PATTERNS.find((p) => p.id === (draft.skin.pattern || 'solid'))?.label || '纯色软毛';
+  const faceName = FACE_SHAPES.find((f) => f.id === (draft.skin.faceShape || 'round'))?.label || '软糯圆脸';
+  const isHet = Boolean(
+    draft.skin.rightEyeColorTop &&
+      draft.skin.rightEyeColorTop.toLowerCase() !== draft.skin.eyeColorTop.toLowerCase(),
+  );
+  return [patName, isHet ? '仙气异瞳' : '灵动双眸', faceName];
+}
+
+async function exportIdentityCard(options?: { forceWorkBadge?: boolean }): Promise<void> {
   try {
     const w = 900;
     const h = 1200;
@@ -1346,6 +1630,7 @@ async function exportIdentityCard(): Promise<void> {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const isWorkBadge = Boolean(photoSourceImg || options?.forceWorkBadge);
     const fullRecipe = encodeCatRecipe(draft);
     // Deterministic 8-char uppercase short feature signature (never expose raw Base64 prefix on print card)
     let fnv = 0x811c9dc5;
@@ -1356,7 +1641,7 @@ async function exportIdentityCard(): Promise<void> {
     const shortTag = fnv.toString(16).toUpperCase().padStart(8, '0');
     const shortRecipePreview = `MOMOYU-CAT-${shortTag.slice(0, 4)}-${shortTag.slice(4)}  ·  扫码复刻`;
 
-    // 1) Warm cream parchment background + M2 subtle dot grid
+    // 1) Warm cream parchment background + subtle dot grid
     ctx.fillStyle = '#FAF6EF';
     ctx.fillRect(0, 0, w, h);
 
@@ -1369,62 +1654,117 @@ async function exportIdentityCard(): Promise<void> {
       }
     }
 
-    // Editorial frame (36px safe margin)
+    // Editorial frame (36px safe margin) using Safari 13-15 safe arcTo path
     ctx.strokeStyle = 'rgba(114, 86, 56, 0.22)';
     ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.roundRect(36, 36, w - 72, h - 72, 36);
+    drawRoundedRectPath(ctx, 36, 36, w - 72, h - 72, 36);
     ctx.stroke();
 
-    // 2) Header (y: 76-126)
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#E46835';
-    ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.fillText('MOMOYU ATELIER · 桌面小猫档案', 72, 114);
+    if (isWorkBadge) {
+      // Inner subtle warm frame line for ID badge stationery feel
+      ctx.strokeStyle = 'rgba(114, 86, 56, 0.12)';
+      ctx.lineWidth = 1.4;
+      drawRoundedRectPath(ctx, 48, 48, w - 96, h - 96, 28);
+      ctx.stroke();
 
-    // Top-right tilted stamp (x:744, y:108, -8deg, safely away from extreme top-right)
-    ctx.save();
-    ctx.translate(744, 108);
-    ctx.rotate((-8 * Math.PI) / 180);
-    ctx.strokeStyle = 'rgba(201, 75, 30, 0.78)';
-    ctx.lineWidth = 2.4;
-    ctx.setLineDash([7, 5]);
-    ctx.beginPath();
-    ctx.roundRect(-72, -24, 144, 48, 12);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = '#C94B1E';
-    ctx.font = '800 19px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('同款可复刻', 0, 7);
-    ctx.restore();
+      // Top lanyard strap & die-cut badge slot hole
+      ctx.save();
+      ctx.fillStyle = '#E46835';
+      drawRoundedRectPath(ctx, w / 2 - 22, 0, 44, 54, 8);
+      ctx.fill();
+      ctx.fillStyle = '#F5C47C';
+      ctx.fillRect(w / 2 - 4, 0, 8, 52);
 
-    // 3) Centered Live Cat Warm Atelier Stage (x:72, y:152, w:756, h:576, rx:34)
+      // Lanyard slot cutout
+      ctx.fillStyle = '#E7DEC9';
+      drawRoundedRectPath(ctx, w / 2 - 64, 50, 128, 26, 13);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(114, 86, 56, 0.36)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#FAF6EF';
+      drawRoundedRectPath(ctx, w / 2 - 54, 55, 108, 16, 8);
+      ctx.fill();
+      ctx.restore();
+
+      // Header left caption
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#76695E';
+      ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText('摸摸鱼工位证件  ·  正式持证上桌', 72, 122);
+
+      // Warm vermilion seal stamp: 主子上桌打工证 · 摸摸鱼
+      ctx.save();
+      ctx.translate(716, 114);
+      ctx.rotate((-7 * Math.PI) / 180);
+      ctx.fillStyle = 'rgba(201, 75, 30, 0.08)';
+      drawRoundedRectPath(ctx, -124, -26, 248, 52, 13);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(201, 75, 30, 0.84)';
+      ctx.lineWidth = 2.4;
+      drawRoundedRectPath(ctx, -124, -26, 248, 52, 13);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(201, 75, 30, 0.42)';
+      ctx.lineWidth = 1.2;
+      drawRoundedRectPath(ctx, -118, -20, 236, 40, 9);
+      ctx.stroke();
+      ctx.fillStyle = '#C94B1E';
+      ctx.font = '800 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('主子上桌打工证 · 摸摸鱼', 0, 7);
+      ctx.restore();
+    } else {
+      // 2) Original Atelier Header (y: 76-126)
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#E46835';
+      ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText('MOMOYU ATELIER · 桌面小猫档案', 72, 114);
+
+      // Top-right tilted stamp (x:744, y:108, -8deg)
+      ctx.save();
+      ctx.translate(744, 108);
+      ctx.rotate((-8 * Math.PI) / 180);
+      ctx.strokeStyle = 'rgba(201, 75, 30, 0.78)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([7, 5]);
+      drawRoundedRectPath(ctx, -72, -24, 144, 48, 12);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#C94B1E';
+      ctx.font = '800 19px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('同款可复刻', 0, 7);
+      ctx.restore();
+    }
+
+    // 3) Centered Live Cat Warm Atelier Stage (x:72, y:152, w:756, h:566, rx:34)
+    const stageY = isWorkBadge ? 156 : 152;
+    const stageH = isWorkBadge ? 556 : 576;
     ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(72, 152, 756, 576, 34);
+    drawRoundedRectPath(ctx, 72, stageY, 756, stageH, 34);
     ctx.clip();
 
-    const stageGrad = ctx.createLinearGradient(72, 152, 72, 728);
+    const stageGrad = ctx.createLinearGradient(72, stageY, 72, stageY + stageH);
     stageGrad.addColorStop(0, '#E9DBC6');
     stageGrad.addColorStop(0.68, '#DFCCA9');
     stageGrad.addColorStop(1, '#3D3028');
     ctx.fillStyle = stageGrad;
-    ctx.fillRect(72, 152, 756, 576);
+    ctx.fillRect(72, stageY, 756, stageH);
 
     // Soft warm sunlight studio backdrop halo so light-fur cats pop with rich figure-ground contrast
-    const glow = ctx.createRadialGradient(w / 2, 408, 28, w / 2, 408, 300);
-    glow.addColorStop(0, 'rgba(255, 250, 240, 0.72)');
+    const glow = ctx.createRadialGradient(w / 2, stageY + 252, 28, w / 2, stageY + 252, 300);
+    glow.addColorStop(0, 'rgba(255, 250, 240, 0.74)');
     glow.addColorStop(0.55, 'rgba(247, 232, 206, 0.28)');
     glow.addColorStop(1, 'rgba(61, 48, 40, 0)');
     ctx.fillStyle = glow;
-    ctx.fillRect(72, 152, 756, 576);
+    ctx.fillRect(72, stageY, 756, stageH);
 
     // Warm walnut desk horizon ledge anchoring the keyboard visually
     ctx.fillStyle = '#332821';
-    ctx.fillRect(72, 574, 756, 154);
+    ctx.fillRect(72, stageY + stageH - 154, 756, 154);
     ctx.fillStyle = '#534135';
-    ctx.fillRect(72, 574, 756, 5);
+    ctx.fillRect(72, stageY + stageH - 154, 756, 5);
 
     // Draw zoomed live cat snapshot centered inside stage card with safe headroom for accessories
     const sw = liveCanvas.width;
@@ -1434,38 +1774,131 @@ async function exportIdentityCard(): Promise<void> {
     const cropH = Math.round(sh * cropScale);
     const cropX = Math.round((sw - cropW) / 2);
     const cropY = Math.round((sh - cropH) / 2) + Math.round(sh * 0.02);
-    const drawH = 548;
+    const drawH = isWorkBadge ? 528 : 548;
     const drawW = Math.min(732, drawH * (cropW / Math.max(1, cropH)));
-    ctx.drawImage(liveCanvas, cropX, cropY, cropW, cropH, (w - drawW) / 2, 168, drawW, drawH);
+    const catDrawX = isWorkBadge && photoSourceImg ? (w - drawW) / 2 - 42 : (w - drawW) / 2;
+    ctx.drawImage(liveCanvas, cropX, cropY, cropW, cropH, catDrawX, stageY + 14, drawW, drawH);
     ctx.restore();
 
     ctx.strokeStyle = 'rgba(83, 65, 53, 0.28)';
     ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.roundRect(72, 152, 756, 576, 34);
+    drawRoundedRectPath(ctx, 72, stageY, 756, stageH, 34);
     ctx.stroke();
 
-    // 4) Cat Name & Gene Tags (y: 774-868)
+    // 3b) Tilted Mini Polaroid of real cat photo with translucent washi tape on bottom-right!
+    if (isWorkBadge && photoSourceImg) {
+      ctx.save();
+      ctx.translate(716, stageY + stageH - 118);
+      ctx.rotate((6.5 * Math.PI) / 180);
+
+      // Soft drop shadow behind polaroid
+      ctx.fillStyle = 'rgba(39, 32, 27, 0.24)';
+      drawRoundedRectPath(ctx, -96, -108, 198, 232, 12);
+      ctx.fill();
+
+      // Polaroid paper frame
+      ctx.fillStyle = '#FFFDF9';
+      drawRoundedRectPath(ctx, -99, -114, 198, 232, 12);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(114, 86, 56, 0.30)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Cropped real cat photo inside polaroid
+      ctx.save();
+      drawRoundedRectPath(ctx, -86, -101, 172, 168, 7);
+      ctx.clip();
+      drawCroppedCatPhoto(ctx, photoSourceImg, -86, -101, 172, 168, photoCropZoom, photoCropOffsetY);
+      ctx.restore();
+
+      ctx.strokeStyle = 'rgba(114, 86, 56, 0.16)';
+      ctx.lineWidth = 1.2;
+      drawRoundedRectPath(ctx, -86, -101, 172, 168, 7);
+      ctx.stroke();
+
+      // Handwritten caption at bottom of polaroid
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#6D5D50';
+      ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText('自家本尊照', 0, 96);
+
+      // Translucent warm washi tape strip taped across top edge
+      ctx.save();
+      ctx.translate(-2, -114);
+      ctx.rotate((-5 * Math.PI) / 180);
+      ctx.fillStyle = 'rgba(241, 196, 122, 0.76)';
+      drawRoundedRectPath(ctx, -46, -14, 92, 28, 4);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(196, 138, 62, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    // 4) Cat Name, Job Title Badge & Coat Pills (y: 748-868)
+    const catNameText = draft.name || '我的专属小猫';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#27201B';
-    ctx.font = '800 52px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.fillText(draft.name || '我的专属小猫', 72, 806);
+    ctx.font = '800 50px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(catNameText, 72, 796);
 
-    const patName = PATTERNS.find((p) => p.id === (draft.skin.pattern || 'solid'))?.label || '纯色软毛';
-    const faceName = FACE_SHAPES.find((f) => f.id === (draft.skin.faceShape || 'round'))?.label || '软糯圆脸';
-    const isHet = Boolean(
-      draft.skin.rightEyeColorTop &&
-        draft.skin.rightEyeColorTop.toLowerCase() !== draft.skin.eyeColorTop.toLowerCase(),
-    );
-    const wearTag = draft.accessories.headTop
-      ? '定制头饰'
-      : draft.skin.mouthShape === 'blep'
-        ? '俏皮吐舌'
-        : '奶油暖纸风';
-    const tagLine = [patName, faceName, isHet ? '异瞳眼神' : '灵动双眸', wearTag].join('  ·  ');
-    ctx.fillStyle = '#76695E';
-    ctx.font = '600 23px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.fillText(tagLine, 72, 854);
+    if (isWorkBadge) {
+      // Job title warm vermilion pill next to cat name
+      const nameW = Math.min(430, ctx.measureText(catNameText).width);
+      const pillText = `工位职务 · ${photoJobTitle}`;
+      ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      const pillW = Math.min(310, ctx.measureText(pillText).width + 34);
+      const pillX = Math.min(w - 72 - pillW, 72 + nameW + 18);
+      const pillY = 758;
+      ctx.fillStyle = '#FDECE4';
+      drawRoundedRectPath(ctx, pillX, pillY, pillW, 42, 21);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(228, 104, 53, 0.56)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.fillStyle = '#B84417';
+      ctx.textAlign = 'center';
+      ctx.fillText(pillText, pillX + pillW / 2, pillY + 28, pillW - 20);
+
+      // Coat / eye / contour pills row
+      ctx.textAlign = 'left';
+      const badgeTags = buildWorkBadgePillTags();
+      let curTagX = 72;
+      const tagY = 824;
+      ctx.font = '700 19px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      for (let i = 0; i < badgeTags.length; i += 1) {
+        const label = badgeTags[i];
+        const tw = ctx.measureText(label).width + 28;
+        if (curTagX + tw > w - 72) break;
+        ctx.fillStyle = '#F2EBE0';
+        drawRoundedRectPath(ctx, curTagX, tagY, tw, 36, 18);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(114, 86, 56, 0.22)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = '#574A40';
+        ctx.fillText(label, curTagX + 14, tagY + 25);
+        curTagX += tw + 10;
+      }
+    } else {
+      const patName = PATTERNS.find((p) => p.id === (draft.skin.pattern || 'solid'))?.label || '纯色软毛';
+      const faceName = FACE_SHAPES.find((f) => f.id === (draft.skin.faceShape || 'round'))?.label || '软糯圆脸';
+      const isHet = Boolean(
+        draft.skin.rightEyeColorTop &&
+          draft.skin.rightEyeColorTop.toLowerCase() !== draft.skin.eyeColorTop.toLowerCase(),
+      );
+      const wearTag = draft.accessories.headTop
+        ? '定制头饰'
+        : draft.skin.mouthShape === 'blep'
+          ? '俏皮吐舌'
+          : '奶油暖纸风';
+      const tagLine = [patName, faceName, isHet ? '异瞳眼神' : '灵动双眸', wearTag].join('  ·  ');
+      ctx.fillStyle = '#76695E';
+      ctx.font = '600 23px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText(tagLine, 72, 850);
+    }
 
     // 5) Stationery Tear-Off Recipe Ticket Strip (x:72, y:896, w:756, h:146, rx:24)
     const tx = 72;
@@ -1474,8 +1907,7 @@ async function exportIdentityCard(): Promise<void> {
     const th = 146;
     ctx.save();
     ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.roundRect(tx, ty, tw, th, 24);
+    drawRoundedRectPath(ctx, tx, ty, tw, th, 24);
     ctx.fill();
     ctx.strokeStyle = 'rgba(114, 86, 56, 0.28)';
     ctx.lineWidth = 1.6;
@@ -1497,11 +1929,14 @@ async function exportIdentityCard(): Promise<void> {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#B84417';
     ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.fillText('猫猫配方码 · 1 秒领养同款', tx + 28, ty + 36);
+    ctx.fillText(
+      isWorkBadge ? '上桌打工同款码 · 扫码 1 秒领养同款' : '猫猫配方码 · 1 秒领养同款',
+      tx + 28,
+      ty + 36,
+    );
 
     ctx.fillStyle = '#F2EBE0';
-    ctx.beginPath();
-    ctx.roundRect(tx + 28, ty + 48, 558, 44, 10);
+    drawRoundedRectPath(ctx, tx + 28, ty + 48, 558, 44, 10);
     ctx.fill();
     ctx.strokeStyle = 'rgba(114, 86, 56, 0.20)';
     ctx.lineWidth = 1.25;
@@ -1521,7 +1956,11 @@ async function exportIdentityCard(): Promise<void> {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#76695E';
     ctx.font = '600 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.fillText('摸摸鱼 Momoyu · 4.5MB 免费桌面小猫', 72, 1114);
+    ctx.fillText(
+      isWorkBadge ? '摸摸鱼 Momoyu · 把自家主子请上桌一起打工' : '摸摸鱼 Momoyu · 4.5MB 免费桌面小猫',
+      72,
+      1114,
+    );
     ctx.textAlign = 'right';
     ctx.fillStyle = '#B84417';
     ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
@@ -1529,9 +1968,10 @@ async function exportIdentityCard(): Promise<void> {
 
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!blob) return;
-    const mode = await copyOrDownloadPoster(blob, `momoyu-cat-card-${Date.now()}.png`);
+    const filenamePrefix = isWorkBadge ? 'momoyu-cat-work-badge' : 'momoyu-cat-card';
+    const mode = await copyOrDownloadPoster(blob, `${filenamePrefix}-${Date.now()}.png`);
     playWarmAtelierSound('bell', soundMuted);
-    trackEvent('studio_export_card', { mode });
+    trackEvent('studio_export_card', { mode, workBadge: isWorkBadge });
 
     // Pulse recipe button so user can grab text recipe for Xiaohongshu comments in 1 click
     const recipeBtn = document.getElementById('st-btn-recipe');
@@ -1540,12 +1980,16 @@ async function exportIdentityCard(): Promise<void> {
       window.setTimeout(() => recipeBtn.classList.remove('primary-soft'), 3200);
     }
     showToast(
-      mode === 'copied'
-        ? '900×1200 暖纸配方卡已复制！点旁「猫猫配方码」可一键发评论区'
-        : '900×1200 暖纸配方卡 PNG 已保存！点旁「猫猫配方码」可复制口令',
+      isWorkBadge
+        ? mode === 'copied'
+          ? '3:4 主子上桌打工工牌已复制！快去晒给搭子看～'
+          : '3:4 主子上桌打工工牌 PNG 已保存！快去晒图吧～'
+        : mode === 'copied'
+          ? '900×1200 暖纸配方卡已复制！点旁「猫猫配方码」可一键发评论区'
+          : '900×1200 暖纸配方卡 PNG 已保存！点旁「猫猫配方码」可复制口令',
     );
   } catch (err) {
-    showToast(`生成形象卡失败：${String(err)}`);
+    showToast(`生成卡片失败：${String(err)}`);
   }
 }
 
@@ -1596,6 +2040,7 @@ function rollCuratedCat(): void {
     tailFluffy: Math.random() < 0.65,
     tailStyle: Math.random() < 0.65 ? 'plume' : 'classic',
     tailStripes: combo.pattern === 'tabby',
+    spots: [],
   };
   syncBothEyes = combo.eyeLeft.toLowerCase() === combo.eyeRight.toLowerCase();
   draft.tryCrown = false;
@@ -1818,12 +2263,15 @@ async function boot(): Promise<void> {
     if (activePart === 'wear') renderPicker();
   });
 
-  // Optional preview query params for QA verification (?tab=wear&breed=ragdoll&gift=winter-scarf)
+  // Optional preview query params for QA verification (?tab=photo&demo=calico-lady / ?tab=wear&breed=ragdoll&gift=winter-scarf)
   const studioParams = new URLSearchParams(window.location.search);
-  const qTab = studioParams.get('tab') as StudioPart | null;
+  const qTabRaw = studioParams.get('tab');
+  const qTab = qTabRaw as StudioPart | null;
   if (qTab && ['coat', 'contour', 'eyes', 'face', 'wear'].includes(qTab)) {
     activePart = qTab;
   }
+  const shouldOpenPhotoDrawer = qTabRaw === 'photo';
+  const qDemo = studioParams.get('demo') as DemoCatPresetId | null;
   const qBreed = studioParams.get('breed');
   if (qBreed) {
     const matchedCat = DEFAULT_BUILTIN_CATS.find((c) => c.id === qBreed);
@@ -1868,6 +2316,13 @@ async function boot(): Promise<void> {
   engine.start();
   applyDraftToStage();
   renderPicker();
+  updatePhotoDrawerUi();
+  if (shouldOpenPhotoDrawer) {
+    setPhotoDrawerOpen(true);
+    if (qDemo && DEMO_CAT_PRESETS.some((p) => p.id === qDemo)) {
+      loadDemoCatPreset(qDemo);
+    }
+  }
   trackEvent('studio_open', { fromBreed: curBreed });
 
   // Interactive pet/boop directly on the live cat stage
@@ -1897,8 +2352,103 @@ async function boot(): Promise<void> {
 
   // Name editing
   nameInput.addEventListener('input', () => {
+    userEditedCatName = true;
     draft.name = nameInput.value.trim().slice(0, 12) || '我的专属小猫';
     applyDraftToStage();
+  });
+
+  // Offline Real-Cat Photo Studio Drawer Events
+  photoBtn?.addEventListener('click', () => {
+    const isHidden = Boolean(photoBox?.classList.contains('hidden'));
+    setPhotoDrawerOpen(isHidden);
+  });
+  document.getElementById('st-photo-close')?.addEventListener('click', () => {
+    setPhotoDrawerOpen(false);
+  });
+  photoDropzone?.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('#st-photo-job-btn') || target?.closest('#st-photo-reupload')) return;
+    photoFileInput?.click();
+  });
+  photoDropzone?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      photoFileInput?.click();
+    }
+  });
+  document.getElementById('st-photo-reupload')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    photoFileInput?.click();
+  });
+  photoFileInput?.addEventListener('change', () => {
+    const file = photoFileInput.files && photoFileInput.files.length > 0 ? photoFileInput.files[0] : null;
+    handleSelectedPhotoFile(file);
+    photoFileInput.value = '';
+  });
+  photoDropzone?.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    photoDropzone.classList.add('is-dragover');
+  });
+  photoDropzone?.addEventListener('dragleave', () => {
+    photoDropzone.classList.remove('is-dragover');
+  });
+  photoDropzone?.addEventListener('drop', (e) => {
+    e.preventDefault();
+    photoDropzone.classList.remove('is-dragover');
+    const files = e.dataTransfer?.files;
+    if (files && files.length > 0) {
+      handleSelectedPhotoFile(files[0]);
+    }
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-demo-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.demoCat as DemoCatPresetId | undefined;
+      if (id) loadDemoCatPreset(id);
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-photo-style]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.photoStyle === 'faithful' ? 'faithful' : 'storybook';
+      photoStyleMode = mode;
+      if (photoAnalysis) {
+        applyPhotoAnalysisToDraft(photoAnalysis, { autoName: false, celebrate: false });
+        showToast(mode === 'storybook' ? '已切换奶油绘本柔化调色' : '已切换原片高保真还原色');
+      } else {
+        updatePhotoDrawerUi();
+      }
+    });
+  });
+  document.getElementById('st-photo-job-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const curIdx = CAT_WORK_TITLES.indexOf(photoJobTitle);
+    const nextIdx = (curIdx + 1) % CAT_WORK_TITLES.length;
+    photoJobTitle = CAT_WORK_TITLES[nextIdx];
+    if (photoJobLabelEl) photoJobLabelEl.textContent = photoJobTitle;
+    playWarmAtelierSound('boop', soundMuted);
+  });
+  const schedulePhotoReanalyze = () => {
+    drawPhotoCropPreview();
+    if (photoReanalyzeTimer !== null) window.clearTimeout(photoReanalyzeTimer);
+    photoReanalyzeTimer = window.setTimeout(() => {
+      photoReanalyzeTimer = null;
+      reanalyzeCurrentPhoto(false, undefined, false);
+    }, 45);
+  };
+  photoZoomInput?.addEventListener('input', () => {
+    const val = parseFloat(photoZoomInput.value);
+    photoCropZoom = Number.isFinite(val) ? val : 1.0;
+    schedulePhotoReanalyze();
+  });
+  photoOffsetYInput?.addEventListener('input', () => {
+    const val = parseFloat(photoOffsetYInput.value);
+    photoCropOffsetY = Number.isFinite(val) ? val : 0;
+    schedulePhotoReanalyze();
+  });
+  document.getElementById('st-photo-apply-desktop')?.addEventListener('click', () => {
+    void saveAndApplyToDesktop();
+  });
+  document.getElementById('st-photo-export-badge')?.addEventListener('click', () => {
+    void exportIdentityCard({ forceWorkBadge: true });
   });
 
   // Stage quick buttons
@@ -1906,9 +2456,20 @@ async function boot(): Promise<void> {
   document.getElementById('st-btn-reset')?.addEventListener('click', () => {
     draft = cloneDraft(initialDraft);
     nameInput.value = draft.name;
+    userEditedCatName = false;
+    photoSourceImg = null;
+    photoAnalysis = null;
+    photoDemoId = null;
+    if (photoSourceObjectUrl) {
+      try {
+        URL.revokeObjectURL(photoSourceObjectUrl);
+      } catch {}
+      photoSourceObjectUrl = null;
+    }
     syncBothEyes =
       !draft.skin.rightEyeColorTop ||
       draft.skin.rightEyeColorTop.toLowerCase() === draft.skin.eyeColorTop.toLowerCase();
+    updatePhotoDrawerUi();
     applyDraftToStage();
     renderPicker();
     showToast('已还原到刚打开工坊时的样子');
@@ -1917,7 +2478,9 @@ async function boot(): Promise<void> {
 
   // Recipe code drawer
   document.getElementById('st-btn-recipe')?.addEventListener('click', () => {
-    recipeBox.classList.toggle('hidden');
+    const willOpen = recipeBox.classList.contains('hidden');
+    recipeBox.classList.toggle('hidden', !willOpen);
+    if (willOpen) setPhotoDrawerOpen(false);
   });
   document.getElementById('st-recipe-close')?.addEventListener('click', () => {
     recipeBox.classList.add('hidden');
@@ -1960,7 +2523,17 @@ async function boot(): Promise<void> {
   document.getElementById('st-btn-cancel')?.addEventListener('click', () => void closeStudioWindow());
   document.getElementById('st-btn-close')?.addEventListener('click', () => void closeStudioWindow());
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') void closeStudioWindow();
+    if (e.key === 'Escape') {
+      if (photoBox && !photoBox.classList.contains('hidden')) {
+        setPhotoDrawerOpen(false);
+        return;
+      }
+      if (!recipeBox.classList.contains('hidden')) {
+        recipeBox.classList.add('hidden');
+        return;
+      }
+      void closeStudioWindow();
+    }
   });
 }
 
