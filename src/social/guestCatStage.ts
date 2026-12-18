@@ -19,6 +19,7 @@ export type GuestVisitKind =
   | 'coffee'
   | 'fireworks'
   | 'pomodoro'
+  | 'cat_stack'
   | 'counter_slap'
   | 'counter_caught'
   | 'counter_hug';
@@ -28,6 +29,32 @@ export interface GuestVisitRequest {
   sender: string;
   breed?: string;
   direction?: 'incoming' | 'outgoing';
+  durationMs?: number;
+}
+
+export interface ActiveDualCatSnapshot {
+  active: boolean;
+  kind: GuestVisitKind | null;
+  isStacked: boolean;
+  direction: 'incoming' | 'outgoing' | null;
+  guestBreed: string | null;
+  guestName: string | null;
+  startedAt: number | null;
+  remainingMs: number;
+}
+
+export interface CatStackPoseMetrics {
+  phase: 'jump_in' | 'stacked' | 'jump_out';
+  gx: number;
+  gy: number;
+  rot: number;
+  scaleX: number;
+  scaleY: number;
+  effScale: number;
+  topMostY: number;
+  badgeY: number;
+  presence: number;
+  wobbling: boolean;
 }
 
 export interface GuestCatCallbacks {
@@ -115,6 +142,8 @@ export function resolveGuestVisitKind(raw: string): GuestVisitKind {
       return 'fireworks';
     case 'pomodoro':
       return 'pomodoro';
+    case 'cat_stack':
+      return 'cat_stack';
     case 'counter_slap':
       return 'counter_slap';
     case 'counter_caught':
@@ -142,6 +171,7 @@ export function getVisitDurationMs(
     coffee: direction === 'outgoing' ? 4500 : 5400,
     fireworks: direction === 'outgoing' ? 4800 : 5800,
     pomodoro: 4800,
+    cat_stack: direction === 'outgoing' ? 12000 : 14000,
     counter_slap: COUNTER_SLAP_DURATION_MS,
     counter_caught: 2800,
     counter_hug: 3200,
@@ -164,6 +194,7 @@ const VISIT_FALLBACK_SFX: Record<GuestVisitKind, string> = {
   fireworks: 'assets/sfx_06_visit_fireworks.mp3',
   peek: 'assets/sfx_07_visit_peek_caught.mp3',
   pomodoro: 'assets/sfx_08_visit_pomodoro_hug.mp3',
+  cat_stack: 'assets/sfx_08_visit_pomodoro_hug.mp3',
   counter_slap: 'assets/sfx_04_visit_paw_slap.mp3',
   counter_caught: 'assets/sfx_07_visit_peek_caught.mp3',
   counter_hug: 'assets/sfx_08_visit_pomodoro_hug.mp3',
@@ -354,6 +385,149 @@ interface ActiveVisit {
   meteorLaunchAt: number | null;
   meteorOriginX: number;
   meteorOriginY: number;
+  stackLandedFired: boolean;
+  stackBounceAt: number;
+  slipWobbleAt: number;
+  lastStackBeatAt: number;
+}
+
+/**
+ * 纯几何计算：计算「双猫叠叠乐」每一帧的抛物线起跳、主猫头顶叠稳呼吸、
+ * 敲键 Q 弹微颠与「差点滑下去又抱稳」爆笑摇晃坐标，严格保证任何缩放与画布尺寸下
+ * 客猫耳尖与名牌绝不顶穿画布上沿。
+ */
+export function computeCatStackPose(params: {
+  w: number;
+  h: number;
+  scale: number;
+  elapsedMs: number;
+  durationMs: number;
+  now: number;
+  bounceElapsedMs?: number;
+  wobbleElapsedMs?: number;
+}): CatStackPoseMetrics {
+  const { w, h, scale, elapsedMs, durationMs, now } = params;
+  const effScale = Math.max(0.42, Math.min(0.96, scale * 0.78));
+  const earHeadroom = 42 * effScale;
+  const minCenterY = Math.min(h * 0.46, earHeadroom + 24);
+  const restX = w * 0.5;
+  const restY = Math.max(minCenterY, Math.min(h * 0.36, h * 0.27));
+
+  const jumpInMs = Math.min(980, Math.max(360, durationMs * 0.2));
+  const jumpOutMs = Math.min(820, Math.max(320, durationMs * 0.16));
+  const remainingMs = Math.max(0, durationMs - elapsedMs);
+
+  const maxSafeArc = Math.max(0, restY - (earHeadroom + 10));
+  const arcLift = Math.min(maxSafeArc, 44 * effScale);
+
+  let phase: 'jump_in' | 'stacked' | 'jump_out' = 'stacked';
+  let gx = restX;
+  let gy = restY;
+  let rot = 0;
+  let scaleX = 1;
+  let scaleY = 1;
+  let presence = 1;
+  let wobbling = false;
+
+  if (elapsedMs < jumpInMs) {
+    phase = 'jump_in';
+    const t = clamp01(elapsedMs / jumpInMs);
+    const startX = w + 42 * effScale;
+    const startY = Math.min(h * 0.62, Math.max(restY + 26 * effScale, h * 0.54));
+    const easeX = easeInOutCubic(t);
+    gx = startX + (restX - startX) * easeX;
+    gy = startY + (restY - startY) * t - Math.sin(t * Math.PI) * arcLift;
+    rot = -0.22 * Math.sin(t * Math.PI);
+    const stretch = Math.sin(t * Math.PI) * 0.12;
+    scaleX = 1 - stretch * 0.55;
+    scaleY = 1 + stretch;
+    presence = clamp01(t * 1.45);
+  } else if (remainingMs < jumpOutMs) {
+    phase = 'jump_out';
+    const t = clamp01(1 - remainingMs / jumpOutMs);
+    const endX = w + 46 * effScale;
+    const endY = Math.min(h * 0.60, Math.max(restY + 22 * effScale, h * 0.52));
+    gx = restX + (endX - restX) * easeInOutCubic(t);
+    gy = restY + (endY - restY) * t - Math.sin(t * Math.PI) * (arcLift * 0.72);
+    rot = 0.22 * Math.sin(t * Math.PI);
+    presence = clamp01(1 - t * 1.15);
+  } else {
+    phase = 'stacked';
+    const settledMs = elapsedMs - jumpInMs;
+    // 落地瞬间柔和 Q 弹压扁回弹
+    if (settledMs >= 0 && settledMs < 320) {
+      const lt = settledMs / 320;
+      const damp = Math.exp(-lt * 4.2) * Math.sin(lt * Math.PI * 1.5);
+      scaleX = 1 + damp * 0.14;
+      scaleY = 1 - damp * 0.14;
+      gy += Math.max(0, damp) * 5 * effScale;
+    }
+
+    // 与主猫同步柔和呼吸
+    const breathY = Math.sin(now * 0.0055) * 2.2 * effScale;
+    gy += breathY;
+    rot = Math.sin(now * 0.0038) * 0.035;
+
+    // 敲键 Q 弹微颠
+    const bounceMs = params.bounceElapsedMs;
+    if (typeof bounceMs === 'number' && bounceMs >= 0 && bounceMs < 280) {
+      const bt = bounceMs / 280;
+      const hop = Math.sin(bt * Math.PI) * Math.exp(-bt * 1.6);
+      gy -= hop * 8.5 * effScale;
+      scaleX += (0.5 - bt) * 0.09 * Math.sin(bt * Math.PI);
+      scaleY -= (0.5 - bt) * 0.09 * Math.sin(bt * Math.PI);
+    }
+
+    // 点击上方叠猫：「差点滑下去又抱稳」的爆笑摇晃小动作
+    const wobbleMs = params.wobbleElapsedMs;
+    if (typeof wobbleMs === 'number' && wobbleMs >= 0 && wobbleMs < 1350) {
+      wobbling = true;
+      const wt = wobbleMs / 1350;
+      if (wt < 0.45) {
+        // 先歪向右侧差点滑落
+        const slip = easeInOutCubic(wt / 0.45);
+        gx += slip * 22 * effScale;
+        gy += slip * 8 * effScale;
+        rot += slip * 0.46 + Math.sin(wt * 42) * 0.08;
+      } else if (wt < 0.82) {
+        // 疯狂左右摆动爪子拉回重心
+        const rec = (wt - 0.45) / 0.37;
+        const swing = Math.cos(rec * Math.PI * 2.5) * (1 - rec * 0.7);
+        gx += (1 - easeInOutCubic(rec)) * 22 * effScale + swing * 8 * effScale;
+        gy += (1 - rec) * 6 * effScale - Math.abs(swing) * 3 * effScale;
+        rot += swing * 0.34;
+      } else {
+        // 嗖地抱稳主猫头顶，Q 弹一压松口气
+        const hug = (wt - 0.82) / 0.18;
+        const squish = Math.sin(hug * Math.PI);
+        scaleX += squish * 0.13;
+        scaleY -= squish * 0.11;
+        gy += squish * 4 * effScale;
+      }
+    }
+  }
+
+  // 严格安全护栏：绝不顶穿画布上沿
+  const safeMinGy = earHeadroom + 6;
+  if (gy < safeMinGy) {
+    gy = safeMinGy;
+  }
+  const topMostY = gy - earHeadroom;
+  const badgeY = Math.max(12, Math.min(h - 14, topMostY - 12));
+
+  return {
+    phase,
+    gx,
+    gy,
+    rot,
+    scaleX,
+    scaleY,
+    effScale,
+    topMostY,
+    badgeY,
+    presence,
+    wobbling,
+  };
 }
 
 function clamp01(v: number): number {
@@ -428,6 +602,7 @@ export class GuestCatStage {
       sender: (req.sender || '好友小猫').trim().slice(0, 18),
       breed: this.normalizeBreed(req.breed),
       direction: req.direction === 'outgoing' ? 'outgoing' : 'incoming',
+      durationMs: req.durationMs,
     };
     if (!this.active) {
       this.startVisit(item);
@@ -438,34 +613,104 @@ export class GuestCatStage {
   }
 
   /**
+   * Immediately plays a guest visit (including `'cat_stack'` dual-cat stacking and 60s blind-box companions).
+   */
+  public playVisit(req: GuestVisitRequest): void {
+    const item: GuestVisitRequest = {
+      kind: this.normalizeKind(req.kind),
+      sender: (req.sender || '好友小猫').trim().slice(0, 18),
+      breed: this.normalizeBreed(req.breed),
+      direction: req.direction === 'outgoing' ? 'outgoing' : 'incoming',
+      durationMs: req.durationMs,
+    };
+    this.startVisit(item);
+  }
+
+  /**
    * Sender-side Mirror Stage: summons the target friend's real breed cat inside a warm
    * "Remote Desk Portal" right next to your desktop cat so YOU visibly witness your cat
-   * pranking, feeding, peeking, or co-typing with your friend's cat!
+   * pranking, feeding, peeking, stacking, or co-typing with your friend's cat!
    */
   public playOutgoingMirrorVisit(req: {
     kind: GuestVisitKind | string;
     targetName: string;
     targetBreed?: string;
+    durationMs?: number;
   }): void {
     const item: GuestVisitRequest = {
       kind: this.normalizeKind(req.kind),
       sender: (req.targetName || '工位搭子').trim().slice(0, 14),
       breed: this.normalizeBreed(req.targetBreed),
       direction: 'outgoing',
+      durationMs: req.durationMs,
     };
     // Immediately play the new outgoing mirror show so rapid clicks feel responsive
     this.startVisit(item);
+  }
+
+  /**
+   * 主猫或客猫敲键时调用：若当前处于双猫叠叠乐态，上方小猫会顺势 Q 弹微颠并飘出暖心星星/爱心。
+   */
+  public notifyHostKeyTap(): void {
+    if (!this.active || this.active.kind !== 'cat_stack') return;
+    const now = performance.now();
+    this.active.stackBounceAt = now;
+    if (now - this.active.lastStackBeatAt >= 260) {
+      this.active.lastStackBeatAt = now;
+      const isHeart = Math.random() < 0.45;
+      this.spawnParticle({
+        kind: isHeart ? 'heart' : 'star',
+        x: this.lastGuestCenterX + (Math.random() - 0.5) * 30,
+        y: Math.max(16, this.lastGuestCenterY - 26),
+        vx: (Math.random() - 0.5) * 26,
+        vy: -32 - Math.random() * 14,
+        size: isHeart ? 9.5 : 8.5,
+        rot: (Math.random() - 0.5) * 0.4,
+        color: isHeart ? '#ff7d9e' : '#ffcf45',
+        born: now,
+        life: 900,
+      });
+    }
+  }
+
+  /**
+   * 返回当前在场客猫状态快照，供双猫 3:4 拍立得合影一键取景。
+   */
+  public getActiveDualCatSnapshot(): ActiveDualCatSnapshot {
+    if (!this.active) {
+      return {
+        active: false,
+        kind: null,
+        isStacked: false,
+        direction: null,
+        guestBreed: null,
+        guestName: null,
+        startedAt: null,
+        remainingMs: 0,
+      };
+    }
+    const elapsed = Math.max(0, performance.now() - this.active.startAt);
+    return {
+      active: true,
+      kind: this.active.kind,
+      isStacked: this.active.kind === 'cat_stack',
+      direction: this.active.direction,
+      guestBreed: this.active.breed,
+      guestName: this.active.sender,
+      startedAt: this.active.startAt,
+      remainingMs: Math.max(0, Math.round(this.active.durationMs - elapsed)),
+    };
   }
 
   public isActive(): boolean {
     return this.active !== null || this.particles.length > 0;
   }
 
-  /** Direct click hit-test on the active visiting guest cat (click to counter-slap / hug!). */
+  /** Direct click hit-test on the active visiting guest cat (click to counter-slap / hug / stack wobble!). */
   public tryHandleClientClick(
     clientX: number,
     clientY: number,
-  ): { hit: boolean; kind?: GuestVisitKind; sender?: string; breed?: string } {
+  ): { hit: boolean; kind?: GuestVisitKind; sender?: string; breed?: string; wobbleTriggered?: boolean } {
     if (!this.active) return { hit: false };
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width < 4 || rect.height < 4) return { hit: false };
@@ -476,6 +721,45 @@ export class GuestCatStage {
 
     const now = performance.now();
     const { kind, sender, breed } = this.active;
+
+    // 双猫叠叠乐专属点击互动：「差点滑下去又抱稳」的爆笑摇晃小动作！
+    if (kind === 'cat_stack') {
+      this.active.slipWobbleAt = now;
+      this.active.startledUntil = now + 1150;
+      const elapsed = now - this.active.startAt;
+      this.active.durationMs = Math.max(this.active.durationMs, elapsed + 3600);
+      for (let i = 0; i < 6; i += 1) {
+        const ang = (i / 6) * Math.PI * 2;
+        this.spawnParticle({
+          kind: i % 2 === 0 ? 'star' : 'heart',
+          x: this.lastGuestCenterX + Math.cos(ang) * 10,
+          y: Math.max(18, this.lastGuestCenterY - 12),
+          vx: Math.cos(ang) * 44,
+          vy: Math.sin(ang) * 32 - 22,
+          size: 9.5 + (i % 2) * 2,
+          rot: ang * 0.4,
+          color: i % 2 === 0 ? '#ffcf45' : '#ff7d9e',
+          born: now + i * 35,
+          life: 920,
+        });
+      }
+      this.spawnParticle({
+        kind: 'text',
+        x: Math.min(rect.width - 66, Math.max(66, this.lastGuestCenterX)),
+        y: Math.max(22, this.lastGuestCenterY - 40),
+        vx: 4,
+        vy: -16,
+        size: 11.5,
+        rot: 0.05,
+        color: '#e46835',
+        label: '哇呀差点滑下去! 抱稳了!',
+        born: now,
+        life: 1350,
+      });
+      this.callbacks.onHostReaction?.('curious');
+      return { hit: true, kind, sender, breed, wobbleTriggered: true };
+    }
+
     const counterKind = resolveCounterKindForVisit(kind);
     const labelMap: Record<GuestVisitKind, string> = {
       mischief: 'POW! 一爪拍飞!',
@@ -487,6 +771,7 @@ export class GuestCatStage {
       coffee: 'POW! 拍飞冰美式!',
       fireworks: '烟花同庆!',
       pomodoro: '一起专注!',
+      cat_stack: '哇呀抱稳啦!',
       counter_slap: '反拍回击!',
       counter_caught: '抓包成功!',
       counter_hug: '双倍贴贴!',
@@ -639,6 +924,7 @@ export class GuestCatStage {
         offer: '送小鱼干 →',
         wave: '招招手 →',
         whisper: '悄悄话 →',
+        cat_stack: '双猫叠叠乐 →',
         counter_slap: '反拍回去! →',
         counter_caught: '抓到你啦! →',
         counter_hug: '贴贴回礼 →',
@@ -700,14 +986,19 @@ export class GuestCatStage {
     const kind = this.normalizeKind(req.kind);
     const breed = this.normalizeBreed(req.breed);
     const direction = req.direction === 'outgoing' ? 'outgoing' : 'incoming';
+    const durationMs =
+      typeof req.durationMs === 'number' && Number.isFinite(req.durationMs) && req.durationMs >= 1200
+        ? Math.round(req.durationMs)
+        : getVisitDurationMs(kind, direction);
+    const now = performance.now();
     this.active = {
       kind,
       direction,
       sender: req.sender,
       breed,
       palette: GUEST_PALETTES[breed] ?? GUEST_PALETTES.black,
-      startAt: performance.now(),
-      durationMs: getVisitDurationMs(kind, direction),
+      startAt: now,
+      durationMs,
       slapsDone: 0,
       reactionFired: false,
       highFiveBurstFired: false,
@@ -715,14 +1006,18 @@ export class GuestCatStage {
       startledUntil: -1000,
       comboCount: 0,
       atlasDriving: false,
-      meteorLaunchAt: kind === 'counter_slap' && direction === 'incoming' ? performance.now() + 280 : null,
+      meteorLaunchAt: kind === 'counter_slap' && direction === 'incoming' ? now + 280 : null,
       meteorOriginX: 300,
       meteorOriginY: 230,
+      stackLandedFired: false,
+      stackBounceAt: -10000,
+      slipWobbleAt: -10000,
+      lastStackBeatAt: 0,
     };
     this.canvas.classList.remove('hidden');
     this.ensureLoop();
 
-    if (direction === 'incoming') {
+    if (direction === 'incoming' && kind !== 'cat_stack') {
       const actorBreed = kind === 'counter_slap' ? (this.callbacks.getHostBreed?.() || 'black') : breed;
       void this.triggerFxAtlasForVisit(kind, actorBreed, direction);
     }
@@ -965,6 +1260,136 @@ export class GuestCatStage {
     let expression: 'normal' | 'happy' | 'cheeky' | 'curious' | 'wink' = 'normal';
     let pawAction: 'idle' | 'wave' | 'slap' | 'highfive' | 'hold_fish' = 'idle';
     let hopY = 0;
+
+    // 双猫叠叠乐演出：收发双方均从侧边画抛物线轻盈叠落到主猫头顶！
+    if (v.kind === 'cat_stack') {
+      const elapsedMs = Math.max(0, now - v.startAt);
+      const bounceElapsed = v.stackBounceAt > 0 ? now - v.stackBounceAt : undefined;
+      const wobbleElapsed = v.slipWobbleAt > 0 ? now - v.slipWobbleAt : undefined;
+      const pose = computeCatStackPose({
+        w,
+        h,
+        scale,
+        elapsedMs,
+        durationMs: v.durationMs,
+        now,
+        bounceElapsedMs: bounceElapsed,
+        wobbleElapsedMs: wobbleElapsed,
+      });
+
+      gx = pose.gx;
+      gy = pose.gy;
+      rot = pose.rot;
+      expression = pose.wobbling ? 'curious' : pose.phase === 'jump_in' ? 'cheeky' : 'happy';
+      pawAction = pose.wobbling ? 'wave' : pose.phase === 'stacked' ? 'idle' : 'wave';
+
+      // 落地瞬间飘暖心小星星/爱心 + 主猫开怀反应
+      if (!v.stackLandedFired && pose.phase === 'stacked') {
+        v.stackLandedFired = true;
+        v.reactionFired = true;
+        this.callbacks.onHostReaction?.('happy');
+        for (let i = 0; i < 6; i += 1) {
+          const ang = -Math.PI * 0.15 - (i / 5) * Math.PI * 0.7;
+          this.spawnParticle({
+            kind: i % 2 === 0 ? 'star' : 'heart',
+            x: gx + Math.cos(ang) * 20 * pose.effScale,
+            y: Math.max(18, gy - 10 * pose.effScale),
+            vx: Math.cos(ang) * 34,
+            vy: Math.sin(ang) * 28 - 14,
+            size: (9 + (i % 2) * 2) * pose.effScale,
+            rot: ang * 0.2,
+            color: i % 2 === 0 ? '#ffcf45' : '#ff7d9e',
+            born: now + i * 45,
+            life: 980,
+          });
+        }
+        this.spawnParticle({
+          kind: 'text',
+          x: Math.min(w - 64, Math.max(64, gx)),
+          y: Math.max(20, pose.topMostY - 6),
+          vx: 0,
+          vy: -14,
+          size: 11,
+          rot: 0,
+          color: '#e46835',
+          label: '双猫叠叠乐!',
+          born: now,
+          life: 1200,
+        });
+      }
+
+      // 叠稳后每隔 ~1.7s 客猫跟着节奏轻敲空气 + Q 弹微颠一次
+      if (pose.phase === 'stacked' && !pose.wobbling && now - v.lastStackBeatAt >= 1750) {
+        v.lastStackBeatAt = now;
+        v.stackBounceAt = now;
+        const beatKeys = [0x46, 0x4a, 0x20, 0x4b];
+        this.callbacks.onKeySlap?.(beatKeys[v.slapsDone % beatKeys.length]);
+        v.slapsDone += 1;
+        this.spawnParticle({
+          kind: v.slapsDone % 2 === 0 ? 'heart' : 'star',
+          x: gx + (v.slapsDone % 2 === 0 ? -18 : 18) * pose.effScale,
+          y: Math.max(16, pose.topMostY + 4),
+          vx: (v.slapsDone % 2 === 0 ? -10 : 10),
+          vy: -24,
+          size: 8.5 * pose.effScale,
+          rot: 0,
+          color: v.slapsDone % 2 === 0 ? '#ff7d9e' : '#ffcf45',
+          born: now,
+          life: 920,
+        });
+      }
+
+      this.lastGuestCenterX = gx;
+      this.lastGuestCenterY = gy;
+
+      // 叠落到主猫头顶的柔和小投影（紧贴客猫脚底）
+      if (pose.phase === 'stacked') {
+        ctx.save();
+        ctx.globalAlpha = 0.24 * pose.presence;
+        ctx.fillStyle = '#3b2416';
+        ctx.beginPath();
+        ctx.ellipse(gx, gy + 44 * pose.effScale, 26 * pose.effScale, 5.5 * pose.effScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.globalAlpha = clamp01(pose.presence * 1.15);
+      ctx.translate(gx, gy);
+      ctx.rotate(rot);
+      ctx.scale(pose.effScale * pose.scaleX, pose.effScale * pose.scaleY);
+      this.drawMiniGuestCat(ctx, v.palette, v.breed, now, expression, pawAction);
+      ctx.restore();
+
+      // 叠放时保留客猫专属小名牌（自动贴近顶猫且严防顶穿画布上沿）
+      const stackBadgeAlpha = clamp01(pose.presence * 1.15);
+      if (stackBadgeAlpha > 0.06) {
+        ctx.save();
+        ctx.globalAlpha = stackBadgeAlpha;
+        const bx = Math.min(w - 58, Math.max(58, gx));
+        const by = Math.max(14, pose.badgeY);
+        ctx.font = '700 10px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        const label =
+          v.direction === 'outgoing'
+            ? `${v.sender} · 叠叠乐`
+            : `${v.sender} · 叠猫中`;
+        const tw = ctx.measureText(label).width;
+        const pw = tw + 14;
+        const ph = 18;
+        ctx.fillStyle = 'rgba(250, 246, 239, 0.96)';
+        ctx.strokeStyle = 'rgba(228, 104, 53, 0.62)';
+        ctx.lineWidth = 1.1;
+        this.roundRect(ctx, bx - pw / 2, by - ph / 2, pw, ph, 9);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#27201b';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, bx, by + 0.5);
+        ctx.restore();
+      }
+      return;
+    }
 
     if (v.direction === 'outgoing') {
       // SENDER-SIDE MIRROR STAGE: show target friend's cat inside a cozy warm portal reacting live!

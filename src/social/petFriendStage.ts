@@ -2,7 +2,23 @@ import { newClientId } from './clientId';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { applyPetInteraction, type PetInteractionTarget } from '../petInteraction';
-import { GuestCatStage, resolveCounterKindForVisit } from './guestCatStage';
+import {
+  GuestCatStage,
+  resolveCounterKindForVisit,
+  type ActiveDualCatSnapshot,
+} from './guestCatStage';
+import { decodeCoopMessage } from './coopProtocol';
+import {
+  markReceivedPartnerGiftTriedOn,
+  recordReceivedPartnerGift,
+  type ReceivedPartnerGiftRecord,
+} from './partnerGiftBox';
+import {
+  buildBlindBoxVisitPayload,
+  type BlindBoxCatVisitor,
+  type BlindBoxVisitMode,
+} from './blindBoxVisit';
+import { createEmptyLoadout, type AccessoryLoadout, type WardrobeState } from '../wardrobeTypes';
 import type { FxAssetCache, FxAtlasPlayer } from '../fxAtlas';
 import { renderCatPortraitSvg } from './catIcons';
 import { LiveCatAvatarScope } from './liveCatAvatar';
@@ -35,6 +51,7 @@ export interface FriendInteractionEvent {
     | 'coffee'
     | 'fireworks'
     | 'pomodoro'
+    | 'cat_stack'
     | 'counter_slap'
     | 'counter_caught'
     | 'counter_hug'
@@ -43,6 +60,7 @@ export interface FriendInteractionEvent {
   senderId?: string;
   breed?: string;
   body?: string;
+  durationMs?: number;
   preview?: boolean;
   replayed?: boolean;
 }
@@ -62,6 +80,8 @@ export interface FriendStageOptions {
   onAudioFeedback?: (kind: string) => void;
   onCustomPlay?: (kind: string) => boolean;
   onGuestKeySlap?: (vk: number) => void;
+  onCaptureDualPolaroid?: (snapshot: ActiveDualCatSnapshot) => void;
+  onTryEquipPartnerGift?: (gift: ReceivedPartnerGiftRecord) => void | Promise<void>;
   fxAtlasPlayer?: FxAtlasPlayer | null;
   fxAssetCache?: FxAssetCache | null;
   getHostBreed?: () => string;
@@ -79,6 +99,7 @@ const ACTION_COPY: Record<string, { verb: string; emotion: string; durationMs: n
   coffee: { verb: '递来冰美式续命', emotion: 'chin', durationMs: 4600 },
   fireworks: { verb: '一起放暖金烟花！', emotion: 'happy', durationMs: 5000 },
   pomodoro: { verb: '邀你 25m 专注', emotion: 'happy', durationMs: 4800 },
+  cat_stack: { verb: '跳到小猫头顶叠叠乐啦！', emotion: 'happy', durationMs: 6200 },
   whisper: { verb: '发来悄悄话', emotion: 'curious', durationMs: 4400 },
   counter_slap: { verb: '一爪反拍回来啦', emotion: 'cross', durationMs: 4000 },
   counter_caught: { verb: '把你当场抓包啦', emotion: 'curious', durationMs: 3800 },
@@ -113,9 +134,12 @@ export interface OutgoingInteractionEvent {
 export interface FriendStageController {
   triggerVisit: (payload: FriendInteractionEvent) => void;
   triggerOutgoing: (payload: OutgoingInteractionEvent) => void;
+  triggerBlindBoxVisit: (visitor: BlindBoxCatVisitor, mode?: BlindBoxVisitMode) => void;
   triggerStickerMorph: (payload: StickerMorphTriggerPayload) => boolean;
   cancelStickerMorph: () => void;
   isStickerMorphActive: () => boolean;
+  getActiveDualCatSnapshot: () => ActiveDualCatSnapshot;
+  notifyHostKeyTap: () => void;
   showNotice: (breed: string, text: string, actions?: CounterActionDef[], durationMs?: number) => void;
   onPointerMove: (clientX: number, clientY: number) => void;
   onUserActivity: () => void;
@@ -377,6 +401,87 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     hideTimer = window.setTimeout(hideBubble, durationMs);
   };
 
+  const getCurrentDualCatSnapshot = (fallback?: {
+    guestName?: string;
+    guestBreed?: string;
+    isStacked?: boolean;
+  }): ActiveDualCatSnapshot => {
+    const live = guestStage?.getActiveDualCatSnapshot();
+    if (live && live.active) return live;
+    return {
+      active: Boolean(fallback?.guestName),
+      kind: fallback?.isStacked ? 'cat_stack' : 'wave',
+      isStacked: Boolean(fallback?.isStacked),
+      direction: 'incoming',
+      guestBreed: fallback?.guestBreed || lastSenderBreed || 'calico',
+      guestName: fallback?.guestName || lastSenderName || '工位搭子',
+      startedAt: Date.now(),
+      remainingMs: 0,
+    };
+  };
+
+  const emitCaptureDualPolaroid = (fallback?: {
+    guestName?: string;
+    guestBreed?: string;
+    isStacked?: boolean;
+  }) => {
+    const snapshot = getCurrentDualCatSnapshot(fallback);
+    if (opts.onCaptureDualPolaroid) {
+      opts.onCaptureDualPolaroid(snapshot);
+      return;
+    }
+    try {
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('momoyu-capture-dual-polaroid', { detail: snapshot }));
+      }
+    } catch {}
+  };
+
+  const applyPartnerGiftTryOn = async (gift: ReceivedPartnerGiftRecord) => {
+    markReceivedPartnerGiftTriedOn(gift.id);
+    if (opts.onTryEquipPartnerGift) {
+      await opts.onTryEquipPartnerGift(gift);
+      renderBubble(gift.senderBreed || lastSenderBreed, `已试戴「${gift.itemName}」啦！`, 3600, [
+        {
+          label: '📷 合影',
+          secondary: true,
+          onClick: () =>
+            emitCaptureDualPolaroid({
+              guestName: gift.senderName,
+              guestBreed: gift.senderBreed,
+              isStacked: false,
+            }),
+        },
+      ]);
+      return;
+    }
+    let nextLoadout: AccessoryLoadout = createEmptyLoadout();
+    try {
+      const curState = await invoke<WardrobeState>('get_wardrobe_state');
+      if (curState?.activeAccessories) {
+        nextLoadout = { ...createEmptyLoadout(), ...curState.activeAccessories };
+      }
+    } catch {}
+    if (gift.slot === 'headTop') nextLoadout.headTop = gift.itemId;
+    else if (gift.slot === 'face') nextLoadout.face = gift.itemId;
+    else if (gift.slot === 'neck') nextLoadout.neck = gift.itemId;
+    try {
+      await invoke('set_wardrobe_accessories', { loadout: nextLoadout });
+    } catch {}
+    renderBubble(gift.senderBreed || lastSenderBreed, `已试戴「${gift.itemName}」啦！`, 3600, [
+      {
+        label: '📷 合影',
+        secondary: true,
+        onClick: () =>
+          emitCaptureDualPolaroid({
+            guestName: gift.senderName,
+            guestBreed: gift.senderBreed,
+            isStacked: false,
+          }),
+      },
+    ]);
+  };
+
   const triggerVisit = (payload: FriendInteractionEvent) => {
     if (!payload) return;
 
@@ -421,20 +526,125 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       return;
     }
 
+    // Structured Coop Wire Protocol (`cat_stack` / `gift_box` over `kind: 'whisper'`)
+    const decodedCoop = decodeCoopMessage(payload.kind, payload.body);
+
     if (opts.isPrivacyActive()) return;
 
     // Away (>=60s idle) or DND: store into Unread Fish Badge so user NEVER misses a visit!
     const isAway = Date.now() - lastUserActiveAt >= 60_000;
     if (!payload.preview && !payload.replayed && (localDnd || isAway)) {
+      if (decodedCoop && decodedCoop.t === 'gift_box') {
+        recordReceivedPartnerGift({
+          senderName: sender,
+          senderId: senderId || undefined,
+          senderBreed: breed,
+          itemId: decodedCoop.itemId,
+          itemName: decodedCoop.itemName,
+          rarity: decodedCoop.rarity,
+          slot: decodedCoop.slot,
+        });
+      }
       queueMissedVisit({
         senderId: senderId || '',
         senderName: sender,
         breed,
         kind: payload.kind,
-        body: payload.body || '',
+        body: decodedCoop ? decodedCoop.fallbackText : payload.body || '',
       });
       syncUnreadBadge();
       return;
+    }
+
+    if (decodedCoop) {
+      lastSenderId = senderId;
+      lastSenderName = sender;
+      lastSenderBreed = breed;
+      if (stickerMorphStage.isActive()) {
+        stickerMorphStage.cancel();
+      }
+
+      if (decodedCoop.t === 'cat_stack') {
+        if (guestStage) {
+          guestStage.playVisit({
+            kind: 'cat_stack',
+            sender,
+            breed,
+            direction: 'incoming',
+            durationMs: payload.durationMs,
+          });
+        }
+        opts.onAudioFeedback?.('cat_stack');
+        playWarmAtelierSound('bell', opts.isMuted?.());
+        const stackActions: CounterActionDef[] = [
+          {
+            label: '📷 合影',
+            onClick: () =>
+              emitCaptureDualPolaroid({ guestName: sender, guestBreed: breed, isStacked: true }),
+          },
+        ];
+        if (senderId && !payload.preview && !senderId.startsWith('blindbox:')) {
+          stackActions.push({
+            label: '回礼贴贴',
+            secondary: true,
+            onClick: () => sendCounterMove(senderId, sender, breed, 'counter_hug'),
+          });
+        }
+        const moodPart = decodedCoop.mood ? `（${decodedCoop.mood}）` : '';
+        renderBubble(breed, `${sender}嗖地跳到小猫头顶叠叠乐啦${moodPart}`, 7600, stackActions);
+        return;
+      }
+
+      if (decodedCoop.t === 'gift_box') {
+        const savedGift = recordReceivedPartnerGift({
+          senderName: sender,
+          senderId: senderId || undefined,
+          senderBreed: breed,
+          itemId: decodedCoop.itemId,
+          itemName: decodedCoop.itemName,
+          rarity: decodedCoop.rarity,
+          slot: decodedCoop.slot,
+        });
+        if (guestStage) {
+          guestStage.playVisit({
+            kind: 'offer',
+            sender,
+            breed,
+            direction: 'incoming',
+            durationMs: payload.durationMs,
+          });
+        }
+        opts.onAudioFeedback?.('offer');
+        playWarmAtelierSound('unlock', opts.isMuted?.());
+        const giftActions: CounterActionDef[] = [
+          {
+            label: '试戴',
+            onClick: () => {
+              void applyPartnerGiftTryOn(savedGift);
+            },
+          },
+        ];
+        if (senderId && !payload.preview && !senderId.startsWith('blindbox:')) {
+          giftActions.push({
+            label: '回礼贴贴',
+            secondary: true,
+            onClick: () => sendCounterMove(senderId, sender, breed, 'counter_hug'),
+          });
+        }
+        giftActions.push({
+          label: '📷 合影',
+          secondary: true,
+          onClick: () =>
+            emitCaptureDualPolaroid({ guestName: sender, guestBreed: breed, isStacked: false }),
+        });
+        renderBubble(
+          breed,
+          `你的搭子 ${sender} 刚帮你拆出了「${decodedCoop.itemName}」！`,
+          8600,
+          giftActions,
+        );
+        return;
+      }
     }
 
     const meta = ACTION_COPY[payload.kind] || {
@@ -447,6 +657,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     lastSenderBreed = breed;
 
     const isTravelMail = payload.kind === 'travel_postcard' || payload.kind === 'travel_reply';
+    const isBlindBoxPeer = Boolean(senderId && senderId.startsWith('blindbox:'));
 
     // Strict mutual exclusion with #sticker-morph-stage: cancel active sticker before visit stage
     if (!isTravelMail && stickerMorphStage.isActive()) {
@@ -454,12 +665,22 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     }
 
     if (guestStage && !isTravelMail) {
-      guestStage.enqueueVisit({
-        kind: payload.kind,
-        sender,
-        breed,
-        direction: 'incoming',
-      });
+      if (payload.kind === 'cat_stack' || typeof payload.durationMs === 'number') {
+        guestStage.playVisit({
+          kind: payload.kind,
+          sender,
+          breed,
+          direction: 'incoming',
+          durationMs: payload.durationMs,
+        });
+      } else {
+        guestStage.enqueueVisit({
+          kind: payload.kind,
+          sender,
+          breed,
+          direction: 'incoming',
+        });
+      }
     }
 
     const handledCustom = opts.onCustomPlay?.(payload.kind) ?? false;
@@ -499,7 +720,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     }
 
     const actions: CounterActionDef[] = [];
-    if (senderId && !payload.preview) {
+    if (senderId && !payload.preview && !isBlindBoxPeer) {
       if (isTravelMail) {
         actions.push({
           label: '去拆明信片',
@@ -547,6 +768,11 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
           label: '同频',
           onClick: () => sendCounterMove(senderId, sender, breed, 'sync_typing'),
         });
+      } else if (payload.kind === 'cat_stack') {
+        actions.push({
+          label: '贴贴',
+          onClick: () => sendCounterMove(senderId, sender, breed, 'counter_hug'),
+        });
       } else if (payload.kind === 'whisper') {
         actions.push({
           label: '收到啦',
@@ -561,6 +787,20 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
           },
         });
       }
+    }
+
+    // 双猫同框期间提供轻巧的「📷 合影」入口，供上层一键拍双猫 3:4 拍立得
+    if (!isTravelMail && guestStage && actions.length < 3) {
+      actions.push({
+        label: '📷 合影',
+        secondary: actions.length > 0,
+        onClick: () =>
+          emitCaptureDualPolaroid({
+            guestName: sender,
+            guestBreed: breed,
+            isStacked: payload.kind === 'cat_stack',
+          }),
+      });
     }
 
     const whisperBody = payload.kind === 'whisper' && payload.body ? payload.body.trim().slice(0, 44) : '';
@@ -589,6 +829,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     coffee: { verb: '递上冰美式续命 ✓', emotion: 'chin', slaps: [0x46, 0x48] },
     fireworks: { verb: '双猫暖金烟花齐放 ✓', emotion: 'happy', slaps: [0x20, 0x4a, 0x4b] },
     pomodoro: { verb: '邀搭子同开 25m 番茄钟 ✓', emotion: 'happy', slaps: [0x46] },
+    cat_stack: { verb: '开启双猫叠叠乐 ✓', emotion: 'happy', slaps: [0x20, 0x46] },
     wave: { verb: '开心招手已送达 ✓', emotion: 'happy', slaps: [0x48] },
     whisper: { verb: '悄悄话已飘往桌面 ✓', emotion: 'happy', slaps: [0x46] },
     counter_slap: { verb: '一爪反拍回去啦 ✓', emotion: 'happy', slaps: [0x41, 0x4b, 0x20] },
@@ -621,7 +862,14 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     }
 
     if (opts.isPrivacyActive()) return;
-    const meta = OUTGOING_COPY[payload.kind] || {
+    const decodedCoop = decodeCoopMessage(payload.kind, payload.body);
+    const effectiveKind = decodedCoop
+      ? decodedCoop.t === 'cat_stack'
+        ? 'cat_stack'
+        : 'offer'
+      : payload.kind;
+
+    const meta = OUTGOING_COPY[effectiveKind] || {
       verb: '出发去串门啦 ✓',
       emotion: 'happy' as const,
       slaps: [0x46],
@@ -642,7 +890,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
         durationMs: 2800,
       });
       if (
-        (payload.kind === 'wave' || payload.kind === 'peek' || payload.kind === 'whisper') &&
+        (effectiveKind === 'wave' || effectiveKind === 'peek' || effectiveKind === 'whisper') &&
         typeof target.callCatByName === 'function'
       ) {
         target.callCatByName();
@@ -658,21 +906,40 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     }
 
     // Sender-Side Dual-Cat Mirror Stage: show friend's REAL breed cat reacting inside Remote Desk Portal!
-    if (guestStage && payload.kind !== 'travel_postcard' && payload.kind !== 'travel_reply') {
+    if (guestStage && effectiveKind !== 'travel_postcard' && effectiveKind !== 'travel_reply') {
       guestStage.playOutgoingMirrorVisit({
-        kind: payload.kind === 'whisper' ? 'wave' : payload.kind,
+        kind: effectiveKind === 'whisper' ? 'wave' : effectiveKind,
         targetName,
         targetBreed,
       });
     }
-    opts.onAudioFeedback?.(payload.kind);
-    playWarmAtelierSound(payload.kind === 'mischief' ? 'boop' : 'bell', opts.isMuted?.());
+    opts.onAudioFeedback?.(effectiveKind);
+    playWarmAtelierSound(effectiveKind === 'mischief' ? 'boop' : 'bell', opts.isMuted?.());
 
-    const text =
-      payload.kind === 'whisper' && payload.body
+    const text = decodedCoop
+      ? decodedCoop.t === 'cat_stack'
+        ? `与 ${targetName} 开启双猫叠叠乐 ✓`
+        : `帮 ${targetName} 拆出了「${decodedCoop.itemName}」✓`
+      : payload.kind === 'whisper' && payload.body
         ? payload.body.trim().slice(0, 44)
         : `发往 ${targetName} · ${meta.verb}`;
-    renderBubble(payload.myBreed || 'ragdoll', text, 3800, []);
+
+    const outgoingActions: CounterActionDef[] =
+      guestStage && effectiveKind !== 'travel_postcard' && effectiveKind !== 'travel_reply'
+        ? [
+            {
+              label: '📷 合影',
+              secondary: true,
+              onClick: () =>
+                emitCaptureDualPolaroid({
+                  guestName: targetName,
+                  guestBreed: targetBreed,
+                  isStacked: effectiveKind === 'cat_stack',
+                }),
+            },
+          ]
+        : [];
+    renderBubble(payload.myBreed || 'ragdoll', text, outgoingActions.length > 0 ? 5200 : 3800, outgoingActions);
   };
 
   try {
@@ -784,8 +1051,23 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     const peerId = lastSenderId;
     const peerName = lastSenderName;
     const peerBreed = lastSenderBreed;
+    if (hit.kind === 'cat_stack') {
+      renderBubble(peerBreed, `差一点滑下去！${peerName} 嗖地抱稳了小猫头顶～`, 4200, [
+        {
+          label: '📷 合影',
+          secondary: true,
+          onClick: () =>
+            emitCaptureDualPolaroid({
+              guestName: peerName,
+              guestBreed: peerBreed,
+              isStacked: true,
+            }),
+        },
+      ]);
+      return true;
+    }
     const counterKind = resolveCounterKindForVisit(hit.kind || 'wave');
-    if (peerId) {
+    if (peerId && !peerId.startsWith('blindbox:')) {
       sendCounterMove(peerId, peerName, peerBreed, counterKind);
     }
     const line =
@@ -822,9 +1104,22 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     return false;
   };
 
+  const triggerBlindBoxVisit = (visitor: BlindBoxCatVisitor, mode: BlindBoxVisitMode = 'cat_stack') => {
+    const visit = buildBlindBoxVisitPayload(visitor, mode);
+    triggerVisit({
+      kind: visit.kind,
+      sender: visit.sender,
+      senderId: visit.senderId,
+      breed: visit.breed,
+      durationMs: visit.durationMs,
+      preview: true,
+    });
+  };
+
   return {
     triggerVisit,
     triggerOutgoing,
+    triggerBlindBoxVisit,
     triggerStickerMorph: (payload) => {
       guestStage?.clear();
       hideBubble();
@@ -832,6 +1127,10 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     },
     cancelStickerMorph: () => stickerMorphStage.cancel(),
     isStickerMorphActive: () => stickerMorphStage.isActive(),
+    getActiveDualCatSnapshot: () => getCurrentDualCatSnapshot(),
+    notifyHostKeyTap: () => {
+      guestStage?.notifyHostKeyTap();
+    },
     showNotice: (breed, text, actions = [], durationMs = 4800) => renderBubble(breed, text, durationMs, actions),
     onPointerMove: (clientX: number, clientY: number) => {
       lastUserActiveAt = Date.now();
