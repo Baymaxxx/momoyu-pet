@@ -923,10 +923,18 @@ const handoverComedyPlayer = new HandoverComedyPlayer({
 });
 let handoverFxRequestSeq = 0;
 let handoverAccPopStartMs = -1;
+let pendingHandoverAppearanceCommit: (() => void) | null = null;
 const HANDOVER_ACC_POP_MS = 320;
+
+function flushPendingHandoverAppearance(): void {
+  const commit = pendingHandoverAppearanceCommit;
+  pendingHandoverAppearanceCommit = null;
+  commit?.();
+}
 
 function cancelActiveHandoverFx(): void {
   handoverFxRequestSeq += 1;
+  pendingHandoverAppearanceCommit = null;
   fxAtlasPlayer.stop('handover');
   handoverComedyPlayer.stop();
   handoverAccPopStartMs = -1;
@@ -938,6 +946,7 @@ function triggerCatHandoverDuel(
   toSkin: CatSkinConfig,
   fromAccessories: EquippedAccessories,
   toAccessories: EquippedAccessories,
+  commitAppearance?: () => void,
 ): boolean {
   const playSound = canPlayHandoverDuelSound();
   const duelOpts: HandoverDuelOptions = {
@@ -948,6 +957,7 @@ function triggerCatHandoverDuel(
     playSound,
   };
   if (active3d && engine3d && !engine3d.isContextLost()) {
+    commitAppearance?.();
     if (playSound) catAudio.prewarmHandoverDuelYowl(true);
     engine3d.onHandoverDuelSoundCue = () => {
       catAudio.playHandoverDuelYowl({ forceAllowed: canPlayHandoverDuelSound() });
@@ -955,11 +965,15 @@ function triggerCatHandoverDuel(
     engine3d.startHandoverDuel(duelOpts);
     return true;
   }
-  if (!engine) return false;
+  if (!engine) {
+    commitAppearance?.();
+    return false;
+  }
 
   const targetEngine = engine;
   const reqSeq = ++handoverFxRequestSeq;
   const gagId = resolveEffectiveHandoverGag();
+  pendingHandoverAppearanceCommit = commitAppearance ?? null;
 
   void (async () => {
     try {
@@ -971,13 +985,15 @@ function triggerCatHandoverDuel(
         toSkin,
         sfxMuted: !playSound,
         sfxVolume: 0.68,
-        timeoutMs: 1200,
+        timeoutMs: 8000,
         onReady: () => {
           if (reqSeq !== handoverFxRequestSeq) return;
+          flushPendingHandoverAppearance();
           targetEngine.setFxAtlasHandoverActive(true);
         },
         onComplete: () => {
           if (reqSeq !== handoverFxRequestSeq) return;
+          flushPendingHandoverAppearance();
           targetEngine.setFxAtlasHandoverActive(false);
           handoverAccPopStartMs = performance.now();
         },
@@ -985,11 +1001,13 @@ function triggerCatHandoverDuel(
       if (reqSeq !== handoverFxRequestSeq) return;
       if (!started) {
         // Never fall back to legacy procedural quadruped cat; settle cleanly onto the new cat
+        flushPendingHandoverAppearance();
         targetEngine.setFxAtlasHandoverActive(false);
         handoverAccPopStartMs = performance.now();
       }
     } catch {
       if (reqSeq !== handoverFxRequestSeq) return;
+      flushPendingHandoverAppearance();
       targetEngine.setFxAtlasHandoverActive(false);
       handoverAccPopStartMs = performance.now();
     }
@@ -4437,9 +4455,23 @@ function syncMenuUI(): void {
     headset: shouldWearHeadphonesNow(),
   };
 
-  engine?.setCatAppearance(nextCatId, activeCat);
   const nextIsOpenChar = isActiveOpenCharacter(nextCatId);
   const prevIsOpenChar = isActiveOpenCharacter(prevCatId ?? undefined);
+  const willTriggerHandover2d =
+    !active3d &&
+    Boolean(engine) &&
+    allowHandoverV2 &&
+    breedChanged &&
+    !isNonCatBreedId(nextCatId) &&
+    !nextIsOpenChar &&
+    !isNonCatBreedId(prevCatId) &&
+    !prevIsOpenChar &&
+    Boolean(prevCatSkin) &&
+    Boolean(activeCat);
+
+  if (!willTriggerHandover2d) {
+    engine?.setCatAppearance(nextCatId, activeCat);
+  }
   if (!allowHandoverV2 || isNonCatBreedId(nextCatId) || nextIsOpenChar) {
     cancelActiveHandoverFx();
     engine?.cancelHandoverDuel();
@@ -4452,11 +4484,19 @@ function syncMenuUI(): void {
     prevCatSkin &&
     activeCat
   ) {
+    const commitTargetEngine = engine;
+    const commitNextId = nextCatId;
+    const commitNextSkin = activeCat;
     triggerCatHandoverDuel(
       prevCatSkin,
       activeCat,
       appliedCatAccessories ?? createEmptyLoadout(),
       currentAccLoadout,
+      willTriggerHandover2d
+        ? () => {
+            commitTargetEngine?.setCatAppearance(commitNextId, commitNextSkin);
+          }
+        : undefined,
     );
   }
   appliedCatId = nextCatId;

@@ -689,6 +689,164 @@ test('fxAssetCache v3 anti-cache: purges v1 & v2 buckets, catalog no-store + ?t=
   );
 });
 
+test('fxAssetCache v3 hot.14: 3-origin fast failover & lock, 1500ms comedyGags bytes-only prewarm, non-blocking optional sprite & catEngine 60fps loop', async () => {
+  const mod = await loadTsModule('src/fxAtlas/fxAssetCache.ts');
+  const comedyMod = await loadTsModule('src/fxAtlas/handoverComedyGags.ts');
+
+  // 1) Defaults: 3 origins, 6000ms catalog timeout, 1500ms idle prewarm
+  assert.deepEqual([...mod.DEFAULT_FX_CDN_BASES], [
+    'https://www.dianmm.site/momoyu/fx-packs/v1/',
+    'https://momoyu.dianmm.site/fx-packs/v1/',
+    'https://lingjidan.cn/fx-packs/v1/',
+  ]);
+  assert.equal(mod.FX_CATALOG_DEFAULT_TIMEOUT_MS, 6000);
+  assert.equal(mod.FX_IDLE_PREWARM_DELAY_MS, 1500);
+
+  const sampleCatalog = {
+    schemaVersion: 1,
+    packs: [makePack({ packId: 'visit-slap-black', atlasFile: 'assets/visit-slap-black.atlas.webp' })],
+    audio: [],
+    comedyGags: {
+      box_shove: {
+        sfxFile: 'assets/sfx_gag_box_shove.mp3',
+        sfxSha256: '1111111111111111111111111111111111111111111111111111111111111111',
+        atlas: {
+          boxKicking: { file: 'assets/gag-box-kicking.atlas.webp', sha256: '2222222222222222222222222222222222222222222222222222222222222222' },
+        },
+        sprites: {
+          archGlare: {
+            black: { file: 'assets/gag-arch-glare-black.webp', sha256: '3333333333333333333333333333333333333333333333333333333333333333' },
+            calico: { file: 'assets/gag-arch-glare-calico.webp', sha256: '4444444444444444444444444444444444444444444444444444444444444444' },
+          },
+          winnerKick: {
+            black: { file: 'assets/gag-winner-kick-black.webp', sha256: '5555555555555555555555555555555555555555555555555555555555555555' },
+          },
+          winnerDustoff: {
+            black: { file: 'assets/gag-winner-dustoff-black.webp', sha256: '6666666666666666666666666666666666666666666666666666666666666666' },
+          },
+        },
+      },
+      pancake_drop: {
+        sfxFile: 'assets/sfx_gag_pancake_drop.mp3',
+        sfxSha256: '7777777777777777777777777777777777777777777777777777777777777777',
+        atlas: {},
+        sprites: {
+          shockLookup: {
+            calico: { file: 'assets/gag-shock-lookup-calico.webp', sha256: '8888888888888888888888888888888888888888888888888888888888888888' },
+          },
+          dropPose: {
+            black: { file: 'assets/gag-drop-pose-black.webp', sha256: '9999999999999999999999999999999999999999999999999999999999999999' },
+          },
+          pancakeFlat: {
+            calico: { file: 'assets/gag-pancake-flat-calico.webp', sha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
+          },
+          winnerDustoff: {
+            black: { file: 'assets/gag-winner-dustoff-black.webp', sha256: '6666666666666666666666666666666666666666666666666666666666666666' },
+          },
+        },
+      },
+    },
+  };
+
+  // 2) 3-origin failover: origin #1 fails -> origin #2 succeeds and locks -> prewarm caches comedyGags bytes only (0 decode)
+  const requestedUrls = [];
+  let decodeCalls = 0;
+  const { store, cachesImpl } = createMockCacheStorage();
+  const cache = new mod.FxAssetCache({
+    cachesImpl,
+    storageImpl: createMemoryStorage(),
+    createImageBitmapImpl: async () => {
+      decodeCalls += 1;
+      return { width: 384, height: 384, close() {} };
+    },
+    fetchImpl: async (url) => {
+      const u = String(url);
+      requestedUrls.push(u);
+      if (u.startsWith('https://www.dianmm.site/')) {
+        throw new Error('simulated primary origin failure');
+      }
+      if (u.includes('fx-catalog.v1.json')) {
+        return new Response(JSON.stringify(sampleCatalog), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(new Uint8Array([9, 8, 7, 6]), {
+        status: 200,
+        headers: { 'Content-Type': u.includes('.mp3') ? 'audio/mpeg' : 'image/webp' },
+      });
+    },
+  });
+
+  const warmedCount = await cache.prewarmPacks(['visit-slap-black']);
+  assert.equal(cache.getBaseUrl(), 'https://momoyu.dianmm.site/fx-packs/v1/', 'must lock onto first healthy origin');
+  assert.equal(decodeCalls, 0, 'prewarm must store bytes only without ImageBitmap decoding');
+  // 10 unique comedyGags assets (8 images + 2 mp3s) + 1 visit pack = 11
+  assert.equal(warmedCount, 11);
+  assert.ok(
+    requestedUrls.some((u) => u.startsWith('https://momoyu.dianmm.site/fx-packs/v1/assets/sfx_gag_box_shove.mp3?v=111111111111')),
+  );
+  assert.ok(
+    requestedUrls.some((u) => u.startsWith('https://momoyu.dianmm.site/fx-packs/v1/assets/sfx_gag_pancake_drop.mp3?v=777777777777')),
+  );
+  assert.ok(store.size >= 11);
+
+  // Subsequent cat switch hits Cache Storage with zero extra network calls
+  const callsBeforeSwitch = requestedUrls.length;
+  const player = new comedyMod.HandoverComedyPlayer({ cache });
+  const startedWarm = await player.start({
+    gagId: 'box_shove',
+    fromSkin: { id: 'calico', name: '花卷', furColor: '#f7f3eb' },
+    toSkin: { id: 'black', name: '黑米', furColor: '#1f1d24' },
+    sfxMuted: true,
+    timeoutMs: 8000,
+  });
+  assert.equal(startedWarm, true);
+  assert.equal(requestedUrls.length, callsBeforeSwitch, 'prewarmed comedyGags must start with 0 network requests');
+  player.stop();
+
+  // 3) Optional sprite slow/hanging must NOT block main handover playback
+  const slowOptCache = new mod.FxAssetCache({
+    baseUrl: 'https://example.test/fx-packs/v1/',
+    cachesImpl: null,
+    storageImpl: createMemoryStorage(),
+    createImageBitmapImpl: async () => ({ width: 384, height: 384, close() {} }),
+    fetchImpl: async (url) => {
+      const u = String(url);
+      if (u.includes('winner-dustoff')) {
+        return new Promise(() => {}); // hang forever
+      }
+      return new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { 'Content-Type': 'image/webp' },
+      });
+    },
+  });
+  slowOptCache.setCatalog({ schemaVersion: 1, packs: [], audio: [] });
+  const fastPlayer = new comedyMod.HandoverComedyPlayer({ cache: slowOptCache });
+  const t0 = Date.now();
+  const startedDespiteSlowOptional = await fastPlayer.start({
+    gagId: 'box_shove',
+    fromSkin: { id: 'calico', name: '花卷', furColor: '#f7f3eb' },
+    toSkin: { id: 'black', name: '黑米', furColor: '#1f1d24' },
+    sfxMuted: true,
+    timeoutMs: 4000,
+  });
+  const elapsedMs = Date.now() - t0;
+  assert.equal(startedDespiteSlowOptional, true);
+  assert.ok(elapsedMs < 1000, `optional sprite must not block main playback (took ${elapsedMs}ms)`);
+  fastPlayer.stop();
+
+  // 4) Source invariants: catEngine 60fps loop + main.ts 8000ms timeout
+  const catEngineSrc = fs.readFileSync(path.join(repoRoot, 'src/catEngine.ts'), 'utf8');
+  assert.ok(
+    catEngineSrc.includes('this.isHandoverDuelActive() ||') && catEngineSrc.includes('this.fxAtlasHostOverrideActive ||'),
+    'catEngine hasActiveAction must include isHandoverDuelActive() and fxAtlasHostOverrideActive',
+  );
+  const mainSrc = fs.readFileSync(path.join(repoRoot, 'src/main.ts'), 'utf8');
+  assert.ok(mainSrc.includes('timeoutMs: 8000'), 'main.ts handover comedy start timeoutMs must be 8000');
+});
+
 test('Repo guardrail: 0 lines diff on src-tauri/, package.json, package-lock.json against origin/main', () => {
   const diffOut = execFileSync(
     'git',

@@ -3621,7 +3621,8 @@ export class KuroCatEngine {
         : mouseAge >= 2120 && mouseAge <= 2280);
     const hasActiveAction =
       now - this.lastActionAt < ACTION_RENDER_AFTER_MS ||
-      this.handoverDuelRunner.isActive() ||
+      this.isHandoverDuelActive() ||
+      this.fxAtlasHostOverrideActive ||
       this.stickerPerf !== null ||
       pawAnimating ||
       dafeiyuAnimating ||

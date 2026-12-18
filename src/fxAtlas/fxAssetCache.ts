@@ -5,7 +5,12 @@ import type {
 } from './types';
 import type { StorageLike } from './fxPreferences';
 
-export const DEFAULT_FX_CDN_BASE = 'https://momoyu.dianmm.site/fx-packs/v1/';
+export const DEFAULT_FX_CDN_BASES = [
+  'https://www.dianmm.site/momoyu/fx-packs/v1/',
+  'https://momoyu.dianmm.site/fx-packs/v1/',
+  'https://lingjidan.cn/fx-packs/v1/',
+] as const;
+export const DEFAULT_FX_CDN_BASE = DEFAULT_FX_CDN_BASES[0];
 export const FX_LEGACY_CACHE_STORAGE_NAMES = [
   'momoyu-fx-packs-v1',
   'momoyu-fx-packs-v2',
@@ -18,8 +23,9 @@ export const FX_LEGACY_LRU_INDEX_KEYS = [
 export const FX_LRU_INDEX_KEY = 'momoyu_fx_cache_lru_v3';
 export const FX_MAX_CACHE_BYTES = 40 * 1024 * 1024; // 40 MiB LRU cap
 export const FX_DEFAULT_TIMEOUT_MS = 300;
+export const FX_CATALOG_DEFAULT_TIMEOUT_MS = 6000;
 export const FX_BITMAP_RELEASE_GRACE_MS = 3000;
-export const FX_IDLE_PREWARM_DELAY_MS = 8000;
+export const FX_IDLE_PREWARM_DELAY_MS = 1500;
 
 export interface FxLruRecord {
   url: string;
@@ -40,6 +46,7 @@ export interface CacheStorageLike {
 
 export interface FxAssetCacheDeps {
   baseUrl?: string;
+  baseUrls?: readonly string[];
   maxCacheBytes?: number;
   defaultTimeoutMs?: number;
   releaseGraceMs?: number;
@@ -100,19 +107,31 @@ function normalizeRelAssetPath(raw: string): string {
   return (raw || '').trim().replace(/^\.\//, '').replace(/[?#].*$/, '');
 }
 
-export function resolveInitialFxBaseUrl(defaultBase = DEFAULT_FX_CDN_BASE): string {
+export function resolveInitialFxBaseUrls(
+  defaultBases: readonly string[] = DEFAULT_FX_CDN_BASES,
+): string[] {
+  const normalizedDefaults = defaultBases
+    .map((u) => (u || '').trim())
+    .filter(Boolean)
+    .map((u) => normalizeBaseUrl(u));
+  const list = normalizedDefaults.length > 0 ? [...normalizedDefaults] : [DEFAULT_FX_CDN_BASE];
   if (typeof window !== 'undefined' && window.location?.search) {
     try {
       const params = new URLSearchParams(window.location.search);
       const override = params.get('fxBaseUrl');
       if (override && override.trim()) {
-        return normalizeBaseUrl(override);
+        const norm = normalizeBaseUrl(override);
+        return [norm, ...list.filter((u) => u !== norm)];
       }
     } catch {
       // ignore invalid URL search
     }
   }
-  return normalizeBaseUrl(defaultBase);
+  return Array.from(new Set(list));
+}
+
+export function resolveInitialFxBaseUrl(defaultBase = DEFAULT_FX_CDN_BASE): string {
+  return resolveInitialFxBaseUrls([defaultBase])[0] ?? normalizeBaseUrl(defaultBase);
 }
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
@@ -179,6 +198,7 @@ async function defaultDecodeBlobToDrawable(blob: Blob): Promise<FxDrawableImage>
 
 export class FxAssetCache {
   private baseUrl: string;
+  private baseUrls: string[];
   private readonly maxCacheBytes: number;
   private readonly defaultTimeoutMs: number;
   private readonly releaseGraceMs: number;
@@ -201,7 +221,23 @@ export class FxAssetCache {
   private audioBlobUrls = new Map<string, string>();
 
   constructor(deps: FxAssetCacheDeps = {}) {
-    this.baseUrl = deps.baseUrl ? normalizeBaseUrl(deps.baseUrl) : resolveInitialFxBaseUrl();
+    if (Array.isArray(deps.baseUrls) && deps.baseUrls.length > 0) {
+      const list = deps.baseUrls
+        .map((u) => (u || '').trim())
+        .filter(Boolean)
+        .map((u) => normalizeBaseUrl(u));
+      if (deps.baseUrl && deps.baseUrl.trim()) {
+        const primary = normalizeBaseUrl(deps.baseUrl);
+        this.baseUrls = [primary, ...list.filter((u) => u !== primary)];
+      } else {
+        this.baseUrls = Array.from(new Set(list));
+      }
+    } else if (deps.baseUrl && deps.baseUrl.trim()) {
+      this.baseUrls = [normalizeBaseUrl(deps.baseUrl)];
+    } else {
+      this.baseUrls = resolveInitialFxBaseUrls();
+    }
+    this.baseUrl = this.baseUrls[0] ?? DEFAULT_FX_CDN_BASE;
     this.maxCacheBytes = deps.maxCacheBytes ?? FX_MAX_CACHE_BYTES;
     this.defaultTimeoutMs = deps.defaultTimeoutMs ?? FX_DEFAULT_TIMEOUT_MS;
     this.releaseGraceMs = deps.releaseGraceMs ?? FX_BITMAP_RELEASE_GRACE_MS;
@@ -220,21 +256,36 @@ export class FxAssetCache {
     return this.baseUrl;
   }
 
+  public getBaseUrls(): string[] {
+    return [...this.baseUrls];
+  }
+
   public setBaseUrl(nextBaseUrl: string): void {
     const normalized = normalizeBaseUrl(nextBaseUrl);
     if (normalized !== this.baseUrl) {
       this.baseUrl = normalized;
+      this.baseUrls = [normalized, ...this.baseUrls.filter((u) => u !== normalized)];
       this.catalog = null;
       this.catalogPromise = null;
     }
   }
 
-  public resolveAssetUrl(filePath: string, explicitSha256?: string | null): string {
+  private lockBaseUrl(preferredBase: string): void {
+    const normalized = normalizeBaseUrl(preferredBase);
+    this.baseUrl = normalized;
+    this.baseUrls = [normalized, ...this.baseUrls.filter((u) => u !== normalized)];
+  }
+
+  private resolveAssetUrlForBase(
+    baseUrl: string,
+    filePath: string,
+    explicitSha256?: string | null,
+  ): string {
     const raw = (filePath || '').trim();
     if (!raw) return '';
     const resolved = /^(https?:|data:|blob:|\/)/i.test(raw)
       ? raw
-      : `${this.baseUrl}${raw.replace(/^\.\//, '')}`;
+      : `${normalizeBaseUrl(baseUrl)}${raw.replace(/^\.\//, '')}`;
     if (/^(data:|blob:)/i.test(resolved) || hasQueryParam(resolved, 'v')) {
       return resolved;
     }
@@ -243,6 +294,32 @@ export class FxAssetCache {
       return appendQueryParam(resolved, 'v', sha256.slice(0, 12));
     }
     return resolved;
+  }
+
+  private getCandidateUrls(
+    filePath: string,
+    explicitSha256?: string | null,
+  ): Array<{ baseUrl: string; url: string }> {
+    const raw = (filePath || '').trim();
+    if (!raw) return [];
+    if (/^(https?:|data:|blob:|\/)/i.test(raw)) {
+      const url = this.resolveAssetUrlForBase(this.baseUrl, raw, explicitSha256);
+      return url ? [{ baseUrl: this.baseUrl, url }] : [];
+    }
+    const seen = new Set<string>();
+    const out: Array<{ baseUrl: string; url: string }> = [];
+    for (const base of this.baseUrls) {
+      const url = this.resolveAssetUrlForBase(base, raw, explicitSha256);
+      if (url && !seen.has(url)) {
+        seen.add(url);
+        out.push({ baseUrl: base, url });
+      }
+    }
+    return out;
+  }
+
+  public resolveAssetUrl(filePath: string, explicitSha256?: string | null): string {
+    return this.resolveAssetUrlForBase(this.baseUrl, filePath, explicitSha256);
   }
 
   private lookupAssetSha256(filePath: string, explicitSha256?: string | null): string | null {
@@ -335,12 +412,14 @@ export class FxAssetCache {
     return this.catalog;
   }
 
-  public async loadCatalog(timeoutMs = 1800): Promise<FxCatalogV1 | null> {
+  public async loadCatalog(timeoutMs = FX_CATALOG_DEFAULT_TIMEOUT_MS): Promise<FxCatalogV1 | null> {
     if (this.catalog) return this.catalog;
     if (this.catalogPromise) return this.catalogPromise;
 
-    const baseUrl = this.resolveAssetUrl('fx-catalog.v1.json');
-    const networkUrl = appendQueryParam(baseUrl, 't', String(this.nowImpl()));
+    const candidates = this.getCandidateUrls('fx-catalog.v1.json');
+    const startedAt = this.nowImpl();
+    const totalBudgetMs = Math.max(1, timeoutMs);
+
     this.catalogPromise = (async () => {
       const parseCatalog = (bytes: Uint8Array): FxCatalogV1 | null => {
         try {
@@ -355,47 +434,64 @@ export class FxAssetCache {
         return null;
       };
 
-      // Always fetch fresh catalog from network first (bypass HTTP & CDN cache)
-      const res = await this.fetchBytesWithTimeout(networkUrl, timeoutMs, undefined, {
-        cache: 'no-store',
-      });
       const cache = await this.openCache();
-      if (res.ok && res.bytes) {
-        const parsed = parseCatalog(res.bytes);
-        if (parsed) {
-          this.catalog = parsed;
-          // Persist latest valid catalog into v2 Cache Storage for offline fallback only
-          if (cache && typeof Response !== 'undefined') {
-            try {
-              await cache.put(
-                baseUrl,
-                new Response(toArrayBuffer(res.bytes), {
-                  status: 200,
-                  headers: { 'Content-Type': 'application/json' },
-                }),
-              );
-            } catch {
-              // ignore cache write failure
+
+      // Always fetch fresh catalog from network first across candidate origins (fast failover)
+      for (let i = 0; i < candidates.length; i += 1) {
+        const cand = candidates[i];
+        const remainingCount = candidates.length - i;
+        const elapsed = Math.max(0, this.nowImpl() - startedAt);
+        const remainingBudget = Math.max(250, totalBudgetMs - elapsed);
+        const attemptTimeout =
+          remainingCount === 1
+            ? remainingBudget
+            : Math.min(remainingBudget, Math.max(800, Math.ceil(remainingBudget / remainingCount) + 400));
+
+        const networkUrl = appendQueryParam(cand.url, 't', String(this.nowImpl()));
+        const res = await this.fetchBytesWithTimeout(networkUrl, attemptTimeout, undefined, {
+          cache: 'no-store',
+        });
+        if (res.ok && res.bytes) {
+          const parsed = parseCatalog(res.bytes);
+          if (parsed) {
+            this.lockBaseUrl(cand.baseUrl);
+            this.catalog = parsed;
+            // Persist latest valid catalog into v3 Cache Storage for offline fallback only
+            if (cache && typeof Response !== 'undefined') {
+              try {
+                await cache.put(
+                  cand.url,
+                  new Response(toArrayBuffer(res.bytes), {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json' },
+                  }),
+                );
+              } catch {
+                // ignore cache write failure
+              }
             }
+            return parsed;
           }
-          return parsed;
         }
       }
 
-      // Offline / timeout fallback: read last known catalog from v2 Cache Storage
+      // Offline / timeout fallback: read last known catalog from v3 Cache Storage across origins
       if (cache) {
-        try {
-          const cached = await cache.match(baseUrl);
-          if (cached) {
-            const bytes = new Uint8Array(await cached.arrayBuffer());
-            const parsed = parseCatalog(bytes);
-            if (parsed) {
-              this.catalog = parsed;
-              return parsed;
+        for (const cand of candidates) {
+          try {
+            const cached = await cache.match(cand.url);
+            if (cached) {
+              const bytes = new Uint8Array(await cached.arrayBuffer());
+              const parsed = parseCatalog(bytes);
+              if (parsed) {
+                this.lockBaseUrl(cand.baseUrl);
+                this.catalog = parsed;
+                return parsed;
+              }
             }
+          } catch {
+            // ignore cache read failure
           }
-        } catch {
-          // ignore cache read failure
         }
       }
 
@@ -443,13 +539,8 @@ export class FxAssetCache {
       return { ok: true, bitmap: existing.bitmap, fromCache: true };
     }
 
-    const url = this.resolveAssetUrl(entry.atlasFile, entry.sha256);
-    if (!url) {
-      return { ok: false, bitmap: null, fromCache: false, reason: 'network' };
-    }
-
     const timeoutMs = opts.timeoutMs ?? this.defaultTimeoutMs;
-    const asset = await this.getOrFetchAsset(url, 'image/webp', timeoutMs, opts.signal);
+    const asset = await this.getOrFetchAsset(entry.atlasFile, 'image/webp', timeoutMs, opts.signal, entry.sha256);
     if (!asset.ok || !asset.bytes) {
       return {
         ok: false,
@@ -518,12 +609,8 @@ export class FxAssetCache {
     if (!sfxFile) {
       return { ok: false, arrayBuffer: null, blobUrl: null, fromCache: false, reason: 'network' };
     }
-    const url = this.resolveAssetUrl(sfxFile, opts.sha256);
-    if (!url) {
-      return { ok: false, arrayBuffer: null, blobUrl: null, fromCache: false, reason: 'network' };
-    }
     const timeoutMs = opts.timeoutMs ?? Math.max(this.defaultTimeoutMs, 600);
-    const asset = await this.getOrFetchAsset(url, 'audio/mpeg', timeoutMs, opts.signal);
+    const asset = await this.getOrFetchAsset(sfxFile, 'audio/mpeg', timeoutMs, opts.signal, opts.sha256);
     if (!asset.ok || !asset.bytes) {
       return {
         ok: false,
@@ -535,12 +622,13 @@ export class FxAssetCache {
     }
 
     const arrayBuffer = toArrayBuffer(asset.bytes);
+    const cacheKey = asset.resolvedUrl || this.resolveAssetUrl(sfxFile, opts.sha256);
 
-    let blobUrl: string | null = this.audioBlobUrls.get(url) ?? null;
+    let blobUrl: string | null = this.audioBlobUrls.get(cacheKey) ?? null;
     if (!blobUrl && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
       try {
         blobUrl = URL.createObjectURL(new Blob([arrayBuffer], { type: asset.contentType || 'audio/mpeg' }));
-        this.audioBlobUrls.set(url, blobUrl);
+        this.audioBlobUrls.set(cacheKey, blobUrl);
       } catch {
         blobUrl = null;
       }
@@ -563,12 +651,11 @@ export class FxAssetCache {
     filePath: string,
     opts: { timeoutMs?: number; signal?: AbortSignal; sha256?: string } = {},
   ): Promise<FxBitmapLoadResult> {
-    const url = this.resolveAssetUrl(filePath, opts.sha256);
-    if (!url) {
+    if (!(filePath || '').trim()) {
       return { ok: false, bitmap: null, fromCache: false, reason: 'network' };
     }
     const timeoutMs = opts.timeoutMs ?? Math.max(this.defaultTimeoutMs, 1500);
-    const asset = await this.getOrFetchAsset(url, 'image/webp', timeoutMs, opts.signal);
+    const asset = await this.getOrFetchAsset(filePath, 'image/webp', timeoutMs, opts.signal, opts.sha256);
     if (!asset.ok || !asset.bytes) {
       return {
         ok: false,
@@ -587,8 +674,9 @@ export class FxAssetCache {
   }
 
   /**
-   * L0 8-second idle prewarm: warms up current cat handover + top 3 visit packs
-   * into Cache Storage without decoding ImageBitmaps (zero GPU/V8 heap pressure).
+   * L0 1.5-second idle prewarm: warms up comedyGags handover sprites + Foley audio
+   * and top 2D visit packs into Cache Storage v3 without decoding ImageBitmaps
+   * (zero GPU/V8 heap pressure; instant 0ms playback on cat switch).
    */
   public scheduleIdlePrewarm(
     packIds: string[],
@@ -599,7 +687,6 @@ export class FxAssetCache {
       this.prewarmTimer = null;
     }
     const uniqueIds = Array.from(new Set(packIds.filter(Boolean)));
-    if (uniqueIds.length === 0) return;
 
     const run = () => {
       this.prewarmTimer = null;
@@ -609,7 +696,7 @@ export class FxAssetCache {
       if (typeof window !== 'undefined' && typeof (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback === 'function') {
         (window as unknown as { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback(
           startWork,
-          { timeout: 4000 },
+          { timeout: 1000 },
         );
       } else {
         startWork();
@@ -619,19 +706,117 @@ export class FxAssetCache {
     this.prewarmTimer = this.setTimeoutImpl(run, Math.max(0, delayMs));
   }
 
+  public collectComedyGagPrewarmTargets(
+    catalog: FxCatalogV1 | null,
+  ): Array<{ file: string; sha256?: string; contentType: string }> {
+    if (!catalog?.comedyGags || typeof catalog.comedyGags !== 'object') return [];
+    const seen = new Set<string>();
+    const targets: Array<{ file: string; sha256?: string; contentType: string }> = [];
+
+    const addTarget = (file: string, sha256?: string, contentType?: string) => {
+      const clean = (file || '').trim();
+      if (!clean) return;
+      const key = normalizeRelAssetPath(clean);
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      const inferredType =
+        contentType || (clean.toLowerCase().endsWith('.mp3') ? 'audio/mpeg' : 'image/webp');
+      targets.push({
+        file: clean,
+        sha256: sha256?.trim() || undefined,
+        contentType: inferredType,
+      });
+    };
+
+    const walk = (node: unknown) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const item of node) walk(item);
+        return;
+      }
+      const obj = node as Record<string, unknown>;
+      if (typeof obj.file === 'string') {
+        addTarget(
+          obj.file,
+          typeof obj.sha256 === 'string' ? obj.sha256 : undefined,
+        );
+      }
+      if (typeof obj.sfxFile === 'string') {
+        addTarget(
+          obj.sfxFile,
+          typeof obj.sfxSha256 === 'string' ? obj.sfxSha256 : undefined,
+          'audio/mpeg',
+        );
+      }
+      for (const val of Object.values(obj)) {
+        if (val && typeof val === 'object') {
+          walk(val);
+        }
+      }
+    };
+
+    // Prioritize production gags (box_shove & pancake_drop), then any additional comedyGags entries
+    const gags = catalog.comedyGags as Record<string, unknown>;
+    if (gags.box_shove) walk(gags.box_shove);
+    if (gags.pancake_drop) walk(gags.pancake_drop);
+    for (const [k, v] of Object.entries(gags)) {
+      if (k !== 'box_shove' && k !== 'pancake_drop') {
+        walk(v);
+      }
+    }
+
+    return targets;
+  }
+
+  /**
+   * Silently prewarms all comedyGags sprites + Foley MP3s into Cache Storage v3
+   * (bytes only, zero ImageBitmap decoding / zero GPU memory pressure).
+   */
+  public async prewarmComedyGags(catalog?: FxCatalogV1 | null): Promise<number> {
+    const cat = catalog ?? (await this.loadCatalog(FX_CATALOG_DEFAULT_TIMEOUT_MS));
+    if (!cat) return 0;
+    const targets = this.collectComedyGagPrewarmTargets(cat);
+    if (targets.length === 0) return 0;
+
+    let warmed = 0;
+    const concurrency = 4;
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < targets.length) {
+        const idx = cursor;
+        cursor += 1;
+        const item = targets[idx];
+        const res = await this.getOrFetchAsset(
+          item.file,
+          item.contentType,
+          6000,
+          undefined,
+          item.sha256,
+        );
+        if (res.ok) warmed += 1;
+      }
+    };
+    const workers = Array.from(
+      { length: Math.min(concurrency, targets.length) },
+      () => worker(),
+    );
+    await Promise.all(workers);
+    return warmed;
+  }
+
   public async prewarmPacks(packIds: string[]): Promise<number> {
-    const catalog = await this.loadCatalog(2000);
+    const catalog = await this.loadCatalog(FX_CATALOG_DEFAULT_TIMEOUT_MS);
     if (!catalog) return 0;
     let warmed = 0;
+    // Always warm handover comedyGags first so cat switching plays in 0ms
+    warmed += await this.prewarmComedyGags(catalog);
     for (const id of packIds) {
       const entry = catalog.packs.find((p) => p.packId === id);
       if (!entry) continue;
-      const atlasUrl = this.resolveAssetUrl(entry.atlasFile, entry.sha256);
-      const res = await this.getOrFetchAsset(atlasUrl, 'image/webp', 4500);
+      const res = await this.getOrFetchAsset(entry.atlasFile, 'image/webp', 6000, undefined, entry.sha256);
       if (res.ok) warmed += 1;
       if (entry.sfxFile) {
-        const sfxUrl = this.resolveAssetUrl(entry.sfxFile);
-        await this.getOrFetchAsset(sfxUrl, 'audio/mpeg', 2500);
+        await this.getOrFetchAsset(entry.sfxFile, 'audio/mpeg', 4500);
       }
     }
     return warmed;
@@ -692,60 +877,106 @@ export class FxAssetCache {
   }
 
   private async getOrFetchAsset(
-    url: string,
+    filePathOrUrl: string,
     defaultContentType: string,
     timeoutMs: number,
     signal?: AbortSignal,
+    explicitSha256?: string | null,
   ): Promise<{
     ok: boolean;
     bytes: Uint8Array | null;
     contentType: string;
     fromCache: boolean;
+    resolvedUrl?: string;
     reason?: 'timeout' | 'network' | 'aborted';
   }> {
-    // 1. Try Web Cache Storage first (bypasses WebView2 --disk-cache-size=1MB!)
-    const cache = await this.openCache();
-    if (cache) {
-      try {
-        const cached = await cache.match(url);
-        if (cached) {
-          const buf = await cached.arrayBuffer();
-          const bytes = new Uint8Array(buf);
-          const contentType = cached.headers.get('content-type') || defaultContentType;
-          this.touchLru(url, bytes.byteLength);
-          return { ok: true, bytes, contentType, fromCache: true };
-        }
-      } catch {
-        // fall through to network
-      }
-    } else {
-      const mem = this.memoryFallbackCache.get(url);
-      if (mem) {
-        this.touchLru(url, mem.bytes.byteLength);
-        return { ok: true, bytes: mem.bytes, contentType: mem.contentType, fromCache: true };
-      }
-    }
-
-    // 2. Network fetch with strict timeout (default 300ms for instant fallback)
-    const fetched = await this.fetchBytesWithTimeout(url, timeoutMs, signal);
-    if (!fetched.ok || !fetched.bytes) {
+    const candidates = this.getCandidateUrls(filePathOrUrl, explicitSha256);
+    if (candidates.length === 0) {
       return {
         ok: false,
         bytes: null,
         contentType: defaultContentType,
         fromCache: false,
-        reason: fetched.reason ?? 'network',
+        reason: 'network',
       };
     }
 
-    const contentType = fetched.contentType || defaultContentType;
-    await this.putAssetWithLru(url, fetched.bytes, contentType, cache);
+    // 1. Try Web Cache Storage first across candidate origins (bypasses WebView2 --disk-cache-size=1MB!)
+    const cache = await this.openCache();
+    if (cache) {
+      for (const cand of candidates) {
+        try {
+          const cached = await cache.match(cand.url);
+          if (cached) {
+            const buf = await cached.arrayBuffer();
+            const bytes = new Uint8Array(buf);
+            const contentType = cached.headers.get('content-type') || defaultContentType;
+            this.touchLru(cand.url, bytes.byteLength);
+            return { ok: true, bytes, contentType, fromCache: true, resolvedUrl: cand.url };
+          }
+        } catch {
+          // fall through to next candidate / network
+        }
+      }
+    } else {
+      for (const cand of candidates) {
+        const mem = this.memoryFallbackCache.get(cand.url);
+        if (mem) {
+          this.touchLru(cand.url, mem.bytes.byteLength);
+          return { ok: true, bytes: mem.bytes, contentType: mem.contentType, fromCache: true, resolvedUrl: cand.url };
+        }
+      }
+    }
+
+    // 2. Network fetch with automatic fast failover across candidate origins
+    const startedAt = this.nowImpl();
+    const totalBudgetMs = Math.max(1, timeoutMs);
+    let lastReason: 'timeout' | 'network' | 'aborted' = 'network';
+
+    for (let i = 0; i < candidates.length; i += 1) {
+      if (signal?.aborted) {
+        return {
+          ok: false,
+          bytes: null,
+          contentType: defaultContentType,
+          fromCache: false,
+          reason: 'aborted',
+        };
+      }
+      const cand = candidates[i];
+      const remainingCount = candidates.length - i;
+      const elapsed = Math.max(0, this.nowImpl() - startedAt);
+      const remainingBudget = Math.max(1, totalBudgetMs - elapsed);
+      const attemptTimeout =
+        remainingCount === 1
+          ? remainingBudget
+          : Math.min(remainingBudget, Math.max(800, Math.ceil(remainingBudget / remainingCount) + 400));
+
+      const fetched = await this.fetchBytesWithTimeout(cand.url, attemptTimeout, signal);
+      if (fetched.ok && fetched.bytes) {
+        this.lockBaseUrl(cand.baseUrl);
+        const contentType = fetched.contentType || defaultContentType;
+        await this.putAssetWithLru(cand.url, fetched.bytes, contentType, cache);
+        return {
+          ok: true,
+          bytes: fetched.bytes,
+          contentType,
+          fromCache: false,
+          resolvedUrl: cand.url,
+        };
+      }
+      lastReason = fetched.reason ?? 'network';
+      if (lastReason === 'aborted') {
+        break;
+      }
+    }
 
     return {
-      ok: true,
-      bytes: fetched.bytes,
-      contentType,
+      ok: false,
+      bytes: null,
+      contentType: defaultContentType,
       fromCache: false,
+      reason: lastReason,
     };
   }
 

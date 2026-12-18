@@ -1,5 +1,10 @@
 import type { CatSkinConfig } from '../catSkins';
-import { getSharedFxAssetCache, normalizeActorId, type FxAssetCache } from './fxAssetCache';
+import {
+  FX_CATALOG_DEFAULT_TIMEOUT_MS,
+  getSharedFxAssetCache,
+  normalizeActorId,
+  type FxAssetCache,
+} from './fxAssetCache';
 import { tintWhiteBaseAtlas } from './fxAtlasPlayer';
 import type { FxDrawableImage, HandoverGagId } from './types';
 
@@ -1192,41 +1197,111 @@ export class HandoverComedyPlayer {
   /**
    * Loads all required transparent comedy sprites in parallel through v3 Cache Storage
    * (with real-time multiply tinting for non-hero white-base cats), then starts playback.
+   * Optional sprites never block main playback if slow or timed out.
    */
   public async start(opts: HandoverComedyStartOptions): Promise<boolean> {
     const seq = ++this.requestSeq;
     const plan = buildComedyGagAssetPlan(opts.gagId, opts.fromSkin.id, opts.toSkin.id);
-    const timeoutMs = opts.timeoutMs ?? 2500;
+    const timeoutMs = opts.timeoutMs ?? 8000;
 
     // Ensure catalog is loaded so all asset URLs receive ?v=<sha256_12>
     if (!this.cache.getCatalog()) {
-      await this.cache.loadCatalog(Math.min(timeoutMs, 1800));
+      await this.cache.loadCatalog(Math.min(timeoutMs, FX_CATALOG_DEFAULT_TIMEOUT_MS));
       if (seq !== this.requestSeq) return false;
     }
 
-    const entries: Array<[string, string, boolean]> = [
-      ...Object.entries(plan.requiredFiles).map(([k, f]): [string, string, boolean] => [k, f, true]),
-      ...Object.entries(plan.optionalFiles).map(([k, f]): [string, string, boolean] => [k, f, false]),
-    ];
+    const requiredEntries = Object.entries(plan.requiredFiles);
+    const optionalEntries = Object.entries(plan.optionalFiles);
 
-    const loadedList = await Promise.all(
-      entries.map(async ([key, file, required]) => {
+    const resolveSprite = (key: string, bmp: FxDrawableImage): FxDrawableImage => {
+      const isFromSprite =
+        key === 'loserFlying' ||
+        key === 'fromGlare' ||
+        key === 'shockLookup' ||
+        key === 'pancakeFlat';
+      const isToSprite =
+        key === 'winnerDustoff' ||
+        key === 'toGlare' ||
+        key === 'winnerKick' ||
+        key === 'dropPose';
+
+      if (isFromSprite && plan.fromNeedsTint) {
+        return tintWhiteBaseAtlas(bmp, opts.fromSkin, this.canvasFactory) ?? bmp;
+      }
+      if (isToSprite && plan.toNeedsTint) {
+        return tintWhiteBaseAtlas(bmp, opts.toSkin, this.canvasFactory) ?? bmp;
+      }
+      return bmp;
+    };
+
+    // Kick off optional sprites concurrently with a short grace timeout so they never block required playback
+    const optionalPromises = optionalEntries.map(([key, file]) =>
+      this.cache
+        .loadImageAsset(file, { timeoutMs: Math.min(timeoutMs, 2500) })
+        .then((res) => ({ key, file, res }))
+        .catch(() => ({
+          key,
+          file,
+          res: { ok: false, bitmap: null, fromCache: false, reason: 'network' as const },
+        })),
+    );
+
+    const requiredLoaded = await Promise.all(
+      requiredEntries.map(async ([key, file]) => {
         const res = await this.cache.loadImageAsset(file, { timeoutMs });
-        return { key, file, required, res };
+        return { key, file, res };
       }),
     );
 
     if (seq !== this.requestSeq) {
-      for (const item of loadedList) {
+      for (const item of requiredLoaded) {
         if (item.res.bitmap) closeOwnedDrawable(item.res.bitmap);
+      }
+      for (const p of optionalPromises) {
+        void p.then((item) => {
+          if (item.res.bitmap) closeOwnedDrawable(item.res.bitmap);
+        });
       }
       return false;
     }
 
-    const missingRequired = loadedList.some((item) => item.required && (!item.res.ok || !item.res.bitmap));
+    const missingRequired = requiredLoaded.some((item) => !item.res.ok || !item.res.bitmap);
     if (missingRequired) {
-      for (const item of loadedList) {
+      for (const item of requiredLoaded) {
         if (item.res.bitmap) closeOwnedDrawable(item.res.bitmap);
+      }
+      for (const p of optionalPromises) {
+        void p.then((item) => {
+          if (item.res.bitmap) closeOwnedDrawable(item.res.bitmap);
+        });
+      }
+      return false;
+    }
+
+    // Wait at most 180ms extra for already-in-flight optional sprites; if slower, start immediately and hot-fill later
+    const optionalSettled = await Promise.all(
+      optionalPromises.map((p) =>
+        Promise.race([
+          p.then((item) => ({ ready: true as const, item })),
+          new Promise<{ ready: false; promise: typeof p }>((resolve) =>
+            setTimeout(() => resolve({ ready: false, promise: p }), Math.min(180, timeoutMs)),
+          ),
+        ]),
+      ),
+    );
+
+    if (seq !== this.requestSeq) {
+      for (const item of requiredLoaded) {
+        if (item.res.bitmap) closeOwnedDrawable(item.res.bitmap);
+      }
+      for (const opt of optionalSettled) {
+        if (opt.ready) {
+          if (opt.item.res.bitmap) closeOwnedDrawable(opt.item.res.bitmap);
+        } else {
+          void opt.promise.then((item) => {
+            if (item.res.bitmap) closeOwnedDrawable(item.res.bitmap);
+          });
+        }
       }
       return false;
     }
@@ -1234,31 +1309,24 @@ export class HandoverComedyPlayer {
     const sprites: Record<string, FxDrawableImage | null> = {};
     const ownedBitmaps: FxDrawableImage[] = [];
 
-    for (const item of loadedList) {
-      const bmp = item.res.bitmap;
-      if (!bmp) {
-        sprites[item.key] = null;
-        continue;
-      }
+    for (const item of requiredLoaded) {
+      const bmp = item.res.bitmap!;
       ownedBitmaps.push(bmp);
+      sprites[item.key] = resolveSprite(item.key, bmp);
+    }
 
-      const isFromSprite =
-        item.key === 'loserFlying' ||
-        item.key === 'fromGlare' ||
-        item.key === 'shockLookup' ||
-        item.key === 'pancakeFlat';
-      const isToSprite =
-        item.key === 'winnerDustoff' ||
-        item.key === 'toGlare' ||
-        item.key === 'winnerKick' ||
-        item.key === 'dropPose';
-
-      if (isFromSprite && plan.fromNeedsTint) {
-        sprites[item.key] = tintWhiteBaseAtlas(bmp, opts.fromSkin, this.canvasFactory) ?? bmp;
-      } else if (isToSprite && plan.toNeedsTint) {
-        sprites[item.key] = tintWhiteBaseAtlas(bmp, opts.toSkin, this.canvasFactory) ?? bmp;
+    const lateOptionals: Array<Promise<{ key: string; file: string; res: { ok: boolean; bitmap: FxDrawableImage | null } }>> = [];
+    for (const opt of optionalSettled) {
+      if (opt.ready) {
+        const bmp = opt.item.res.bitmap;
+        if (bmp) {
+          ownedBitmaps.push(bmp);
+          sprites[opt.item.key] = resolveSprite(opt.item.key, bmp);
+        } else {
+          sprites[opt.item.key] = null;
+        }
       } else {
-        sprites[item.key] = bmp;
+        lateOptionals.push(opt.promise);
       }
     }
 
@@ -1266,7 +1334,7 @@ export class HandoverComedyPlayer {
     this.stopAllAudio();
 
     const now = this.nowImpl();
-    this.session = {
+    const activeSession: ActiveComedySession = {
       gagId: opts.gagId,
       fromSkin: opts.fromSkin,
       toSkin: opts.toSkin,
@@ -1281,6 +1349,21 @@ export class HandoverComedyPlayer {
       finished: false,
       onComplete: opts.onComplete,
     };
+    this.session = activeSession;
+
+    // Hot-fill any slow optional sprite if it arrives while this session is still playing; otherwise close cleanly
+    for (const p of lateOptionals) {
+      void p.then((item) => {
+        const bmp = item.res.bitmap;
+        if (!bmp) return;
+        if (seq !== this.requestSeq || this.session !== activeSession || activeSession.finished) {
+          closeOwnedDrawable(bmp);
+          return;
+        }
+        activeSession.ownedBitmaps.push(bmp);
+        activeSession.sprites[item.key] = resolveSprite(item.key, bmp);
+      });
+    }
 
     opts.onReady?.();
 
@@ -1298,7 +1381,7 @@ export class HandoverComedyPlayer {
     }
     void (async () => {
       try {
-        const res = await this.cache.loadAudio(sfxFile, { timeoutMs: 1200 });
+        const res = await this.cache.loadAudio(sfxFile, { timeoutMs: 4000 });
         if (!res.ok || !res.blobUrl || typeof Audio === 'undefined') return;
         const audio = new Audio(res.blobUrl);
         audio.volume = clamp01(volume);
