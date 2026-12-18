@@ -238,7 +238,7 @@ test('handoverComedyGags: 3 physics timelines, any-cat white-base tinting & play
   // 4) Pancake drop physics: growing shadow -> 90ms impact hitstop -> inchworm crawl out right
   const pWarn = comedyMod.samplePancakeDropState(0.5);
   assert.equal(pWarn.phase, 'shadow_warning');
-  assert.ok(pWarn.shadowRadiusX > 100 && pWarn.shockVisible);
+  assert.ok(pWarn.shadowRadiusX > 90 && pWarn.shockVisible);
   const pImpact = comedyMod.samplePancakeDropState(0.69);
   assert.equal(pImpact.phase, 'impact_hitstop');
   assert.equal(pImpact.isHitStop, true);

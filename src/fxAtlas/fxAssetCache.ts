@@ -305,6 +305,16 @@ export class FxAssetCache {
         return obj.sha256.trim();
       }
     }
+    if (
+      typeof obj.sfxFile === 'string' &&
+      typeof obj.sfxSha256 === 'string' &&
+      obj.sfxSha256.trim()
+    ) {
+      const rel = normalizeRelAssetPath(obj.sfxFile);
+      if (rel && (rel === target || target.endsWith(`/${rel}`))) {
+        return obj.sfxSha256.trim();
+      }
+    }
     for (const val of Object.values(obj)) {
       if (val && typeof val === 'object') {
         const res = this.findSha256InObject(val, target);

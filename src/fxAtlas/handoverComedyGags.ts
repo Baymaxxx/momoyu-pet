@@ -640,9 +640,9 @@ export function samplePancakeDropState(tSec: number): PancakeDropSampleState {
       isHitStop: false,
       shakeX: 0,
       shakeY: 0,
-      shadowRadiusX: 22 + p * 126,
-      shadowRadiusY: 6 + p * 22,
-      shadowAlpha: 0.1 + p * 0.44,
+      shadowRadiusX: 20 + p * 102,
+      shadowRadiusY: 5 + p * 10,
+      shadowAlpha: 0.08 + p * 0.28,
       shockVisible: true,
       shockX: 210 + Math.sin(t * 78) * trembleAmp,
       shockBottomY: COMEDY_GROUND_Y,
@@ -670,9 +670,9 @@ export function samplePancakeDropState(tSec: number): PancakeDropSampleState {
       isHitStop: true,
       shakeX: localT < 0.045 ? 9.5 : -8.5,
       shakeY: localT < 0.045 ? 7 : -5,
-      shadowRadiusX: 150,
-      shadowRadiusY: 28,
-      shadowAlpha: 0.48,
+      shadowRadiusX: 118,
+      shadowRadiusY: 14,
+      shadowAlpha: 0.32,
       shockVisible: false,
       shockX: 210,
       shockBottomY: COMEDY_GROUND_Y,
@@ -718,9 +718,9 @@ export function samplePancakeDropState(tSec: number): PancakeDropSampleState {
     isHitStop: false,
     shakeX: Math.sin(crawlT * 75) * settleShake,
     shakeY: Math.cos(crawlT * 62) * settleShake,
-    shadowRadiusX: 110,
-    shadowRadiusY: 18,
-    shadowAlpha: 0.18,
+    shadowRadiusX: 92,
+    shadowRadiusY: 11,
+    shadowAlpha: 0.14,
     shockVisible: false,
     shockX: 210,
     shockBottomY: COMEDY_GROUND_Y,
@@ -1521,18 +1521,18 @@ export class HandoverComedyPlayer {
       ctx.restore();
     }
 
-    // Speed lines when box is kicked
+    // Speed lines when box is kicked (stay cleanly between kick foot & box, never over cat face)
     if (st.speedLinesAlpha > 0.01) {
       ctx.save();
       ctx.globalAlpha = st.speedLinesAlpha * 0.85;
       ctx.strokeStyle = '#e46835';
       ctx.lineWidth = 3.2;
       ctx.lineCap = 'round';
-      for (let i = 0; i < 4; i++) {
-        const y = 188 + i * 28;
+      for (let i = 0; i < 3; i++) {
+        const y = 216 + i * 26;
         ctx.beginPath();
-        ctx.moveTo(st.boxX - 115 - i * 12, y);
-        ctx.lineTo(st.boxX - 58, y);
+        ctx.moveTo(st.boxX - 92 - i * 8, y);
+        ctx.lineTo(st.boxX - 54, y);
         ctx.stroke();
       }
       ctx.restore();
@@ -1574,15 +1574,20 @@ export class HandoverComedyPlayer {
     ctx.save();
     ctx.translate(st.shakeX, st.shakeY);
 
-    // Growing ominous elliptical shadow on ground
+    // Growing ominous elliptical shadow above keyboard top edge (never covers number row)
     if (st.shadowAlpha > 0.01 && st.shadowRadiusX > 1) {
       ctx.save();
       ctx.globalAlpha = st.shadowAlpha;
       ctx.fillStyle = '#27201b';
       ctx.beginPath();
-      ctx.ellipse(210, COMEDY_GROUND_Y - 4, st.shadowRadiusX, st.shadowRadiusY, 0, 0, Math.PI * 2);
+      ctx.ellipse(210, COMEDY_GROUND_Y - 12, st.shadowRadiusX, st.shadowRadiusY, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    }
+
+    // Impact starburst behind landing cat on 90ms hit-stop so landing cat's smug face stays 100% clear
+    if (st.isHitStop) {
+      drawComicStarburst(ctx, 210, COMEDY_GROUND_Y - 38, 62, 0.92);
     }
 
     // Shocked old cat looking up + sweat drops
@@ -1591,15 +1596,15 @@ export class HandoverComedyPlayer {
       drawSweatDrops(ctx, st.shockX, 206, t);
     }
 
-    // Flattened pancake cat squirming out from under new cat
+    // Flattened pancake cat squirming out from under new cat (384x384 already flat at bottom)
     if (st.pancakeVisible) {
       drawSpriteCenteredBottom(
         ctx,
         s.sprites.pancakeFlat,
         st.pancakeX,
         st.pancakeBottomY,
-        214,
-        118,
+        210,
+        210,
         {
           scaleX: st.pancakeScaleX,
           scaleY: st.pancakeScaleY,
@@ -1641,12 +1646,9 @@ export class HandoverComedyPlayer {
       );
     }
 
-    // Impact ring dust + heavy starburst on 90ms hit-stop
+    // Impact ring dust
     if (st.impactRingProgress > 0 && st.impactRingProgress < 1) {
-      drawImpactSmokeRing(ctx, 210, COMEDY_GROUND_Y, st.impactRingProgress);
-    }
-    if (st.isHitStop) {
-      drawComicStarburst(ctx, 210, COMEDY_GROUND_Y - 30, 74, 0.92);
+      drawImpactSmokeRing(ctx, 210, COMEDY_GROUND_Y - 4, st.impactRingProgress);
     }
 
     ctx.restore();
