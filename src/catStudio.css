@@ -307,7 +307,7 @@ body {
 /* Toast */
 .st-toast {
   position: absolute;
-  top: 62px;
+  bottom: 64px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 30;
@@ -578,6 +578,7 @@ body {
 
 /* Right Picker Column */
 .st-picker-col {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1167,20 +1168,18 @@ body {
 
 .st-photo-box {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 80px;
+  inset: 0;
   z-index: 16;
-  max-height: calc(100% - 86px);
+  max-height: 100%;
   overflow-y: auto;
   background: var(--st-card);
   border: 1.5px solid var(--st-border-strong);
   border-radius: 16px;
-  padding: 10px 11px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  box-shadow: 0 16px 34px rgba(39, 32, 27, 0.24);
+  gap: 10px;
+  box-shadow: 0 12px 28px rgba(39, 32, 27, 0.16);
 }
 
 .st-photo-box::-webkit-scrollbar {

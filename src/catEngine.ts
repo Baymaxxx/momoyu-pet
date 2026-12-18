@@ -2101,6 +2101,49 @@ export class KuroCatEngine {
     );
   }
 
+  public getKeyboardCanvasAnchor(): {
+    cx: number;
+    cy: number;
+    width: number;
+    height: number;
+    tiltRad: number;
+  } | null {
+    if (!this.canvas || this.canvas.width < 2 || this.canvas.height < 2) return null;
+    const cssW = this.canvas.clientWidth || this.canvas.width;
+    const cssH = this.canvas.clientHeight || this.canvas.height;
+    if (cssW < 2 || cssH < 2) return null;
+    const { offsetX, offsetY, uniformScale } = this.getViewportTransform();
+    const sx = cssW / this.canvas.width;
+    const sy = cssH / this.canvas.height;
+    return {
+      cx: (offsetX + this.kbCenterX * uniformScale) * sx,
+      cy: (offsetY + (this.kbCenterY + this.kbBounce * 1.1 + this.deskHopY) * uniformScale) * sy,
+      width: this.kbWidth * uniformScale * sx,
+      height: this.kbHeight * uniformScale * sy,
+      tiltRad: this.kbTiltRad,
+    };
+  }
+
+  public getHeadCrownCanvasAnchor(): { x: number; y: number; unitScale: number } | null {
+    if (!this.canvas || this.canvas.width < 2 || this.canvas.height < 2) return null;
+    const cssW = this.canvas.clientWidth || this.canvas.width;
+    const cssH = this.canvas.clientHeight || this.canvas.height;
+    if (cssW < 2 || cssH < 2) return null;
+    const { offsetX, offsetY, uniformScale } = this.getViewportTransform();
+    const sx = cssW / this.canvas.width;
+    const sy = cssH / this.canvas.height;
+    const breath = Math.sin(this.breathPhase) * (1 + this.sleepAmount * 0.65);
+    const headCenter = this.spinePoint(0.24, breath);
+    const crownRelY = this.spinePoint(0.11, breath).y - headCenter.y;
+    const wx = headCenter.x - crownRelY * Math.sin(this.headTilt);
+    const wy = headCenter.y + crownRelY * Math.cos(this.headTilt) - 6;
+    return {
+      x: (offsetX + wx * uniformScale) * sx,
+      y: (offsetY + wy * uniformScale) * sy,
+      unitScale: uniformScale * sx,
+    };
+  }
+
   public hitTestKeyAtClientPoint(clientX: number, clientY: number): KeySpec | null {
     if (
       !this.tailPickerActive &&
@@ -5162,13 +5205,13 @@ export class KuroCatEngine {
 
     if (repeat) {
       this.lastAnyKeyAt = now;
-      const held = this.heldKeys.get(vk);
+      const held = this.heldKeys?.get(vk);
       if (held) held.at = now;
-      if (this.hindPaw.heldVks.has(vk)) {
+      if (this.hindPaw?.heldVks?.has(vk)) {
         this.hindPaw.heldAt.set(vk, now);
       }
-      if (this.catTail.heldVks.has(vk)) {
-        this.catTailHeldAt.set(vk, now);
+      if (this.catTail?.heldVks?.has(vk)) {
+        this.catTailHeldAt?.set(vk, now);
       }
       return;
     }
@@ -5180,8 +5223,8 @@ export class KuroCatEngine {
     if (!synthetic && !this.privacyMode) {
       this.kbRgbRippleAt = now;
       this.kbRgbRippleX = rawKeyPtForFx.x;
-      const comboRes = this.comedyState.recordTypingCombo(now);
-      if (comboRes.emitStars) {
+      const comboRes = this.comedyState?.recordTypingCombo(now);
+      if (comboRes && comboRes.emitStars) {
         this.spawnComboStars(rawKeyPtForFx.x, rawKeyPtForFx.y, now, comboRes.starCount, comboRes.milestone);
       }
     }
@@ -5201,8 +5244,8 @@ export class KuroCatEngine {
       }
     }
 
-    const isSulkingNow = !this.isAnimeSprite2DBreed() && this.comedyState.isSulking();
-    const sloppy = isSulkingNow ? this.comedyState.computeSloppyKeyOutcome(vk, now) : null;
+    const isSulkingNow = !this.isAnimeSprite2DBreed() && Boolean(this.comedyState?.isSulking());
+    const sloppy = isSulkingNow && this.comedyState ? this.comedyState.computeSloppyKeyOutcome(vk, now) : null;
     const impulseScale =
       (synthetic ? 0.42 : 1.0) * this.getSmallStageAtten() * (sloppy ? sloppy.impulseScale : 1.0);
 
@@ -5486,19 +5529,19 @@ export class KuroCatEngine {
 
   public onKeyUp(vk: number): void {
     if (this.fishing2dHook) return;
-    this.dafeiyu.onKeyUp(vk);
-    this.animeChibi.onKeyUp(vk);
-    this.heldKeys.delete(vk);
-    if (this.hindPaw.heldVks.has(vk)) {
+    this.dafeiyu?.onKeyUp(vk);
+    this.animeChibi?.onKeyUp(vk);
+    this.heldKeys?.delete(vk);
+    if (this.hindPaw?.heldVks?.has(vk)) {
       this.hindPaw.heldVks.delete(vk);
       this.hindPaw.heldAt.delete(vk);
       if (this.hindPaw.heldVks.size === 0) {
         this.hindPaw.releaseAt = performance.now();
       }
     }
-    if (this.catTail.heldVks.has(vk)) {
+    if (this.catTail?.heldVks?.has(vk)) {
       this.catTail.heldVks.delete(vk);
-      this.catTailHeldAt.delete(vk);
+      this.catTailHeldAt?.delete(vk);
       if (this.catTail.heldVks.size === 0) {
         this.catTail.releaseAt = performance.now();
       }

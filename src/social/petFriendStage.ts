@@ -86,6 +86,7 @@ export interface FriendStageOptions {
   fxAssetCache?: FxAssetCache | null;
   getHostBreed?: () => string;
   getSkinByBreed?: (breedId: string) => import('../catSkins').CatSkinConfig | null;
+  getHostHeadCrownAnchor?: () => { x: number; y: number; unitScale?: number } | null;
   setHostOverride?: (active: boolean) => void;
 }
 
@@ -237,6 +238,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
         fxAssetCache: opts.fxAssetCache ?? null,
         getHostBreed: opts.getHostBreed,
         getSkinByBreed: opts.getSkinByBreed,
+        getHostHeadCrownAnchor: opts.getHostHeadCrownAnchor,
         setHostOverride: opts.setHostOverride,
         isMuted: opts.isMuted,
       })

@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>摸摸鱼 · 早安互动验收总控台</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23faf6ef'/><circle cx='16' cy='16' r='9' fill='%23e46835'/></svg>" />
   <style>
     :root {
       --bg: #f6f0e4;
@@ -275,7 +276,9 @@
       text-overflow: ellipsis;
     }
 
-    .sc-bubble.is-hidden { display: none; }
+    .sc-bubble.is-hidden,
+    .sc-bubble-act.is-hidden,
+    .hidden { display: none !important; }
 
     .sc-bubble-act {
       border: 1px solid var(--border-strong);

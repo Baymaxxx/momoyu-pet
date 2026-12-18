@@ -61,7 +61,36 @@
             </button>
           </div>
 
-          <!-- Inline Offline Cat Photo Studio Drawer (floating overlay; stageDeltaH = 0) -->
+          <!-- Inline Recipe Popover Drawer (Zero JSON/Base64 jargon!) -->
+          <div class="st-recipe-box hidden" id="st-recipe-box">
+            <div class="st-recipe-head">
+              <strong>分享或导入猫猫配方码</strong>
+              <button type="button" class="st-link" id="st-recipe-close">收起</button>
+            </div>
+            <div class="st-recipe-row">
+              <button type="button" class="st-mini-btn primary" id="st-recipe-copy">复制当前配方码</button>
+              <span class="st-recipe-tip">发给搭子就能领同款长相</span>
+            </div>
+            <form class="st-recipe-form" id="st-recipe-form">
+              <input id="st-recipe-input" type="text" placeholder="粘贴好友发来的 MOMOYU-CAT-... 配方码" />
+              <button type="submit" class="st-mini-btn">套用</button>
+            </form>
+          </div>
+        </aside>
+
+        <!-- Right 58%: 5-Category Tactile Picker (No Slider Hell) -->
+        <section class="st-picker-col">
+          <div class="st-tabs" id="st-tabs" aria-label="捏脸分区">
+            <button type="button" class="st-tab active" data-part="coat" aria-pressed="true">花色毛纹</button>
+            <button type="button" class="st-tab" data-part="contour" aria-pressed="false">脸型耳朵</button>
+            <button type="button" class="st-tab" data-part="eyes" aria-pressed="false">异瞳眼神</button>
+            <button type="button" class="st-tab" data-part="face" aria-pressed="false">嘴眉表情</button>
+            <button type="button" class="st-tab" data-part="wear" aria-pressed="false">穿戴配饰</button>
+          </div>
+
+          <div class="st-picker-body" id="st-picker-body"></div>
+
+          <!-- Offline Cat Photo Studio Overlay over right picker column (keeps left live cat 100% visible, stageDeltaH = 0) -->
           <div class="st-photo-box hidden" id="st-photo-box" aria-label="真猫照相馆">
             <div class="st-photo-head">
               <div class="st-photo-head-title">
@@ -102,7 +131,7 @@
                     </button>
                   </div>
                   <div class="st-photo-swatches" id="st-photo-swatches"></div>
-                  <p class="st-photo-note" id="st-photo-note">已按主子毛色微调，可在右侧继续精修</p>
+                  <p class="st-photo-note" id="st-photo-note">已按主子毛色微调，可在左侧实时看活猫效果</p>
                   <button type="button" class="st-link st-photo-reupload" id="st-photo-reupload">换一张照片</button>
                 </div>
               </div>
@@ -142,35 +171,6 @@
               <button type="button" class="st-mini-btn primary" id="st-photo-apply-desktop">让主子上桌打字</button>
             </div>
           </div>
-
-          <!-- Inline Recipe Popover Drawer (Zero JSON/Base64 jargon!) -->
-          <div class="st-recipe-box hidden" id="st-recipe-box">
-            <div class="st-recipe-head">
-              <strong>分享或导入猫猫配方码</strong>
-              <button type="button" class="st-link" id="st-recipe-close">收起</button>
-            </div>
-            <div class="st-recipe-row">
-              <button type="button" class="st-mini-btn primary" id="st-recipe-copy">复制当前配方码</button>
-              <span class="st-recipe-tip">发给搭子就能领同款长相</span>
-            </div>
-            <form class="st-recipe-form" id="st-recipe-form">
-              <input id="st-recipe-input" type="text" placeholder="粘贴好友发来的 MOMOYU-CAT-... 配方码" />
-              <button type="submit" class="st-mini-btn">套用</button>
-            </form>
-          </div>
-        </aside>
-
-        <!-- Right 58%: 5-Category Tactile Picker (No Slider Hell) -->
-        <section class="st-picker-col">
-          <div class="st-tabs" id="st-tabs" aria-label="捏脸分区">
-            <button type="button" class="st-tab active" data-part="coat" aria-pressed="true">花色毛纹</button>
-            <button type="button" class="st-tab" data-part="contour" aria-pressed="false">脸型耳朵</button>
-            <button type="button" class="st-tab" data-part="eyes" aria-pressed="false">异瞳眼神</button>
-            <button type="button" class="st-tab" data-part="face" aria-pressed="false">嘴眉表情</button>
-            <button type="button" class="st-tab" data-part="wear" aria-pressed="false">穿戴配饰</button>
-          </div>
-
-          <div class="st-picker-body" id="st-picker-body"></div>
         </section>
       </div>
 

@@ -64,6 +64,7 @@ export interface GuestCatCallbacks {
   fxAssetCache?: FxAssetCache | null;
   getHostBreed?: () => string;
   getSkinByBreed?: (breedId: string) => CatSkinConfig | null;
+  getHostHeadCrownAnchor?: () => { x: number; y: number; unitScale?: number } | null;
   setHostOverride?: (active: boolean) => void;
   isMuted?: () => boolean;
 }
@@ -405,13 +406,24 @@ export function computeCatStackPose(params: {
   now: number;
   bounceElapsedMs?: number;
   wobbleElapsedMs?: number;
+  hostCrown?: { x: number; y: number } | null;
 }): CatStackPoseMetrics {
-  const { w, h, scale, elapsedMs, durationMs, now } = params;
+  const { w, h, scale, elapsedMs, durationMs, now, hostCrown } = params;
   const effScale = Math.max(0.42, Math.min(0.96, scale * 0.78));
   const earHeadroom = 42 * effScale;
   const minCenterY = Math.min(h * 0.46, earHeadroom + 24);
-  const restX = w * 0.5;
-  const restY = Math.max(minCenterY, Math.min(h * 0.36, h * 0.27));
+  const hasAnchor =
+    Boolean(hostCrown) &&
+    Number.isFinite(hostCrown?.x) &&
+    Number.isFinite(hostCrown?.y) &&
+    (hostCrown?.x ?? 0) > 8 &&
+    (hostCrown?.y ?? 0) > 8;
+  const restX = hasAnchor
+    ? Math.max(46 * effScale, Math.min(w - 46 * effScale, hostCrown!.x))
+    : w * 0.5;
+  const restY = hasAnchor
+    ? Math.max(minCenterY, Math.min(h * 0.56, hostCrown!.y - 36 * effScale))
+    : Math.max(minCenterY, Math.min(h * 0.36, h * 0.27));
 
   const jumpInMs = Math.min(980, Math.max(360, durationMs * 0.2));
   const jumpOutMs = Math.min(820, Math.max(320, durationMs * 0.16));
@@ -962,6 +974,10 @@ export class GuestCatStage {
     this.queue = [];
     this.particles = [];
     this.stopLoop();
+    const ctx = this.canvas.getContext('2d');
+    if (ctx && this.canvas.width > 0 && this.canvas.height > 0) {
+      ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    }
     this.canvas.classList.add('hidden');
   }
 
@@ -1266,6 +1282,7 @@ export class GuestCatStage {
       const elapsedMs = Math.max(0, now - v.startAt);
       const bounceElapsed = v.stackBounceAt > 0 ? now - v.stackBounceAt : undefined;
       const wobbleElapsed = v.slipWobbleAt > 0 ? now - v.slipWobbleAt : undefined;
+      const hostCrown = this.callbacks.getHostHeadCrownAnchor?.() ?? null;
       const pose = computeCatStackPose({
         w,
         h,
@@ -1275,6 +1292,7 @@ export class GuestCatStage {
         now,
         bounceElapsedMs: bounceElapsed,
         wobbleElapsedMs: wobbleElapsed,
+        hostCrown,
       });
 
       gx = pose.gx;
@@ -1303,12 +1321,18 @@ export class GuestCatStage {
             life: 980,
           });
         }
+        const textRightX = gx + 70 * pose.effScale;
+        const textX =
+          textRightX <= w - 48
+            ? textRightX
+            : Math.max(48, gx - 70 * pose.effScale);
+        const textY = Math.max(pose.badgeY + 26, gy - 12 * pose.effScale);
         this.spawnParticle({
           kind: 'text',
-          x: Math.min(w - 64, Math.max(64, gx)),
-          y: Math.max(20, pose.topMostY - 6),
-          vx: 0,
-          vy: -14,
+          x: textX,
+          y: textY,
+          vx: textRightX <= w - 48 ? 6 : -6,
+          vy: -12,
           size: 11,
           rot: 0,
           color: '#e46835',

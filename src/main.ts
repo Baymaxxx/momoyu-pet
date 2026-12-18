@@ -2185,7 +2185,13 @@ function attachEngine2DAfterRender(target: KuroCatEngine): void {
             const sy = canvas.height / cssH;
             ctx.save();
             ctx.setTransform(sx, 0, 0, sy, 0, 0);
-            musicStageEngine.drawOverlay(ctx, cssW, cssH, performance.now() / 1000);
+            musicStageEngine.drawOverlay(
+              ctx,
+              cssW,
+              cssH,
+              performance.now() / 1000,
+              target.getKeyboardCanvasAnchor(),
+            );
             ctx.restore();
           }
         }
@@ -6238,6 +6244,7 @@ async function bootstrap(): Promise<void> {
         isMuted: () => settings.soundMuted === true,
         getAccessoryPresence: getCurrentAccessoryPresence,
         onStickerOverlayLayoutChange: () => onDesktopTopOverlayChange(),
+        getHostHeadCrownAnchor: () => engine?.getHeadCrownCanvasAnchor() ?? null,
         onTryEquipPartnerGift: (gift) => handleTryEquipPartnerGift(gift),
         onCaptureDualPolaroid: (snapshot) => {
           void captureDualCatPolaroidFromHost(snapshot);
@@ -7677,6 +7684,7 @@ async function bootstrap(): Promise<void> {
     fxAssetCache: fxAtlasCache,
     getHostBreed: () => appliedCatId || settings.catBreed || 'black',
     getSkinByBreed: (breedId: string) => catList.find((c) => c.id.toLowerCase() === breedId.toLowerCase()) ?? null,
+    getHostHeadCrownAnchor: () => (!active3d ? engine?.getHeadCrownCanvasAnchor() ?? null : null),
     setHostOverride: (active: boolean) => {
       engine?.setFxAtlasHostOverrideActive(active);
     },

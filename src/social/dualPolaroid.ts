@@ -196,30 +196,48 @@ function wrapTextLines(
   text: string,
   maxWidth: number,
   maxLines: number,
-): string[] {
+): { lines: string[]; truncated: boolean } {
   const chars = Array.from(text.trim());
   const lines: string[] = [];
   let current = '';
+  let truncated = false;
   for (let i = 0; i < chars.length; i += 1) {
     const ch = chars[i];
     const next = current + ch;
     const width = typeof ctx.measureText === 'function' ? ctx.measureText(next).width : next.length * 24;
     if (width > maxWidth && current) {
+      if (lines.length + 1 >= maxLines) {
+        truncated = true;
+        break;
+      }
       lines.push(current);
       current = ch;
-      if (lines.length >= maxLines - 1) break;
     } else {
       current = next;
     }
   }
-  if (current) lines.push(current);
-  const sliced = lines.slice(0, maxLines);
-  const consumed = sliced.join('').length;
-  if (consumed < chars.length && sliced.length > 0) {
-    const lastIdx = sliced.length - 1;
-    sliced[lastIdx] = `${sliced[lastIdx].slice(0, Math.max(1, sliced[lastIdx].length - 1))}…`;
+  if (current && lines.length < maxLines) {
+    lines.push(current);
   }
-  return sliced;
+  if (truncated && lines.length > 0) {
+    const lastIdx = lines.length - 1;
+    const endsWithQuote = text.trim().slice(-1) === '」';
+    const suffix = endsWithQuote ? '…」' : '…';
+    let trimmed = lines[lastIdx];
+    while (trimmed.length > 1) {
+      const candidate = trimmed + suffix;
+      const w = typeof ctx.measureText === 'function' ? ctx.measureText(candidate).width : candidate.length * 24;
+      if (w <= maxWidth) {
+        lines[lastIdx] = candidate;
+        break;
+      }
+      trimmed = trimmed.slice(0, -1);
+    }
+    if (lines[lastIdx].indexOf('…') < 0) {
+      lines[lastIdx] = `${trimmed.slice(0, Math.max(1, trimmed.length - suffix.length))}${suffix}`;
+    }
+  }
+  return { lines, truncated };
 }
 
 function drawWashiTape(
@@ -770,18 +788,27 @@ export async function renderDualCatPolaroidCanvas(
   const moodTag = (options.moodLabel || (pose === 'cat_stack' ? '双猫叠叠乐陪敲中' : '安静陪敲键盘')).trim();
   const defaultQuote =
     pose === 'cat_stack'
-      ? `和「${guestName}」叠在电脑桌角一起敲键盘，${moodTag}，今天也要准点下班呀！`
-      : `和「${guestName}」并肩在桌角同频打字，${moodTag}，有搭子陪着干活真治愈。`;
+      ? `和「${guestName}」叠在桌角一起敲键盘，${moodTag}，今天也要准点下班！`
+      : `和「${guestName}」并肩在桌角同频打字，${moodTag}，有搭子干活真治愈！`;
   const quoteText = `「${(options.quote || defaultQuote).trim()}」`;
 
-  ctx.font = '800 25px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  const quoteLines = wrapTextLines(ctx, quoteText, qBox.w - 64, 2);
-  const lineH = 40;
-  const firstY = qBox.y + (qBox.h - quoteLines.length * lineH) * 0.5 + 29;
+  const quoteMaxW = qBox.w - 60;
+  let chosenFontSize = 23;
+  let wrapped = { lines: [] as string[], truncated: false };
+  const fontCandidates = [23, 21, 19];
+  for (let f = 0; f < fontCandidates.length; f += 1) {
+    chosenFontSize = fontCandidates[f];
+    ctx.font = `800 ${chosenFontSize}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
+    wrapped = wrapTextLines(ctx, quoteText, quoteMaxW, 2);
+    if (!wrapped.truncated) break;
+  }
+  const quoteLines = wrapped.lines;
+  const lineH = chosenFontSize >= 23 ? 38 : chosenFontSize >= 21 ? 35 : 32;
+  const firstY = qBox.y + (qBox.h - quoteLines.length * lineH) * 0.5 + chosenFontSize + 4;
   ctx.fillStyle = ink;
   ctx.textAlign = 'left';
   for (let i = 0; i < quoteLines.length; i += 1) {
-    ctx.fillText(quoteLines[i], qBox.x + 32, firstY + i * lineH, qBox.w - 64);
+    ctx.fillText(quoteLines[i], qBox.x + 30, firstY + i * lineH, quoteMaxW);
   }
 
   // 7. 底部分割虚线 + 邮戳 + 真二维码

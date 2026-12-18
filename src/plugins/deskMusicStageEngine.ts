@@ -44,6 +44,14 @@ export interface MusicStageEngineOptions {
   audioContextFactory?: () => AudioContext | null;
 }
 
+export interface MusicStageKeyboardAnchor {
+  cx: number;
+  cy: number;
+  width: number;
+  height: number;
+  tiltRad: number;
+}
+
 interface FloatingNoteParticle {
   x: number;
   y: number;
@@ -853,6 +861,7 @@ export class DeskMusicStageEngine {
     w: number,
     h: number,
     nowSec: number,
+    anchor?: MusicStageKeyboardAnchor | null,
   ): void {
     if (!this.state.active || w <= 0 || h <= 0) return;
 
@@ -891,9 +900,9 @@ export class DeskMusicStageEngine {
     }
 
     if (this.state.mode === 'piano') {
-      this.drawPianoStage(ctx, w, h, nowSec);
+      this.drawPianoStage(ctx, w, h, nowSec, anchor);
     } else {
-      this.drawDjStage(ctx, w, h, nowSec, dt);
+      this.drawDjStage(ctx, w, h, nowSec, dt, anchor);
     }
 
     this.drawFloatingParticles(ctx, w, h);
@@ -904,15 +913,23 @@ export class DeskMusicStageEngine {
     w: number,
     h: number,
     _nowSec: number,
+    anchor?: MusicStageKeyboardAnchor | null,
   ): void {
-    const kbW = Math.min(w * 0.72, 308);
-    const kbH = Math.min(h * 0.165, 72);
-    const cx = w * 0.51;
-    const cy = h * 0.805;
+    const validAnchor =
+      anchor &&
+      Number.isFinite(anchor.cx) &&
+      Number.isFinite(anchor.cy) &&
+      anchor.width > 40 &&
+      anchor.height > 20;
+    const kbW = validAnchor ? anchor.width * 1.11 : Math.min(w * 0.72, 308);
+    const kbH = validAnchor ? Math.max(anchor.height * 1.16, 62) : Math.min(h * 0.165, 72);
+    const cx = validAnchor ? anchor.cx : w * 0.51;
+    const cy = validAnchor ? anchor.cy + 1 : h * 0.805;
+    const tiltRad = validAnchor ? anchor.tiltRad : (2.4 * Math.PI) / 180;
 
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate((2.4 * Math.PI) / 180);
+    ctx.rotate(tiltRad);
 
     // Warm walnut piano frame + subtle ambient shadow
     ctx.save();
@@ -1025,6 +1042,7 @@ export class DeskMusicStageEngine {
     h: number,
     nowSec: number,
     dt: number,
+    anchor?: MusicStageKeyboardAnchor | null,
   ): void {
     const style = DJ_STYLES[this.state.djBeatStyle] || DJ_STYLES.cyber;
     const baseSpeed = 1.15;
@@ -1040,14 +1058,21 @@ export class DeskMusicStageEngine {
       this.eqPeaks[i] = Math.max(this.eqBars[i], this.eqPeaks[i] - dt * 0.75);
     }
 
-    const deckW = Math.min(w * 0.76, 326);
-    const deckH = Math.min(h * 0.19, 84);
-    const cx = w * 0.51;
-    const cy = h * 0.805;
+    const validAnchor =
+      anchor &&
+      Number.isFinite(anchor.cx) &&
+      Number.isFinite(anchor.cy) &&
+      anchor.width > 40 &&
+      anchor.height > 20;
+    const deckW = validAnchor ? anchor.width * 1.15 : Math.min(w * 0.76, 326);
+    const deckH = validAnchor ? Math.max(anchor.height * 1.24, 76) : Math.min(h * 0.19, 84);
+    const cx = validAnchor ? anchor.cx : w * 0.51;
+    const cy = validAnchor ? anchor.cy + 1 : h * 0.805;
+    const tiltRad = validAnchor ? anchor.tiltRad : (2.2 * Math.PI) / 180;
 
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate((2.2 * Math.PI) / 180);
+    ctx.rotate(tiltRad);
 
     // Console glow aura
     ctx.save();

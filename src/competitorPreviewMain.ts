@@ -14,7 +14,10 @@ import type {
   PianoSongId,
 } from './plugins/deskMusicStageBridge';
 import type { KeyboardRgbMode } from './deskPrefs';
-import type { HolidayHeadwearId } from './holidayHeadwear2d';
+import {
+  HOLIDAY_HEADWEAR_CATALOG,
+  type HolidayHeadwearId,
+} from './holidayHeadwear2d';
 import { GuestCatStage } from './social/guestCatStage';
 import {
   drawBlindBoxVisitor,
@@ -145,6 +148,7 @@ function bootShowcase(): void {
     getHostBreed: () => currentCatId,
     getSkinByBreed: (id) =>
       DEFAULT_BUILTIN_CATS.find((c) => c.id.toLowerCase() === id.toLowerCase()) || null,
+    getHostHeadCrownAnchor: () => engine.getHeadCrownCanvasAnchor(),
     onHostReaction: (reaction) => {
       if (reaction === 'happy') engine.triggerHappyDemo(2200);
       else if (reaction === 'curious') engine.triggerCuriousDemo(2200);
@@ -234,7 +238,13 @@ function bootShowcase(): void {
         const sy = petCanvas.height / cssH;
         ctx.save();
         ctx.setTransform(sx, 0, 0, sy, 0, 0);
-        musicEngine.drawOverlay(ctx, cssW, cssH, performance.now() / 1000);
+        musicEngine.drawOverlay(
+          ctx,
+          cssW,
+          cssH,
+          performance.now() / 1000,
+          engine.getKeyboardCanvasAnchor(),
+        );
         ctx.restore();
       }
     }
@@ -1076,7 +1086,8 @@ function bootShowcase(): void {
       holidayId = name.slice(8) as HolidayHeadwearId;
       engine.setHolidayHeadwearEnabled(true);
       engine.setHolidayHeadwearOverride(holidayId);
-      setStatus(`节假日限定头饰 · ${holidayId}`);
+      const holidayMeta = HOLIDAY_HEADWEAR_CATALOG.find((h) => h.id === holidayId);
+      setStatus(`节假日限定头饰 · ${holidayMeta ? holidayMeta.name : '限定头饰'}`);
     } else if (name === 'peek-left' || name === 'peek-right') {
       setTab('desk');
       setPeek(name === 'peek-left' ? 'left' : 'right');
