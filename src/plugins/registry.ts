@@ -21,6 +21,7 @@ const BUILTIN_LAZY_LOADERS: Record<string, () => Promise<{ default: MomoyuPlugin
   'focus-timer': () => import('./focusTimerPlugin'),
   'cat-image-studio': () => import('./catImageStudioPlugin'),
   'paper-pdf-workshop': () => import('./paperPdfWorkshopPlugin'),
+  'desk-music-stage': () => import('./deskMusicStagePlugin'),
 };
 
 export const BUILTIN_TOOLBOX_CATALOG: ToolboxPluginMeta[] = [
@@ -130,6 +131,17 @@ export const BUILTIN_TOOLBOX_CATALOG: ToolboxPluginMeta[] = [
     subtitle: '25 分钟戴耳机陪敲专注 + 45 分钟久坐喝水轻提醒与今日饮水计杯',
     badge: '轻工具',
     iconKey: 'timer',
+    delivery: 'builtin-lazy',
+    sizeHint: '随取随用 · 极轻道具',
+    hasBuiltinChunk: true,
+  },
+  {
+    id: 'desk-music-stage',
+    version: '1.0.0',
+    name: '摸鱼演奏台',
+    subtitle: '古典钢琴厅敲键盘顺滑接音，一键切换霓虹打碟台跟着节拍摇摆',
+    badge: '新玩法',
+    iconKey: 'music-stage',
     delivery: 'builtin-lazy',
     sizeHint: '随取随用 · 极轻道具',
     hasBuiltinChunk: true,

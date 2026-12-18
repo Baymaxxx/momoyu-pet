@@ -64,13 +64,15 @@ export const TOOLBOX_SHORT_SUBTITLES: Readonly<Record<string, string>> = {
   'focus-timer': '25分钟专注陪敲与45分钟喝水提醒',
   'desk-weather': '实时温度、带伞与穿搭轻提醒',
   'desk-calendar': '节假日倒数、月历与桌面小记',
+  'desk-music-stage': '敲键弹钢琴名曲，一键切霓虹打碟',
 };
 
-/** Spec 1.3: Subtle badges restricted to at most 3 featured tools to prevent visual noise. */
+/** Spec 1.3: Subtle badges restricted to at most 4 featured tools to prevent visual noise. */
 export const TOOLBOX_FOCUS_BADGES: Readonly<Record<string, string>> = {
   'travel-frog': '人气',
   'workday-money-drawer': '新上架',
   'cat-image-studio': '离线',
+  'desk-music-stage': '新玩法',
 };
 
 export function getToolboxShortSubtitle(item: Pick<ToolboxPluginMeta, 'id' | 'subtitle'>): string {

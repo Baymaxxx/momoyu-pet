@@ -25,7 +25,7 @@ async function loadTsModule(relPath) {
       {
         name: 'stub-tauri-and-plugins',
         setup(build) {
-          build.onResolve({ filter: /^@tauri-apps\/api\/|^\.\/(workdayMoneyDrawerPlugin|roomLayoutSimPlugin|catHabitRpgPlugin|warmReceiptMakerPlugin|warmCardStudioPlugin|travelFrogPlugin|lunchWheelPlugin|focusTimerPlugin|catImageStudioPlugin|paperPdfWorkshopPlugin)$/ }, (args) => ({
+          build.onResolve({ filter: /^@tauri-apps\/api\/|^\.\/(workdayMoneyDrawerPlugin|roomLayoutSimPlugin|catHabitRpgPlugin|warmReceiptMakerPlugin|warmCardStudioPlugin|travelFrogPlugin|lunchWheelPlugin|focusTimerPlugin|catImageStudioPlugin|paperPdfWorkshopPlugin|deskMusicStagePlugin)$/ }, (args) => ({
             path: args.path,
             namespace: 'stub',
           }));
