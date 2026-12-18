@@ -409,6 +409,87 @@ test('Social 15 kinds: coffee/fireworks/pomodoro incoming preserved, counter_sla
   assert.ok(companionSrc.includes('data-fx-style'), 'companion settings must bind data-fx-style buttons');
 });
 
+test('Full 24-pack catalog selector coverage (including 4 new Tier 2 heavyweights)', async () => {
+  const cacheMod = await loadTsModule('src/fxAtlas/fxAssetCache.ts');
+  const fullCatalog = {
+    schemaVersion: 1,
+    packs: [
+      makePack({ packId: 'visit-slap-black', category: 'visit', style: 'flat', actors: ['black'] }),
+      makePack({ packId: 'visit-slap-ragdoll', category: 'visit', style: 'flat', actors: ['ragdoll'] }),
+      makePack({ packId: 'visit-slap-calico', category: 'visit', style: 'flat', actors: ['calico'] }),
+      makePack({ packId: 'visit-slap-white-base', category: 'visit', style: 'universal', actors: ['white-base'] }),
+      makePack({ packId: 'visit-mischief-black', category: 'visit', style: 'flat', actors: ['black'], zLayer: 'behind-kb' }),
+      makePack({ packId: 'visit-mischief-ragdoll', category: 'visit', style: 'flat', actors: ['ragdoll'], zLayer: 'behind-kb' }),
+      makePack({ packId: 'visit-mischief-calico', category: 'visit', style: 'flat', actors: ['calico'], zLayer: 'behind-kb' }),
+      makePack({ packId: 'visit-mischief-white-base', category: 'visit', style: 'universal', actors: ['white-base'], zLayer: 'behind-kb' }),
+      makePack({ packId: 'visit-offer-black', category: 'visit', style: 'flat', actors: ['black'] }),
+      makePack({ packId: 'visit-offer-ragdoll', category: 'visit', style: 'flat', actors: ['ragdoll'] }),
+      makePack({ packId: 'visit-offer-calico', category: 'visit', style: 'flat', actors: ['calico'] }),
+      makePack({ packId: 'visit-peek-black', category: 'visit', style: 'flat', actors: ['black'], zLayer: 'behind-kb' }),
+      makePack({ packId: 'visit-peek-ragdoll', category: 'visit', style: 'flat', actors: ['ragdoll'], zLayer: 'behind-kb' }),
+      makePack({ packId: 'visit-peek-calico', category: 'visit', style: 'flat', actors: ['calico'], zLayer: 'behind-kb' }),
+      makePack({ packId: 'fx-prop-iced-coffee', category: 'prop', style: 'universal', actors: ['universal'] }),
+      makePack({ packId: 'fx-prop-fireworks', category: 'prop', style: 'universal', actors: ['universal'] }),
+      makePack({ packId: 'fx-prop-pomodoro', category: 'prop', style: 'universal', actors: ['universal'] }),
+      makePack({ packId: 'fx-prop-impact-pow', category: 'prop', style: 'universal', actors: ['universal'] }),
+      makePack({ packId: 'handover-flat-black-calico', category: 'handover', style: 'flat', actors: ['black', 'calico'], zLayer: 'behind-kb' }),
+      makePack({ packId: 'handover-flat-ragdoll-black', category: 'handover', style: 'flat', actors: ['ragdoll', 'black'], zLayer: 'behind-kb' }),
+      makePack({ packId: 'handover-felt-duel', category: 'handover', style: 'felt', actors: ['black', 'calico'], zLayer: 'behind-kb' }),
+      makePack({ packId: 'visit-flat-coffee-slap', category: 'visit', style: 'flat', actors: ['black', 'calico'] }),
+      makePack({ packId: 'visit-felt-coffee-slap', category: 'visit', style: 'felt', actors: ['black', 'calico'] }),
+      makePack({ packId: 'visit-felt-fireworks', category: 'visit', style: 'felt', actors: ['black', 'calico'], zLayer: 'behind-kb' }),
+    ],
+  };
+
+  assert.equal(fullCatalog.packs.length, 24);
+  const hit = new Set();
+
+  // Handover 3 Tier-2 packs
+  const h1 = cacheMod.selectHandoverPack(fullCatalog, 'black', 'calico', 'flat');
+  const h2 = cacheMod.selectHandoverPack(fullCatalog, 'ragdoll', 'black', 'flat');
+  const h3 = cacheMod.selectHandoverPack(fullCatalog, 'black', 'calico', 'felt');
+  assert.equal(h1?.packId, 'handover-flat-black-calico');
+  assert.equal(h2?.packId, 'handover-flat-ragdoll-black');
+  assert.equal(h3?.packId, 'handover-felt-duel');
+  [h1, h2, h3].forEach((p) => hit.add(p.packId));
+
+  // Visit Tier-2 heavyweights (flat coffee slap, felt coffee slap, felt fireworks)
+  const vFlatCoffee = cacheMod.selectVisitPack(fullCatalog, 'coffee', 'calico', 'flat');
+  const vFeltCoffee = cacheMod.selectVisitPack(fullCatalog, 'coffee', 'calico', 'felt');
+  const vFeltFw = cacheMod.selectVisitPack(fullCatalog, 'fireworks', 'calico', 'felt');
+  assert.equal(vFlatCoffee?.packId, 'visit-flat-coffee-slap');
+  assert.equal(vFeltCoffee?.packId, 'visit-felt-coffee-slap');
+  assert.equal(vFeltFw?.packId, 'visit-felt-fireworks');
+  [vFlatCoffee, vFeltCoffee, vFeltFw].forEach((p) => hit.add(p.packId));
+
+  // Tier-1 single-cat visits + Tier-2 white-base fallbacks
+  for (const actor of ['black', 'ragdoll', 'calico', 'orange-tabby']) {
+    const slap = cacheMod.selectVisitPack(fullCatalog, 'counter_slap', actor, 'flat');
+    const mischief = cacheMod.selectVisitPack(fullCatalog, 'mischief', actor, 'flat');
+    assert.ok(slap);
+    assert.ok(mischief);
+    hit.add(slap.packId);
+    hit.add(mischief.packId);
+  }
+  for (const actor of ['black', 'ragdoll', 'calico']) {
+    const offer = cacheMod.selectVisitPack(fullCatalog, 'offer', actor, 'flat');
+    const peek = cacheMod.selectVisitPack(fullCatalog, 'peek', actor, 'flat');
+    assert.ok(offer);
+    assert.ok(peek);
+    hit.add(offer.packId);
+    hit.add(peek.packId);
+  }
+
+  // 4 universal prop overlays
+  for (const prop of ['iced-coffee', 'fireworks', 'pomodoro', 'impact-pow']) {
+    const p = cacheMod.selectPropPack(fullCatalog, prop);
+    assert.ok(p);
+    hit.add(p.packId);
+  }
+
+  assert.equal(hit.size, 24, `All 24 packs must be reachable, got ${hit.size}`);
+});
+
 test('Repo guardrail: 0 lines diff on src-tauri/, package.json, package-lock.json against origin/main', () => {
   const diffOut = execFileSync(
     'git',

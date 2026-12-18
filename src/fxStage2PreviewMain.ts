@@ -337,6 +337,16 @@ async function bootstrapStage2Preview(): Promise<void> {
   // Deterministic QA hook for Tabbit CLI verification
   (window as unknown as Record<string, unknown>).__momoyuFxStage2Preview = {
     getCatalog: () => fxCache.getCatalog(),
+    setPair: (fromId: string, toId: string) => {
+      fromCatId = fromId;
+      toCatId = toId;
+      applyStandingCat(fromCatId);
+      statusBadge.textContent = `${getCat(fromCatId).label}在岗 · 待命`;
+      syncUi();
+    },
+    setGuestBreed: (breed: string) => {
+      guestBreedSel.value = breed;
+    },
     setStyle: (s: FxStylePref) => {
       currentStyle = setFxStylePreference(s);
       syncUi();
