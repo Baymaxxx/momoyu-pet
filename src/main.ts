@@ -39,6 +39,11 @@ import { countInput, reportHealthyBundle, startHeartbeat, watchErrors } from './
 watchErrors('main');
 import { confirmHotUpdateHealthy } from './hotUpdateClient';
 import {
+  initRolloutEngine,
+  isFeatureRolledOut,
+  subscribeRollout,
+} from './rollout';
+import {
   MAC_PERM_RESCUE_DELAY_MS,
   MacPermissionGuideState,
   executeMacPermissionReset,
@@ -50,10 +55,6 @@ import {
   PLUGIN_PENDING_OPEN_KEY,
   type DesktopPresenceController,
 } from './plugins/desktopPresenceBridge';
-import {
-  initDesktopDropzoneAndGiftHost,
-  type DesktopDropzoneGiftController,
-} from './plugins/dropzoneHost';
 import {
   loadSoloRewards,
   recordDailyPetGiftInState,
@@ -197,6 +198,10 @@ import {
   subscribeDeskPrefs,
   type MomoyuDeskPrefs,
 } from './deskPrefs';
+import {
+  initDesktopDropzoneAndGiftHost,
+  type DesktopDropzoneGiftController,
+} from './plugins/dropzoneHost';
 import { readHolidayOverrideFromSearch } from './holidayHeadwear2d';
 import {
   createHydrateReminderController,
@@ -411,11 +416,11 @@ let pointerPressedOnPet = false;
 let petDragActiveFlag = false;
 
 function isMusicStageActive(): boolean {
-  return Boolean(musicStageState.active && musicStageEngine);
+  return Boolean(isFeatureRolledOut('music_stage') && musicStageState.active && musicStageEngine);
 }
 
 function isMusicStageDjActive(): boolean {
-  return Boolean(musicStageState.active && musicStageState.mode === 'dj');
+  return Boolean(isFeatureRolledOut('music_stage') && musicStageState.active && musicStageState.mode === 'dj');
 }
 
 function handlePresentationGuardChange(hidden: boolean, _reason: string): void {
@@ -438,7 +443,7 @@ function handlePresentationGuardChange(hidden: boolean, _reason: string): void {
 }
 
 function ensureMusicStageEngineLoaded(): Promise<DeskMusicStageEngine | null> {
-  if (!musicStageState.active) return Promise.resolve(null);
+  if (!isFeatureRolledOut('music_stage') || !musicStageState.active) return Promise.resolve(null);
   if (musicStageEngine) {
     musicStageEngine.updateState(musicStageState);
     return Promise.resolve(musicStageEngine);
@@ -446,7 +451,7 @@ function ensureMusicStageEngineLoaded(): Promise<DeskMusicStageEngine | null> {
   if (musicStageLoadPromise) return musicStageLoadPromise;
   musicStageLoadPromise = import('./plugins/deskMusicStageEngine')
     .then(({ createDeskMusicStageEngine }) => {
-      if (!musicStageState.active) return null;
+      if (!isFeatureRolledOut('music_stage') || !musicStageState.active) return null;
       const inst = createDeskMusicStageEngine({
         state: musicStageState,
         onBeat: (intensity, mode) => {
@@ -468,6 +473,18 @@ async function syncMusicStageFromState(
   nextState: MusicStageState,
   verifyTauriPlugin = false,
 ): Promise<void> {
+  if (!isFeatureRolledOut('music_stage')) {
+    musicStageState = { ...nextState, active: false };
+    if (musicStageEngine) {
+      musicStageEngine.dispose();
+      musicStageEngine = null;
+    }
+    if (engine) {
+      engine.setExternalHeadphonesOverride(false);
+      engine.setExternalSunglassesOverride(false);
+    }
+    return;
+  }
   musicStageState = nextState;
   if (!nextState.active) {
     if (musicStageEngine) {
@@ -514,7 +531,7 @@ async function syncMusicStageFromState(
 }
 
 function triggerMusicStageKeyIfActive(repeat: boolean): boolean {
-  if (!musicStageState.active || !musicStageEngine) return false;
+  if (!isFeatureRolledOut('music_stage') || !musicStageState.active || !musicStageEngine) return false;
   if (repeat || privacyActive || fullscreenYielded || displaySleeping || presentationGuardHidden) {
     return true;
   }
@@ -523,20 +540,28 @@ function triggerMusicStageKeyIfActive(repeat: boolean): boolean {
 }
 
 function syncDeskPrefsToEngine(): void {
+  const comedyOn = isFeatureRolledOut('comedy_v1');
+  const deskFxOn = isFeatureRolledOut('desk_fx_v1');
   if (engine) {
-    engine.setKeyboardRgbMode(deskPrefs.keyboardRgbMode);
-    engine.setComboStarsEnabled(deskPrefs.comboStarsEnabled);
-    engine.setHolidayHeadwearEnabled(deskPrefs.holidayHeadwearEnabled);
-    if (holidayUrlOverride) {
+    engine.setComedyInteractionsEnabled(comedyOn);
+    engine.setKeyboardRgbMode(deskFxOn ? deskPrefs.keyboardRgbMode : 'off');
+    engine.setComboStarsEnabled(deskFxOn && deskPrefs.comboStarsEnabled);
+    engine.setHolidayHeadwearEnabled(deskFxOn && deskPrefs.holidayHeadwearEnabled);
+    if (deskFxOn && holidayUrlOverride) {
       engine.setHolidayHeadwearOverride(holidayUrlOverride);
+    } else if (!deskFxOn) {
+      engine.setHolidayHeadwearOverride(null);
     }
   }
   if (getEmotionDramasEnabled() !== deskPrefs.emotionDramasEnabled) {
     setEmotionDramasEnabled(deskPrefs.emotionDramasEnabled);
   }
   syncEmotionDramaRuntime();
-  if (!deskPrefs.softHoverFadeEnabled) {
+  if (!deskFxOn || !deskPrefs.softHoverFadeEnabled) {
     softHoverFadeVisualActive = false;
+  }
+  if (!deskFxOn) {
+    engine?.cancelHydrateReminderPose();
   }
   applyPetOpacity(previewOpacityOverride ?? settings.opacity);
 }
@@ -891,7 +916,7 @@ function startAtelierCadenceAndPomodoroLoop(): void {
 
     // 5) Silent tap-glass hydrate & stretch reminder (0 extra timers, strict DND/quiet gates)
     hydrateReminderCtrl.tick({
-      intervalMinutes: deskPrefs.hydrateReminderMinutes,
+      intervalMinutes: isFeatureRolledOut('desk_fx_v1') ? deskPrefs.hydrateReminderMinutes : 0,
       nowMs: now,
       now: d,
       quietMode: isQuietModeEnabled(),
@@ -4016,6 +4041,7 @@ function syncEngine2DState(): void {
   engine.setPrivacyMode(privacyActive);
   engine.setCrownVisible((fishingSnapshot.crownUnlocked && fishingSnapshot.wearCrown) || prog2d.equipped.crown);
   engine.setSunglassesVisible(prog2d.equipped.sunglasses);
+  engine.setComedyInteractionsEnabled(isFeatureRolledOut('comedy_v1'));
   engine.setExternalHeadphonesOverride(isMusicStageDjActive());
   engine.setExternalSunglassesOverride(isMusicStageDjActive());
   engine.setHasUserHeadTop(hasPlazaHeadTop(effectiveAcc2d));
@@ -4059,9 +4085,13 @@ function syncEmotionOffworkTimeFromPluginKv(force = false): void {
 function syncEmotionDramaRuntime(): void {
   if (!engine) return;
   const dndOn = isSocialDndEnabled();
+  const emotionOn = isFeatureRolledOut('emotion_dramas_v1') && getEmotionDramasEnabled();
   engine.setEmotionDramaSettings({
-    enabled: getEmotionDramasEnabled(),
+    enabled: emotionOn,
   });
+  if (!emotionOn) {
+    engine.cancelEmotionDrama();
+  }
   engine.setEmotionDramaGate({
     quietMode: isQuietModeEnabled(),
     paused: displaySleeping,
@@ -4554,6 +4584,7 @@ function setOpacityDraggingClass(dragging: boolean): void {
 }
 
 function isSoftHoverFadeSuppressed(): boolean {
+  if (!isFeatureRolledOut('desk_fx_v1')) return true;
   const draggingNow =
     petDragActiveFlag ||
     canvas.classList.contains('pet-dragging') ||
@@ -6364,12 +6395,14 @@ async function bootstrap(): Promise<void> {
         isMuted: () => Boolean(settings.soundMuted),
       });
       window.addEventListener('momoyu-blindbox-visit', (ev) => {
+        if (!isFeatureRolledOut('social_coop_v1')) return;
         const detail = (ev as CustomEvent<{ visitor?: BlindBoxCatVisitor; mode?: BlindBoxVisitMode }>).detail;
         if (detail?.visitor) {
           friendStageCtrl?.triggerBlindBoxVisit(detail.visitor, detail.mode || 'cat_stack');
         }
       });
       window.addEventListener('momoyu-capture-dual-polaroid', (ev) => {
+        if (!isFeatureRolledOut('social_coop_v1')) return;
         const detail = (ev as CustomEvent<Partial<ActiveDualCatSnapshot>>).detail;
         void captureDualCatPolaroidFromHost(detail);
       });
@@ -6560,12 +6593,14 @@ async function bootstrap(): Promise<void> {
         isMuted: () => Boolean(settings.soundMuted),
       });
       window.addEventListener('momoyu-blindbox-visit', (ev) => {
+        if (!isFeatureRolledOut('social_coop_v1')) return;
         const detail = (ev as CustomEvent<{ visitor?: BlindBoxCatVisitor; mode?: BlindBoxVisitMode }>).detail;
         if (detail?.visitor) {
           friendStageCtrl?.triggerBlindBoxVisit(detail.visitor, detail.mode || 'cat_stack');
         }
       });
       window.addEventListener('momoyu-capture-dual-polaroid', (ev) => {
+        if (!isFeatureRolledOut('social_coop_v1')) return;
         const detail = (ev as CustomEvent<Partial<ActiveDualCatSnapshot>>).detail;
         void captureDualCatPolaroidFromHost(detail);
       });
@@ -7819,6 +7854,7 @@ async function bootstrap(): Promise<void> {
   } catch {}
   try {
     await listen<{ dramaId?: EmotionDramaId }>('momoyu-emotion-drama-preview', (ev) => {
+      if (!isFeatureRolledOut('emotion_dramas_v1')) return;
       const dramaId = ev.payload?.dramaId;
       if (
         dramaId !== 'screen_boop' &&
@@ -7843,12 +7879,19 @@ async function bootstrap(): Promise<void> {
     deskPrefs = next;
     syncDeskPrefsToEngine();
   });
+  subscribeRollout(() => {
+    syncDeskPrefsToEngine();
+    syncEmotionDramaRuntime();
+    void syncMusicStageFromState(loadMusicStageState(), false);
+  });
+  void initRolloutEngine();
   void syncMusicStageFromState(loadMusicStageState(), true);
   subscribeMusicStageState((st) => {
     void syncMusicStageFromState(st, false);
   });
   try {
     await listen<{ visitor?: BlindBoxCatVisitor; mode?: BlindBoxVisitMode }>('momoyu-blindbox-visit', (ev) => {
+      if (!isFeatureRolledOut('social_coop_v1')) return;
       if (ev.payload?.visitor) {
         friendStageCtrl?.triggerBlindBoxVisit(ev.payload.visitor, ev.payload.mode || 'cat_stack');
       }
@@ -7856,16 +7899,19 @@ async function bootstrap(): Promise<void> {
   } catch {}
   try {
     await listen<Partial<ActiveDualCatSnapshot>>('momoyu-capture-dual-polaroid', (ev) => {
+      if (!isFeatureRolledOut('social_coop_v1')) return;
       void captureDualCatPolaroidFromHost(ev.payload);
     });
   } catch {}
   window.addEventListener('momoyu-blindbox-visit', (ev) => {
+    if (!isFeatureRolledOut('social_coop_v1')) return;
     const detail = (ev as CustomEvent<{ visitor?: BlindBoxCatVisitor; mode?: BlindBoxVisitMode }>).detail;
     if (detail?.visitor) {
       friendStageCtrl?.triggerBlindBoxVisit(detail.visitor, detail.mode || 'cat_stack');
     }
   });
   window.addEventListener('momoyu-capture-dual-polaroid', (ev) => {
+    if (!isFeatureRolledOut('social_coop_v1')) return;
     const detail = (ev as CustomEvent<Partial<ActiveDualCatSnapshot>>).detail;
     void captureDualCatPolaroidFromHost(detail);
   });

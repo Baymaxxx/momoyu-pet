@@ -688,6 +688,7 @@ export class KuroCatEngine {
   });
 
   // #1 活猫喜剧状态机 + 狩猎/4阶狂甩/背身赌气/3键后爪/4键尾抽
+  private comedyInteractionsEnabled = true;
   private readonly comedyState = new CatComedyStateMachine();
   private huntingSpring = new Spring(0, 4.4, 0.56);
   private huntingAmount = 0;
@@ -977,6 +978,31 @@ export class KuroCatEngine {
   }
 
   // ---- 新增公开 API（供 main.ts / 演奏台 / 预览台集成） ----
+
+  public setComedyInteractionsEnabled(enabled: boolean): void {
+    const next = Boolean(enabled);
+    if (this.comedyInteractionsEnabled === next) return;
+    this.comedyInteractionsEnabled = next;
+    if (!next) {
+      const now = performance.now();
+      this.comedyState.clearHunting();
+      this.comedyState.triggerStageDemo(0, now);
+      this.huntingAmount = 0;
+      this.huntCrouch = 0;
+      this.cheekPuffAmount = 0;
+      this.rageHeatAmount = 0;
+      this.sulkBackAmount = 0;
+      this.sulkPeekRad = 0;
+      this.tailWhipBoost = 0;
+      this.hindPaw.heldVks.clear();
+      this.hindPaw.heldAt.clear();
+      this.hindPaw.active = false;
+      this.hindPaw.reach = 0;
+      this.hindPaw.impactSquash = 0;
+      this.emotionDramaCtrl.updateGate({ draggingOrSulking: this.isDraggingOrSulking() });
+      this.wakeAction(now);
+    }
+  }
 
   public setKeyboardRgbMode(mode: KeyboardRgbMode): void {
     if (mode !== 'off' && mode !== 'warm' && mode !== 'cyber' && mode !== 'starlight') return;
@@ -2568,7 +2594,7 @@ export class KuroCatEngine {
       this.wakeCat(now, 'gentle');
       this.wakeAt = -10000;
       // 取消拖拽开始清空怒气：保留正在进行的狂甩/赌气状态；赌气中再被拎起直接升级回红温炸毛
-      if (!this.isAnimeSprite2DBreed() && !this.privacyMode) {
+      if (this.comedyInteractionsEnabled && !this.isAnimeSprite2DBreed() && !this.privacyMode) {
         const dragEv = this.comedyState.onDragStart(now);
         if (dragEv) {
           this.onComedyEvent(dragEv, now);
@@ -2592,7 +2618,7 @@ export class KuroCatEngine {
       this.scruffDemoUntil = -10000;
       this.scruffDragVelX = 0;
       this.resetScruffShakeDetector();
-      if (!this.isAnimeSprite2DBreed() && !this.privacyMode) {
+      if (this.comedyInteractionsEnabled && !this.isAnimeSprite2DBreed() && !this.privacyMode) {
         const endEv = this.comedyState.onDragEnd(now);
         if (endEv) {
           this.onComedyEvent(endEv, now);
@@ -2630,11 +2656,14 @@ export class KuroCatEngine {
 
   private recordScruffShake(velX: number, velY: number, now: number): void {
     // 水平狂甩驱动 4 阶情绪阶梯（不耐烦 → 包子脸 → 红温蒸汽炸毛 → 落地背身赌气）
-    const rageEv = this.comedyState.recordDragVelocity(velX, velY, now);
-    if (rageEv === 'stage1' || rageEv === 'stage2' || rageEv === 'stage3') {
-      this.onComedyEvent(rageEv, now);
-      this.emotionDramaCtrl.updateGate({ draggingOrSulking: true });
-      return;
+    let rageEv: ReturnType<CatComedyStateMachine['recordDragVelocity']> = null;
+    if (this.comedyInteractionsEnabled) {
+      rageEv = this.comedyState.recordDragVelocity(velX, velY, now);
+      if (rageEv === 'stage1' || rageEv === 'stage2' || rageEv === 'stage3') {
+        this.onComedyEvent(rageEv, now);
+        this.emotionDramaCtrl.updateGate({ draggingOrSulking: true });
+        return;
+      }
     }
 
     if (now - this.scruffShakeLastAt > 700) {
@@ -4676,20 +4705,22 @@ export class KuroCatEngine {
       const dist = Math.hypot(dx, dy);
       if (dist > 0.0015 && dist < 0.45) {
         this.pointerSamples.push({ t: now, dist });
-        const huntSuppressed =
-          this.isDragging ||
-          this.isCross ||
-          this.asleep ||
-          this.comedyState.getShakeRageStage() > 0 ||
-          now - this.lastAnyKeyAt < 500;
-        const huntRes = this.comedyState.recordPointerMove(dx, dy, now, {
-          suppressed: huntSuppressed,
-        });
-        if (huntRes.triggered) {
-          this.curiousUntil = Math.max(this.curiousUntil, now + COMEDY_CONSTANTS.HUNT_DURATION_MS);
-          this.huntingSpring.kick(2.8);
-          this.earPerkSpring.kick(2.4);
-          this.wakeAction(now);
+        if (this.comedyInteractionsEnabled) {
+          const huntSuppressed =
+            this.isDragging ||
+            this.isCross ||
+            this.asleep ||
+            this.comedyState.getShakeRageStage() > 0 ||
+            now - this.lastAnyKeyAt < 500;
+          const huntRes = this.comedyState.recordPointerMove(dx, dy, now, {
+            suppressed: huntSuppressed,
+          });
+          if (huntRes.triggered) {
+            this.curiousUntil = Math.max(this.curiousUntil, now + COMEDY_CONSTANTS.HUNT_DURATION_MS);
+            this.huntingSpring.kick(2.8);
+            this.earPerkSpring.kick(2.4);
+            this.wakeAction(now);
+          }
         }
       }
     }
@@ -5244,7 +5275,8 @@ export class KuroCatEngine {
       }
     }
 
-    const isSulkingNow = !this.isAnimeSprite2DBreed() && Boolean(this.comedyState?.isSulking());
+    const isSulkingNow =
+      this.comedyInteractionsEnabled && !this.isAnimeSprite2DBreed() && Boolean(this.comedyState?.isSulking());
     const sloppy = isSulkingNow && this.comedyState ? this.comedyState.computeSloppyKeyOutcome(vk, now) : null;
     const impulseScale =
       (synthetic ? 0.42 : 1.0) * this.getSmallStageAtten() * (sloppy ? sloppy.impulseScale : 1.0);
@@ -5306,19 +5338,23 @@ export class KuroCatEngine {
       (this.typingEnergy > 0.24 ||
         (now - prevAnyKeyAt < 450 && (this.recentKeyTimes.length >= 2 || this.lastKeySynthetic)));
 
-    const multiLimb = isSulkingNow
-      ? 'front'
-      : decideMultiKeyLimb({
-          tailKeyMode: this.tailKeyMode,
-          isCustomOrEdgeTailKey,
-          tailHidden: Boolean(this.customSkin?.tailHidden),
-          frontHeldCount: this.heldKeys.size,
-          hindHeldCount: this.hindPaw.heldVks.size,
-          tailHeldCount: this.catTail.heldVks.size,
-          activelyMousing,
-          rightFrontBusy,
-          isEnterBurstTail,
-        });
+    const multiLimb = !this.comedyInteractionsEnabled
+      ? this.shouldUseTailForKey(spec, rawKeyPt, activelyMousing, prevAnyKeyAt, now)
+        ? 'tail_normal'
+        : 'front'
+      : isSulkingNow
+        ? 'front'
+        : decideMultiKeyLimb({
+            tailKeyMode: this.tailKeyMode,
+            isCustomOrEdgeTailKey,
+            tailHidden: Boolean(this.customSkin?.tailHidden),
+            frontHeldCount: this.heldKeys.size,
+            hindHeldCount: this.hindPaw.heldVks.size,
+            tailHeldCount: this.catTail.heldVks.size,
+            activelyMousing,
+            rightFrontBusy,
+            isEnterBurstTail,
+          });
 
     if (Math.random() < 0.16) {
       if (Math.random() < 0.5) this.earTwitchLeft = 1;
@@ -6043,9 +6079,11 @@ export class KuroCatEngine {
     if (this.hydratePoseAmount < 0.004 && !hydrateWanted) this.hydratePoseAmount = 0;
 
     // 喜剧状态机自然计时（45s 背身赌气自动缓和兜底）
-    const comedyStepEv = this.comedyState.step(now, this.isDragging);
-    if (comedyStepEv) {
-      this.onComedyEvent(comedyStepEv, now);
+    if (this.comedyInteractionsEnabled) {
+      const comedyStepEv = this.comedyState.step(now, this.isDragging);
+      if (comedyStepEv) {
+        this.onComedyEvent(comedyStepEv, now);
+      }
     }
 
     // Cross-platform lost-MouseUp safety fallback (Fixes #4 on macOS/Linux/web; Windows also reconciles via GetAsyncKeyState)

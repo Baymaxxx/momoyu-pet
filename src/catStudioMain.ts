@@ -63,6 +63,12 @@ import {
 } from './catPhotoAnalyzer';
 import { flushTelemetry, trackEvent } from './analytics/telemetry';
 import { watchErrors } from './analytics/clientSignals';
+import {
+  initRolloutEngine,
+  isFeatureRolledOut,
+  subscribeRollout,
+  syncRolloutPetId,
+} from './rollout';
 watchErrors('cat-studio');
 
 type StudioPart = 'coat' | 'contour' | 'eyes' | 'face' | 'wear';
@@ -1457,10 +1463,21 @@ function syncExportButtonLabel(): void {
 
 function setPhotoDrawerOpen(open: boolean): void {
   if (!photoBox) return;
-  photoBox.classList.toggle('hidden', !open);
-  photoBtn?.classList.toggle('is-open', open);
-  if (open) {
+  const effectiveOpen = Boolean(open) && isFeatureRolledOut('photo_studio');
+  photoBox.classList.toggle('hidden', !effectiveOpen);
+  photoBtn?.classList.toggle('is-open', effectiveOpen);
+  if (effectiveOpen) {
     recipeBox.classList.add('hidden');
+  }
+}
+
+function syncPhotoStudioRolloutUi(): void {
+  const enabled = isFeatureRolledOut('photo_studio');
+  if (photoBtn) {
+    photoBtn.classList.toggle('hidden', !enabled);
+  }
+  if (!enabled) {
+    setPhotoDrawerOpen(false);
   }
 }
 
@@ -2172,6 +2189,11 @@ async function closeStudioWindow(): Promise<void> {
 
 async function boot(): Promise<void> {
   initAppleTheme();
+  syncPhotoStudioRolloutUi();
+  subscribeRollout(() => {
+    syncPhotoStudioRolloutUi();
+  });
+  void initRolloutEngine();
   scheduleSubwindowAlwaysOnTop(() => false);
   window.addEventListener('focus', () => {
     scheduleSubwindowAlwaysOnTop(() => false);
@@ -2203,8 +2225,9 @@ async function boot(): Promise<void> {
     wardrobe = await invoke<WardrobeState>('get_wardrobe_state');
   } catch {}
   try {
-    const sum = await invoke<{ petName?: string }>('social_status');
+    const sum = await invoke<{ petId?: string; petName?: string }>('social_status');
     if (sum?.petName) profileName = sum.petName;
+    if (sum?.petId) syncRolloutPetId(sum.petId);
   } catch {}
 
   const baseCat =
@@ -2317,7 +2340,8 @@ async function boot(): Promise<void> {
   applyDraftToStage();
   renderPicker();
   updatePhotoDrawerUi();
-  if (shouldOpenPhotoDrawer) {
+  syncPhotoStudioRolloutUi();
+  if (shouldOpenPhotoDrawer && isFeatureRolledOut('photo_studio')) {
     setPhotoDrawerOpen(true);
     if (qDemo && DEMO_CAT_PRESETS.some((p) => p.id === qDemo)) {
       loadDemoCatPreset(qDemo);
@@ -2359,6 +2383,7 @@ async function boot(): Promise<void> {
 
   // Offline Real-Cat Photo Studio Drawer Events
   photoBtn?.addEventListener('click', () => {
+    if (!isFeatureRolledOut('photo_studio')) return;
     const isHidden = Boolean(photoBox?.classList.contains('hidden'));
     setPhotoDrawerOpen(isHidden);
   });
@@ -2366,26 +2391,34 @@ async function boot(): Promise<void> {
     setPhotoDrawerOpen(false);
   });
   photoDropzone?.addEventListener('click', (e) => {
+    if (!isFeatureRolledOut('photo_studio')) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest('#st-photo-job-btn') || target?.closest('#st-photo-reupload')) return;
     photoFileInput?.click();
   });
   photoDropzone?.addEventListener('keydown', (e) => {
+    if (!isFeatureRolledOut('photo_studio')) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       photoFileInput?.click();
     }
   });
   document.getElementById('st-photo-reupload')?.addEventListener('click', (e) => {
+    if (!isFeatureRolledOut('photo_studio')) return;
     e.stopPropagation();
     photoFileInput?.click();
   });
   photoFileInput?.addEventListener('change', () => {
+    if (!isFeatureRolledOut('photo_studio')) {
+      photoFileInput.value = '';
+      return;
+    }
     const file = photoFileInput.files && photoFileInput.files.length > 0 ? photoFileInput.files[0] : null;
     handleSelectedPhotoFile(file);
     photoFileInput.value = '';
   });
   photoDropzone?.addEventListener('dragover', (e) => {
+    if (!isFeatureRolledOut('photo_studio')) return;
     e.preventDefault();
     photoDropzone.classList.add('is-dragover');
   });
@@ -2393,6 +2426,7 @@ async function boot(): Promise<void> {
     photoDropzone.classList.remove('is-dragover');
   });
   photoDropzone?.addEventListener('drop', (e) => {
+    if (!isFeatureRolledOut('photo_studio')) return;
     e.preventDefault();
     photoDropzone.classList.remove('is-dragover');
     const files = e.dataTransfer?.files;
@@ -2402,6 +2436,7 @@ async function boot(): Promise<void> {
   });
   document.querySelectorAll<HTMLButtonElement>('[data-demo-cat]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (!isFeatureRolledOut('photo_studio')) return;
       const id = btn.dataset.demoCat as DemoCatPresetId | undefined;
       if (id) loadDemoCatPreset(id);
     });

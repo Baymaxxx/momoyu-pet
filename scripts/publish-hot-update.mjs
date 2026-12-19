@@ -36,6 +36,33 @@ export const MAX_TAR_GZ_BYTES = 12 * 1024 * 1024;
 export const MAX_EXTRACTED_TOTAL_BYTES = 24 * 1024 * 1024;
 export const MAX_EXTRACTED_FILES = 512;
 export const FORBIDDEN_DELTA_CODE_EXTS = new Set(['.html', '.htm', '.js', '.mjs', '.cjs', '.css']);
+export const DEFAULT_ROLLOUT_CONFIG_PATH = path.join(repoRoot, 'config', 'rollout-config.json');
+export const EXPECTED_ROLLOUT_FEATURE_KEYS = [
+  'comedy_v1',
+  'music_stage',
+  'photo_studio',
+  'social_coop_v1',
+  'desk_fx_v1',
+  'emotion_dramas_v1',
+];
+const ALLOWED_ROLLOUT_TOP_KEYS = new Set([
+  'schemaVersion',
+  'rolloutRevision',
+  'updatedAt',
+  'defaultSalt',
+  'features',
+]);
+const ALLOWED_ROLLOUT_RULE_KEYS = new Set([
+  'label',
+  'enabled',
+  'killSwitch',
+  'percent',
+  'salt',
+  'allowPetIds',
+  'allowAnonIds',
+  'denyPetIds',
+  'denyAnonIds',
+]);
 
 export function parseArgs(argv) {
   const opts = {
@@ -44,6 +71,8 @@ export function parseArgs(argv) {
     promoteCanary: false,
     disabledVersions: [],
     contentOnly: false,
+    skipPlugins: false,
+    rolloutFile: '',
     bundleVersion: '',
     minNative: '0.4.1',
     maxNative: '0.6.99',
@@ -61,7 +90,7 @@ export function parseArgs(argv) {
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
-    if (!['--promote-canary', '--content-only', '--delta-baseline'].includes(a) &&
+    if (!['--promote-canary', '--content-only', '--skip-plugins', '--delta-baseline'].includes(a) &&
         (!argv[i + 1]?.trim() || argv[i + 1].startsWith('--'))) {
       throw new Error(`参数缺少值 ${a}`);
     }
@@ -71,6 +100,8 @@ export function parseArgs(argv) {
     else if (a === '--disable-versions') {
       opts.disabledVersions = [...new Set((argv[++i] || '').split(',').map(v => v.trim()))];
     } else if (a === '--content-only') opts.contentOnly = true;
+    else if (a === '--skip-plugins') opts.skipPlugins = true;
+    else if (a === '--rollout-file') opts.rolloutFile = argv[++i] || '';
     else if (a === '--bundle-version') opts.bundleVersion = argv[++i] || '';
     else if (a === '--min-native') opts.minNative = argv[++i] || opts.minNative;
     else if (a === '--max-native') opts.maxNative = argv[++i] || opts.maxNative;
@@ -92,6 +123,9 @@ export function parseArgs(argv) {
   if (opts.promoteCanary && argv.length !== 1) throw new Error('--promote-canary 必须单独使用');
   if (opts.contentOnly && (opts.bundleVersion || opts.disabledVersions.length)) {
     throw new Error('--content-only 不允许同时修改 Layer B');
+  }
+  if (opts.packVersion && opts.packVersion !== 'auto') {
+    validateVersion(opts.packVersion);
   }
   for (const version of [...opts.disabledVersions, ...(opts.bundleVersion ? [opts.bundleVersion] : [])]) {
     validateVersion(version);
@@ -518,6 +552,270 @@ export function publishWeb(opts, privateKey, dir = outDir, dist = path.join(repo
   console.log('[OK] 已签发', path.basename(dest));
 }
 
+function validateIdList(list, fieldName) {
+  if (!Array.isArray(list)) {
+    throw new Error(`灰度配置字段 ${fieldName} 必须是数组`);
+  }
+  const normalized = [];
+  for (const rawItem of list) {
+    if (typeof rawItem !== 'string') {
+      throw new Error(`灰度配置字段 ${fieldName} 包含非字符串 ID`);
+    }
+    const clean = rawItem.trim().toUpperCase();
+    if (!clean || !/^[A-Z0-9._:-]{1,64}$/.test(clean)) {
+      throw new Error(`灰度配置字段 ${fieldName} 包含非法匿名 ID：${rawItem}`);
+    }
+    if (!normalized.includes(clean)) {
+      normalized.push(clean);
+    }
+  }
+  return normalized;
+}
+
+export function validateRolloutConfig(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('灰度配置必须是 JSON 对象');
+  }
+  for (const k of Object.keys(raw)) {
+    if (!ALLOWED_ROLLOUT_TOP_KEYS.has(k)) {
+      throw new Error(`灰度配置包含不允许的顶层字段：${k}`);
+    }
+  }
+  if (raw.schemaVersion !== 1) {
+    throw new Error(`灰度配置 schemaVersion 必须为 1，当前为 ${raw.schemaVersion}`);
+  }
+  if (!Number.isInteger(raw.rolloutRevision) || raw.rolloutRevision < 1) {
+    throw new Error(`灰度配置 rolloutRevision 必须为正整数，当前为 ${raw.rolloutRevision}`);
+  }
+  if (typeof raw.updatedAt !== 'string' || !raw.updatedAt.trim()) {
+    throw new Error('灰度配置缺少合法 updatedAt');
+  }
+  if (typeof raw.defaultSalt !== 'string') {
+    throw new Error('灰度配置缺少合法 defaultSalt');
+  }
+  if (!raw.features || typeof raw.features !== 'object' || Array.isArray(raw.features)) {
+    throw new Error('灰度配置缺少 features 对象');
+  }
+
+  const featureKeys = Object.keys(raw.features);
+  for (const k of featureKeys) {
+    if (!EXPECTED_ROLLOUT_FEATURE_KEYS.includes(k)) {
+      throw new Error(`灰度配置包含未知特性键：${k}`);
+    }
+  }
+  const normalizedFeatures = {};
+  for (const key of EXPECTED_ROLLOUT_FEATURE_KEYS) {
+    const rule = raw.features[key];
+    if (!rule || typeof rule !== 'object' || Array.isArray(rule)) {
+      throw new Error(`灰度配置缺少必需特性规则：${key}`);
+    }
+    for (const rk of Object.keys(rule)) {
+      if (!ALLOWED_ROLLOUT_RULE_KEYS.has(rk)) {
+        throw new Error(`灰度规则 ${key} 包含不允许的字段：${rk}`);
+      }
+    }
+    if (typeof rule.enabled !== 'boolean') {
+      throw new Error(`灰度规则 ${key}.enabled 必须是布尔值`);
+    }
+    if (typeof rule.killSwitch !== 'boolean') {
+      throw new Error(`灰度规则 ${key}.killSwitch 必须是布尔值`);
+    }
+    if (typeof rule.percent !== 'number' || !Number.isFinite(rule.percent) || rule.percent < 0 || rule.percent > 100) {
+      throw new Error(`灰度规则 ${key}.percent 必须是 0..100 的数字`);
+    }
+    if (typeof rule.salt !== 'string') {
+      throw new Error(`灰度规则 ${key}.salt 必须是字符串`);
+    }
+    const cleanRule = {
+      ...(typeof rule.label === 'string' ? { label: rule.label } : {}),
+      enabled: rule.enabled,
+      killSwitch: rule.killSwitch,
+      percent: rule.percent,
+      salt: rule.salt.trim(),
+      allowPetIds: validateIdList(rule.allowPetIds ?? [], `${key}.allowPetIds`),
+      allowAnonIds: validateIdList(rule.allowAnonIds ?? [], `${key}.allowAnonIds`),
+      denyPetIds: validateIdList(rule.denyPetIds ?? [], `${key}.denyPetIds`),
+      ...(rule.denyAnonIds !== undefined
+        ? { denyAnonIds: validateIdList(rule.denyAnonIds, `${key}.denyAnonIds`) }
+        : {}),
+    };
+    normalizedFeatures[key] = cleanRule;
+  }
+
+  return {
+    schemaVersion: 1,
+    rolloutRevision: raw.rolloutRevision,
+    updatedAt: raw.updatedAt.trim(),
+    defaultSalt: raw.defaultSalt.trim(),
+    features: normalizedFeatures,
+  };
+}
+
+export function loadRolloutConfig(rolloutFilePath = '', required = false) {
+  const absPath = rolloutFilePath
+    ? path.resolve(rolloutFilePath)
+    : DEFAULT_ROLLOUT_CONFIG_PATH;
+  if (!fs.existsSync(absPath)) {
+    if (required) {
+      throw new Error(`找不到指定的灰度配置文件：${absPath}`);
+    }
+    return null;
+  }
+  const parsed = JSON.parse(fs.readFileSync(absPath, 'utf8'));
+  return validateRolloutConfig(parsed);
+}
+
+export function readPackVersionFromEnvelopeFile(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return '';
+  try {
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    if (raw && typeof raw.payloadBase64 === 'string') {
+      const payload = JSON.parse(Buffer.from(raw.payloadBase64, 'base64').toString('utf8'));
+      return typeof payload?.packVersion === 'string' ? payload.packVersion.trim() : '';
+    }
+    return typeof raw?.packVersion === 'string' ? raw.packVersion.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+export function resolveNextPackVersion(requested, existingVersionOrFile = '', nowDate = new Date()) {
+  const nowIso = nowDate.toISOString();
+  const today = nowIso.slice(0, 10).replace(/-/g, '.');
+  const req = String(requested || '').trim();
+  if (!req) {
+    return `${today}.2`;
+  }
+  if (req !== 'auto') {
+    validateVersion(req);
+    return req;
+  }
+  let prev = '';
+  if (existingVersionOrFile) {
+    if (fs.existsSync(existingVersionOrFile) && fs.statSync(existingVersionOrFile).isFile()) {
+      prev = readPackVersionFromEnvelopeFile(existingVersionOrFile);
+    } else if (!existingVersionOrFile.includes(path.sep) && !existingVersionOrFile.includes('/')) {
+      prev = String(existingVersionOrFile).trim();
+    }
+  }
+  let next = `${today}.1`;
+  const m = prev.match(/^(\d{4}\.\d{2}\.\d{2})\.(\d+)$/);
+  if (m) {
+    const prevDate = m[1];
+    const prevSeq = Number(m[2]);
+    if (prevDate === today) {
+      next = `${today}.${prevSeq + 1}`;
+    } else if (prevDate > today) {
+      next = `${prevDate}.${prevSeq + 1}`;
+    } else {
+      next = `${today}.1`;
+    }
+  } else if (prev === next) {
+    next = `${today}.2`;
+  }
+  validateVersion(next);
+  return next;
+}
+
+const DEFAULT_TRAVEL_DESTINATIONS = [
+  {
+    id: 'kyoto-bamboo',
+    city: '岚山竹径',
+    title: '竹林茶寮歇脚',
+    caption: '竹叶沙沙响得像敲青轴，我蜷在茶寮木檐下打了个盹，顺手夹了一片带露水的青竹书签回来。',
+    souvenir: '青竹书签',
+    palette: ['#e9f0e4', '#5c7c58'],
+  },
+  {
+    id: 'shanghai-wukang',
+    city: '梧桐街角',
+    title: '暖阳咖啡馆晒太阳',
+    caption: '梧桐树影落满窗台，我偷闻了一口肉桂拿铁，顺便替你在转角邮筒寄回一张暖纸明信片。',
+    souvenir: '肉桂邮票',
+    palette: ['#f8eadc', '#d5743c'],
+  },
+  {
+    id: 'dali-erhai',
+    city: '洱海风岸',
+    title: '吹着海风发呆看云',
+    caption: '海风把胡须吹得直晃，我蹲在岸边看了一下午云，顺便帮你捡了枚贝壳带回工位。',
+    souvenir: '海风贝壳',
+    palette: ['#e4eff5', '#3d7999'],
+  },
+  {
+    id: 'kamakura-tram',
+    city: '海街电车站',
+    title: '等一班绿皮电车',
+    caption: '阳光把海面晒成碎金子，我蹲在海边栏杆上听电车叮叮当当，顺手拍了一卷胶片。',
+    souvenir: '叮当车票',
+    palette: ['#f6ede0', '#cc6b3d'],
+  },
+  {
+    id: 'altay-cabin',
+    city: '阿勒泰木屋',
+    title: '松林壁炉烤小鱼干',
+    caption: '山谷里只有柴火噼啪响和软绵绵的云朵，我烤香了小鱼干，还捡了一枚松果塞进背包。',
+    souvenir: '松果徽章',
+    palette: ['#efe8dc', '#8a5a36'],
+  },
+];
+
+export function buildContentPackPayload({
+  packVersion,
+  nowIso,
+  storeProductId = null,
+  rolloutConfig = null,
+}) {
+  const pluginData = {
+    'travel-frog': {
+      destinations: DEFAULT_TRAVEL_DESTINATIONS,
+    },
+  };
+  if (rolloutConfig) {
+    pluginData.rollout = rolloutConfig;
+  }
+  return {
+    packVersion,
+    updatedAt: nowIso,
+    banner: null,
+    extraQuickReplies: ['喝杯冰美式?', '今天下班早!', '摸鱼接力中'],
+    travelDestinations: DEFAULT_TRAVEL_DESTINATIONS,
+    pluginData,
+    storeProductId,
+  };
+}
+
+export function publishContentPack(opts, privateKey, dir = outDir, extra = {}) {
+  if (privateKey.asymmetricKeyType !== 'ed25519') throw new Error('需要 Ed25519 密钥');
+  fs.mkdirSync(dir, { recursive: true });
+  const nowDate = extra.nowDate || new Date();
+  const nowIso = nowDate.toISOString();
+  const dest = path.join(dir, 'content-pack.json');
+  const baseline = extra.baselinePackVersion || dest;
+  const packVersion = resolveNextPackVersion(opts.packVersion, baseline, nowDate);
+  const rolloutConfig =
+    extra.rolloutConfig !== undefined
+      ? extra.rolloutConfig
+      : loadRolloutConfig(opts.rolloutFile, Boolean(opts.rolloutFile));
+  const contentPack = buildContentPackPayload({
+    packVersion,
+    nowIso,
+    storeProductId: opts.storeProductId ?? null,
+    rolloutConfig,
+  });
+  const contentEnvelope = signEnvelope(privateKey, contentPack);
+  const raw = JSON.stringify(contentEnvelope, null, 2) + '\n';
+  atomicWrite(dest, raw);
+  return {
+    packVersion,
+    nowIso,
+    rolloutConfig,
+    contentPack,
+    contentEnvelope,
+    outputPath: dest,
+  };
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   assertNoDeltaBaselineForWebBundle(opts);
@@ -527,73 +825,15 @@ function main() {
   if (opts.bundleVersion || opts.disabledVersions.length) throw new Error('请分开签发 Layer B 和插件');
   fs.mkdirSync(outDir, { recursive: true });
 
-  const nowIso = new Date().toISOString();
-  const packVersion = opts.packVersion || `${nowIso.slice(0, 10).replace(/-/g, '.')}.2`;
+  const { packVersion, nowIso, rolloutConfig } = publishContentPack(opts, privateKey, outDir);
+  const rolloutNote = rolloutConfig ? `, rolloutRev=${rolloutConfig.rolloutRevision}` : '';
+  console.log(`[OK] 已生成签名内容包 content-pack.json (packVersion=${packVersion}${rolloutNote})`);
 
-  const travelDestinations = [
-    {
-      id: 'kyoto-bamboo',
-      city: '岚山竹径',
-      title: '竹林茶寮歇脚',
-      caption: '竹叶沙沙响得像敲青轴，我蜷在茶寮木檐下打了个盹，顺手夹了一片带露水的青竹书签回来。',
-      souvenir: '青竹书签',
-      palette: ['#e9f0e4', '#5c7c58'],
-    },
-    {
-      id: 'shanghai-wukang',
-      city: '梧桐街角',
-      title: '暖阳咖啡馆晒太阳',
-      caption: '梧桐树影落满窗台，我偷闻了一口肉桂拿铁，顺便替你在转角邮筒寄回一张暖纸明信片。',
-      souvenir: '肉桂邮票',
-      palette: ['#f8eadc', '#d5743c'],
-    },
-    {
-      id: 'dali-erhai',
-      city: '洱海风岸',
-      title: '吹着海风发呆看云',
-      caption: '海风把胡须吹得直晃，我蹲在岸边看了一下午云，顺便帮你捡了枚贝壳带回工位。',
-      souvenir: '海风贝壳',
-      palette: ['#e4eff5', '#3d7999'],
-    },
-    {
-      id: 'kamakura-tram',
-      city: '海街电车站',
-      title: '等一班绿皮电车',
-      caption: '阳光把海面晒成碎金子，我蹲在海边栏杆上听电车叮叮当当，顺手拍了一卷胶片。',
-      souvenir: '叮当车票',
-      palette: ['#f6ede0', '#cc6b3d'],
-    },
-    {
-      id: 'altay-cabin',
-      city: '阿勒泰木屋',
-      title: '松林壁炉烤小鱼干',
-      caption: '山谷里只有柴火噼啪响和软绵绵的云朵，我烤香了小鱼干，还捡了一枚松果塞进背包。',
-      souvenir: '松果徽章',
-      palette: ['#efe8dc', '#8a5a36'],
-    },
-  ];
-
-  // Layer A: 100% Store-Compliant Pure-Data Content Pack (generic pluginData + legacy travelDestinations)
-  const contentPack = {
-    packVersion,
-    updatedAt: nowIso,
-    banner: null,
-    extraQuickReplies: ['喝杯冰美式?', '今天下班早!', '摸鱼接力中'],
-    travelDestinations,
-    pluginData: {
-      'travel-frog': {
-        destinations: travelDestinations,
-      },
-    },
-    storeProductId: opts.storeProductId,
-  };
-
-  const contentEnvelope = signEnvelope(privateKey, contentPack);
-  fs.writeFileSync(
-    path.join(outDir, 'content-pack.json'),
-    JSON.stringify(contentEnvelope, null, 2) + '\n',
-  );
-  console.log(`[OK] 已生成签名内容包 content-pack.json (packVersion=${packVersion})`);
+  if (opts.skipPlugins && !opts.pluginId) {
+    console.log('[OK] 已按 --skip-plugins 跳过 Layer C 插件打包与 plugins-catalog.json 覆写');
+    console.log(`[DONE] 产物已输出至 ${outDir}`);
+    return;
+  }
 
 
   // Layer C: On-Demand Signed Toolbox Catalog (`plugins-catalog.json`)

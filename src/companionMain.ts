@@ -10,6 +10,13 @@ import {
   type CompanionViewId,
 } from './featureFlags';
 import {
+  initRolloutEngine,
+  isFeatureRolledOut,
+  subscribeRollout,
+  syncRolloutFromContentPack,
+  syncRolloutPetId,
+} from './rollout';
+import {
   FX_HANDOVER_GAG_OPTIONS,
   getHandoverGagPreference,
   setHandoverGagPreference,
@@ -1417,9 +1424,17 @@ async function handlePluginFault(pluginId: string, reason: string): Promise<void
   renderView();
 }
 
+function isPluginRolledOut(pluginId: string): boolean {
+  if (pluginId === 'desk-music-stage') {
+    return isFeatureRolledOut('music_stage');
+  }
+  return true;
+}
+
 async function hydrateEnabledPlugins(): Promise<void> {
   for (const id of pluginSnapshot.enabled) {
     if (!isToolboxPluginVisible(id)) continue;
+    if (!isPluginRolledOut(id)) continue;
     if (pluginSnapshot.faulted[id]) continue;
     await pluginRuntime.ensureLoaded(id, pluginSnapshot, handlePluginFault);
   }
@@ -1759,6 +1774,7 @@ async function refreshHome(force = false): Promise<void> {
     if (data && data.profile) {
       home = data;
       homeHydrated = true;
+      if (data.profile.id) syncRolloutPetId(data.profile.id);
       saveCachedHomeSnapshot(data);
       if (data.groupAuth) {
         groupApi.setAuthTicket(data.groupAuth);
@@ -1788,16 +1804,21 @@ async function connectIfNeeded(): Promise<void> {
       invoke<SocialSummary>('social_status').catch(() => null),
       !home ? invoke<HomePayload | null>('social_cached_home').catch(() => null) : Promise.resolve(null),
     ]);
-    if (statusRes) summary = statusRes;
+    if (statusRes) {
+      summary = statusRes;
+      if (statusRes.petId) syncRolloutPetId(statusRes.petId);
+    }
     if (!home && rustCachedHome && rustCachedHome.profile && Array.isArray(rustCachedHome.contacts)) {
       home = rustCachedHome;
       homeHydrated = true;
+      if (rustCachedHome.profile.id) syncRolloutPetId(rustCachedHome.profile.id);
       saveCachedHomeSnapshot(rustCachedHome);
       renderView();
     }
     if (!summary?.signedIn) {
       await invoke('social_connect', { initialName: null });
       summary = await invoke<SocialSummary>('social_status');
+      if (summary?.petId) syncRolloutPetId(summary.petId);
     }
     await refreshHome(true);
   } catch {
@@ -1952,7 +1973,9 @@ function renderFriendsHub(): void {
 
     ${groupChatCtrl.renderFriendsGroupsSectionHtml()}
 
-    <div class="cp-blindbox-card" id="cp-blindbox-card">
+    ${
+      isFeatureRolledOut('social_coop_v1')
+        ? `<div class="cp-blindbox-card" id="cp-blindbox-card">
       <div class="cp-blindbox-head">
         <div class="cp-blindbox-copy">
           <strong>🎲 盲盒请一只加班猫来串门</strong>
@@ -1982,7 +2005,9 @@ function renderFriendsHub(): void {
              </div>`
           : ''
       }
-    </div>
+    </div>`
+        : ''
+    }
 
     <div class="cp-sec-head">
       <span>工位搭子 · ${
@@ -2411,6 +2436,7 @@ function renderFriendRoom(): void {
     </div>
 
     ${(() => {
+      if (!isFeatureRolledOut('social_coop_v1')) return '';
       const soloNow = loadSoloRewards();
       const giftProg = getPartnerGiftProgress(soloNow.totalKeys);
       const giftLabel =
@@ -3267,6 +3293,7 @@ function renderCatsGallery(): void {
                </div>
 
                ${(() => {
+                 if (!isFeatureRolledOut('desk_fx_v1')) return '';
                  const dp = loadDeskPrefs();
                  return `
                <div class="cp-ctrl-row">
@@ -3798,13 +3825,18 @@ function renderSettingsView(): void {
       </div>
 
       ${(() => {
+        const deskFxOn = isFeatureRolledOut('desk_fx_v1');
+        const emotionDramaOn = isFeatureRolledOut('emotion_dramas_v1');
+        if (!deskFxOn && !emotionDramaOn) return '';
         const dp = loadDeskPrefs();
         const emotionOn = getEmotionDramasEnabled();
         return `
       <details class="cp-version-details cp-desk-prefs-details" id="details-desk-prefs" ${deskPrefsDetailsOpen ? 'open' : ''}>
         <summary class="cp-version-summary">桌面互动与提醒 ▾</summary>
         <div class="cp-desk-prefs-body">
-          <div class="cp-emotion-drama-row" id="row-emotion-dramas">
+          ${
+            emotionDramaOn
+              ? `<div class="cp-emotion-drama-row" id="row-emotion-dramas">
             <div class="cp-emotion-drama-top">
               <div class="cp-ctrl-copy">
                 <strong style="font-size:12px;font-weight:700;color:var(--cp-ink);">活猫陪伴小剧场</strong>
@@ -3818,9 +3850,13 @@ function renderSettingsView(): void {
               <button type="button" class="cp-emotion-demo-btn" id="btn-demo-emotion-work" data-emotion-demo="work_cycle">下班&amp;深夜</button>
               <button type="button" class="cp-emotion-demo-btn" id="btn-demo-emotion-sneak" data-emotion-demo="fish_sneak">偷吃抓包</button>
             </div>
-          </div>
+          </div>`
+              : ''
+          }
 
-          <div class="cp-ctrl-row">
+          ${
+            deskFxOn
+              ? `<div class="cp-ctrl-row">
             <span>拍玻璃喝水提醒</span>
             <div class="cp-mini-seg" role="radiogroup" aria-label="拍玻璃喝水提醒">
               <button type="button" class="${dp.hydrateReminderMinutes === 0 ? 'active' : ''}" data-hydrate-min="0">关</button>
@@ -3837,7 +3873,9 @@ function renderSettingsView(): void {
           <div class="cp-ctrl-row">
             <span>鼠标经过自动柔化透明</span>
             <button type="button" class="cp-switch ${dp.softHoverFadeEnabled ? 'on' : ''}" id="sw-soft-hover-fade" aria-pressed="${dp.softHoverFadeEnabled}"></button>
-          </div>
+          </div>`
+              : ''
+          }
 
           <div class="cp-desk-prefs-tip">小贴士：把小猫拖到屏幕左右边缘松手，它会自动扒边偷看。</div>
         </div>
@@ -4273,7 +4311,9 @@ function matchesToolboxQuery(item: ReturnType<typeof buildMergedToolboxCatalog>[
 }
 
 function getOrderedToolboxCatalog(): ReturnType<typeof buildMergedToolboxCatalog> {
-  const catalog = filterVisibleToolboxPlugins(buildMergedToolboxCatalog(pluginSnapshot));
+  const catalog = filterVisibleToolboxPlugins(buildMergedToolboxCatalog(pluginSnapshot)).filter((item) =>
+    isPluginRolledOut(item.id),
+  );
   const customOrder = FEATURE_FLAGS.toolboxSearchAndArrange ? toolboxCustomOrder : null;
   return sortToolboxCatalog(catalog, customOrder);
 }
@@ -4642,6 +4682,7 @@ function renderToolboxListOnly(): void {
 function collectActiveToolboxStrips(): Array<{ id: string; html: string; hasCustomBind: boolean }> {
   const out: Array<{ id: string; html: string; hasCustomBind: boolean }> = [];
   for (const id of pluginSnapshot.enabled) {
+    if (!isPluginRolledOut(id)) continue;
     if (pluginSnapshot.faulted[id]) continue;
     const mod = pluginRuntime.getLoaded(id);
     if (!mod) continue;
@@ -4664,7 +4705,9 @@ function collectActiveToolboxStrips(): Array<{ id: string; html: string; hasCust
 }
 
 function renderToolboxView(): void {
-  const catalog = filterVisibleToolboxPlugins(buildMergedToolboxCatalog(pluginSnapshot));
+  const catalog = filterVisibleToolboxPlugins(buildMergedToolboxCatalog(pluginSnapshot)).filter((item) =>
+    isPluginRolledOut(item.id),
+  );
   const totalCount = catalog.length;
   const enabledCount = catalog.filter((item) => pluginSnapshot.enabled.includes(item.id)).length;
   const effectiveReorderMode = FEATURE_FLAGS.toolboxSearchAndArrange && toolboxReorderMode;
@@ -4841,7 +4884,7 @@ function renderToolboxView(): void {
 
 function renderPluginView(): void {
   const pid = activePluginId;
-  if (!pid || !isToolboxPluginVisible(pid) || !pluginSnapshot.enabled.includes(pid)) {
+  if (!pid || !isToolboxPluginVisible(pid) || !isPluginRolledOut(pid) || !pluginSnapshot.enabled.includes(pid)) {
     activePluginId = null;
     activeView = resolveSafeCompanionView('toolbox');
     if (activeView === 'toolbox') renderToolboxView();
@@ -5190,7 +5233,10 @@ async function triggerManualUpdateAction(): Promise<void> {
     }
 
     const pack = await getHotContentPack().catch(() => null);
-    if (pack) hotContentPack = pack;
+    if (pack) {
+      hotContentPack = pack;
+      syncRolloutFromContentPack(pack);
+    }
 
     updateFeedback = evaluateManualUpdateCheck({
       hotStatus,
@@ -5225,6 +5271,7 @@ btnQuit.addEventListener('click', () => {
 window.setInterval(() => {
   for (const id of pluginSnapshot.enabled) {
     if (!isToolboxPluginVisible(id)) continue;
+    if (!isPluginRolledOut(id)) continue;
     if (pluginSnapshot.faulted[id]) continue;
     const mod = pluginRuntime.getLoaded(id);
     if (!mod) continue;
@@ -5363,9 +5410,25 @@ async function boot(): Promise<void> {
       appVersion = cleanVersionString(hotHealthy.nativeVersion, appVersion);
     }
   }
-  if (pack) hotContentPack = pack;
+  if (pack) {
+    hotContentPack = pack;
+    syncRolloutFromContentPack(pack);
+  }
   if (snap) pluginSnapshot = snap;
   if (hydratedOrder && hydratedOrder.length > 0) toolboxCustomOrder = hydratedOrder;
+
+  subscribeRollout(() => {
+    if (activeView === 'plugin' && activePluginId && !isPluginRolledOut(activePluginId)) {
+      activePluginId = null;
+      activeView = resolveSafeCompanionView('toolbox');
+    }
+    if (isFeatureRolledOut('music_stage') && pluginSnapshot.enabled.includes('desk-music-stage')) {
+      void hydrateEnabledPlugins().then(() => renderView());
+    } else {
+      renderView();
+    }
+  });
+  void initRolloutEngine();
 
   try {
     const pendingPid = window.localStorage.getItem(PLUGIN_PENDING_OPEN_KEY);
@@ -5380,6 +5443,10 @@ async function boot(): Promise<void> {
       }
     }
   } catch {}
+  if (activeView === 'plugin' && activePluginId && !isPluginRolledOut(activePluginId)) {
+    activePluginId = null;
+    activeView = resolveSafeCompanionView('toolbox');
+  }
 
   renderView();
   renderAutostartNudge();
@@ -5508,6 +5575,7 @@ async function boot(): Promise<void> {
 
   void onHotContentPackUpdated((pack) => {
     hotContentPack = pack;
+    syncRolloutFromContentPack(pack);
     refreshUpdateViews();
   });
 
@@ -5588,7 +5656,7 @@ async function boot(): Promise<void> {
         window.localStorage.removeItem(PLUGIN_PENDING_OPEN_KEY);
       } catch {}
       const pid = ev.payload?.pluginId;
-      if (pid && isToolboxPluginVisible(pid) && pluginSnapshot.enabled.includes(pid)) {
+      if (pid && isToolboxPluginVisible(pid) && isPluginRolledOut(pid) && pluginSnapshot.enabled.includes(pid)) {
         activePluginId = pid;
         activeView = 'plugin';
       } else {
@@ -5625,7 +5693,7 @@ async function boot(): Promise<void> {
         const pendingPid = window.localStorage.getItem(PLUGIN_PENDING_OPEN_KEY);
         if (pendingPid) {
           window.localStorage.removeItem(PLUGIN_PENDING_OPEN_KEY);
-          if (isToolboxPluginVisible(pendingPid) && pluginSnapshot.enabled.includes(pendingPid)) {
+          if (isToolboxPluginVisible(pendingPid) && isPluginRolledOut(pendingPid) && pluginSnapshot.enabled.includes(pendingPid)) {
             activePluginId = pendingPid;
             activeView = 'plugin';
             renderView();
@@ -5636,7 +5704,7 @@ async function boot(): Promise<void> {
       const tab = ev.payload?.tab;
       if (tab && tab.startsWith('plugin:')) {
         const pid = tab.slice('plugin:'.length);
-        if (pid && isToolboxPluginVisible(pid) && pluginSnapshot.enabled.includes(pid)) {
+        if (pid && isToolboxPluginVisible(pid) && isPluginRolledOut(pid) && pluginSnapshot.enabled.includes(pid)) {
           activePluginId = pid;
           activeView = 'plugin';
         } else {

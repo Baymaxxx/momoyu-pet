@@ -7,7 +7,8 @@ import {
   resolveCounterKindForVisit,
   type ActiveDualCatSnapshot,
 } from './guestCatStage';
-import { decodeCoopMessage } from './coopProtocol';
+import { decodeCoopMessage, stripCoopWireMarker } from './coopProtocol';
+import { isFeatureRolledOut } from '../rollout';
 import {
   markReceivedPartnerGiftTriedOn,
   recordReceivedPartnerGift,
@@ -529,14 +530,18 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     }
 
     // Structured Coop Wire Protocol (`cat_stack` / `gift_box` over `kind: 'whisper'`)
+    const socialCoopEnabled = isFeatureRolledOut('social_coop_v1');
     const decodedCoop = decodeCoopMessage(payload.kind, payload.body);
+    const cleanedCoopFallback = decodedCoop
+      ? stripCoopWireMarker(decodedCoop.fallbackText)
+      : '';
 
     if (opts.isPrivacyActive()) return;
 
     // Away (>=60s idle) or DND: store into Unread Fish Badge so user NEVER misses a visit!
     const isAway = Date.now() - lastUserActiveAt >= 60_000;
     if (!payload.preview && !payload.replayed && (localDnd || isAway)) {
-      if (decodedCoop && decodedCoop.t === 'gift_box') {
+      if (socialCoopEnabled && decodedCoop && decodedCoop.t === 'gift_box') {
         recordReceivedPartnerGift({
           senderName: sender,
           senderId: senderId || undefined,
@@ -551,14 +556,14 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
         senderId: senderId || '',
         senderName: sender,
         breed,
-        kind: payload.kind,
-        body: decodedCoop ? decodedCoop.fallbackText : payload.body || '',
+        kind: decodedCoop && !socialCoopEnabled ? 'whisper' : payload.kind,
+        body: decodedCoop ? cleanedCoopFallback : stripCoopWireMarker(payload.body || ''),
       });
       syncUnreadBadge();
       return;
     }
 
-    if (decodedCoop) {
+    if (decodedCoop && socialCoopEnabled) {
       lastSenderId = senderId;
       lastSenderName = sender;
       lastSenderBreed = breed;
@@ -649,7 +654,11 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       }
     }
 
-    const meta = ACTION_COPY[payload.kind] || {
+    const effectiveVisitKind =
+      !socialCoopEnabled && (payload.kind === 'cat_stack' || decodedCoop)
+        ? 'whisper'
+        : payload.kind;
+    const meta = ACTION_COPY[effectiveVisitKind] || {
       verb: '来你的桌面串门啦',
       emotion: 'happy',
       durationMs: 3600,
@@ -658,7 +667,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     lastSenderName = sender;
     lastSenderBreed = breed;
 
-    const isTravelMail = payload.kind === 'travel_postcard' || payload.kind === 'travel_reply';
+    const isTravelMail = effectiveVisitKind === 'travel_postcard' || effectiveVisitKind === 'travel_reply';
     const isBlindBoxPeer = Boolean(senderId && senderId.startsWith('blindbox:'));
 
     // Strict mutual exclusion with #sticker-morph-stage: cancel active sticker before visit stage
@@ -667,9 +676,9 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     }
 
     if (guestStage && !isTravelMail) {
-      if (payload.kind === 'cat_stack' || typeof payload.durationMs === 'number') {
+      if (effectiveVisitKind === 'cat_stack' || typeof payload.durationMs === 'number') {
         guestStage.playVisit({
-          kind: payload.kind,
+          kind: effectiveVisitKind,
           sender,
           breed,
           direction: 'incoming',
@@ -677,7 +686,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
         });
       } else {
         guestStage.enqueueVisit({
-          kind: payload.kind,
+          kind: effectiveVisitKind,
           sender,
           breed,
           direction: 'incoming',
@@ -685,7 +694,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       }
     }
 
-    const handledCustom = opts.onCustomPlay?.(payload.kind) ?? false;
+    const handledCustom = opts.onCustomPlay?.(effectiveVisitKind) ?? false;
     if (!handledCustom && !guestStage) {
       const { target, is3d } = opts.getTarget();
       if (target) {
@@ -695,14 +704,14 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
           source: 'desktop',
           durationMs: meta.durationMs,
         });
-        if (payload.kind === 'wave' && typeof target.callCatByName === 'function') {
+        if (effectiveVisitKind === 'wave' && typeof target.callCatByName === 'function') {
           target.callCatByName();
         }
       }
     }
 
-    opts.onAudioFeedback?.(payload.kind);
-    playWarmAtelierSound(payload.kind === 'mischief' ? 'boop' : 'bell', opts.isMuted?.());
+    opts.onAudioFeedback?.(effectiveVisitKind);
+    playWarmAtelierSound(effectiveVisitKind === 'mischief' ? 'boop' : 'bell', opts.isMuted?.());
 
     const travelMeta = isTravelMail ? parseTravelPayload(payload.body) : null;
 
@@ -770,12 +779,12 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
           label: '同频',
           onClick: () => sendCounterMove(senderId, sender, breed, 'sync_typing'),
         });
-      } else if (payload.kind === 'cat_stack') {
+      } else if (effectiveVisitKind === 'cat_stack') {
         actions.push({
           label: '贴贴',
           onClick: () => sendCounterMove(senderId, sender, breed, 'counter_hug'),
         });
-      } else if (payload.kind === 'whisper') {
+      } else if (effectiveVisitKind === 'whisper') {
         actions.push({
           label: '收到啦',
           onClick: () => sendCounterMove(senderId, sender, breed, 'whisper', '收到啦！'),
@@ -792,7 +801,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     }
 
     // 双猫同框期间提供轻巧的「📷 合影」入口，供上层一键拍双猫 3:4 拍立得
-    if (!isTravelMail && guestStage && actions.length < 3) {
+    if (socialCoopEnabled && !isTravelMail && guestStage && actions.length < 3) {
       actions.push({
         label: '📷 合影',
         secondary: actions.length > 0,
@@ -800,12 +809,16 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
           emitCaptureDualPolaroid({
             guestName: sender,
             guestBreed: breed,
-            isStacked: payload.kind === 'cat_stack',
+            isStacked: effectiveVisitKind === 'cat_stack',
           }),
       });
     }
 
-    const whisperBody = payload.kind === 'whisper' && payload.body ? payload.body.trim().slice(0, 44) : '';
+    const rawWhisper = decodedCoop
+      ? cleanedCoopFallback
+      : stripCoopWireMarker(payload.body || '');
+    const whisperBody =
+      effectiveVisitKind === 'whisper' && rawWhisper ? rawWhisper.trim().slice(0, 44) : '';
     let line = whisperBody ? `${sender}：${whisperBody}` : `${sender}${meta.verb}`;
     if (payload.kind === 'travel_postcard' && travelMeta?.city) {
       line = `${sender}的小猫寄来「${travelMeta.city}」联名明信片（附手信·${travelMeta.souvenir || '小鱼干'}）`;
@@ -864,12 +877,16 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     }
 
     if (opts.isPrivacyActive()) return;
+    const socialCoopEnabled = isFeatureRolledOut('social_coop_v1');
     const decodedCoop = decodeCoopMessage(payload.kind, payload.body);
-    const effectiveKind = decodedCoop
-      ? decodedCoop.t === 'cat_stack'
-        ? 'cat_stack'
-        : 'offer'
-      : payload.kind;
+    const effectiveKind =
+      decodedCoop && socialCoopEnabled
+        ? decodedCoop.t === 'cat_stack'
+          ? 'cat_stack'
+          : 'offer'
+        : !socialCoopEnabled && (payload.kind === 'cat_stack' || decodedCoop)
+          ? 'whisper'
+          : payload.kind;
 
     const meta = OUTGOING_COPY[effectiveKind] || {
       verb: '出发去串门啦 ✓',
@@ -918,16 +935,19 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     opts.onAudioFeedback?.(effectiveKind);
     playWarmAtelierSound(effectiveKind === 'mischief' ? 'boop' : 'bell', opts.isMuted?.());
 
-    const text = decodedCoop
-      ? decodedCoop.t === 'cat_stack'
-        ? `与 ${targetName} 开启双猫叠叠乐 ✓`
-        : `帮 ${targetName} 拆出了「${decodedCoop.itemName}」✓`
-      : payload.kind === 'whisper' && payload.body
-        ? payload.body.trim().slice(0, 44)
-        : `发往 ${targetName} · ${meta.verb}`;
+    const text =
+      decodedCoop && socialCoopEnabled
+        ? decodedCoop.t === 'cat_stack'
+          ? `与 ${targetName} 开启双猫叠叠乐 ✓`
+          : `帮 ${targetName} 拆出了「${decodedCoop.itemName}」✓`
+        : decodedCoop
+          ? stripCoopWireMarker(decodedCoop.fallbackText).trim().slice(0, 44)
+          : payload.kind === 'whisper' && payload.body
+            ? stripCoopWireMarker(payload.body).trim().slice(0, 44)
+            : `发往 ${targetName} · ${meta.verb}`;
 
     const outgoingActions: CounterActionDef[] =
-      guestStage && effectiveKind !== 'travel_postcard' && effectiveKind !== 'travel_reply'
+      socialCoopEnabled && guestStage && effectiveKind !== 'travel_postcard' && effectiveKind !== 'travel_reply'
         ? [
             {
               label: '📷 合影',
@@ -1107,6 +1127,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
   };
 
   const triggerBlindBoxVisit = (visitor: BlindBoxCatVisitor, mode: BlindBoxVisitMode = 'cat_stack') => {
+    if (!isFeatureRolledOut('social_coop_v1')) return;
     const visit = buildBlindBoxVisitPayload(visitor, mode);
     triggerVisit({
       kind: visit.kind,
