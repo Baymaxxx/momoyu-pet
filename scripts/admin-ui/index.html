@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex,nofollow" />
+  <!--MOMOYU_ADMIN_CSRF_META-->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%23fff4e4'/%3E%3Cpath d='M8 14L12 5L18 11C19.3 10.7 20.7 10.7 22 11L28 5L32 14C34.5 16.8 35.5 20.5 34.8 24.4C33.8 30.3 28.1 34 20 34C11.9 34 6.2 30.3 5.2 24.4C4.5 20.5 5.5 16.8 8 14Z' fill='%23f3a661' stroke='%2327201b' stroke-width='2'/%3E%3Ccircle cx='15' cy='21' r='2.2' fill='%2327201b'/%3E%3Ccircle cx='25' cy='21' r='2.2' fill='%2327201b'/%3E%3C/svg%3E" />
+  <title>摸摸鱼运营中枢 · 本机安全后台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="28" height="28" fill="none">
+            <path d="M8 14L12 5L18 11C19.3 10.7 20.7 10.7 22 11L28 5L32 14C34.5 16.8 35.5 20.5 34.8 24.4C33.8 30.3 28.1 34 20 34C11.9 34 6.2 30.3 5.2 24.4C4.5 20.5 5.5 16.8 8 14Z" fill="#f3a661" stroke="#27201b" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M12 10L15 13M28 10L25 13" stroke="#d86832" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="15" cy="21" r="2.2" fill="#27201b"/>
+            <circle cx="25" cy="21" r="2.2" fill="#27201b"/>
+            <path d="M18.2 24.4C19.2 25.6 20.8 25.6 21.8 24.4" stroke="#27201b" stroke-width="1.8" stroke-linecap="round"/>
+            <ellipse cx="11.5" cy="24.5" rx="2.2" ry="1.2" fill="#e46835" opacity="0.45"/>
+            <ellipse cx="28.5" cy="24.5" rx="2.2" ry="1.2" fill="#e46835" opacity="0.45"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <strong>摸摸鱼运营中枢</strong>
+          <small>纯确定性零 LLM 推理 · 本机安全签发</small>
+        </div>
+      </div>
+
+      <nav class="main-nav" role="tablist" aria-label="后台工作区">
+        <button type="button" class="nav-tab active" data-tab="analytics" role="tab" aria-selected="true">
+          <span class="tab-dot dot-orange"></span>运营数据
+        </button>
+        <button type="button" class="nav-tab" data-tab="rollout" role="tab" aria-selected="false">
+          <span class="tab-dot dot-green"></span>灰度与白名单
+        </button>
+        <button type="button" class="nav-tab" data-tab="origins" role="tab" aria-selected="false">
+          <span class="tab-dot dot-gold"></span>三源巡检
+        </button>
+        <button type="button" class="nav-tab" data-tab="community" role="tab" aria-selected="false">
+          <span class="tab-dot dot-berry"></span>活码与许愿箱
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <span class="security-pill" title="仅绑定 127.0.0.1，所有写请求校验 Host + Origin + X-Admin-CSRF">
+          🔒 127.0.0.1 · CSRF
+        </span>
+        <a
+          class="btn btn-ghost btn-sm"
+          href="https://www.dianmm.site/momoyu/join-admin/"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="手机外出应急入口"
+        >
+          公网 /join-admin/ ↗
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- =====================================================================
+         Tab 1: 运营数据驾驶舱
+         ===================================================================== -->
+    <section id="tab-analytics" class="tab-panel active">
+      <div class="section-toolbar">
+        <div>
+          <h1 class="page-title">运营数据驾驶舱</h1>
+          <p class="page-sub" id="analyticsMetaText">优先复用 8797 共享缓存（TTL 300s），过期或手动刷新时直查上海库</p>
+        </div>
+        <div class="toolbar-actions">
+          <div class="seg-group" id="analyticsDaysSeg">
+            <button type="button" class="seg-btn" data-days="1">近 1 天</button>
+            <button type="button" class="seg-btn active" data-days="7">近 7 天</button>
+            <button type="button" class="seg-btn" data-days="30">近 30 天</button>
+          </div>
+          <button type="button" class="btn btn-primary" id="btnRefreshAnalytics">强制刷新</button>
+        </div>
+      </div>
+
+      <div id="analyticsBanner" class="alert-banner hidden"></div>
+
+      <div class="kpi-grid" id="analyticsKpiGrid">
+        <div class="card kpi-card skeleton-card">加载运营指标中…</div>
+      </div>
+
+      <div class="card chart-card">
+        <div class="card-head">
+          <div>
+            <h2>每日趋势：官网 UV &amp; 桌面 DAU</h2>
+            <p class="card-sub">原生 SVG 双线折线 + 下载点击柱状参考（上海自然日口径）</p>
+          </div>
+          <div class="chart-legend">
+            <span class="legend-item"><i class="swatch sw-orange"></i>官网 UV</span>
+            <span class="legend-item"><i class="swatch sw-green"></i>桌面 DAU</span>
+            <span class="legend-item"><i class="swatch sw-gold"></i>下载点击</span>
+          </div>
+        </div>
+        <div id="analyticsTrendChart" class="svg-chart-wrap"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>官网漏斗与下载拆解</h2>
+            <span class="pill pill-warm" id="webEngagePill">--</span>
+          </div>
+          <div id="webFunnelContent"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>UTM 渠道来源 &amp; 网页工坊排行</h2>
+            <span class="pill pill-neutral" id="webSourceCountPill">--</span>
+          </div>
+          <div id="webUtmToolContent"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>访客画像：OS / 内置浏览器 / 地域</h2>
+            <span class="pill pill-neutral" id="webDeviceSplitPill">--</span>
+          </div>
+          <div id="webProfileContent"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>桌面版本分布 / 百宝箱排行 / 异常明细</h2>
+            <span class="pill pill-neutral" id="deskSignalsPill">--</span>
+          </div>
+          <div id="desktopDetailContent"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>最近 20 条脱敏实时事件流</h2>
+          <span class="card-sub">零 PII（不含 anon_id / 明文 IP）</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="recentEventsTable">
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>端</th>
+                <th>事件名</th>
+                <th>平台 / 版本</th>
+                <th>页面 / 城市</th>
+                <th>OS / 浏览器</th>
+                <th>UTM 来源</th>
+              </tr>
+            </thead>
+            <tbody id="recentEventsBody">
+              <tr><td colspan="7" class="muted-cell">加载中…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         Tab 2: 灰度白名单与放量控制
+         ===================================================================== -->
+    <section id="tab-rollout" class="tab-panel hidden">
+      <div class="section-toolbar">
+        <div>
+          <h1 class="page-title">灰度白名单与放量控制</h1>
+          <p class="page-sub" id="rolloutMetaText">单一真源 config/rollout-config.json · Layer A Ed25519 签发（0 改壳，合规三端一致）</p>
+        </div>
+        <div class="toolbar-actions">
+          <span id="rolloutDirtyBadge" class="pill pill-warn hidden">有未保存草稿改动</span>
+          <button type="button" class="btn btn-ghost" id="btnCheckLiveDiff">查看与现网差异</button>
+          <button type="button" class="btn btn-secondary" id="btnSaveRolloutDraft">保存草稿</button>
+          <button type="button" class="btn btn-ghost" id="btnDryRunPublish">签发演练 (Dry-Run)</button>
+          <button type="button" class="btn btn-primary" id="btnOpenPublishModal">一键本机签名并同步三源上线</button>
+        </div>
+      </div>
+
+      <div class="rollout-summary-bar card-soft">
+        <div class="summary-kv">
+          <span>灰度版本</span>
+          <strong id="rolloutRevLabel">Rev #-</strong>
+        </div>
+        <div class="summary-kv">
+          <span>最近更新</span>
+          <strong id="rolloutUpdatedLabel">--</strong>
+        </div>
+        <div class="summary-kv">
+          <span>默认分桶盐值 (defaultSalt)</span>
+          <div class="inline-salt">
+            <input type="text" id="inputDefaultSalt" class="input input-sm mono" maxlength="48" placeholder="2026-12-19" />
+            <button type="button" class="btn btn-ghost btn-xs" id="btnApplyDefaultSalt">同步至全部特性</button>
+          </div>
+        </div>
+        <div class="summary-kv">
+          <span>配置文件状态</span>
+          <strong id="rolloutFileStateLabel">检查中…</strong>
+        </div>
+      </div>
+
+      <!-- 6 特性灰度卡片 -->
+      <div class="feature-grid" id="rolloutCardsGrid"></div>
+
+      <!-- 现网 Diff 面板 -->
+      <div id="rolloutLiveDiffCard" class="card hidden">
+        <div class="card-head">
+          <div>
+            <h2>现网 content-pack.json vs 本地草稿差异</h2>
+            <p class="card-sub" id="liveDiffMeta">--</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnCloseLiveDiff">收起</button>
+        </div>
+        <div id="liveDiffBody"></div>
+      </div>
+
+      <!-- 发布日志回显区 -->
+      <div id="rolloutPublishConsole" class="card hidden">
+        <div class="card-head">
+          <div>
+            <h2 id="publishConsoleTitle">签发与三源同步执行日志</h2>
+            <p class="card-sub" id="publishConsoleMeta">--</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnClosePublishConsole">收起</button>
+        </div>
+        <div id="publishStepsList" class="steps-list"></div>
+      </div>
+
+      <!-- 白名单成员管理 + 实时分桶模拟器 -->
+      <div class="grid-2 rollout-workbench">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>白名单成员备注簿</h2>
+              <p class="card-sub">🔒 备注仅存于仓库外 ~/.config/momoyu-hot-update/whitelist-directory.json (0600)，绝不入 Git</p>
+            </div>
+            <span class="pill pill-green" id="directoryCountPill">0 人</span>
+          </div>
+
+          <form id="addDirectoryForm" class="dir-add-form">
+            <input type="text" id="dirInputId" class="input mono" placeholder="12位宠物ID 或 匿名ID" required maxlength="64" />
+            <select id="dirInputKind" class="input">
+              <option value="pet">宠物 ID (pet)</option>
+              <option value="anon">匿名 ID (anon)</option>
+            </select>
+            <input type="text" id="dirInputNote" class="input" placeholder="备注（如：测试群友 A）" maxlength="80" />
+            <input type="text" id="dirInputGroup" class="input" placeholder="分组（如：核心内测）" value="核心内测" maxlength="40" />
+            <button type="submit" class="btn btn-secondary">添加成员</button>
+          </form>
+
+          <div class="dir-search-row">
+            <input type="search" id="dirSearchInput" class="input input-sm" placeholder="按备注、分组或 ID 筛选成员…" />
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table compact-table">
+              <thead>
+                <tr>
+                  <th>备注 / 分组</th>
+                  <th>ID &amp; 类型</th>
+                  <th>已白特性</th>
+                  <th>快捷操作</th>
+                </tr>
+              </thead>
+              <tbody id="directoryTableBody">
+                <tr><td colspan="4" class="muted-cell">加载中…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>实时分桶模拟器</h2>
+              <p class="card-sub">FNV-1a 32-bit 确定性分桶（0..9999），与客户端 src/rollout.ts 一字不差</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnServerSimulate">服务端复验</button>
+          </div>
+
+          <div class="sim-inputs">
+            <label class="field-label">
+              <span>宠物 ID (petId)</span>
+              <input type="text" id="simPetId" class="input mono" placeholder="例如 42123CA90150 或 TEST00000001" value="42123CA90150" />
+            </label>
+            <label class="field-label">
+              <span>匿名 ID (anonId，可选兜底)</span>
+              <input type="text" id="simAnonId" class="input mono" placeholder="未登录社交时自动回退分桶" />
+            </label>
+          </div>
+
+          <div class="sim-quick-chips" id="simQuickChips"></div>
+
+          <div class="table-wrap">
+            <table class="data-table compact-table">
+              <thead>
+                <tr>
+                  <th>特性</th>
+                  <th>分桶值 (0..9999)</th>
+                  <th>判定</th>
+                  <th>精确命中原因</th>
+                </tr>
+              </thead>
+              <tbody id="simulatorTableBody"></tbody>
+            </table>
+          </div>
+          <p class="sim-footnote" id="simVerifyMeta">实时本地算法计算中 · 点右上角可调用后端 /api/rollout/simulate 交叉校验</p>
+        </div>
+      </div>
+
+      <!-- 发布历史与一键回滚 -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>发布快照与一键回滚</h2>
+            <p class="card-sub">每次签发自动归档至本地 .cache/rollout-history/，支持回滚至草稿或一键重签</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnRefreshHistory">刷新历史</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table compact-table">
+            <thead>
+              <tr>
+                <th>快照 ID / 时间</th>
+                <th>packVersion</th>
+                <th>Rev</th>
+                <th>状态</th>
+                <th>SHA-256</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="rolloutHistoryBody">
+              <tr><td colspan="6" class="muted-cell">暂无历史快照</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 生效时效说明 -->
+      <div class="info-callout">
+        <div class="callout-icon">⏱</div>
+        <div>
+          <strong>灰度配置生效时效说明（Layer A 零改壳热更新）</strong>
+          <ul class="callout-list">
+            <li><strong>新启动客户端</strong>：启动后 <strong>12 秒</strong> 自动无感拉取已验签 <code>content-pack.json</code> 并实时生效。</li>
+            <li><strong>常驻运行客户端</strong>：每 <strong>6 小时</strong> 自动后台轮询一次；每次发版严格递增 <code>packVersion</code> 触发跨窗口热广播。</li>
+            <li><strong>白名单内测秒级验收</strong>：点伴侣面板或系统托盘「<strong>检查更新</strong>」即可 <strong>秒级拉取生效，无需重启客户端</strong>。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         Tab 3: 三源健康与版本巡检
+         ===================================================================== -->
+    <section id="tab-origins" class="tab-panel hidden">
+      <div class="section-toolbar">
+        <div>
+          <h1 class="page-title">三源健康与版本巡检</h1>
+          <p class="page-sub" id="originsMetaText">调用 momoyu-3origin-ops.py 无代理直连三源（shanghai / momoyu-cn / lingjidan）并发核验 + Ed25519 双验签</p>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" class="btn btn-secondary" id="btnVerifyFast">极速巡检 (~2s)</button>
+          <button type="button" class="btn btn-primary" id="btnVerifyFull">全量双验签（含 .tar.gz）</button>
+        </div>
+      </div>
+
+      <div id="originsSummaryGrid" class="kpi-grid kpi-grid-4">
+        <div class="card kpi-card">点击上方按钮开始巡检三源健康状态</div>
+      </div>
+
+      <div id="originsIssuesCard" class="alert-banner warn-12 hidden"></div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>三源一致性与 Ed25519 验签矩阵</h2>
+          <span class="pill pill-neutral" id="originsDurationPill">--</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="originsMatrixTable">
+            <thead>
+              <tr>
+                <th>检查路径</th>
+                <th>shanghai</th>
+                <th>momoyu-cn</th>
+                <th>lingjidan</th>
+                <th>大小 / SHA-256 (前12位)</th>
+                <th>一致性 / 验签</th>
+              </tr>
+            </thead>
+            <tbody id="originsMatrixBody">
+              <tr><td colspan="6" class="muted-cell">尚未执行巡检</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         Tab 4: 微信活码与私密许愿箱
+         ===================================================================== -->
+    <section id="tab-community" class="tab-panel hidden">
+      <div class="section-toolbar">
+        <div>
+          <h1 class="page-title">微信活码与私密许愿箱</h1>
+          <p class="page-sub">经本机受控反代无代理直连上海网关（站长口令绝不落盘，仅 Bearer 暂存当前标签页 sessionStorage）</p>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" class="btn btn-ghost hidden" id="btnCommunityLogout">退出活码登录</button>
+          <a
+            class="btn btn-secondary"
+            href="https://www.dianmm.site/momoyu/join-admin/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            打开公网 /join-admin/ 手机应急 ↗
+          </a>
+        </div>
+      </div>
+
+      <!-- 口令门禁 -->
+      <div id="communityLoginCard" class="card login-card">
+        <h2>输入站长口令连接线上活码与许愿箱</h2>
+        <p class="card-sub">口令仅实时转发至上海网关换取 12 小时 Bearer 会话，关闭浏览器标签页即失效，本机磁盘零存储。</p>
+        <form id="communityLoginForm" class="login-form">
+          <input type="password" id="communityPasswordInput" class="input" placeholder="请输入站长口令" autocomplete="current-password" required />
+          <button type="submit" class="btn btn-primary" id="btnCommunityLogin">登录活码与许愿箱</button>
+        </form>
+        <div id="communityLoginError" class="alert-banner warn-12 hidden"></div>
+      </div>
+
+      <!-- 已登录工作区 -->
+      <div id="communityDashboard" class="grid-2 hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>微信群活码与管家兜底</h2>
+              <p class="card-sub" id="commVersionMeta">--</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnReloadCommunity">刷新</button>
+          </div>
+
+          <div id="commExpiryBanner" class="alert-banner hidden"></div>
+
+          <div class="mode-switch">
+            <button type="button" class="seg-btn active" data-comm-mode="wechat_group">普通微信群（7天换码）</button>
+            <button type="button" class="seg-btn" data-comm-mode="wecom_live">企微永久活码</button>
+          </div>
+
+          <div class="qr-slots-grid">
+            <div class="qr-slot">
+              <span class="qr-slot-label">主群二维码</span>
+              <div class="qr-preview" id="commGroupQrPreview"><span class="muted-cell">暂无</span></div>
+              <div class="qr-slot-actions">
+                <label class="btn btn-secondary btn-xs file-btn">
+                  上传主群码
+                  <input type="file" id="commGroupQrInput" accept="image/png,image/jpeg,image/webp" hidden />
+                </label>
+                <button type="button" class="btn btn-ghost btn-xs hidden" id="btnClearGroupQr">清空</button>
+              </div>
+            </div>
+            <div class="qr-slot">
+              <span class="qr-slot-label">猫管家好友码（兜底）</span>
+              <div class="qr-preview" id="commKeeperQrPreview"><span class="muted-cell">暂无</span></div>
+              <div class="qr-slot-actions">
+                <label class="btn btn-secondary btn-xs file-btn">
+                  上传管家码
+                  <input type="file" id="commKeeperQrInput" accept="image/png,image/jpeg,image/webp" hidden />
+                </label>
+                <button type="button" class="btn btn-ghost btn-xs hidden" id="btnClearKeeperQr">清空</button>
+              </div>
+            </div>
+          </div>
+
+          <form id="commConfigForm" class="stack-form">
+            <label class="field-label">
+              <span>群名称</span>
+              <input type="text" id="commGroupName" class="input" maxlength="60" />
+            </label>
+            <label class="field-label">
+              <span>角标文案</span>
+              <input type="text" id="commBadgeText" class="input" maxlength="60" />
+            </label>
+            <div id="commExpiryWrap">
+              <label class="field-label">
+                <span>群码有效期至</span>
+                <div class="inline-row">
+                  <input type="datetime-local" id="commExpiresAt" class="input" />
+                  <button type="button" class="btn btn-ghost btn-xs" data-quick-days="7">+7天</button>
+                  <button type="button" class="btn btn-ghost btn-xs" data-quick-days="30">+30天</button>
+                </div>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="commIsFull" />
+                <span>标记当前群已满 200 人（前台切猫管家兜底）</span>
+              </label>
+            </div>
+            <label class="field-label">
+              <span>入群公告 / 提示语</span>
+              <input type="text" id="commNotice" class="input" maxlength="160" />
+            </label>
+            <div class="inline-2">
+              <label class="field-label">
+                <span>猫管家微信号</span>
+                <input type="text" id="commKeeperWechatId" class="input" maxlength="60" />
+              </label>
+              <label class="field-label">
+                <span>猫管家备注</span>
+                <input type="text" id="commKeeperNote" class="input" maxlength="100" />
+              </label>
+            </div>
+            <button type="submit" class="btn btn-primary" id="btnSaveCommConfig">保存活码配置并立刻全网生效</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>私密许愿箱</h2>
+              <p class="card-sub" id="commWishSummaryMeta">--</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnExportWishesMd">复制 Markdown</button>
+          </div>
+
+          <div class="wish-filter-pills" id="commWishCategoryPills"></div>
+
+          <div class="wish-toolbar">
+            <select id="commWishStatusFilter" class="input input-sm">
+              <option value="all">全部状态</option>
+              <option value="unread">未读</option>
+              <option value="read">已读</option>
+              <option value="planned">已排进下版</option>
+              <option value="done">已完成</option>
+            </select>
+            <input type="search" id="commWishSearch" class="input input-sm" placeholder="搜内容、回执号或备注…" />
+            <button type="button" class="btn btn-secondary btn-sm" id="btnSearchWishes">搜索</button>
+          </div>
+
+          <div id="commWishList" class="wish-list"></div>
+
+          <div class="pager-row">
+            <button type="button" class="btn btn-ghost btn-sm" id="btnWishPrev">上一页</button>
+            <span id="commWishPagerMeta" class="card-sub">第 1 页</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnWishNext">下一页</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 发布二次确认弹窗 -->
+  <div id="publishConfirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="publishModalTitle">
+    <div class="modal-card">
+      <h2 id="publishModalTitle">确认本机 Ed25519 签发并同步三源上线？</h2>
+      <p class="card-sub">私钥仅在本机子进程内安全使用，绝不输出到浏览器或日志；签发前自动归档回滚快照。</p>
+      <div id="publishModalSummary" class="modal-summary"></div>
+      <label class="field-label">
+        <span>本次发布备注（仅存本地快照历史，可选）</span>
+        <input type="text" id="publishNoteInput" class="input" maxlength="100" placeholder="例如：放开 comedy_v1 至 5% 种子群" />
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="btnCancelPublishModal">取消</button>
+        <button type="button" class="btn btn-secondary" id="btnConfirmDryRun">仅演练 (--dry-run)</button>
+        <button type="button" class="btn btn-danger" id="btnConfirmLivePublish">确认签发并推送三源</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
