@@ -164,20 +164,34 @@
       </section>
 
       <section class="handover-card" aria-label="发给电脑带小猫回桌角">
+        <div id="mobileBridgeTip" class="mobile-bridge-tip" hidden role="note" aria-label="手机到电脑一步接猫指引">
+          <div class="mobile-bridge-head">
+            <span id="mobileBridgeBadge" class="mobile-bridge-badge">微信一步接猫</span>
+            <span class="mobile-bridge-tag">0 红点 0 弹窗 · Mac / Windows 免费</span>
+          </div>
+          <p id="mobileBridgeHeadline" class="mobile-bridge-headline">
+            点右上角 ··· → 收藏，回工位打开电脑微信『收藏』一键安装接猫
+          </p>
+          <p id="mobileBridgeSub" class="mobile-bridge-sub">
+            不用来回发文件传输助手，电脑微信左侧点开「收藏」就能直接装好接走小猫。
+          </p>
+        </div>
+
         <div class="handover-head">
           <span class="handover-pill">手机 → 电脑无缝领养</span>
           <h2>明天去公司，把 <b id="handoverName">冰美式</b> 养在电脑桌角</h2>
           <p>
-            复制下方专属领养口令发给微信<strong>「文件传输助手」</strong>，电脑点开即自动唤醒你选好的
-            <b id="handoverBreed">奶盖（布偶猫）</b>，免费陪你敲键盘，还能和工位搭子双猫串门。
+            复制下方专属领养口令发给电脑，打开即自动唤醒你选好的
+            <b id="handoverBreed">奶盖（布偶猫）</b>，陪你敲键盘摸头呼噜，还能和工位搭子两台电脑双猫跨屏串门。
           </p>
         </div>
 
         <div class="token-box" id="tokenPreview" aria-label="专属领养口令预览"></div>
+        <div id="copyFallbackTip" class="fallback-guide-tip" hidden role="status" aria-live="polite"></div>
 
         <div class="handover-actions">
           <button id="copyTokenBtn" class="secondary-btn" type="button">
-            复制领养口令 · 发给文件传输助手
+            复制电脑领养链接
           </button>
           <a id="desktopAdoptLink" class="desktop-go" href="../?cat=ragdoll&src=cat_test">
             我正在用电脑？直接带它回桌角 →
@@ -300,6 +314,7 @@
                   导出 512 透明挂件
                 </button>
               </div>
+              <div id="badgeExportFallbackTip" class="fallback-guide-tip" hidden role="status" aria-live="polite"></div>
 
               <div class="badge-guide-box">
                 <strong>怎么把这张 512 透明挂件挂到电脑桌角？</strong>
@@ -330,6 +345,7 @@
       <a href="../privacy/">隐私政策</a>
       <div class="footer-topics" aria-label="更多主题">
         <span>更多主题：</span>
+        <a href="../desktop-pet-guide/">2026 免费桌宠选型对比</a>
         <a href="../mac-desktop-cat/">Mac 桌面养猫</a>
         <a href="../office-typing-cat/">办公室打字小猫</a>
         <a href="../dual-cat-visit/">双人桌宠串门</a>
@@ -346,12 +362,14 @@
           </div>
           <button id="closeDialog" class="close-btn" type="button" aria-label="关闭弹窗">×</button>
         </div>
-        <div class="cert-preview-wrap">
+        <div class="cert-preview-wrap" id="certPreviewWrap">
           <img id="certImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E" alt="专属 3:4 工位养猫证，长按可保存" />
         </div>
+        <div id="certSaveFallbackTip" class="fallback-guide-tip" hidden role="status" aria-live="polite"></div>
+        <div id="certMobileBridgeTip" class="cert-bridge-strip" hidden role="note"></div>
         <div class="cert-actions">
           <a id="downloadCert" class="primary-btn" download="工位养猫证.png">保存养猫证 PNG</a>
-          <button id="copyFromDialog" class="secondary-btn" type="button">复制领养口令发给电脑</button>
+          <button id="copyFromDialog" class="secondary-btn" type="button">复制电脑领养链接</button>
         </div>
         <div class="cert-community-strip" id="certCommunityStrip" aria-label="猫友群与小猫许愿箱">
           <span class="cert-community-copy">办好养猫证啦！去猫友群晒给工位搭子看，顺便给下周新帽子投一票</span>

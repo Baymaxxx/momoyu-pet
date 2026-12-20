@@ -706,6 +706,120 @@ input[type="text"]:focus {
   background: linear-gradient(180deg, #fffdf7 0%, #fff6e5 100%);
 }
 
+.mobile-bridge-tip {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fff8de;
+  border: 2px solid var(--line);
+  box-shadow: 0 3px 0 var(--line);
+}
+
+.mobile-bridge-tip[hidden] {
+  display: none;
+}
+
+.mobile-bridge-tip[data-mode="wechat"] {
+  background: linear-gradient(135deg, #fff9dc 0%, #effbe8 100%);
+}
+
+.mobile-bridge-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.mobile-bridge-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  border: 1.5px solid var(--line);
+  font-size: 11.5px;
+  font-weight: 900;
+}
+
+.mobile-bridge-tip[data-mode="wechat"] .mobile-bridge-badge {
+  background: #1a8a4b;
+}
+
+.mobile-bridge-tag {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-mute);
+}
+
+.mobile-bridge-headline {
+  margin: 0 0 4px;
+  font-size: 14.5px;
+  line-height: 1.45;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.mobile-bridge-sub {
+  margin: 0;
+  font-size: 12.2px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.fallback-guide-tip {
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff2e8;
+  border: 1.5px solid rgba(228, 104, 53, 0.55);
+  color: #7c2d12;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.fallback-guide-tip[hidden] {
+  display: none;
+}
+
+.cert-bridge-strip {
+  margin-top: 10px;
+  padding: 8px 11px;
+  border-radius: 11px;
+  background: #fff8de;
+  border: 1.5px solid rgba(39, 32, 27, 0.25);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+
+.cert-bridge-strip[hidden] {
+  display: none;
+}
+
+.cert-bridge-strip[data-mode="wechat"] {
+  background: #eefbe6;
+  border-color: rgba(26, 138, 75, 0.42);
+  color: #14532d;
+}
+
+.pulse-hint {
+  animation: momoyu-pulse-ring 0.65s ease 2;
+}
+
+@keyframes momoyu-pulse-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(228, 104, 53, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(228, 104, 53, 0.42);
+  }
+}
+
 .handover-pill {
   display: inline-block;
   padding: 3px 10px;

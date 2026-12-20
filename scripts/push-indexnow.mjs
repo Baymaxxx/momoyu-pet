@@ -22,6 +22,7 @@ export const INDEXNOW_URLS = [
   `https://${INDEXNOW_HOST}/mac-desktop-cat/`,
   `https://${INDEXNOW_HOST}/office-typing-cat/`,
   `https://${INDEXNOW_HOST}/dual-cat-visit/`,
+  `https://${INDEXNOW_HOST}/desktop-pet-guide/`,
   `https://${INDEXNOW_HOST}/breed-cats/`,
   `https://${INDEXNOW_HOST}/invite/`,
   `https://${INDEXNOW_HOST}/privacy/`,

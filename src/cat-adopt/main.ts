@@ -8,6 +8,7 @@ import {
   resolveInitialBreedId,
   sanitizeAdoptSrc,
 } from './attribution';
+import { detectCatBrowserEnv, getMobileCrossDeviceGuide } from './handoverUx';
 import type { AdoptBreedId, AdoptCardTheme } from './card';
 
 initWebAnalytics({ pagePath: '/cat/' });
@@ -105,9 +106,25 @@ const desktopAdoptLink = el<HTMLAnchorElement>('desktopAdoptLink');
 const soundToggle = el<HTMLButtonElement>('soundToggle');
 const soundLabel = el<HTMLSpanElement>('soundLabel');
 const certDialog = el<HTMLDialogElement>('certDialog');
+const certPreviewWrap = document.getElementById('certPreviewWrap') as HTMLDivElement | null;
 const certImg = el<HTMLImageElement>('certImg');
 const downloadCert = el<HTMLAnchorElement>('downloadCert');
+const certSaveFallbackTip = document.getElementById('certSaveFallbackTip') as HTMLDivElement | null;
+const certMobileBridgeTip = document.getElementById('certMobileBridgeTip') as HTMLDivElement | null;
+const mobileBridgeTip = document.getElementById('mobileBridgeTip') as HTMLDivElement | null;
+const mobileBridgeBadge = document.getElementById('mobileBridgeBadge') as HTMLSpanElement | null;
+const mobileBridgeHeadline = document.getElementById('mobileBridgeHeadline') as HTMLParagraphElement | null;
+const mobileBridgeSub = document.getElementById('mobileBridgeSub') as HTMLParagraphElement | null;
+const copyFallbackTip = document.getElementById('copyFallbackTip') as HTMLDivElement | null;
+const badgeExportFallbackTip = document.getElementById('badgeExportFallbackTip') as HTMLDivElement | null;
 const toastEl = el<HTMLDivElement>('toast');
+
+const browserEnv = detectCatBrowserEnv(
+  navigator.userAgent || '',
+  typeof navigator.maxTouchPoints === 'number' ? navigator.maxTouchPoints : 0,
+  window.innerWidth || 1280,
+);
+const mobileGuide = getMobileCrossDeviceGuide(browserEnv);
 
 // 轻量化 Web Audio 暖呼噜声（零外部 mp3 依赖，仅用户点击触发）
 let audioCtx: AudioContext | null = null;
@@ -180,7 +197,36 @@ let cardTheme: AdoptCardTheme = 'paper';
 let toastTimer = 0;
 const serial = `MMY-${String(Math.floor(1000 + Math.random() * 9000))}`;
 const urlParams = new URLSearchParams(location.search);
-const inboundSrc = sanitizeAdoptSrc(urlParams.get('src'));
+const rawUrlSrc = urlParams.get('src');
+const inboundSrc = sanitizeAdoptSrc(rawUrlSrc);
+
+if (mobileGuide && mobileBridgeTip) {
+  mobileBridgeTip.hidden = false;
+  mobileBridgeTip.dataset.mode = mobileGuide.mode;
+  if (mobileBridgeBadge) mobileBridgeBadge.textContent = mobileGuide.badge;
+  if (mobileBridgeHeadline) mobileBridgeHeadline.textContent = mobileGuide.headline;
+  if (mobileBridgeSub) mobileBridgeSub.textContent = mobileGuide.subtext;
+}
+if (mobileGuide && certMobileBridgeTip) {
+  certMobileBridgeTip.hidden = false;
+  certMobileBridgeTip.dataset.mode = mobileGuide.mode;
+  certMobileBridgeTip.textContent = mobileGuide.compactText;
+}
+
+// 外部带入 ?src= 时，完整透传到页内站内跳转链接
+if (rawUrlSrc && rawUrlSrc.trim()) {
+  document.querySelectorAll<HTMLAnchorElement>('a[href]').forEach((anchor) => {
+    if (anchor.id === 'desktopAdoptLink' || anchor.id === 'downloadCert') return;
+    const rawHref = anchor.getAttribute('href') || '';
+    if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:')) return;
+    try {
+      const parsed = new URL(rawHref, window.location.href);
+      if (parsed.origin !== window.location.origin) return;
+      parsed.searchParams.set('src', inboundSrc);
+      anchor.href = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {}
+  });
+}
 
 // 首屏立即渲染 Track 0 完整活猫三品种立绘（不依赖切到「自家猫工牌」Tab）
 let breedArtsPromise: Promise<void> | null = null;
@@ -464,12 +510,27 @@ generateBtn.addEventListener('click', async () => {
     certImg.src = dataUrl;
     downloadCert.href = dataUrl;
     downloadCert.download = `工位养猫证-${currentCatName()}.png`;
+    if (certSaveFallbackTip) {
+      certSaveFallbackTip.hidden = true;
+      certSaveFallbackTip.textContent = '';
+    }
+    if (browserEnv.isInAppWebView) {
+      downloadCert.textContent = '长按上方养猫证图片保存';
+    } else {
+      downloadCert.textContent = '保存养猫证 PNG';
+    }
     if (typeof certDialog.showModal === 'function') {
       certDialog.showModal();
     } else {
       certDialog.setAttribute('open', '');
     }
-    trackBadgeShare('cat_cert_generate', { cat: breed.id, theme: cardTheme, purrs, src: inboundSrc });
+    trackBadgeShare('cat_cert_generate', {
+      cat: breed.id,
+      theme: cardTheme,
+      purrs,
+      src: inboundSrc,
+      browser: browserEnv.browser,
+    });
   } catch {
     showToast('生成遇到一点小波动，请再点一次试试');
   } finally {
@@ -490,9 +551,65 @@ heroCopyTokenBtn?.addEventListener('click', () => {
   void copyHandoverToken('cat_adopt_hero');
 });
 
-downloadCert.addEventListener('click', () => {
-  trackBadgeShare('save_card', { cat: BREEDS[selectedIndex].id, page: 'cat_adopt', theme: cardTheme });
-  showToast('养猫证已开始保存，发群 @ 搭子一起领猫吧！');
+function showCertSaveFallback(reason: string) {
+  if (certSaveFallbackTip) {
+    certSaveFallbackTip.hidden = false;
+    certSaveFallbackTip.textContent = browserEnv.isWechat
+      ? '微信内置浏览器不支持直接下载图片：请长按上方养猫证 → 保存到相册；也可点右上角「··· → 收藏」回电脑一键接猫。'
+      : browserEnv.isXiaohongshu
+        ? '小红书内置浏览器不支持直接下载图片：请长按上方养猫证保存，或直接截图留存，回电脑搜「摸摸鱼桌宠」接猫。'
+        : '当前浏览器限制直接保存图片：请长按或右键上方养猫证图片 → 另存为图片。';
+  }
+  if (certPreviewWrap) {
+    certPreviewWrap.classList.remove('pulse-hint');
+    void certPreviewWrap.offsetWidth;
+    certPreviewWrap.classList.add('pulse-hint');
+  }
+  trackBadgeShare('save_card_fallback', {
+    cat: BREEDS[selectedIndex].id,
+    page: 'cat_adopt',
+    theme: cardTheme,
+    browser: browserEnv.browser,
+    reason,
+    src: inboundSrc,
+  });
+  showToast('请长按上方养猫证图片即可保存到相册！');
+}
+
+downloadCert.addEventListener('click', (e) => {
+  const catId = BREEDS[selectedIndex].id;
+  const baseProps = {
+    cat: catId,
+    page: 'cat_adopt',
+    theme: cardTheme,
+    browser: browserEnv.browser,
+    src: inboundSrc,
+  };
+  trackBadgeShare('save_card_click', baseProps);
+  const href = downloadCert.getAttribute('href') || '';
+  if (!href.startsWith('data:image/')) {
+    e.preventDefault();
+    showCertSaveFallback('empty_data_url');
+    return;
+  }
+  if (browserEnv.isInAppWebView) {
+    e.preventDefault();
+    showCertSaveFallback('inapp_webview');
+    return;
+  }
+  try {
+    if (!('download' in HTMLAnchorElement.prototype)) {
+      e.preventDefault();
+      showCertSaveFallback('download_attr_unsupported');
+      return;
+    }
+    trackBadgeShare('save_card_success', baseProps);
+    trackBadgeShare('save_card', baseProps);
+    showToast('养猫证已开始保存，发群 @ 搭子一起领猫吧！');
+  } catch {
+    e.preventDefault();
+    showCertSaveFallback('download_error');
+  }
 });
 
 el<HTMLButtonElement>('closeDialog').addEventListener('click', () => {
@@ -506,9 +623,33 @@ certDialog.addEventListener('click', (e) => {
   }
 });
 
-// 一键复制专属领养口令（兼容微信内置浏览器）
+function highlightTokenBoxForManualCopy() {
+  tokenPreview.classList.remove('pulse-hint');
+  void tokenPreview.offsetWidth;
+  tokenPreview.classList.add('pulse-hint');
+  try {
+    const sel = window.getSelection();
+    if (sel && document.createRange) {
+      const range = document.createRange();
+      range.selectNodeContents(tokenPreview);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  } catch {}
+}
+
+// 一键复制专属领养口令（兼容微信 / 小红书内置浏览器优雅降级与分段匿名埋点）
 async function copyHandoverToken(placement: string) {
   const msg = buildHandoverMessage();
+  const catId = BREEDS[selectedIndex].id;
+  const baseProps = {
+    cat: catId,
+    placement,
+    browser: browserEnv.browser,
+    src: inboundSrc,
+  };
+  trackWebEvent('web_mobile_copy_link', { ...baseProps, stage: 'click' });
+
   let copied = false;
   try {
     if (navigator.clipboard && window.isSecureContext) {
@@ -530,16 +671,42 @@ async function copyHandoverToken(placement: string) {
       ta.remove();
     } catch {}
   }
-  trackWebEvent('web_mobile_copy_link', {
-    cat: BREEDS[selectedIndex].id,
-    placement,
-  });
+
   if (copied) {
-    showToast(`已复制！快发给微信「文件传输助手」，明天电脑点开领养「${currentCatName()}」`);
-  } else if (placement === 'cat_adopt_hero') {
-    showToast('请滑到下方虚线框长按复制领养口令发给电脑～');
+    if (copyFallbackTip) copyFallbackTip.hidden = true;
+    trackWebEvent('web_mobile_copy_link', { ...baseProps, stage: 'success' });
+    showToast(
+      browserEnv.isWechat
+        ? `已复制！也可点右上角「··· → 收藏」，回电脑微信「收藏」直接接走「${currentCatName()}」`
+        : `已复制电脑领养链接！回电脑打开即可带走「${currentCatName()}」`,
+    );
   } else {
-    showToast('请长按上方虚线框里的领养口令复制发给电脑～');
+    trackWebEvent('web_mobile_copy_link', {
+      ...baseProps,
+      stage: 'fallback',
+      reason: browserEnv.isInAppWebView ? 'inapp_clipboard_blocked' : 'clipboard_unavailable',
+    });
+    highlightTokenBoxForManualCopy();
+    if (copyFallbackTip) {
+      copyFallbackTip.hidden = false;
+      copyFallbackTip.textContent = browserEnv.isWechat
+        ? '当前微信页面限制自动复制：推荐直接点右上角「··· → 收藏」，回电脑微信「收藏」一键装猫；或长按上方虚线框手动复制。'
+        : '当前浏览器限制自动复制：已为你标亮上方领养口令，长按复制，或直接截图回电脑搜「摸摸鱼桌宠」。';
+    }
+    if (placement === 'cat_adopt_hero') {
+      tokenPreview.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      showToast(
+        browserEnv.isWechat
+          ? '点右上角「··· → 收藏」回电脑接猫，或长按下方口令复制'
+          : '已定位到领养口令，长按复制或截图回电脑搜「摸摸鱼桌宠」',
+      );
+    } else {
+      showToast(
+        browserEnv.isWechat
+          ? '点右上角「··· → 收藏」回电脑接猫，或长按上方口令复制'
+          : '请长按上方虚线框手动复制，或截图回电脑搜「摸摸鱼桌宠」',
+      );
+    }
   }
 }
 
@@ -638,14 +805,34 @@ function initBadgeStudio(): void {
     }
   };
 
-  const triggerDownload = (canvas: HTMLCanvasElement, filename: string) => {
+  const triggerDownload = (canvas: HTMLCanvasElement, filename: string, kind: 'poster' | 'pendant'): boolean => {
     const url = canvas.toDataURL('image/png');
+    if (previewImg) {
+      previewImg.src = url;
+    }
+    if (browserEnv.isInAppWebView || !('download' in HTMLAnchorElement.prototype)) {
+      if (badgeExportFallbackTip) {
+        badgeExportFallbackTip.hidden = false;
+        badgeExportFallbackTip.textContent =
+          kind === 'poster'
+            ? '当前内置浏览器不支持直接下载文件：上方预览已切换为高清 3:4 晒图卡，请长按图片保存到相册。'
+            : '当前内置浏览器不支持直接下载透明 PNG：上方预览已切换为 512 挂件图，建议长按保存或回电脑端导出。';
+      }
+      if (previewStage) {
+        previewStage.classList.remove('pulse-hint');
+        void previewStage.offsetWidth;
+        previewStage.classList.add('pulse-hint');
+      }
+      return false;
+    }
+    if (badgeExportFallbackTip) badgeExportFallbackTip.hidden = true;
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();
+    return true;
   };
 
   photoInput?.addEventListener('change', () => {
@@ -710,13 +897,40 @@ function initBadgeStudio(): void {
   exportPosterBtn?.addEventListener('click', async () => {
     if (!exportPosterBtn) return;
     exportPosterBtn.disabled = true;
+    const input = readInput();
+    trackBadgeShare('cat_badge_poster_click', {
+      template: input.template,
+      browser: browserEnv.browser,
+      src: inboundSrc,
+    });
     try {
       const mod = await loadBadgeModule();
-      const input = readInput();
       const canvas = await mod.renderCatBadgePoster900x1200(input);
-      triggerDownload(canvas, `自家猫海边工牌-${input.catName}-900x1200.png`);
-      trackBadgeShare('cat_badge_poster_export', { template: input.template });
-      showToast('已导出 900×1200 小红书晒图卡 PNG！');
+      const ok = triggerDownload(canvas, `自家猫海边工牌-${input.catName}-900x1200.png`, 'poster');
+      if (ok) {
+        trackBadgeShare('cat_badge_poster_export', {
+          template: input.template,
+          browser: browserEnv.browser,
+          src: inboundSrc,
+        });
+        showToast('已导出 900×1200 晒图卡 PNG！');
+      } else {
+        trackBadgeShare('cat_badge_poster_fallback', {
+          template: input.template,
+          browser: browserEnv.browser,
+          reason: 'inapp_webview',
+          src: inboundSrc,
+        });
+        showToast('请长按上方高清预览图保存到相册！');
+      }
+    } catch {
+      trackBadgeShare('cat_badge_poster_fallback', {
+        template: input.template,
+        browser: browserEnv.browser,
+        reason: 'render_error',
+        src: inboundSrc,
+      });
+      showToast('导出遇到一点波动，请重试或长按上方预览图保存');
     } finally {
       exportPosterBtn.disabled = false;
     }
@@ -725,13 +939,40 @@ function initBadgeStudio(): void {
   exportPendantBtn?.addEventListener('click', async () => {
     if (!exportPendantBtn) return;
     exportPendantBtn.disabled = true;
+    const input = readInput();
+    trackBadgeShare('cat_badge_pendant_click', {
+      template: input.template,
+      browser: browserEnv.browser,
+      src: inboundSrc,
+    });
     try {
       const mod = await loadBadgeModule();
-      const input = readInput();
       const canvas = await mod.renderTransparentPendant512(input);
-      triggerDownload(canvas, `自家猫透明挂件-${input.catName}-512x512.png`);
-      trackBadgeShare('cat_badge_pendant_export', { template: input.template });
-      showToast('已导出 512×512 真透明底挂件 PNG，可直接导入摸摸鱼桌面端！');
+      const ok = triggerDownload(canvas, `自家猫透明挂件-${input.catName}-512x512.png`, 'pendant');
+      if (ok) {
+        trackBadgeShare('cat_badge_pendant_export', {
+          template: input.template,
+          browser: browserEnv.browser,
+          src: inboundSrc,
+        });
+        showToast('已导出 512×512 真透明底挂件 PNG，可直接导入摸摸鱼桌面端！');
+      } else {
+        trackBadgeShare('cat_badge_pendant_fallback', {
+          template: input.template,
+          browser: browserEnv.browser,
+          reason: 'inapp_webview',
+          src: inboundSrc,
+        });
+        showToast('内置浏览器限制直接下载，请长按上方预览图或回电脑导出！');
+      }
+    } catch {
+      trackBadgeShare('cat_badge_pendant_fallback', {
+        template: input.template,
+        browser: browserEnv.browser,
+        reason: 'render_error',
+        src: inboundSrc,
+      });
+      showToast('导出遇到一点波动，请重试或回电脑端导出');
     } finally {
       exportPendantBtn.disabled = false;
     }

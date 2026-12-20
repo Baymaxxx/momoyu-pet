@@ -54,10 +54,50 @@ const CATS: Record<CatId, CatProfile> = {
 };
 
 const pageSlug = document.body.dataset.seoSlug || '/';
-const pageSrc = document.body.dataset.seoSrc || 'seo_page';
+const defaultPageSrc = document.body.dataset.seoSrc || 'seo_page';
 const defaultCat = (document.body.dataset.defaultCat as CatId) || 'ragdoll';
 
+function sanitizeSrcParam(raw: string | null | undefined): string {
+  if (!raw) return '';
+  return raw
+    .trim()
+    .replace(/[^A-Za-z0-9._-]+/g, '')
+    .slice(0, 48);
+}
+
+const inboundUrlSrc = sanitizeSrcParam(new URLSearchParams(window.location.search).get('src'));
+const pageSrc = inboundUrlSrc || defaultPageSrc;
+
 initWebAnalytics({ pagePath: pageSlug });
+
+// 当外部 URL 携带 ?src= 时，优先透传至页内所有站内跳转链接（保留原有 cat / hash 等参数）
+function propagateSrcToInternalLinks(src: string, hasInbound: boolean) {
+  document.querySelectorAll<HTMLAnchorElement>('a[href]').forEach((anchor) => {
+    const rawHref = anchor.getAttribute('href') || '';
+    if (
+      !rawHref ||
+      rawHref.startsWith('#') ||
+      rawHref.startsWith('mailto:') ||
+      rawHref.startsWith('javascript:') ||
+      anchor.hasAttribute('data-download-placement') ||
+      /Momoyu_.*\.(dmg|zip|exe)$/i.test(rawHref)
+    ) {
+      return;
+    }
+    try {
+      const parsed = new URL(rawHref, window.location.href);
+      if (parsed.origin !== window.location.origin) return;
+      if (hasInbound || !parsed.searchParams.has('src')) {
+        parsed.searchParams.set('src', src);
+        anchor.href = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+      }
+    } catch {
+      // 忽略异常链接格式
+    }
+  });
+}
+
+propagateSrcToInternalLinks(pageSrc, Boolean(inboundUrlSrc));
 
 // 绘制海边像素背景
 const coastCanvas = document.getElementById('seoCoast') as HTMLCanvasElement | null;
@@ -169,14 +209,45 @@ function showToast(msg: string) {
 const copyBtn = document.getElementById('copyDesktopBtn') as HTMLButtonElement | null;
 if (copyBtn) {
   copyBtn.addEventListener('click', async () => {
-    const shareUrl = `https://momoyu.dianmm.site/?cat=${currentCat}&src=${pageSrc}`;
+    const shareUrl = `https://momoyu.dianmm.site/?cat=${currentCat}&src=${encodeURIComponent(pageSrc)}`;
     const text = `摸摸鱼免费桌面小猫（${CATS[currentCat].title}）：${shareUrl} 电脑打开直接领养回桌角！`;
+    const isWechat = /micromessenger/i.test(navigator.userAgent || '');
+    trackWebEvent('web_mobile_copy_link', { stage: 'click', src: pageSrc, cat: currentCat });
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(text);
-      showToast('已复制电脑领养链接，发给微信「文件传输助手」即可安装');
-    } catch {
-      showToast(`请手动复制：${shareUrl}`);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch {}
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        copied = document.execCommand('copy');
+        ta.remove();
+      } catch {}
     }
-    trackWebEvent('web_mobile_copy_link', { src: pageSrc, cat: currentCat });
+    if (copied) {
+      showToast(
+        isWechat
+          ? '已复制！也可点右上角「··· → 收藏」，回电脑微信「收藏」一键安装'
+          : '已复制电脑领养链接，发给电脑或搜索「摸摸鱼桌宠」即可安装',
+      );
+      trackWebEvent('web_mobile_copy_link', { stage: 'success', src: pageSrc, cat: currentCat });
+    } else {
+      showToast(
+        isWechat
+          ? '点右上角「··· → 收藏」，回电脑微信「收藏」直接装猫'
+          : `请手动复制：${shareUrl}`,
+      );
+      trackWebEvent('web_mobile_copy_link', { stage: 'fallback', src: pageSrc, cat: currentCat });
+    }
   });
 }

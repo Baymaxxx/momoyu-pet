@@ -20,6 +20,42 @@ import {
 
 initWebAnalytics({ pagePath: '/' });
 
+const inboundHomeSrc = (new URLSearchParams(location.search).get('src') || '')
+  .trim()
+  .replace(/[^A-Za-z0-9._-]+/g, '')
+  .slice(0, 48);
+
+function trackHomeDownload(target: string, placement: string) {
+  trackDownloadClick(
+    target,
+    placement,
+    inboundHomeSrc ? { src: inboundHomeSrc, utm_source: inboundHomeSrc } : {},
+  );
+}
+
+if (inboundHomeSrc) {
+  document.querySelectorAll<HTMLAnchorElement>('a[href]').forEach((anchor) => {
+    const rawHref = anchor.getAttribute('href') || '';
+    if (
+      !rawHref ||
+      rawHref.startsWith('#') ||
+      rawHref.startsWith('mailto:') ||
+      rawHref.startsWith('javascript:') ||
+      /Momoyu_.*\.(dmg|zip|exe)$/i.test(rawHref)
+    ) {
+      return;
+    }
+    try {
+      const parsed = new URL(rawHref, window.location.href);
+      if (parsed.origin !== window.location.origin) return;
+      parsed.searchParams.set('src', inboundHomeSrc);
+      anchor.href = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+      // ignore invalid href
+    }
+  });
+}
+
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const on = (id: string, action: () => void) => (el(id).onclick = action);
 document.querySelectorAll<HTMLElement>('[data-art]').forEach((i) => (i.innerHTML = icon(i.dataset.art!)));
@@ -49,39 +85,39 @@ if (mobile) {
   platform.textContent = isMac ? 'macOS 版' : 'Windows 版';
   mainLink.append(platform, isMac ? '（v0.6.5 · Apple 官方公证 0 拦截）' : '（v0.6.5 · 仅 6.9 MB）');
   mainLink.addEventListener('click', () => {
-    trackDownloadClick(isMac ? 'mac_dmg' : 'win_zip', 'hero');
+    trackHomeDownload(isMac ? 'mac_dmg' : 'win_zip', 'hero');
   });
   const otherLink = document.createElement('a');
   otherLink.href = secondary.href;
   otherLink.textContent = isMac ? 'Windows 版' : 'macOS 版';
   otherLink.addEventListener('click', () => {
-    trackDownloadClick(isMac ? 'win_zip' : 'mac_dmg', 'hero');
+    trackHomeDownload(isMac ? 'win_zip' : 'mac_dmg', 'hero');
   });
   quick.append(mainLink, otherLink);
 }
 
 // Track static download / GitHub CTA clicks across header and #get section without altering DOM
 document.querySelector<HTMLAnchorElement>('header .topGet')?.addEventListener('click', () => {
-  trackDownloadClick('anchor_get', 'hero');
+  trackHomeDownload('anchor_get', 'hero');
 });
 document.querySelector<HTMLAnchorElement>('header .git')?.addEventListener('click', () => {
-  trackDownloadClick('github', 'hero');
+  trackHomeDownload('github', 'hero');
 });
 el<HTMLAnchorElement>('mac').addEventListener('click', () => {
-  trackDownloadClick('mac_dmg', 'footer');
+  trackHomeDownload('mac_dmg', 'footer');
 });
 el<HTMLAnchorElement>('windows').addEventListener('click', () => {
-  trackDownloadClick('win_zip', 'footer');
+  trackHomeDownload('win_zip', 'footer');
 });
 el<HTMLAnchorElement>('windowsExe').addEventListener('click', () => {
-  trackDownloadClick('win_exe', 'footer');
+  trackHomeDownload('win_exe', 'footer');
 });
 document.querySelectorAll<HTMLAnchorElement>('#get .links a, footer a').forEach((a) => {
   if (a.id === 'windowsExe') return;
   const href = a.getAttribute('href') || '';
   if (href.includes('github.com')) {
     a.addEventListener('click', () => {
-      trackDownloadClick(classifyDownloadTarget(href, 'github'), 'footer');
+      trackHomeDownload(classifyDownloadTarget(href, 'github'), 'footer');
     });
   }
 });
@@ -905,13 +941,25 @@ async function copy(value: string) {
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (toast.textContent = ''), 2000);
 }
+function buildHomeShareUrl(): string {
+  if (!inboundHomeSrc) return home;
+  const parsed = new URL(home);
+  parsed.searchParams.set('src', inboundHomeSrc);
+  return parsed.toString();
+}
 on('copyUrl', () => {
-  trackWebEvent('web_mobile_copy_link', { placement: 'footer' });
-  void copy(home);
+  trackWebEvent('web_mobile_copy_link', {
+    placement: 'footer',
+    ...(inboundHomeSrc ? { src: inboundHomeSrc } : {}),
+  });
+  void copy(buildHomeShareUrl());
 });
 on('quickCopy', () => {
-  trackWebEvent('web_mobile_copy_link', { placement: 'hero' });
-  void copy(home);
+  trackWebEvent('web_mobile_copy_link', {
+    placement: 'hero',
+    ...(inboundHomeSrc ? { src: inboundHomeSrc } : {}),
+  });
+  void copy(buildHomeShareUrl());
 });
 el<HTMLAnchorElement>('save').addEventListener('click', () => {
   if (!record) return;
