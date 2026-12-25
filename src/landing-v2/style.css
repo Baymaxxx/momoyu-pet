@@ -864,6 +864,21 @@ footer b {
 .footer-topics a:hover {
   color: #a5391a;
 }
+.footer-icp {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  color: #7c7268;
+}
+.footer-icp a {
+  color: #7c7268;
+}
+.footer-icp a:hover {
+  color: #a5391a;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 dialog {
   border: 3px solid;
   border-radius: 25px;

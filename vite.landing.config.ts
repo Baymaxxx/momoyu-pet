@@ -1,4 +1,5 @@
 import { downloadBase } from './scripts/download-sources.mjs';
+import { ICP_NUMBER_DEFAULT, buildIcpSyncInlineScript } from './src/web/icpFiling';
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
@@ -94,13 +95,19 @@ function mirrorLandingStaticFiles(): Plugin {
 }
 
 const downloads = downloadBase();
+const icpInlineScript = `<script>${buildIcpSyncInlineScript()}</script>`;
 function landingHtml(): Plugin {
   return {
     name: 'momoyu-landing-html',
     transformIndexHtml: {
       order: 'post',
       handler(html, ctx) {
-        html = html.replaceAll('%MOMOYU_DOWNLOAD_BASE%', downloads);
+        html = html
+          .replaceAll('%MOMOYU_DOWNLOAD_BASE%', downloads)
+          .replaceAll('%MOMOYU_ICP_NUMBER%', ICP_NUMBER_DEFAULT);
+        if (html.includes('data-momoyu-icp') && !html.includes(icpInlineScript)) {
+          html = html.replace('</body>', `    ${icpInlineScript}\n  </body>`);
+        }
         // The shared tools UI changes tabs in-place. Direct deep links
         // should also paint without waiting for a second stylesheet RTT.
         const inlineRoutes = new Set([

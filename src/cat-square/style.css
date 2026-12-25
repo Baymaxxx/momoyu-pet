@@ -591,3 +591,35 @@ body {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
+
+.sq-footer {
+  max-width: 1120px;
+  margin: 18px auto 0;
+  padding: 18px 20px 32px;
+  border-top: 1px dashed rgba(39, 32, 27, 0.14);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-size: 12px;
+  color: #76695e;
+}
+
+.sq-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.sq-footer a {
+  color: #6b5e54;
+  text-decoration: none;
+}
+
+.sq-footer a:hover {
+  color: #b84418;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

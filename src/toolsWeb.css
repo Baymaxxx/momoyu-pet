@@ -855,6 +855,17 @@ input {
   color: var(--accent-ink);
 }
 
+.tw-footer-links a.momoyu-icp-link {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.tw-footer-links a.momoyu-icp-link:hover {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* ─── Bottom-Right Live Companion Cat (>= 1024px, Spec 1.2) ───────────────── */
 .tw-live-cat-dock {
   position: fixed;

@@ -464,6 +464,26 @@ summary:focus-visible {
   color: var(--ink);
 }
 
+.geo-footer-icp {
+  flex-basis: 100%;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(39, 32, 27, 0.14);
+  font-size: 12px;
+  color: var(--ink-soft);
+  opacity: 0.85;
+}
+
+.geo-footer-icp a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.geo-footer-icp a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* 底部轻提示 */
 .toast {
   position: fixed;

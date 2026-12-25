@@ -31,6 +31,7 @@ for (const page of ['','cat','join','join-admin','mac-desktop-cat','office-typin
   const root = path.join(dir,page);
   const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
   assert.ok(!html.includes('%MOMOYU_DOWNLOAD_BASE%'));
+  assert.ok(!html.includes('%MOMOYU_ICP_NUMBER%'));
   for (const [,href] of html.matchAll(/href="([^"]*Momoyu_[^"]*)"/g)) {
     assert.ok(installers.some(file => href === base + file), href);
   }

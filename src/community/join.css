@@ -1100,6 +1100,24 @@ a {
   color: var(--accent-text);
 }
 
+.footer-icp {
+  flex-basis: 100%;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  opacity: 0.85;
+}
+
+.footer-icp a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.footer-icp a:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* Toast */
 .toast {
   position: fixed;

@@ -903,3 +903,27 @@ button {
     display: inline-block;
   }
 }
+
+.play-footer {
+  max-width: 1080px;
+  margin: 4px auto 0;
+  padding: 8px 16px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  font-size: 11.5px;
+  color: rgba(36, 37, 55, 0.58);
+}
+
+.play-footer a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.play-footer a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
