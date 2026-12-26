@@ -69,6 +69,7 @@ const paths = {
   grid: 'M3 3h5v5H3Zm9 0h5v5h-5ZM3 12h5v5H3Zm9 0h5v5h-5Z',
   keyboard: 'M2 5h16v10H2ZM5 8h.1m3 0h.1m3 0h.1m3 0h.1M7 12h6',
   visit: 'M2 16h16M5 16V5l9-2v13M9 10h.2M15 7l3 3-3 3m-3-3h6',
+  sun: 'M10 6.6a3.4 3.4 0 1 0 .1 0M10 2.5v1.8M10 15.7v1.8M2.5 10h1.8M15.7 10h1.8M4.7 4.7l1.3 1.3M14 14l1.3 1.3M15.3 4.7L14 6M6 14l-1.3 1.3',
 } as const;
 
 export type IconName = keyof typeof paths;

@@ -125,7 +125,7 @@ export class CompanionSquareController {
 
     const toolbarHtml = `
       <div class="cp-sq-toolbar">
-        <div class="cp-sq-subbar">
+        <div class="cp-sq-subbar" data-tauri-drag-region>
           <button type="button" class="cp-sq-back-btn" id="btn-sq-back" aria-label="返回百宝箱">${icon('back',16)}百宝箱</button>
           <strong class="cp-sq-page-title">猫咪广场</strong>
           ${

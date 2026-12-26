@@ -2,66 +2,151 @@
 @import "./seaside.css";
 /* Shared by the desktop surface, companion, wardrobe and studio. */
 :root {
-  --ui-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --ui-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
   --ui-title: 18px;
   --ui-body: 14px;
   --ui-note: 12px;
   --ui-count: 11px;
-  --ui-window: 20px;
+  --ui-window: 22px;
   --ui-radius: 16px;
   --ui-control: 10px;
-  --ui-inset: 16px;
-  --ui-ease: cubic-bezier(.22, .85, .22, 1);
+  --ui-inset: 14px;
+  --ui-ease: cubic-bezier(.22, 1, .36, 1);
   --ui-press: 130ms var(--ui-ease);
-  --ui-slide: 220ms var(--ui-ease);
-  --cp-paper: #faf7f1;
-  --cp-card: #fffefa;
-  --cp-soft: #f1ebe1;
-  --cp-soft-hover: #eae1d5;
-  --cp-ink: #332823;
-  --cp-ink-2: #71645a;
+  --ui-slide: 240ms var(--ui-ease);
+  /* Plan C Light Frosted Glass core hex palette (all pairs >= 4.5 WCAG contrast) */
+  --cp-paper: #f7f8fa;
+  --cp-card: #ffffff;
+  --cp-soft: #eef0f4;
+  --cp-soft-hover: #e4e7ee;
+  --cp-ink: #181a20;
+  --cp-ink-2: #525965;
   --cp-ink-3: var(--cp-ink-2);
-  --cp-border: rgba(83, 58, 38, .1);
-  --cp-border-strong: rgba(83, 58, 38, .18);
-  --cp-rim: inset 0 1px 0 rgba(255, 255, 255, .9);
-  --cp-card-shadow: 0 2px 5px rgba(68, 46, 24, .035), 0 8px 24px rgba(68, 46, 24, .055);
-  --cp-accent: #b64a24;
-  --cp-accent-text: #9d3918;
-  --cp-accent-hover: #a43e1a;
-  --cp-accent-soft: #fae6d9;
-  --cp-accent-fg: #fff;
-  --cp-green: #226844;
-  --cp-green-soft: rgba(44, 143, 93, .12);
-  --cp-gold: #88591c;
-  --cp-gold-soft: rgba(217, 148, 38, .14);
-  --cp-red: #ad3331;
-  --cp-red-soft: rgba(217, 70, 62, .1);
-  --cp-scroll: var(--cp-border-strong);
-  --cp-avatar-bg: radial-gradient(circle at 50% 36%, var(--cp-card), var(--cp-soft));
-  --cp-avatar-ring: var(--cp-border);
-  --cp-avatar-bell-rim: var(--cp-card);
-  --cp-tool-icon-bg: var(--cp-soft);
-  --cp-bg-soft: var(--cp-soft);
+  --cp-border: rgba(15, 23, 42, .08);
+  --cp-border-strong: rgba(15, 23, 42, .14);
+  --cp-rim: inset 0 1px 0 rgba(255, 255, 255, .86);
+  --cp-card-shadow: 0 2px 10px rgba(15, 23, 42, .04);
+  --cp-accent: #181a20;
+  --cp-accent-text: #8f4700;
+  --cp-accent-hover: #2c303a;
+  --cp-accent-soft: #fdefdc;
+  --cp-accent-fg: #ffffff;
+  --cp-green: #059669;
+  --cp-green-soft: rgba(16, 185, 129, .13);
+  --cp-gold: #8f4700;
+  --cp-gold-soft: rgba(217, 119, 6, .13);
+  --cp-red: #dc2626;
+  --cp-red-soft: rgba(220, 38, 38, .1);
+  --cp-scroll: rgba(120, 128, 140, .25);
+  --cp-avatar-bg: rgba(15, 23, 42, .055);
+  --cp-avatar-ring: rgba(15, 23, 42, .08);
+  --cp-avatar-bell-rim: #ffffff;
+  --cp-tool-icon-bg: rgba(15, 23, 42, .055);
+  --cp-bg-soft: #eef0f4;
+  /* Plan C Frosted Glass translucent surface tokens (Light) */
+  --glass-bg: rgba(252, 252, 254, .88);
+  --glass-elev: rgba(255, 255, 255, .80);
+  --glass-elev-hover: rgba(255, 255, 255, .96);
+  --glass-border: rgba(255, 255, 255, .88);
+  --glass-ring: rgba(15, 23, 42, .09);
+  --glass-line: rgba(15, 23, 42, .065);
+  --glass-soft: rgba(15, 23, 42, .055);
+  --glass-soft-hover: rgba(15, 23, 42, .095);
+  --glass-btn-pri-bg: #181a20;
+  --glass-btn-pri-ink: #ffffff;
+  --glass-btn-ghost-bg: rgba(15, 23, 42, .06);
+  --glass-btn-ghost-ink: #343c4a;
+  --glass-spot-warm: linear-gradient(155deg, rgba(255, 245, 228, .95), rgba(255, 232, 196, .70));
+  --glass-spot-cool: linear-gradient(155deg, rgba(232, 244, 255, .95), rgba(212, 234, 255, .68));
+  --glass-seg-bg: rgba(15, 23, 42, .06);
+  --glass-seg-pill: #ffffff;
+  --glass-amber: #b45309;
+  --glass-amber-solid: #d97706;
+  --glass-amber-soft: rgba(217, 119, 6, .13);
+  --glass-emerald: #10b981;
+  --glass-chat-self-bg: #181a20;
+  --glass-chat-self-ink: #ffffff;
+  --glass-chat-peer-bg: rgba(255, 255, 255, .90);
+  --glass-chat-peer-ink: #181a20;
+  --glass-toast-bg: rgba(24, 26, 32, .90);
+  --glass-toast-ink: #ffffff;
+  --glass-ico-blue-bg: rgba(59, 130, 246, .13);
+  --glass-ico-blue-fg: #2563eb;
+  --glass-ico-green-bg: rgba(16, 185, 129, .13);
+  --glass-ico-green-fg: #059669;
+  --glass-ico-amber-bg: rgba(245, 158, 11, .15);
+  --glass-ico-amber-fg: #c26d0a;
+  --glass-ico-indigo-bg: rgba(99, 102, 241, .13);
+  --glass-ico-indigo-fg: #4f46e5;
+  --glass-ico-rose-bg: rgba(244, 63, 94, .13);
+  --glass-ico-rose-fg: #e11d48;
+  --glass-arrow-bg: rgba(255, 255, 255, .74);
+  --glass-arrow-fg: #6e4f26;
 }
 :root[data-momoyu-dark="1"] {
-  --cp-paper: #201d1c;
-  --cp-card: #2d2927;
-  --cp-soft: #393431;
-  --cp-soft-hover: #46403b;
-  --cp-ink: #fcf5ec;
-  --cp-ink-2: #c5b9ae;
-  --cp-border: rgba(255, 236, 212, .1);
-  --cp-border-strong: rgba(255, 236, 212, .2);
-  --cp-rim: inset 0 1px 0 rgba(255, 242, 224, .07);
-  --cp-card-shadow: 0 6px 20px rgba(0, 0, 0, .15);
-  --cp-accent: #ffa57b;
-  --cp-accent-text: #ffb391;
-  --cp-accent-hover: #ffb997;
-  --cp-accent-soft: #513429;
-  --cp-accent-fg: #2d1d15;
-  --cp-green: #80d7a6;
-  --cp-gold: #f5c174;
-  --cp-red: #ff9891;
+  /* Plan C Dark Frosted Glass core hex palette (all pairs >= 4.5 WCAG contrast) */
+  --cp-paper: #1a1c23;
+  --cp-card: #262a34;
+  --cp-soft: #313643;
+  --cp-soft-hover: #3c4252;
+  --cp-ink: #f3f5f8;
+  --cp-ink-2: #b4bcc9;
+  --cp-border: rgba(255, 255, 255, .11);
+  --cp-border-strong: rgba(255, 255, 255, .18);
+  --cp-rim: inset 0 1px 0 rgba(255, 255, 255, .07);
+  --cp-card-shadow: 0 6px 20px rgba(0, 0, 0, .24);
+  --cp-accent: #f3f5f8;
+  --cp-accent-text: #fbbf24;
+  --cp-accent-hover: #dce1ea;
+  --cp-accent-soft: #43321e;
+  --cp-accent-fg: #14171f;
+  --cp-green: #34d399;
+  --cp-green-soft: rgba(16, 185, 129, .18);
+  --cp-gold: #fbbf24;
+  --cp-gold-soft: rgba(245, 158, 11, .18);
+  --cp-red: #f87171;
+  --cp-red-soft: rgba(248, 113, 113, .16);
+  --cp-avatar-bg: rgba(255, 255, 255, .08);
+  --cp-avatar-bell-rim: #262a34;
+  /* Plan C Frosted Glass translucent surface tokens (Dark) */
+  --glass-bg: rgba(26, 28, 35, .88);
+  --glass-elev: rgba(40, 44, 54, .78);
+  --glass-elev-hover: rgba(50, 55, 68, .92);
+  --glass-border: rgba(255, 255, 255, .13);
+  --glass-ring: rgba(0, 0, 0, .44);
+  --glass-line: rgba(255, 255, 255, .08);
+  --glass-soft: rgba(255, 255, 255, .08);
+  --glass-soft-hover: rgba(255, 255, 255, .14);
+  --glass-btn-pri-bg: #f3f5f8;
+  --glass-btn-pri-ink: #14171f;
+  --glass-btn-ghost-bg: rgba(255, 255, 255, .09);
+  --glass-btn-ghost-ink: #dce1ea;
+  --glass-spot-warm: linear-gradient(155deg, rgba(84, 62, 36, .86), rgba(56, 44, 30, .72));
+  --glass-spot-cool: linear-gradient(155deg, rgba(36, 62, 92, .86), rgba(28, 46, 70, .72));
+  --glass-seg-bg: rgba(255, 255, 255, .08);
+  --glass-seg-pill: rgba(255, 255, 255, .16);
+  --glass-amber: #fbbf24;
+  --glass-amber-solid: #f59e0b;
+  --glass-amber-soft: rgba(245, 158, 11, .18);
+  --glass-emerald: #10b981;
+  --glass-chat-self-bg: #f3f5f8;
+  --glass-chat-self-ink: #14171f;
+  --glass-chat-peer-bg: rgba(255, 255, 255, .11);
+  --glass-chat-peer-ink: #f3f5f8;
+  --glass-toast-bg: rgba(243, 245, 248, .94);
+  --glass-toast-ink: #14171f;
+  --glass-ico-blue-bg: rgba(59, 130, 246, .18);
+  --glass-ico-blue-fg: #60a5fa;
+  --glass-ico-green-bg: rgba(16, 185, 129, .18);
+  --glass-ico-green-fg: #34d399;
+  --glass-ico-amber-bg: rgba(245, 158, 11, .18);
+  --glass-ico-amber-fg: #fbbf24;
+  --glass-ico-indigo-bg: rgba(99, 102, 241, .18);
+  --glass-ico-indigo-fg: #818cf8;
+  --glass-ico-rose-bg: rgba(244, 63, 94, .18);
+  --glass-ico-rose-fg: #fb7185;
+  --glass-arrow-bg: rgba(255, 255, 255, .14);
+  --glass-arrow-fg: #f5d0a0;
 }
 :root[data-momoyu-theme="seaside"] {
   --cp-paper: #fff9ec;
@@ -78,6 +163,14 @@
   --cp-accent-text: #174f68;
   --cp-accent-hover: #104c68;
   --cp-accent-soft: #d4f3fc;
+  --glass-bg: #fff9ec;
+  --glass-elev: #fffef7;
+  --glass-elev-hover: #ffefc9;
+  --glass-line: rgba(38, 38, 60, .16);
+  --glass-soft: #f4e8cd;
+  --glass-soft-hover: #ffe6a4;
+  --glass-seg-bg: #f4e8cd;
+  --glass-seg-pill: #ffcf45;
   --sea-gold: #ffcf45;
   --sea-key: inset 0 0 0 1.75px #26263c, inset 0 4px 0 #fff3ac, inset 0 -5px 0 #f3a934, 0 2px 0 #26263c;
   --sea-sky: url("./seaside-sky.svg") center bottom / 344px 56px repeat-x, linear-gradient(#90d6fb, #d6faff);
@@ -86,31 +179,37 @@
   --cp-paper: #f1f5ec; --cp-soft: #e4ecde; --cp-soft-hover: #d5e5ce;
   --cp-ink: #20372a; --cp-ink-2: #536452;
   --cp-accent: #316948; --cp-accent-text: #235237; --cp-accent-hover: #275939; --cp-accent-soft: #daebdb;
+  --glass-bg: rgba(241, 245, 236, .90); --glass-elev: rgba(255, 255, 255, .82);
 }
 :root[data-momoyu-theme="sakura"] {
   --cp-paper: #fcf2f4; --cp-soft: #f5e5eb; --cp-soft-hover: #f6d9e4;
   --cp-ink: #462431; --cp-ink-2: #755561;
   --cp-accent: #ac385d; --cp-accent-text: #942c4e; --cp-accent-hover: #962e51; --cp-accent-soft: #fbe0e9;
+  --glass-bg: rgba(252, 242, 244, .90); --glass-elev: rgba(255, 255, 255, .82);
 }
 :root[data-momoyu-theme="mist"] {
   --cp-paper: #eff4f9; --cp-soft: #e1ebf3; --cp-soft-hover: #d6e3f0;
   --cp-ink: #22364c; --cp-ink-2: #506176;
   --cp-accent: #2a6291; --cp-accent-text: #204f7b; --cp-accent-hover: #204e7c; --cp-accent-soft: #dcebf8;
+  --glass-bg: rgba(239, 244, 249, .90); --glass-elev: rgba(255, 255, 255, .82);
 }
 :root[data-momoyu-theme="osmanthus"] {
   --cp-paper: #fbf4e3; --cp-soft: #f6e9cd; --cp-soft-hover: #efdfbc;
   --cp-ink: #48331b; --cp-ink-2: #725933;
   --cp-accent: #91570f; --cp-accent-text: #784409; --cp-accent-hover: #7e4a09; --cp-accent-soft: #f8e4b8;
+  --glass-bg: rgba(251, 244, 227, .90); --glass-elev: rgba(255, 255, 255, .82);
 }
 :root[data-momoyu-theme="midnight"] {
   --cp-paper: #141b26; --cp-card: #1e2a3a; --cp-soft: #28384a; --cp-soft-hover: #34465d;
   --cp-ink: #f3f7ff; --cp-ink-2: #b8c7dc; --cp-accent-fg: #121d30;
   --cp-accent: #91bcff; --cp-accent-text: #a4caff; --cp-accent-hover: #b3d0ff; --cp-accent-soft: #244061;
+  --glass-bg: rgba(20, 27, 38, .90); --glass-elev: rgba(30, 42, 58, .82);
 }
 :root[data-momoyu-theme="forest"] {
   --cp-paper: #15201b; --cp-card: #1e2e25; --cp-soft: #273d31; --cp-soft-hover: #344739;
   --cp-ink: #effbf2; --cp-ink-2: #b1c8ba; --cp-accent-fg: #10291b;
   --cp-accent: #84d8ac; --cp-accent-text: #91deb6; --cp-accent-hover: #a5e9c5; --cp-accent-soft: #234436;
+  --glass-bg: rgba(21, 32, 27, .90); --glass-elev: rgba(30, 46, 37, .82);
 }
 .ui-icon {
   display: inline-block;

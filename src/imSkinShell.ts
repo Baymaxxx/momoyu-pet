@@ -31,7 +31,7 @@ export class ConversationList {
     this.filter = '';
   }
 
-  show(items: Conversation[], open: (item: Conversation) => void): void {
+  show(items: Conversation[], open: (item: Conversation) => void, onInvite?: () => void): void {
     const signature = JSON.stringify(items);
     if (signature === this.lastList && !this.root.hidden) return;
     this.lastList = signature;
@@ -44,7 +44,17 @@ export class ConversationList {
         <input type="search" aria-label="搜索会话" placeholder="搜索会话" autocomplete="off">
       </label>
       <div class="chat-list"></div>
-      <p class="cp-center-note" hidden>找不到匹配的会话</p>`;
+      <p class="cp-center-note" hidden>找不到匹配的会话</p>
+      ${onInvite ? `<div class="cp-invite-banner-card">
+        <div class="cp-invite-banner-copy">
+          <strong>双猫桌面串门</strong>
+          <small>发邀请明信片，两猫探头</small>
+        </div>
+        <button type="button" class="cp-btn" id="btn-conv-invite">发邀请卡</button>
+      </div>` : ''}`;
+    if (onInvite) {
+      this.root.querySelector<HTMLButtonElement>('#btn-conv-invite')?.addEventListener('click', onInvite);
+    }
     const list = this.root.querySelector<HTMLElement>('.chat-list')!;
     const groups: GroupSummary[] = [];
     for (const item of items) {

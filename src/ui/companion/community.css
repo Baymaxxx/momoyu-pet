@@ -40,14 +40,14 @@
 .cp-community-settings-row {
   width: 100%;
   flex-direction: row !important; align-items: center; gap: 10px !important;
-  padding: 11px 12px !important;
-  border-color: var(--cp-border) !important; background: var(--cp-soft) !important;
+  padding: 10px 12px !important;
+  border-color: var(--glass-line) !important; background: var(--glass-elev) !important;
   text-align: left;
   cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .cp-community-settings-row:hover {
-  border-color: var(--cp-accent) !important; background: var(--cp-soft-hover) !important;
+  border-color: var(--glass-border) !important; background: var(--glass-elev-hover) !important;
 }
 
 .cp-comm-backdrop {
@@ -61,9 +61,12 @@
 .cp-comm-sheet {
   width: 100%; max-height: 90%;
   display: flex; flex-direction: column;
-  background: var(--cp-card); color: var(--cp-ink);
-  border-radius: 20px 20px 0 0;
-  border-top: 1px solid rgba(114, 86, 56, 0.2); box-shadow: 0 -12px 32px rgba(39, 32, 27, 0.18);
+  background: var(--glass-bg);
+  backdrop-filter: blur(30px) saturate(170%);
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  color: var(--cp-ink);
+  border-radius: 18px 18px 0 0;
+  border-top: 1px solid var(--glass-border); box-shadow: 0 -12px 32px rgba(15, 23, 42, .22);
   animation: cpCommSheetUp 0.2s ease;
   overflow: hidden;
 }

@@ -7,6 +7,7 @@
 export type CompanionViewId =
   | 'friends'
   | 'square'
+  | 'cursor'
   | 'room'
   | 'group-room'
   | 'cats'
@@ -164,6 +165,7 @@ export function resolveSafeCompanionView(
   if (
     view === 'friends' ||
     view === 'square' ||
+    view === 'cursor' ||
     view === 'room' ||
     view === 'group-room' ||
     view === 'cats' ||

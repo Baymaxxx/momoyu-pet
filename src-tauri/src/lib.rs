@@ -2737,7 +2737,7 @@ async fn open_context_menu_with_anchor(
                 .lock()
                 .unwrap()
                 .unwrap_or((lw, lh));
-            let created = match tauri::WebviewWindowBuilder::new(
+            let menu_builder = tauri::WebviewWindowBuilder::new(
                 &app,
                 "menu",
                 tauri::WebviewUrl::App("menu.html".into()),
@@ -2760,8 +2760,20 @@ async fn open_context_menu_with_anchor(
             // MUST match `tauri.conf.json` main window's `additionalBrowserArgs` identically;
             // otherwise Windows WebView2 rejects creating a 2nd window in the same userDataFolder
             // with HRESULT 0x8007139F (ERROR_INVALID_STATE)!
-            .additional_browser_args(WEBVIEW_BROWSER_ARGS)
-            .build()
+            .additional_browser_args(WEBVIEW_BROWSER_ARGS);
+
+            // Plan C native frosted glass vibrancy on macOS with exact 22pt rounded mask;
+            // Windows/Linux keep pure CSS frosted translucent surface to avoid DWM resize artifacts.
+            #[cfg(target_os = "macos")]
+            let menu_builder = menu_builder.effects(
+                tauri::window::EffectsBuilder::new()
+                    .effect(tauri::window::Effect::Popover)
+                    .state(tauri::window::EffectState::Active)
+                    .radius(22.0)
+                    .build(),
+            );
+
+            let created = match menu_builder.build()
             {
                 Ok(w) => {
                     #[cfg(windows)]
@@ -2982,7 +2994,7 @@ async fn open_companion_panel(
     }
     open_context_menu_with_anchor(app.clone(), None, None).await?;
     let nav_payload = serde_json::json!({
-        "tab": tab.unwrap_or_else(|| "friends".to_string()),
+        "tab": tab.unwrap_or_else(|| "toolbox".to_string()),
         "peerId": peer_id,
         "pinned": app.state::<AppState>().menu_pinned.load(Ordering::Acquire),
     });

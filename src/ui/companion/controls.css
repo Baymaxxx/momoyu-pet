@@ -93,12 +93,12 @@
 
 .cp-input {
   flex: 1;
-  min-width: 0; height: 33px; padding: 0 11px; border-radius: 999px;
-  border: 1px solid var(--cp-border-strong); background: var(--cp-card); color: var(--cp-ink);
+  min-width: 0; height: 30px; padding: 0 10px; border-radius: 9px;
+  border: 1px solid var(--glass-line); background: var(--glass-soft); color: var(--cp-ink);
   font: inherit; font-size: var(--ui-note);
   outline: none;
 }
-.cp-input:focus { border-color: var(--cp-accent-text); }
+.cp-input:focus { border-color: var(--glass-amber-solid); }
 
 .cp-fx-style-row { flex-wrap: nowrap; gap: 6px; }
 .cp-fx-style-row > span { flex-shrink: 0; white-space: nowrap; font-size: var(--ui-note); }
@@ -106,24 +106,24 @@
 .cp-fx-style-seg { flex-shrink: 1; min-width: 0; gap: 1px; }
 .cp-fx-style-seg button { padding: 3px 5px; font-size: var(--ui-note); white-space: nowrap; }
 
-/* Settings Switch */
+/* Settings Switch (macOS native emerald toggle) */
 .cp-switch {
-  position: relative; width: 36px; height: 20px; border-radius: 999px;
-  border: none; background: var(--cp-soft-hover);
-  box-shadow: inset 0 0 0 1px var(--cp-border-strong);
-  cursor: pointer; transition: background var(--ui-press);
+  position: relative; width: 32px; height: 18px; border-radius: 999px;
+  border: none; background: rgba(120, 128, 140, .32);
+  cursor: pointer; transition: background 180ms ease;
   flex-shrink: 0;
 }
 
 .cp-switch::after {
   content: "";
-  position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
-  background: var(--cp-ink-2);
-  transition: transform var(--ui-press);
+  position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .22);
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1);
 }
-.cp-switch.on { background: var(--cp-accent); }
+.cp-switch.on { background: var(--glass-emerald); }
 
-.cp-switch.on::after { background: var(--cp-accent-fg); transform: translateX(16px); }
+.cp-switch.on::after { background: #ffffff; transform: translateX(14px); }
 
 /* In-Chat Missed Visit Banner */
 .cp-missed-banner {
