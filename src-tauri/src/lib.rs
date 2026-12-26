@@ -11067,6 +11067,22 @@ const WIN_SINGLE_INSTANCE_MUTEX_NAME: &str = "Local\\KuroCat.SingleInstance.Mute
 const WIN_SINGLE_INSTANCE_WAKE_EVENT: &str = "Local\\KuroCat.ShowExisting.Event";
 
 #[cfg(windows)]
+fn win_profile_scoped_sync_name(base: &str) -> String {
+    if let Ok(raw) = std::env::var("MOMOYU_PROFILE_DIR") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+            for b in trimmed.to_ascii_lowercase().as_bytes() {
+                hash ^= *b as u64;
+                hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+            return format!("{base}.{hash:016x}");
+        }
+    }
+    base.to_string()
+}
+
+#[cfg(windows)]
 fn win_try_acquire_named_mutex(name: &str) -> Result<usize, bool> {
     use windows_sys::Win32::Foundation::{
         CloseHandle, GetLastError, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS,
@@ -11119,7 +11135,8 @@ fn win_signal_existing_instance() {
     win_write_pending_invite_wake_if_present();
 
     const EVENT_MODIFY_STATE: u32 = 0x0002;
-    let wide: Vec<u16> = WIN_SINGLE_INSTANCE_WAKE_EVENT
+    let wake_name = win_profile_scoped_sync_name(WIN_SINGLE_INSTANCE_WAKE_EVENT);
+    let wide: Vec<u16> = wake_name
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect();
@@ -11141,7 +11158,8 @@ fn win_start_single_instance_wake_listener(app: AppHandle) {
     const WAIT_OBJECT_0: u32 = 0;
 
     std::thread::spawn(move || {
-        let ev = win_create_session_event(WIN_SINGLE_INSTANCE_WAKE_EVENT, false);
+        let wake_name = win_profile_scoped_sync_name(WIN_SINGLE_INSTANCE_WAKE_EVENT);
+        let ev = win_create_session_event(&wake_name, false);
         if ev.is_null() {
             return;
         }
@@ -11215,9 +11233,10 @@ fn unix_single_instance_slot() -> &'static Mutex<Option<std::fs::File>> {
 fn acquire_single_instance_lock(wait_briefly: bool) -> bool {
     #[cfg(windows)]
     {
+        let mutex_name = win_profile_scoped_sync_name(WIN_SINGLE_INSTANCE_MUTEX_NAME);
         let attempts = if wait_briefly { 80 } else { 1 };
         for i in 0..attempts {
-            match win_try_acquire_named_mutex(WIN_SINGLE_INSTANCE_MUTEX_NAME) {
+            match win_try_acquire_named_mutex(&mutex_name) {
                 Ok(handle) => {
                     WINDOWS_SINGLE_INSTANCE_MUTEX.store(handle, Ordering::Relaxed);
                     return true;

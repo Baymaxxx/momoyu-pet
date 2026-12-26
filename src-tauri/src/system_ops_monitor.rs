@@ -20,7 +20,9 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+#[cfg(target_os = "macos")]
+use std::time::Duration;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 
 pub const SYSTEM_OP_EVENT: &str = "momoyu://system-op";
@@ -234,10 +236,12 @@ impl TrashStatTracker {
         }
     }
 
+    #[allow(dead_code)]
     pub fn is_degraded(&self) -> bool {
         self.degraded
     }
 
+    #[allow(dead_code)]
     pub fn mark_degraded(&mut self) {
         self.degraded = true;
     }
@@ -456,6 +460,7 @@ pub fn classify_windows_hotkey(
 static ENABLED: AtomicBool = AtomicBool::new(true);
 static PAUSED_GUARD: AtomicBool = AtomicBool::new(false);
 static STARTED: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "macos")]
 static STAT_DEGRADED: AtomicBool = AtomicBool::new(false);
 static LAST_CLIPBOARD_KIND: AtomicU8 = AtomicU8::new(ClipboardContentKind::Unknown as u8);
 static APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
