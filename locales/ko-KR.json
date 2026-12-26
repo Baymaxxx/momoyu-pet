@@ -435,7 +435,9 @@
     "interact_menu": "동반 설정",
     "system_menu": "환경 설정",
     "quit": "KuroCat 종료",
-    "feed_treat": "🐟 츄르 간식 주기"
+    "feed_treat": "🐟 츄르 간식 주기",
+    "cat_cursor_toggle": "전역 고양이 커서",
+    "cat_cursor_studio": "커서 놀이터 및 외형 열기 (9종 / 뼈대)"
   },
   "fishing": {
     "catch_drumstick_name": "바삭한 닭다리",

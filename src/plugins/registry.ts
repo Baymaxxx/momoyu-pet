@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { CURSOR_ID, loadCatCursor } from './windowEffects';
 import type { PluginSystemSnapshot } from '../hotUpdateClient';
 import type { MomoyuPluginHost, MomoyuPluginModule, ToolboxPluginMeta } from './types';
 
@@ -11,6 +12,7 @@ const BROWSER_FALLBACK_KV_PREFIX = 'momoyu_plugin_kv_v1_';
  * Until a user equips a tool in「摸鱼百宝箱」, zero plugin JS is downloaded, parsed, or held in RAM.
  */
 const BUILTIN_LAZY_LOADERS: Record<string, () => Promise<{ default: MomoyuPluginModule }>> = {
+  [CURSOR_ID]: loadCatCursor,
   'workday-money-drawer': () => import('./workdayMoneyDrawerPlugin'),
   'room-layout-sim': () => import('./roomLayoutSimPlugin'),
   'cat-habit-rpg': () => import('./catHabitRpgPlugin'),
@@ -133,6 +135,17 @@ export const BUILTIN_TOOLBOX_CATALOG: ToolboxPluginMeta[] = [
     iconKey: 'timer',
     delivery: 'builtin-lazy',
     sizeHint: '随取随用 · 极轻道具',
+    hasBuiltinChunk: true,
+  },
+  {
+    id: CURSOR_ID,
+    version: '1.0.0',
+    name: '全局猫咪光标',
+    subtitle: '9 款贴纸小动物跟着你跑，支持调大小与音量喵叫',
+    badge: '9款贴纸风',
+    iconKey: 'cat-cursor',
+    delivery: 'builtin-lazy',
+    sizeHint: '随时收起 · 恢复原指针',
     hasBuiltinChunk: true,
   },
   {

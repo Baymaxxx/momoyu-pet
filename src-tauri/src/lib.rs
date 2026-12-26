@@ -23,6 +23,10 @@ mod mac_modifier_mapping;
 #[cfg(target_os = "macos")]
 mod macos_window;
 mod mcp;
+#[cfg(any(windows, target_os = "macos", test))]
+mod native_plugins;
+#[cfg(windows)]
+pub use native_plugins::run_native_plugin_worker;
 mod obs;
 mod presentation_guard;
 mod privacy;
@@ -1168,6 +1172,8 @@ pub(crate) fn should_hide_desktop_pet(s: &AppSettings) -> bool {
 
 pub fn shutdown_pet_windows() {
     APP_SHUTTING_DOWN.store(true, Ordering::SeqCst);
+    #[cfg(any(windows, target_os = "macos"))]
+    native_plugins::shutdown();
     obs::shutdown_obs_server();
     if let Some(app) = APP_HANDLE_FOR_SHUTDOWN.get() {
         if let Some(w) = app.get_webview_window("live") {
@@ -11714,6 +11720,8 @@ pub fn run() {
             let handle = app.handle().clone();
             let _ = APP_HANDLE_FOR_SHUTDOWN.set(handle.clone());
             hot_update::runtime().arm_watchdog(&handle);
+            #[cfg(any(windows, target_os = "macos"))]
+            native_plugins::install(&handle);
             let s = settings_for_setup.lock().unwrap().clone();
 
             // macOS `ActivationPolicy::Accessory` is applied on the built `App` BEFORE `app.run()`
@@ -12408,6 +12416,10 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             app.run(|_app_handle, _event| {
+                #[cfg(any(windows, target_os = "macos"))]
+                if matches!(_event, tauri::RunEvent::Exit) {
+                    native_plugins::shutdown();
+                }
                 if matches!(
                     _event,
                     tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }

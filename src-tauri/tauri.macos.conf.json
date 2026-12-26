@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "externalBin": [
+      "binaries/MomoyuPurrsor"
+    ],
+    "resources": {
+      "../THIRD_PARTY_LICENSES/Purrsor-MIT.txt": "THIRD_PARTY_LICENSES/Purrsor-MIT.txt"
+    }
+  }
+}

@@ -65,6 +65,7 @@ export const TOOLBOX_SHORT_SUBTITLES: Readonly<Record<string, string>> = {
   'desk-weather': '实时温度、带伞与穿搭轻提醒',
   'desk-calendar': '节假日倒数、月历与桌面小记',
   'desk-music-stage': '敲键弹钢琴名曲，一键切霓虹打碟',
+  'cat-cursor': '9款贴纸小动物，可调大小与试玩',
 };
 
 /** Spec 1.3: Subtle badges restricted to at most 4 featured tools to prevent visual noise. */

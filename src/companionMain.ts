@@ -251,6 +251,8 @@ import {
   pickCoachReplySticker,
 } from './stickers/stickerProtocol';
 import { CompanionStickerController } from './stickers/stickerPanelUI';
+import { CURSOR_ID, cursorScope } from './plugins/windowEffects';
+import { bindCursorStudio, bindCursorVoice, openCursorStudio, renderCursorSwitch } from './plugins/catCursor/settings';
 import {
   buildMergedToolboxCatalog,
   clearToolboxPluginFault,
@@ -707,6 +709,7 @@ const headerSwatch = document.getElementById('header-cat-swatch') as HTMLElement
 const headerTitle = document.getElementById('header-cat-title') as HTMLElement;
 const headerStatus = document.getElementById('header-status-line') as HTMLElement;
 const btnPin = document.getElementById('btn-header-pin') as HTMLButtonElement | null;
+const btnHeaderCursor = document.getElementById('btn-header-cursor') as HTMLButtonElement | null;
 const btnDnd = document.getElementById('btn-header-dnd') as HTMLButtonElement;
 const btnSettings = document.getElementById('btn-header-settings') as HTMLButtonElement;
 const btnClose = document.getElementById('btn-header-close') as HTMLButtonElement;
@@ -1199,6 +1202,19 @@ function renderChrome(): void {
   if (trustStripEl) {
     trustStripEl.classList.toggle('hidden', !FEATURE_FLAGS.trustStrip);
   }
+  if (btnHeaderCursor) {
+    const scope = cursorScope();
+    const cursorOn = pluginSnapshot.enabled.includes(CURSOR_ID) && !pluginSnapshot.faulted[CURSOR_ID];
+    btnHeaderCursor.classList.toggle('hidden', !scope);
+    if (scope) {
+      btnHeaderCursor.innerHTML = icon('pointer');
+      btnHeaderCursor.title = scope === 'macos'
+        ? (cursorOn ? '全局猫咪光标已开启（点击打开试玩台与 9 款小动物）' : '全局猫咪光标（点击一键开启并打开试玩台）')
+        : (cursorOn ? '全局猫咪光标已开启（点击前往设置）' : '全局猫咪光标（点击前往设置）');
+      btnHeaderCursor.setAttribute('aria-pressed', String(cursorOn));
+      btnHeaderCursor.classList.toggle('soft-active', cursorOn);
+    }
+  }
   btnDnd.innerHTML = dndOn ? ATELIER_ICONS.bellOff : ATELIER_ICONS.bell;
   btnDnd.title = dndOn ? '免打扰已开启（点击恢复桌面来访）' : '开启免打扰（暂停桌面来访弹窗）';
   btnDnd.setAttribute('aria-pressed', String(dndOn));
@@ -1618,6 +1634,7 @@ async function handlePluginFault(pluginId: string, reason: string): Promise<void
 }
 
 function isPluginRolledOut(pluginId: string): boolean {
+  if (pluginId === CURSOR_ID) return !!cursorScope();
   if (pluginId === 'desk-music-stage') {
     return isFeatureRolledOut('music_stage');
   }
@@ -1634,6 +1651,7 @@ async function hydrateEnabledPlugins(): Promise<void> {
 }
 
 const toolIcons = new Map<string, IconName>([
+  ['cat-cursor', 'pointer'],
   ['music-stage', 'music'], ['money-drawer', 'wallet'], ['room-plan', 'home'],
   ['habit-rpg', 'paw'], ['receipt-paper', 'stamp'], ['card-layout', 'grid'],
   ['paw-image', 'camera'], ['paper-pdf', 'copy'], ['backpack', 'backpack'],
@@ -3904,6 +3922,7 @@ function renderSettingsView(): void {
       <h1>设置</h1>
       <button type="button" class="cp-link-btn" id="btn-set-back">完成${icon('check', 16)}</button>
     </div>
+    ${renderCursorSwitch(pluginSnapshot, !!busyPluginId)}
     <section class="cp-settings-block" id="cp-settings-general-card">
       <details id="cp-themes" ${themeOpen ? 'open' : ''}>
         <summary>界面主题<span>${esc(selectedTheme?.label || '奶油暖纸')}${icon('down', 14)}</span></summary>
@@ -4328,6 +4347,27 @@ function renderSettingsView(): void {
     void applySettingsPatch({ typingSoundEnabled: nextOn });
     if (nextOn && (settings.soundMuted || settings.soundVolume === 0)) showToast('当前静音，可在高级设置的「声音与动作」中恢复');
     renderView();
+  });
+  bindCursorVoice(reason => showToast(`喵声设置失败：${reason}`, true));
+  bindCursorStudio(reason => showToast(`打开光标试玩台失败：${reason}`, true));
+  document.getElementById('sw-cat-cursor')?.addEventListener('click', async (event) => {
+    if (busyPluginId) return;
+    busyPluginId = CURSOR_ID;
+    (event.currentTarget as HTMLButtonElement).disabled = true;
+    try {
+      if (pluginSnapshot.enabled.includes(CURSOR_ID) && !pluginSnapshot.faulted[CURSOR_ID]) {
+        pluginSnapshot = await disableToolboxPlugin(CURSOR_ID);
+        pluginRuntime.unload(CURSOR_ID);
+      } else {
+        pluginSnapshot = await enableToolboxPlugin(CURSOR_ID);
+        await pluginRuntime.ensureLoaded(CURSOR_ID, pluginSnapshot, handlePluginFault);
+      }
+    } catch (error) {
+      showToast(`光标切换失败：${String(error)}`, true);
+    } finally {
+      busyPluginId = null;
+      if (activeView === 'settings') renderView();
+    }
   });
   document.getElementById('sw-top')?.addEventListener('click', () => {
     void applySettingsPatch({ alwaysOnTop: !settings.alwaysOnTop });
@@ -5453,6 +5493,16 @@ btnDnd.addEventListener('click', () => {
   toggleDndAction();
 });
 let previousView: CompanionViewId = 'friends';
+btnHeaderCursor?.addEventListener('click', () => {
+  if (cursorScope() === 'macos') {
+    void openCursorStudio('playground').catch((err) => {
+      showToast(`打开光标试玩台失败：${String(err)}`, true);
+    });
+  } else {
+    activeView = 'settings';
+    renderView();
+  }
+});
 btnSettings.addEventListener('click', () => {
   if (activeView !== 'settings') previousView = activeView;
   activeView = activeView === 'settings' ? previousView : 'settings';

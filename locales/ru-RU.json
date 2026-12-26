@@ -435,7 +435,9 @@
     "interact_menu": "Компаньон",
     "system_menu": "Настройки",
     "quit": "Выйти из KuroCat",
-    "feed_treat": "🐟 Покормить лакомством"
+    "feed_treat": "🐟 Покормить лакомством",
+    "cat_cursor_toggle": "Глобальный кот-курсор",
+    "cat_cursor_studio": "Открыть студию и внешний вид курсора (9 зверьков)"
   },
   "fishing": {
     "catch_drumstick_name": "Хрустящая ножка",

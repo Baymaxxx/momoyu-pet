@@ -9,6 +9,8 @@ dist-hot-update/
 .edgeone/
 src-tauri/target/
 src-tauri/target-win7/
+src-tauri/binaries/
+src-tauri/native/purrsor/.build/
 src-kylin/target/
 *.exe
 *.msi

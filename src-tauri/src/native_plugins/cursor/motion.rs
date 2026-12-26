@@ -1,0 +1,376 @@
+//! Time-based state for native cursor frames. No input hooks or screen reads.
+//! Spring.step is adapted from Purrsor / CatKit / Math.swift (MIT, Leolty).
+#[derive(Default)]
+struct Spring {
+    x: f64,
+    v: f64,
+}
+impl Spring {
+    fn step(&mut self, target: f64, dt: f64) -> f64 {
+        let w = 27.;
+        let d = self.x - target;
+        let k = (self.v + w * d) * dt;
+        let e = (-w * dt).exp();
+        self.x = target + (d + k) * e;
+        self.v = (self.v - w * k) * e;
+        self.x
+    }
+}
+
+#[derive(Default)]
+pub struct Motion {
+    last: Option<(u64, f64, f64)>,
+    active: u64,
+    speed: Spring,
+    step: f64,
+    left: bool,
+    reversing: bool,
+    turn_x: f64,
+    turn_at: u64,
+    turns: u32,
+    dizzy: u64,
+    purr: u64,
+    purr_pending: bool,
+    wake: u64,
+    pressed: u8,
+    release: u64,
+    drag: Option<(f64, f64)>,
+    roll: u64,
+    meow: Option<(u64, usize)>,
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct Input {
+    pub x: f64,
+    pub y: f64,
+    pub buttons: u8, // left, right, middle
+    pub scroll: bool,
+    pub busy: bool,
+}
+
+impl Motion {
+    pub fn take_purr(&mut self) -> bool {
+        std::mem::take(&mut self.purr_pending)
+    }
+
+    pub fn vocalize(&mut self, now: u64, level: f32) {
+        self.active = now;
+        self.meow = Some((now, (level * 4.).min(3.) as usize));
+    }
+
+    pub fn frame(&mut self, now: u64, i: Input) -> usize {
+        let Input {
+            x,
+            y,
+            buttons,
+            scroll,
+            busy,
+        } = i;
+        let (last, px, py) = self.last.replace((now, x, y)).unwrap_or_else(|| {
+            self.active = now;
+            self.turn_x = x;
+            (now, x, y)
+        });
+        let dt = (now - last).clamp(1, 100) as f64 / 1000.;
+        let dx = x - px;
+        let dist = dx.hypot(y - py);
+        let speed = self.speed.step((dist / dt).min(2400.), dt);
+        let quiet = now - self.active;
+        if dist > 0.2 || buttons != 0 || scroll || busy {
+            if quiet >= 9000 {
+                self.wake = now + 170;
+                self.step = 0.;
+                self.turns = 0;
+                self.turn_x = x;
+                self.purr = 0;
+                self.dizzy = 0;
+                self.roll = 0;
+            }
+            self.active = now;
+        }
+        if dx.abs() > 0.5 {
+            self.left = dx < 0.;
+            let reverse = (x < self.turn_x) != self.reversing;
+            if reverse && (x - self.turn_x).abs() >= 15. {
+                if now - self.turn_at > 290 {
+                    self.turns = 0;
+                }
+                self.turns += 1;
+                if self.turns >= 7 && now - self.turn_at < 180 {
+                    self.dizzy = now + 1500;
+                    self.turns = 0;
+                } else if self.turns >= 4 {
+                    if self.purr <= now && self.dizzy <= now {
+                        self.purr_pending = true;
+                    }
+                    self.purr = now + 650;
+                }
+                self.reversing = !self.reversing;
+                self.turn_at = now;
+                self.turn_x = x;
+            } else if !reverse {
+                self.turn_x = x;
+            }
+        }
+        // A hardware slider is itself a drag. Show its level while held.
+        if let Some((start, stage)) = self.meow {
+            if now - start < 650 {
+                return 36 + stage;
+            }
+        }
+        if scroll && now >= self.roll {
+            self.roll = now + 420;
+        }
+        if buttons != 0 {
+            self.release = now + 125;
+            self.pressed = buttons;
+            if buttons & 1 != 0 {
+                let (sx, sy) = *self.drag.get_or_insert((x, y));
+                if (x - sx).hypot(y - sy) > 5. {
+                    return 13;
+                }
+            } else {
+                self.drag = None;
+            }
+        } else {
+            self.drag = None;
+        }
+        if self.release > now {
+            return match self.pressed {
+                1 => 10,
+                2 => 11,
+                _ => 12,
+            };
+        }
+        if self.roll > now {
+            return 14 + ((self.roll - now - 1) / 70) as usize;
+        }
+        if self.dizzy > now {
+            return if self.dizzy - now < 750 {
+                26
+            } else {
+                24 + (now / 110 % 2) as usize
+            };
+        }
+        if self.purr > now {
+            return 20 + (now / 125 % 4) as usize;
+        }
+        if busy {
+            return 32 + (now / 120 % 4) as usize;
+        }
+        if self.wake > now {
+            return 31;
+        }
+        if speed > 12. {
+            self.step += dt * if speed > 480. { 15. } else { 8. };
+            return 2
+                + (if self.left { 38 } else { 0 })
+                + (if speed > 480. { 4 } else { 0 })
+                + self.step as usize % 4;
+        }
+        match now - self.active {
+            14000.. => 29 + (now / 950 % 2) as usize,
+            9000.. => 28,
+            4000.. => 27,
+            _ => usize::from(now % 3800 < 110),
+        }
+    }
+}
+
+/// A new endpoint or unmute establishes a baseline. A burst gets one short
+/// vocalization, while its bubble tracks every new level.
+#[derive(Default)]
+pub struct Volume {
+    last: Option<(u64, f32, bool)>,
+    ready: u64,
+    changed: Option<u64>,
+    pending: Option<u64>,
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub struct Feedback {
+    pub bubble: Option<f32>,
+    pub sound: bool,
+    pub silence: bool,
+}
+impl Volume {
+    pub fn sample(
+        &mut self,
+        now: u64,
+        device: u64,
+        level: f32,
+        muted: bool,
+        audio: bool,
+    ) -> Feedback {
+        let mut out = Feedback::default();
+        if device == 0 || !level.is_finite() || !(0.0..=1.0).contains(&level) {
+            *self = Self::default();
+            out.silence = true;
+            return out;
+        }
+        let previous = self.last.replace((device, level, muted));
+        if previous.map(|p| p.0) != Some(device) {
+            self.ready = now + 750;
+            self.changed = None;
+            self.pending = None;
+            out.silence = true;
+            return out;
+        }
+        let (_, old, was_muted) = previous.unwrap();
+        if !audio || muted || level <= 0.001 || was_muted || now < self.ready {
+            self.pending = None;
+            out.silence = true;
+        }
+        if now >= self.ready && !muted && !was_muted && level > 0.001 && (old - level).abs() > 0.001
+        {
+            out.bubble = Some(level);
+            if audio && self.changed.is_none_or(|t| now - t >= 800) {
+                self.pending = Some(now);
+            }
+            self.changed = Some(now);
+        }
+        // Settle short taps; long slider gestures still sound once.
+        if let (Some(start), Some(last)) = (self.pending, self.changed) {
+            if now - last >= 105 || now - start >= 260 {
+                self.pending = None;
+                out.sound = true;
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn quiet_devices_and_one_sound_per_gesture() {
+        let mut v = Volume::default();
+        for (t, id, level, muted) in [
+            (0, 1, 0.5, false),
+            (130, 1, 0.9, false),
+            (1500, 2, 0.1, false),
+            (1700, 2, 0.6, false),
+            (2400, 2, 0.7, true),
+            (2600, 2, 0.8, false),
+            (2900, 2, 0., false),
+        ] {
+            let out = v.sample(t, id, level, muted, true);
+            assert!(!out.sound && out.bubble.is_none());
+        }
+        let mut count = 0;
+        for i in 1..16 {
+            let f = v.sample(3000 + i * 60, 2, i as f32 / 16., false, true);
+            assert!(f.bubble.is_some());
+            count += usize::from(f.sound);
+        }
+        assert_eq!(count, 1);
+        v.sample(5400, 2, 0.3, false, true);
+        assert!(v.sample(5510, 2, 0.3, false, true).sound);
+        v.sample(7000, 2, 0.2, false, true);
+        assert!(!v.sample(7140, 2, 0.2, true, true).sound);
+        v.sample(8200, 2, 0.5, false, true);
+        v.sample(9200, 2, 0.7, false, true);
+        assert!(!v.sample(9330, 2, 0.7, false, false).sound);
+    }
+    #[test]
+    fn held_slider_tracks_level_and_muting_cancels_pending_audio() {
+        let mut motion = Motion::default();
+        let mut volume = Volume::default();
+        let mut i = Input {
+            buttons: 1,
+            ..Input::default()
+        };
+        assert_eq!(motion.frame(40, i), 10);
+        i.x = 12.;
+        assert_eq!(motion.frame(150, i), 13);
+        volume.sample(150, 1, 0.5, false, true);
+        for (n, value) in [0.09, 0.31, 0.71, 1.0].into_iter().enumerate() {
+            let now = 1100 + (n as u64) * 35;
+            let event = volume.sample(now, 1, value, false, true);
+            motion.vocalize(now, event.bubble.unwrap());
+            i.x += 8.;
+            assert_eq!(motion.frame(now, i), 36 + n);
+        }
+        assert!(volume.sample(1210, 1, 0., false, true).silence);
+        assert!(!volume.sample(1500, 1, 0., false, true).sound);
+        volume.sample(2400, 1, 0.55, false, true);
+        assert!(volume.sample(2510, 2, 0.8, false, true).silence);
+        assert!(!volume.sample(3500, 2, 0.8, false, true).sound);
+        assert!(volume.sample(3610, 0, f32::NAN, false, true).silence);
+    }
+
+    #[test]
+    fn gait_direction_and_busy() {
+        let mut m = Motion::default();
+        for j in 0..12 {
+            let f = m.frame(
+                j * 20,
+                Input {
+                    x: j as f64 * 3.,
+                    ..Input::default()
+                },
+            );
+            if j > 4 {
+                assert!((2..6).contains(&f));
+            }
+        }
+        for j in 0..12 {
+            let f = m.frame(
+                240 + j * 20,
+                Input {
+                    x: 33. - j as f64 * 24.,
+                    ..Input::default()
+                },
+            );
+            if j > 5 {
+                assert!((44..48).contains(&f));
+            }
+        }
+        assert!((32..36).contains(&m.frame(
+            600,
+            Input {
+                busy: true,
+                ..Input::default()
+            }
+        )));
+    }
+
+    #[test]
+    fn gestures_and_sleep() {
+        let mut m = Motion::default();
+        let mut i = Input::default();
+        m.frame(0, i);
+        assert_eq!(m.frame(4000, i), 27);
+        assert_eq!(m.frame(9100, i), 28);
+        assert!(matches!(m.frame(15000, i), 29 | 30));
+        i.x = 5.;
+        assert_eq!(m.frame(16000, i), 31);
+        for (j, f) in [(1, 10), (2, 11), (4, 12)] {
+            i.buttons = j;
+            assert_eq!(m.frame(17000 + j as u64 * 100, i), f);
+        }
+        i.buttons = 1;
+        m.frame(18000, i);
+        i.x += 10.;
+        assert_eq!(m.frame(18100, i), 13);
+        i.buttons = 0;
+        i.scroll = true;
+        assert!((14..20).contains(&m.frame(19000, i)));
+        i.scroll = false;
+        for n in 0..10 {
+            i.x = if n % 2 == 0 { 100. } else { 20. };
+            let f = m.frame(20000 + n * 85, i);
+            if n == 5 {
+                assert!(m.take_purr());
+                assert!(!m.take_purr());
+                assert!((20..24).contains(&f));
+            }
+            if n == 9 {
+                assert!((24..27).contains(&f));
+            }
+        }
+        m.vocalize(21200, 0.8);
+        assert_eq!(m.frame(21201, i), 39);
+    }
+}

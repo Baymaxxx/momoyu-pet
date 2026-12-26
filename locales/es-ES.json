@@ -435,7 +435,9 @@
     "interact_menu": "Compañía",
     "system_menu": "Preferencias",
     "quit": "Salir de KuroCat",
-    "feed_treat": "🐟 Dar snack para gato"
+    "feed_treat": "🐟 Dar snack para gato",
+    "cat_cursor_toggle": "Cursor gato global",
+    "cat_cursor_studio": "Abrir estudio y aspecto del cursor (9 animales)"
   },
   "fishing": {
     "catch_drumstick_name": "Muslo crujiente",

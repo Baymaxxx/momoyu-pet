@@ -435,7 +435,9 @@
     "interact_menu": "Companhia",
     "system_menu": "Preferências",
     "quit": "Sair do KuroCat",
-    "feed_treat": "🐟 Dar petisco de gato"
+    "feed_treat": "🐟 Dar petisco de gato",
+    "cat_cursor_toggle": "Cursor gato global",
+    "cat_cursor_studio": "Abrir estúdio e visual do cursor (9 animais)"
   },
   "fishing": {
     "catch_drumstick_name": "Coxa crocante",

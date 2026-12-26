@@ -435,7 +435,9 @@
     "interact_menu": "Companion",
     "system_menu": "Preferences",
     "quit": "Quit KuroCat",
-    "feed_treat": "🐟 Feed Cat Treat"
+    "feed_treat": "🐟 Feed Cat Treat",
+    "cat_cursor_toggle": "Global Cat Cursor",
+    "cat_cursor_studio": "Open Cat Cursor Studio & Look (9 Animals / Bones)"
   },
   "fishing": {
     "catch_drumstick_name": "Crispy Drumstick",

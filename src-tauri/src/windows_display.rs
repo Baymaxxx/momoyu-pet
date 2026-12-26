@@ -347,7 +347,7 @@ fn get_dpi_for_monitor_fn() -> Option<GetDpiForMonitorFn> {
     })
 }
 
-fn monitor_dpi_x(hmonitor: HMONITOR) -> u32 {
+pub(crate) fn monitor_dpi_x(hmonitor: HMONITOR) -> u32 {
     if let Some(f) = get_dpi_for_monitor_fn() {
         let mut dpi_x: u32 = 0;
         let mut dpi_y: u32 = 0;

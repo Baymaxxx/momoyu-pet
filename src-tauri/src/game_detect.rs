@@ -50,7 +50,7 @@ pub struct GameActivePayload {
 
 /// Kernel anti-cheat titles where we recommend "Pause & Hide (Anti-Cheat Safe Mode)"
 /// rather than prompting the user to elevate KuroCat as Administrator.
-const KERNEL_ANTICHEAT_EXES: &[&str] = &[
+pub(crate) const KERNEL_ANTICHEAT_EXES: &[&str] = &[
     "valorant-win64-shipping.exe",
     "deltaforceclient-win64-shipping.exe",
     "df_client.exe",

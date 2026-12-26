@@ -435,7 +435,9 @@
     "interact_menu": "Begleiter",
     "system_menu": "Einstellungen",
     "quit": "KuroCat beenden",
-    "feed_treat": "🐟 Katzen-Snack füttern"
+    "feed_treat": "🐟 Katzen-Snack füttern",
+    "cat_cursor_toggle": "Globaler Katzen-Cursor",
+    "cat_cursor_studio": "Cursor-Studio & Aussehen öffnen (9 Tiere / Skelett)"
   },
   "fishing": {
     "catch_drumstick_name": "Knusprige Keule",

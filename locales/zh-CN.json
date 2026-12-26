@@ -435,7 +435,9 @@
     "interact_menu": "陪伴与互动",
     "system_menu": "偏好与系统",
     "quit": "退出 KuroCat",
-    "feed_treat": "🐟 喂一根猫条"
+    "feed_treat": "🐟 喂一根猫条",
+    "cat_cursor_toggle": "全局猫咪光标",
+    "cat_cursor_studio": "打开光标试玩台与外观（9 款小动物 / 骨骼）"
   },
   "fishing": {
     "catch_drumstick_name": "鲜嫩大鸡腿",

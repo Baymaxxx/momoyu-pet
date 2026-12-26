@@ -2,6 +2,10 @@
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    #[cfg(windows)]
+    if let Some(code) = momoyu_pet_lib::run_native_plugin_worker(&args) {
+        std::process::exit(code);
+    }
     if args.iter().any(|a| a == "--mcp") {
         momoyu_pet_lib::run_mcp_stdio();
         return;

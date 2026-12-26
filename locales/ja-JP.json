@@ -435,7 +435,9 @@
     "interact_menu": "反応・ガード",
     "system_menu": "環境設定",
     "quit": "KuroCat を終了",
-    "feed_treat": "🐟 猫おやつをあげる"
+    "feed_treat": "🐟 猫おやつをあげる",
+    "cat_cursor_toggle": "グローバル猫カーソル",
+    "cat_cursor_studio": "カーソル試遊台と外観を開く（9種・骨格）"
   },
   "fishing": {
     "catch_drumstick_name": "こんがりチキン",

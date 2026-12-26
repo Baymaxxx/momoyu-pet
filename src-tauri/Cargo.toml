@@ -1,6 +1,6 @@
 [package]
 name = "momoyu-pet"
-version = "0.6.5"
+version = "0.6.6"
 description = "摸摸鱼（Momoyu）开源跨平台桌面宠物与好友跨桌面互动伴侣（基于 qianyiai/KuroCat MIT）"
 authors = ["Momoyu Contributors", "Kevin Hao"]
 edition = "2021"
@@ -45,9 +45,11 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSGeometry", "NSNotification", "NSOperation", "NSProcessInfo", "NSString", "NSValue", "block2"] }
 
 [target.'cfg(windows)'.dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
 windows-sys = { version = "0.59", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
+  "Win32_Media_Audio",
   "Win32_Networking_WinHttp",
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
@@ -63,6 +65,7 @@ windows-sys = { version = "0.59", features = [
 windows = { version = "0.58", features = [
   "Win32_Foundation",
   "Win32_System_Com",
+  "Win32_Media_Audio_Endpoints",
   "Win32_System_TaskScheduler",
   "Win32_UI_Accessibility",
 ] }

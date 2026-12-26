@@ -17,6 +17,8 @@ struct TrayCheckHandles {
     open_friends: MenuItem<Wry>,
     feed_treat: MenuItem<Wry>,
     pause_guard: CheckMenuItem<Wry>,
+    #[cfg(any(windows, target_os = "macos"))]
+    cat_cursor_toggle: CheckMenuItem<Wry>,
     click_through: CheckMenuItem<Wry>,
     hover_fade_off: CheckMenuItem<Wry>,
     hover_fade_ctrl: CheckMenuItem<Wry>,
@@ -1198,6 +1200,24 @@ fn build_tray_menu(
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
 
+    #[cfg(any(windows, target_os = "macos"))]
+    let cat_cursor_toggle = CheckMenuItem::with_id(
+        app,
+        "cat_cursor_toggle",
+        t(lang, "tray.cat_cursor_toggle"),
+        true,
+        crate::native_plugins::is_cat_cursor_enabled(),
+        None::<&str>,
+    )?;
+    #[cfg(target_os = "macos")]
+    let cat_cursor_studio = MenuItem::with_id(
+        app,
+        "cat_cursor_studio",
+        t(lang, "tray.cat_cursor_studio"),
+        true,
+        None::<&str>,
+    )?;
+
     let mut top_items: Vec<&dyn IsMenuItem<Wry>> = Vec::new();
     if crate::feature_flags::SHOW_TRAY_OPEN_FRIENDS {
         top_items.push(&open_friends);
@@ -1212,6 +1232,10 @@ fn build_tray_menu(
         top_items.push(&hover_fade_menu);
     }
     top_items.push(&pause_guard);
+    #[cfg(any(windows, target_os = "macos"))]
+    top_items.push(&cat_cursor_toggle);
+    #[cfg(target_os = "macos")]
+    top_items.push(&cat_cursor_studio);
     #[cfg(windows)]
     top_items.push(&restart_as_admin);
     top_items.extend_from_slice(&[
@@ -1230,6 +1254,8 @@ fn build_tray_menu(
         open_friends,
         feed_treat,
         pause_guard,
+        #[cfg(any(windows, target_os = "macos"))]
+        cat_cursor_toggle,
         click_through,
         hover_fade_off,
         hover_fade_ctrl,
@@ -1519,8 +1545,29 @@ fn handle_recovery_action(app: &AppHandle, id: &str) {
 
 fn recovery_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let menu = Menu::new(app)?;
+    menu.append(&MenuItem::with_id(app, "recovery_open", "打开摸摸鱼", true, None::<&str>)?)?;
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+        menu.append(&CheckMenuItem::with_id(
+            app,
+            "cat_cursor_toggle",
+            "全局猫咪光标",
+            true,
+            crate::native_plugins::is_cat_cursor_enabled(),
+            None::<&str>,
+        )?)?;
+    }
+    #[cfg(target_os = "macos")]
+    menu.append(&MenuItem::with_id(
+        app,
+        "cat_cursor_studio",
+        "打开光标试玩台与外观（9 款小动物 / 骨骼）",
+        true,
+        None::<&str>,
+    )?)?;
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
     for (id, title) in [
-        ("recovery_open", "打开摸摸鱼"),
         ("recovery_reset", "一键重置界面缓存（修复白屏）"),
         ("recovery_copy", "复制诊断信息"),
         ("recovery_exit", "退出摸摸鱼"),
@@ -1591,6 +1638,26 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     app.listen("kuro-cats", move |_| {
         refresh_tray_menu(&app_for_cats);
     });
+
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        let app_for_cursor = app.clone();
+        app.listen("momoyu-plugins-updated", move |_| {
+            let enabled = crate::native_plugins::is_cat_cursor_enabled();
+            if let Ok(guard) = active_handles().lock() {
+                if let Some(h) = guard.as_ref() {
+                    let _ = h.cat_cursor_toggle.set_checked(enabled);
+                }
+            }
+            if use_custom_webview_tray_menu() {
+                if let (Some(tray), Ok(menu)) =
+                    (app_for_cursor.tray_by_id("kuro-tray"), recovery_menu(&app_for_cursor))
+                {
+                    let _ = tray.set_menu(Some(menu));
+                }
+            }
+        });
+    }
 
     let mut builder = TrayIconBuilder::with_id("kuro-tray")
         .icon(icon)
@@ -1727,6 +1794,17 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                 }
                 "pause_guard" => {
                     let _ = toggle_pause_guard(app);
+                }
+                #[cfg(any(windows, target_os = "macos"))]
+                "cat_cursor_toggle" => {
+                    let _ = crate::native_plugins::toggle_cat_cursor(app);
+                }
+                #[cfg(target_os = "macos")]
+                "cat_cursor_studio" => {
+                    let _ = crate::native_plugins::open_cat_cursor_studio(
+                        app,
+                        Some("playground".to_string()),
+                    );
                 }
                 #[cfg(windows)]
                 "restart_as_admin" => {

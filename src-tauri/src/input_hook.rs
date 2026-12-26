@@ -716,7 +716,7 @@ fn record_windows_native_wheel() {
 
 #[cfg(windows)]
 #[inline]
-fn last_windows_native_wheel_ms() -> u64 {
+pub(crate) fn last_windows_native_wheel_ms() -> u64 {
     LAST_NATIVE_WHEEL_MS.load(Ordering::Relaxed)
 }
 
