@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23faf6ef'/%3E%3Cpath d='M17 20 L25 32 L17 44 Q14 32 17 20Z' fill='%2332261e'/%3E%3Ccircle cx='32' cy='35' r='16' fill='%2332261e'/%3E%3Cpath d='M19 28 L22 14 L31 23 Z M45 28 L42 14 L33 23 Z' fill='%2332261e'/%3E%3Ccircle cx='26' cy='34' r='3.5' fill='%23d4f044'/%3E%3Ccircle cx='38' cy='34' r='3.5' fill='%23d4f044'/%3E%3C/svg%3E"
+    />
+    <title>摸摸鱼 · 清空垃圾桶猫咪动作样板</title>
+  </head>
+  <body>
+    <div id="app" class="sp-shell">
+      <header class="sp-topbar">
+        <div class="sp-brand">
+          <span class="sp-brand-dot" aria-hidden="true"></span>
+          <h1 class="sp-title">摸摸鱼 · 清空垃圾桶动作样板</h1>
+        </div>
+        <div class="sp-switches" role="toolbar" aria-label="外观与音效切换">
+          <div class="sp-seg" id="sp-cat-seg" role="radiogroup" aria-label="选择猫咪">
+            <button type="button" class="sp-seg-btn is-active" data-cat="black" aria-checked="true">黑米</button>
+            <button type="button" class="sp-seg-btn" data-cat="calico" aria-checked="false">花卷</button>
+            <button type="button" class="sp-seg-btn" data-cat="ragdoll" aria-checked="false">奶盖</button>
+          </div>
+          <div class="sp-seg" id="sp-acc-seg" role="radiogroup" aria-label="选择配饰">
+            <button type="button" class="sp-seg-btn is-active" data-acc="none" aria-checked="true">无</button>
+            <button type="button" class="sp-seg-btn" data-acc="bucket-hat" aria-checked="false">渔夫帽</button>
+            <button type="button" class="sp-seg-btn" data-acc="friday-shades" aria-checked="false">酷墨镜</button>
+            <button type="button" class="sp-seg-btn" data-acc="red-bowtie" aria-checked="false">蝴蝶结</button>
+          </div>
+          <button
+            type="button"
+            class="sp-pill-toggle is-on"
+            id="sp-sfx-toggle"
+            aria-pressed="true"
+            title="纯物理干声拟音（零音乐）"
+          >
+            <span class="sp-sfx-dot" aria-hidden="true"></span>
+            <span id="sp-sfx-label">纯拟音 开</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="sp-main">
+        <section class="sp-stage-frame" aria-label="模拟桌面与活猫舞台">
+          <div class="sp-stage" id="sp-stage">
+            <!-- 极简桌搭背景层 -->
+            <div class="sp-desk-sun" aria-hidden="true"></div>
+            <div class="sp-desk-mat" aria-hidden="true"></div>
+            <div class="sp-desk-horizon" aria-hidden="true"></div>
+
+            <!-- 舞台左上角常驻：光标小猫动作 2.5× 实时特写窗（电脑+手机双端清晰细看） -->
+            <aside class="sp-cursor-closeup" id="sp-cursor-closeup" aria-label="光标小猫动作 2.5 倍实时特写">
+              <div class="sp-closeup-head">
+                <span class="sp-closeup-dot" aria-hidden="true"></span>
+                <span class="sp-closeup-title">光标小猫动作 · 2.5× 特写</span>
+                <span class="sp-closeup-state" id="sp-closeup-state">待机呼吸</span>
+              </div>
+              <canvas id="sp-cursor-closeup-canvas" class="sp-closeup-canvas" aria-hidden="true"></canvas>
+            </aside>
+
+            <!-- 舞台右上角克制状态轻签 -->
+            <div class="sp-stage-hud">
+              <span class="sp-status-chip" id="sp-status-chip">待命中 · 4 个文件</span>
+              <span class="sp-rate-chip hidden" id="sp-rate-chip">0.5× 慢放</span>
+            </div>
+
+            <!-- 桌面左侧真实可交互废纸篓图标 -->
+            <button
+              type="button"
+              class="sp-trash-icon"
+              id="sp-trash-btn"
+              aria-label="点击废纸篓清空垃圾桶"
+              title="点击直接触发清空垃圾桶"
+            >
+              <span class="sp-trash-visual" id="sp-trash-visual">
+                <svg class="sp-trash-svg" viewBox="0 0 88 92" width="76" height="80" aria-hidden="true">
+                  <!-- 地面接触影 -->
+                  <ellipse cx="44" cy="84" rx="26" ry="5.5" fill="rgba(72, 52, 34, 0.14)" />
+                  <!-- 篓内皱纸团（满态可见） -->
+                  <g class="sp-trash-papers" id="sp-trash-papers">
+                    <path
+                      d="M22 33 L28 21 L38 25 L43 18 L52 24 L48 36 Z"
+                      fill="#f8f2e4"
+                      stroke="#4b3a2e"
+                      stroke-width="2.4"
+                      stroke-linejoin="round"
+                    />
+                    <path d="M29 26 L36 30 M41 23 L45 29" stroke="#9e8b79" stroke-width="1.6" stroke-linecap="round" />
+                    <path
+                      d="M44 33 L50 17 L61 20 L67 29 L62 38 Z"
+                      fill="#efe5d1"
+                      stroke="#4b3a2e"
+                      stroke-width="2.4"
+                      stroke-linejoin="round"
+                    />
+                    <path d="M52 23 L59 26 M55 30 L61 32" stroke="#9e8b79" stroke-width="1.6" stroke-linecap="round" />
+                    <path
+                      d="M32 36 L38 24 L49 26 L53 37 Z"
+                      fill="#fffaf0"
+                      stroke="#4b3a2e"
+                      stroke-width="2.4"
+                      stroke-linejoin="round"
+                    />
+                  </g>
+                  <!-- 篓身（暖白磨砂格栅） -->
+                  <path
+                    d="M21 31 L27 77 C27.6 80.5 30.8 82.5 34.4 82.5 L53.6 82.5 C57.2 82.5 60.4 80.5 61 77 L67 31 Z"
+                    fill="#fbf6ec"
+                    stroke="#4b3a2e"
+                    stroke-width="2.7"
+                    stroke-linejoin="round"
+                  />
+                  <!-- 篓身柔和斜影 -->
+                  <path
+                    d="M52 33 L50 81 L54 81 C57 81 59.5 79 60 76 L65.5 33 Z"
+                    fill="rgba(165, 134, 102, 0.14)"
+                  />
+                  <!-- 篓身三条透气条纹 -->
+                  <line x1="34" y1="42" x2="36.2" y2="73" stroke="#9c8774" stroke-width="2.3" stroke-linecap="round" />
+                  <line x1="44" y1="42" x2="44" y2="73" stroke="#9c8774" stroke-width="2.3" stroke-linecap="round" />
+                  <line x1="54" y1="42" x2="51.8" y2="73" stroke="#9c8774" stroke-width="2.3" stroke-linecap="round" />
+                  <!-- 篓口椭圆金属圈 -->
+                  <ellipse
+                    cx="44"
+                    cy="31"
+                    rx="24.5"
+                    ry="5.8"
+                    fill="#f3e9d8"
+                    stroke="#4b3a2e"
+                    stroke-width="2.6"
+                  />
+                  <ellipse
+                    cx="44"
+                    cy="31"
+                    rx="18.5"
+                    ry="3.1"
+                    fill="rgba(75, 58, 46, 0.1)"
+                  />
+                </svg>
+                <span class="sp-trash-badge" id="sp-trash-badge">4 个文件</span>
+              </span>
+              <span class="sp-trash-name">废纸篓</span>
+              <span class="sp-trash-hint" id="sp-trash-hint">点我清空</span>
+            </button>
+
+            <!-- 摸摸鱼真实 2D 弹簧活猫画布 -->
+            <div class="sp-cat-anchor" id="sp-cat-anchor">
+              <div class="sp-cat-motion-wrap" id="sp-cat-motion-wrap">
+                <canvas id="sp-cat-canvas" class="sp-cat-canvas" aria-label="摸摸鱼桌面活猫"></canvas>
+              </div>
+              <!-- 极简性格短气泡（绝不挡猫脸） -->
+              <div class="sp-cat-bubble" id="sp-cat-bubble" aria-live="polite"></div>
+            </div>
+
+            <!-- 全舞台前景漫画特效画布（飞出的皱纸团、小鱼骨头、扫风、烟尘、呼气云、星闪） -->
+            <canvas id="sp-fx-canvas" class="sp-fx-canvas" aria-hidden="true"></canvas>
+          </div>
+        </section>
+
+        <!-- 舞台下方核心交互区 -->
+        <section class="sp-controls" aria-label="动作试玩控制区">
+          <div class="sp-primary-actions">
+            <button type="button" class="sp-btn-primary" id="sp-btn-normal">
+              <span class="sp-btn-emoji" aria-hidden="true">🧹</span>
+              <span class="sp-btn-copy">
+                <strong>清空垃圾桶（常规）</strong>
+                <small>1.80s · 3 趟疾扫 + 纸团抛飞</small>
+              </span>
+            </button>
+            <button type="button" class="sp-btn-egg" id="sp-btn-bulk">
+              <span class="sp-btn-emoji" aria-hidden="true">🌪️</span>
+              <span class="sp-btn-copy">
+                <strong>批量清空 ×12（狂风彩蛋）</strong>
+                <small>2.10s · 4 趟狂风 + 鱼骨头 + 吹偏配饰</small>
+              </span>
+            </button>
+          </div>
+
+          <div class="sp-debug-row">
+            <button type="button" class="sp-mini-btn" id="sp-btn-slow" aria-pressed="false">
+              🐢 0.5x 慢放细看
+            </button>
+            <button type="button" class="sp-mini-btn is-on" id="sp-btn-cursor" aria-pressed="true" title="全页面实时猫咪光标 + 舞台左上角 2.5× 特写窗同步演出">
+              🖱️ 光标联动：开 · 全页+特写
+            </button>
+            <button type="button" class="sp-mini-btn" id="sp-btn-refill">
+              📄 往纸篓塞文件
+            </button>
+          </div>
+        </section>
+
+        <!-- 底部折叠式首批 7 项路线图小卡 -->
+        <details class="sp-roadmap" id="sp-roadmap">
+          <summary class="sp-roadmap-summary">
+            <span class="sp-roadmap-tag">1/7 已可试玩</span>
+            <span class="sp-roadmap-headline">首批系统操作联动路线图 · 当前样板：清空垃圾桶（抄小扫帚大扫除）</span>
+            <span class="sp-roadmap-chevron" aria-hidden="true">展开</span>
+          </summary>
+          <ol class="sp-roadmap-grid">
+            <li class="sp-roadmap-item is-live">
+              <span class="sp-rm-idx">01</span>
+              <div>
+                <strong>清空垃圾桶</strong>
+                <small>抄小扫帚大扫除 · 已可试玩</small>
+              </div>
+            </li>
+            <li class="sp-roadmap-item">
+              <span class="sp-rm-idx">02</span>
+              <div>
+                <strong>复制文件</strong>
+                <small>叼走一份影分身纸片 · 待铺开</small>
+              </div>
+            </li>
+            <li class="sp-roadmap-item">
+              <span class="sp-rm-idx">03</span>
+              <div>
+                <strong>粘贴文件</strong>
+                <small>啪嗒拍落贴桌面 · 待铺开</small>
+              </div>
+            </li>
+            <li class="sp-roadmap-item">
+              <span class="sp-rm-idx">04</span>
+              <div>
+                <strong>刨猫砂删文件</strong>
+                <small>双爪疯狂往后刨埋 · 待铺开</small>
+              </div>
+            </li>
+            <li class="sp-roadmap-item">
+              <span class="sp-rm-idx">05</span>
+              <div>
+                <strong>一爪拍飞彻删</strong>
+                <small>蓄力重击直接拍出屏幕 · 待铺开</small>
+              </div>
+            </li>
+            <li class="sp-roadmap-item">
+              <span class="sp-rm-idx">06</span>
+              <div>
+                <strong>截图摆 Pose</strong>
+                <small>听见快门瞬间比耶定格 · 待铺开</small>
+              </div>
+            </li>
+            <li class="sp-roadmap-item">
+              <span class="sp-rm-idx">07</span>
+              <div>
+                <strong>狂按保存 / 撤回</strong>
+                <small>手速越快小猫越上头 · 待铺开</small>
+              </div>
+            </li>
+          </ol>
+        </details>
+      </main>
+    </div>
+    <!-- 全页面级实时猫咪光标浮层（覆盖按钮、顶栏与舞台，绝不拦截点击） -->
+    <div class="sp-cursor-layer" id="sp-cursor-layer" aria-hidden="true">
+      <canvas id="sp-cursor-canvas" class="sp-cursor-canvas"></canvas>
+    </div>
+    <script type="module" src="/src/previewSysop/sysopPreviewMain.ts"></script>
+  </body>
+</html>
