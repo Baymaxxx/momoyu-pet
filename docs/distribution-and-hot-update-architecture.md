@@ -15,9 +15,9 @@
 2. **步骤衰减定律（8 步压成 1 步）**：
    - 传统散装下载（下载 → 找目录 → 解压 → 双击 → 绕蓝框 → 选语言 → 向导 → 启动）天然流失 80%+。
    - 官网接入 Microsoft Store 后，Windows 主按钮直接通过 `ms-windows-store://pdp/?productid=<ID>` / `apps.microsoft.com/detail/<ID>?mode=mini` 一键直装，将 8 步压成 1 步。
-   - 独立 NSIS 安装包关闭 `displayLanguageSelector` 并置顶简体中文、`currentUser` 免管理员权限（无 UAC 弹窗），下载链路统一走上海已备案高速节点（`https://www.dianmm.site/momoyu/downloads/`）。
+   - 独立 NSIS 安装包关闭 `displayLanguageSelector` 并置顶简体中文、`currentUser` 免管理员权限（无 UAC 弹窗），下载链路统一走摸摸鱼默认节点（`https://momoyu.dianmm.site/downloads/`）。
 3. **无感邀请接力定律（消除装完即弃）**：
-   - 客户端发出邀请链接统一使用 `https://lingjidan.cn/invite/#<64-hex>`。
+   - 客户端发出邀请链接统一使用 `https://momoyu.dianmm.site/invite/#<64-hex>`。 保留 `lingjidan.cn` 官网及历史邀请兼容。
    - 好友点击邀请页「下载」按钮时自动写入邀请链接至剪贴板；三端（macOS `Info.plist`、Windows NSIS `HKCU\Software\Classes\momoyu`、MSIX `windows.protocol`）统一注册 `momoyu://` 协议；Windows 运行中点击 `momoyu://` 通过 `pending-invite.wake` 透传至已有单实例进程。
    - 新装用户首次启动时，Rust 私有校验剪贴板是否严格匹配摸摸鱼邀请 URL（绝不向 JS 暴露普通剪贴板文本、自动跳过自己生成的邀请），3 秒弹出暖纸「收到工位搭子邀请明信片」横幅一键牵手解锁降噪耳机。
 4. **装一次、管一辈子定律（双层安全热更新）**：

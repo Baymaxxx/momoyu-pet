@@ -1,0 +1,33 @@
+.cp-cat-portrait.is-live-avatar {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  vertical-align: middle;
+  overflow: hidden;
+}
+.cp-cat-portrait .cp-live-cat-canvas {
+  display: block;
+  border-radius: inherit;
+  pointer-events: none;
+  user-select: none;
+}
+.cp-cat-bell-dot {
+  position: absolute;
+  width: 18%;
+  min-width: 6px;
+  max-width: 9px;
+  bottom: 1px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: #df6139;
+  border: 1px solid var(--cp-card, #faf6ef);
+  pointer-events: none;
+}
+.cp-cat-bell-dot::before { content: ""; display: block; padding-top: 100%; }
+[data-collar="blue"] .cp-cat-bell-dot { background: #3d78c0; }
+[data-collar="pink"] .cp-cat-bell-dot { background: #dc5c91; }
+[data-collar="green"] .cp-cat-bell-dot { background: #359564; }

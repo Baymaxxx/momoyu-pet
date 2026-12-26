@@ -1,3 +1,4 @@
+import '../ui/portrait.css';
 import './styles.css';
 import { KuroCatEngine, DEFAULT_AGILITY_TUNING } from '../catEngine';
 import { DEFAULT_BUILTIN_CATS } from '../catSkins';
@@ -24,7 +25,7 @@ import {
   type ShareCardStyle,
 } from './shareCard';
 
-const SITE_CANONICAL_URL = 'https://lingjidan.cn/';
+const SITE_CANONICAL_URL = 'https://momoyu.dianmm.site/';
 
 const POSTCARD_STORIES = [
   {
@@ -666,7 +667,7 @@ async function copyBragCopy(): Promise<void> {
     showToast('爆梗战绩文案已复制，快去同事群挑衅搭子吧');
     if (shareFeedback) shareFeedback.textContent = '已复制分享文案，直接粘贴到微信群或小红书即可';
   } catch {
-    showToast('复制未自动授权，请手动分享 lingjidan.cn');
+    showToast('复制未自动授权，请手动分享 momoyu.dianmm.site');
   }
 }
 

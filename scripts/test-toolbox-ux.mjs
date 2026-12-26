@@ -6,6 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
@@ -177,7 +178,9 @@ test('renderCatPortraitSvg marks dark-coat breeds and renders centered bottom be
   assert.match(blackHtml, /cp-cat-portrait is-dark-coat/);
   assert.match(blackHtml, /data-breed="black"/);
   assert.match(blackHtml, /cp-cat-bell-dot/);
-  assert.match(blackHtml, /bottom:1px;left:50%/);
+  assert.doesNotMatch(blackHtml, /\bstyle=/);
+  const portrait = readFileSync(path.join(repoRoot, 'src/ui/portrait.css'), 'utf8');
+  assert.match(portrait, /\.cp-cat-bell-dot\s*\{[^}]*bottom:\s*1px;[^}]*left:\s*50%;[^}]*translateX\(-50%\)/);
 
   const ragdollHtml = icons.renderCatPortraitSvg('ragdoll', 34, 'none');
   assert.match(ragdollHtml, /cp-cat-portrait/);

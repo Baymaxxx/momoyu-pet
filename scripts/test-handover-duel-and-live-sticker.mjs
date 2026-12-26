@@ -228,7 +228,7 @@ test('Live-cat StickerMorphQueueScheduler: 3600ms timeline, >=700ms hot-swap, ta
   assert.equal(logic.evaluateStickerMorphSuppression({ ...base, fullscreenYielded: true, source: 'manual_replay' }).suppressed, true);
 });
 
-test('Desktop right-click red line: zero desktopQuickMenu popup, 100% restored direct companion panel open', () => {
+test('Right-click exposes six stage actions and double-click keeps direct panel access', () => {
   const mainSrc = fs.readFileSync(path.join(repoRoot, 'src/main.ts'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(repoRoot, 'src/pet.css'), 'utf8');
   const indexSrc = fs.readFileSync(path.join(repoRoot, 'src/handover2d/index.ts'), 'utf8');
@@ -243,12 +243,22 @@ test('Desktop right-click red line: zero desktopQuickMenu popup, 100% restored d
   assert.equal(cssSrc.includes('desktop-quick-menu'), false, 'src/pet.css must not keep .desktop-quick-menu styles');
   assert.equal(indexSrc.includes('desktopQuickMenu'), false, 'src/handover2d/index.ts must not export desktopQuickMenu');
 
-  // Verify handleCanvasContextMenu directly tracks and opens the original companion panel
-  const ctxMenuIdx = mainSrc.indexOf('const handleCanvasContextMenu');
-  assert.ok(ctxMenuIdx !== -1, 'handleCanvasContextMenu must exist');
-  const ctxMenuBlock = mainSrc.slice(ctxMenuIdx, ctxMenuIdx + 560);
-  assert.ok(ctxMenuBlock.includes("trackEvent('panel_open', { source: 'contextmenu' })"));
-  assert.ok(ctxMenuBlock.includes('openContextMenu(e.clientX, e.clientY)'));
+  const html = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
+  const strip = html.match(/<nav id="context-menu"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+  assert.ok(strip, 'one strip mounted in the desktop document');
+  assert.deepEqual([...strip.matchAll(/data-action="([^"]+)"/g)].map(match => match[1]), [
+    'panel', 'feed-treat', 'toggle-mute', 'toggle-lock', 'studio', 'settings',
+  ]);
+  assert.equal((strip.match(/<button/g) || []).length, 6);
+  assert.doesNotMatch(strip, /\p{Extended_Pictographic}/u);
+  assert.doesNotMatch(html, /context-menu-tpl|copy-mcp|toggle-autostart-admin/);
+  const rightClick = mainSrc.slice(mainSrc.indexOf("petStageEl?.addEventListener('contextmenu'"),
+    mainSrc.indexOf("menuEl.addEventListener('contextmenu'"));
+  assert.match(rightClick, /openContextMenu\(\)/);
+  assert.doesNotMatch(rightClick, /openDesktopWindow|open_companion_panel|open_context_menu/);
+  assert.match(mainSrc, /const handleCanvasDblClick[\s\S]*?openDesktopWindow\('panel'\)/);
+  assert.match(mainSrc, /listen\('kuro-win7-contextmenu'[\s\S]*?openContextMenu\(\)/);
+  assert.doesNotMatch(mainSrc, /invoke\('set_menu_open'/, 'closing shortcuts must not clear the companion window flag');
 });
 
 test('HandoverDuel 5-stage 6.80s state machine: exact Clack-Clack timing, fixed keyboard scale 1.0, 3/4 turns, cancel & re-entry safety', async () => {

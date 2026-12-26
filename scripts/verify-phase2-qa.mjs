@@ -274,7 +274,7 @@ async function main() {
     }
 
     // =========================================================================
-    // V08: Companion Panel 344x576 Square Tab across 3 themes (light / seaside / dark)
+    // V08: Companion Panel 344x576 3-Tab Nav + Toolbox -> Square across 3 themes (light / seaside / dark)
     // =========================================================================
     for (const theme of ['light', 'seaside', 'dark']) {
       const page = await browser.newPage({ viewport: { width: 344, height: 576 } });
@@ -283,35 +283,40 @@ async function main() {
         localStorage.setItem('momoyu_autostart_nudge_dismissed_v1', '1');
         localStorage.setItem('momoyu_quiet_cat_mode_v1', '0');
       }, `${gw.url}/black-cat`);
-      await page.goto(`${distSrv.url}/menu.html?tab=square&theme=${theme}&simTime=2026-12-16T14:00:00`, {
+      await page.goto(`${distSrv.url}/menu.html?tab=toolbox&theme=${theme}&simTime=2026-12-16T14:00:00`, {
         waitUntil: 'networkidle',
       });
       await page.waitForTimeout(700);
 
-      await checkNoForbiddenWords(page, `V08 companion square ${theme}`);
-
-      // Verify 4 tabs zero truncation & zero wrap & Square tab 0 red dots
+      // Verify 3 tabs zero truncation & zero wrap & removed top square tab
       const tabAudit = await page.evaluate(() => {
         const tabs = Array.from(document.querySelectorAll('#cp-tabs .cp-tab'));
         const labels = tabs.map((t) => (t.textContent || '').trim());
         const wrapped = tabs.some((t) => t.getBoundingClientRect().height > 34);
-        const sqBtn = document.getElementById('tab-btn-square');
-        const sqBadges = sqBtn ? sqBtn.querySelectorAll('.cp-tab-dot, .badge, .new-tag').length : -1;
+        const sqTopTabRemoved = document.getElementById('tab-btn-square') === null;
+        const tbSquareCardVisible = document.getElementById('cp-tb-square-card') !== null;
         const weeklyHidden = document.getElementById('cp-weekly-fold')?.classList.contains('hidden');
-        return { count: tabs.length, labels, wrapped, sqBadges, weeklyHidden };
+        return { count: tabs.length, labels, wrapped, sqTopTabRemoved, tbSquareCardVisible, weeklyHidden };
       });
-      assert.equal(tabAudit.count, 4);
-      assert.deepEqual(tabAudit.labels, ['搭子', '广场', '百宝箱', '我的猫']);
+      assert.equal(tabAudit.count, 3);
+      assert.deepEqual(tabAudit.labels, ['搭子', '百宝箱', '我的猫']);
       assert.equal(tabAudit.wrapped, false, `V08 ${theme}: top tabs must not wrap`);
-      assert.equal(tabAudit.sqBadges, 0, `V08 ${theme}: square tab must have 0 badges`);
+      assert.equal(tabAudit.sqTopTabRemoved, true, `V08 ${theme}: #tab-btn-square must be removed`);
+      assert.equal(tabAudit.tbSquareCardVisible, true, `V08 ${theme}: toolbox top entry card #cp-tb-square-card must render`);
       assert.equal(tabAudit.weeklyHidden, true, 'V13: Wednesday 14:00 must render 0 weekly fold bar');
+
+      // Enter Cat Square from Toolbox top entry card and verify subpage header
+      await page.locator('#cp-tb-square-card').click();
+      await page.waitForTimeout(700);
+      await checkNoForbiddenWords(page, `V08 companion square ${theme}`);
+      assert.equal(await page.locator('#btn-sq-back').isVisible(), true, `V08 ${theme}: square back-to-toolbox button must be visible`);
 
       const p = path.join(outDir, `v08-companion-square-${theme}.png`);
       await page.screenshot({ path: p });
       manifest.files[`V08_${theme}`] = p;
       await page.close();
     }
-    manifest.checks.V08 = 'PASS (light/seaside/dark, 4 tabs zero wrap, square 0 badges)';
+    manifest.checks.V08 = 'PASS (light/seaside/dark, 3 tabs zero wrap, toolbox -> square entry)';
 
     // =========================================================================
     // V09 + V10: Companion Publish Drawer -> Manage -> Unpublish + Try-On Undo Toast
@@ -328,23 +333,23 @@ async function main() {
       });
       await page.waitForTimeout(600);
 
-      // V10: Click "穿同款" on 2nd card (calico) -> Toast with Undo -> click Undo -> breed restored
+      // V10: Click "穿同款" on 2nd card (calico) -> persistent try-on bar + Toast -> click Restore -> breed restored
       const initialBreed = await page.evaluate(() => window.__MOMOYU_COMPANION_QA__?.getCurrentBreed?.());
       await page.locator('[data-sq-tryon="official-02"]').click();
       await page.waitForTimeout(250);
+      const tryOnBarVisible = await page.locator('#cp-sq-tryon-bar').isVisible();
       const toastVisible = await page.locator('#cp-toast:not(.hidden)').isVisible();
-      const undoVisible = await page.locator('#btn-cp-toast-action').isVisible();
+      assert.equal(tryOnBarVisible, true, 'V10: persistent try-on restore bar must be visible');
       assert.equal(toastVisible, true, 'V10: try-on toast must be visible');
-      assert.equal(undoVisible, true, 'V10: undo button must be visible in toast');
       const v10Path = path.join(outDir, 'v10-tryon-undo-toast.png');
       await page.screenshot({ path: v10Path });
       manifest.files.V10 = v10Path;
 
-      await page.locator('#btn-cp-toast-action').click();
-      await page.waitForTimeout(200);
+      await page.locator('#btn-sq-restore-look').click();
+      await page.waitForTimeout(250);
       const restoredBreed = await page.evaluate(() => window.__MOMOYU_COMPANION_QA__?.getCurrentBreed?.());
       assert.equal(restoredBreed, initialBreed, `V10: breed should restore from ${restoredBreed} to ${initialBreed}`);
-      manifest.checks.V10 = `PASS (try-on -> undo restored breed "${initialBreed}")`;
+      manifest.checks.V10 = `PASS (try-on -> persistent restore restored breed "${initialBreed}")`;
 
       // V09a: Open publish drawer
       await page.locator('#btn-sq-publish').click();

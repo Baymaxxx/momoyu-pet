@@ -55,25 +55,54 @@ export const MOMOYU_THEME_OPTIONS: ThemeOptionMeta[] = [
   { id: 'forest', label: '松烟书房', paper: '#15201b', accent: '#5eb884', isDark: true },
 ];
 
-const VALID_THEME_PREFS = new Set<string>([
-  'auto',
-  'seaside',
-  'light',
-  'dark',
-  'matcha',
-  'sakura',
-  'mist',
-  'osmanthus',
-  'midnight',
-  'forest',
-]);
-
+const VALID_THEME_PREFS = new Set<string>(MOMOYU_THEME_OPTIONS.map(theme => theme.id));
 const THEME_STORAGE_KEY = 'momoyu_apple_theme_v1';
 const THEME_EVENT_NAME = 'momoyu-ui-theme-changed';
+
+// Legacy global chat theme keys are normalized once and never remain as window themes.
+export function legacyChatStyle(raw: string | null): 'blue' | 'green' | null {
+  if (raw === 'im-blue') return 'blue';
+  if (raw === 'im-green') return 'green';
+  return null;
+}
+
+export function detectHostOsPlatform(): 'mac' | 'win' {
+  try {
+    const nav = typeof navigator !== 'undefined'
+      ? (navigator as Navigator & { userAgentData?: { platform?: string } })
+      : null;
+    const hint = `${nav?.userAgentData?.platform || ''} ${nav?.platform || ''} ${nav?.userAgent || ''}`.toLowerCase();
+    if (/\bwin(?:32|64|dows)?\b/.test(hint)) {
+      return 'win';
+    }
+    if (hint.includes('mac') || hint.includes('darwin')) {
+      return 'mac';
+    }
+  } catch {
+    // ignore navigator access failures
+  }
+  return 'mac';
+}
 
 export function loadAppleThemePreference(): AppleThemePreference {
   try {
     const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    const style = legacyChatStyle(raw);
+    if (style) {
+      try {
+        if (!window.localStorage.getItem('momoyu_chat_style_v2')) {
+          window.localStorage.setItem('momoyu_chat_style_v2', style);
+        }
+        window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
+      } catch { /* A read-only storage area still gets a regular window. */ }
+      return 'light';
+    }
+    if (raw && raw.startsWith('im-')) {
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
+      } catch { /* ignore storage failures */ }
+      return 'light';
+    }
     if (raw && VALID_THEME_PREFS.has(raw)) {
       return raw as AppleThemePreference;
     }
@@ -143,9 +172,7 @@ export function initAppleTheme(onChange?: (pref: AppleThemePreference, resolved:
   }
 
   window.addEventListener('storage', (ev) => {
-    if (ev.key === THEME_STORAGE_KEY) {
-      syncNow();
-    }
+    if (ev.key === THEME_STORAGE_KEY) syncNow();
   });
 
   void listen<{ pref?: AppleThemePreference }>(THEME_EVENT_NAME, (ev) => {
@@ -159,6 +186,7 @@ export function initAppleTheme(onChange?: (pref: AppleThemePreference, resolved:
     }
     syncNow();
   }).catch(() => {});
+
 }
 
 export function getBreedSwatchStyle(breed?: string): string {

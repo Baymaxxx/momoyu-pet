@@ -362,6 +362,8 @@ test('Audio Foley purity, CatEngine public API surface, kbCacheCanvas safety & S
     'setHolidayHeadwearEnabled(',
     'setHolidayHeadwearOverride(',
     'setHasUserHeadTop(',
+    'setCustomDeskDeck(',
+    'setExternalHeadphonesMode(',
     'setExternalHeadphonesOverride(',
     'setExternalSunglassesOverride(',
     'pulseMusicStageBeat(',
@@ -407,11 +409,6 @@ test('Audio Foley purity, CatEngine public API surface, kbCacheCanvas safety & S
   const ownedFiles = [
     'src/catComedyState.ts',
     'src/holidayHeadwear2d.ts',
-    'src/emotion2d/index.ts',
-    'src/emotion2d/emotionDramaState.ts',
-    'src/emotion2d/emotionDramaRenderer.ts',
-    'src/emotion2d/emotionDramaAudio.ts',
-    'src/emotionPreviewMain.ts',
   ];
   const violations = [];
   for (const rel of ownedFiles) {

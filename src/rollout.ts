@@ -12,8 +12,7 @@ export type RolloutFeatureKey =
   | 'music_stage'
   | 'photo_studio'
   | 'social_coop_v1'
-  | 'desk_fx_v1'
-  | 'emotion_dramas_v1';
+  | 'desk_fx_v1';
 
 export const ROLLOUT_FEATURE_KEYS: readonly RolloutFeatureKey[] = [
   'comedy_v1',
@@ -21,7 +20,6 @@ export const ROLLOUT_FEATURE_KEYS: readonly RolloutFeatureKey[] = [
   'photo_studio',
   'social_coop_v1',
   'desk_fx_v1',
-  'emotion_dramas_v1',
 ];
 
 export const ROLLOUT_PACK_CACHE_KEY = 'momoyu_rollout_pack_cache_v1';

@@ -8,137 +8,99 @@
     <link rel="stylesheet" href="/src/catStudio.css" />
   </head>
   <body>
-    <div id="studio-shell" class="st-shell">
+    <div id="studio-shell" class="st-shell ui-motion">
       <header class="st-header" data-tauri-drag-region>
-        <div class="st-brand" data-tauri-drag-region>
-          <span class="st-brand-dot" aria-hidden="true"></span>
-          <div>
-            <h1>猫咪捏脸工坊</h1>
-            <small>所见即所得 · 捏一只全网独一无二的工位小猫</small>
-          </div>
-        </div>
+        <h1 data-tauri-drag-region>猫咪工坊</h1>
         <div class="st-head-right">
-          <div class="st-name-box" title="给你的定制小猫起个名字">
-            <label for="st-cat-name">小猫名</label>
-            <input id="st-cat-name" type="text" maxlength="12" placeholder="我的专属小猫" />
-          </div>
-          <button type="button" class="st-close-btn" id="st-btn-close" title="关闭工坊" aria-label="关闭工坊">×</button>
+          <button type="button" class="st-photo-cta hidden" id="st-btn-photo" data-icon="camera" aria-expanded="false" aria-controls="st-photo-box">照片捏猫</button>
+          <button type="button" id="st-btn-export-card" title="保存形象卡">存形象卡</button>
+          <button type="button" class="st-close-btn" id="st-btn-close" data-icon="close" title="关闭工坊 (Esc)" aria-label="关闭工坊"></button>
         </div>
       </header>
 
-      <div id="st-toast" class="st-toast hidden" role="status" aria-live="polite"></div>
-
       <div class="st-main">
-        <!-- Left 42%: Live 40FPS Interactive Cat Stage -->
-        <aside class="st-stage-col">
+        <aside class="st-stage-col" aria-label="猫咪预览">
           <div class="st-stage-card">
-            <button type="button" class="st-card-export-btn" id="st-btn-export-card" title="保存高清暖纸晒图形象卡 PNG">
-              存形象卡
-            </button>
-            <span class="st-stage-hint" id="st-stage-hint">点点小猫可以摸头互动哦</span>
-            <canvas id="st-live-canvas" class="st-live-canvas"></canvas>
-            <div class="st-tryon-banner hidden" id="st-tryon-banner"></div>
+            <div class="st-preview-tip">
+              <span id="st-stage-hint">点一下小猫，摸摸头</span>
+              <span class="hidden" id="st-tryon-banner"></span>
+            </div>
+            <canvas id="st-live-canvas" class="st-live-canvas" role="button" tabindex="0" aria-label="摸摸小猫"></canvas>
+            <label class="st-name-box" for="st-cat-name">
+              <span>名字</span>
+              <input id="st-cat-name" type="text" maxlength="12" placeholder="我的专属小猫" autocomplete="off" />
+              <span data-icon="pencil" aria-hidden="true"></span>
+            </label>
           </div>
-
-          <button type="button" class="st-photo-cta" id="st-btn-photo" title="本机离线识别自家真猫照片，一键生成桌面小猫与打工工牌">
-            <span class="st-photo-cta-main">
-              <span aria-hidden="true">📷</span>
-              <span>真猫照一键上桌</span>
-            </span>
-            <span class="st-photo-cta-tag">离线识猫</span>
-          </button>
-
           <div class="st-stage-actions">
-            <button type="button" class="st-action-pill primary-soft" id="st-btn-random">
-              <span class="st-ic" id="st-ic-dice"></span>
-              <span>手气摇一只</span>
-            </button>
-            <button type="button" class="st-action-pill" id="st-btn-recipe">
-              <span>猫猫配方码</span>
-            </button>
-            <button type="button" class="st-action-pill" id="st-btn-reset">
-              <span>还原</span>
-            </button>
+            <button type="button" id="st-btn-random" data-icon="dice">随机</button>
+            <button type="button" id="st-btn-reset" data-icon="replay">还原</button>
+            <button type="button" id="st-btn-recipe" data-icon="copy" aria-expanded="false" aria-controls="st-recipe-box">配方码</button>
           </div>
 
-          <!-- Inline Recipe Popover Drawer (Zero JSON/Base64 jargon!) -->
           <div class="st-recipe-box hidden" id="st-recipe-box">
             <div class="st-recipe-head">
-              <strong>分享或导入猫猫配方码</strong>
+              <strong>猫咪配方码</strong>
               <button type="button" class="st-link" id="st-recipe-close">收起</button>
             </div>
-            <div class="st-recipe-row">
-              <button type="button" class="st-mini-btn primary" id="st-recipe-copy">复制当前配方码</button>
-              <span class="st-recipe-tip">发给搭子就能领同款长相</span>
-            </div>
+            <button type="button" class="st-link" id="st-recipe-copy" data-icon="copy">复制当前配方码</button>
             <form class="st-recipe-form" id="st-recipe-form">
-              <input id="st-recipe-input" type="text" placeholder="粘贴好友发来的 MOMOYU-CAT-... 配方码" />
+              <input id="st-recipe-input" type="text" placeholder="粘贴搭子的配方码" aria-label="搭子的配方码" />
               <button type="submit" class="st-mini-btn">套用</button>
             </form>
           </div>
         </aside>
 
-        <!-- Right 58%: 5-Category Tactile Picker (No Slider Hell) -->
         <section class="st-picker-col">
-          <div class="st-tabs" id="st-tabs" aria-label="捏脸分区">
-            <button type="button" class="st-tab active" data-part="coat" aria-pressed="true">花色毛纹</button>
-            <button type="button" class="st-tab" data-part="contour" aria-pressed="false">脸型耳朵</button>
-            <button type="button" class="st-tab" data-part="eyes" aria-pressed="false">异瞳眼神</button>
-            <button type="button" class="st-tab" data-part="face" aria-pressed="false">嘴眉表情</button>
-            <button type="button" class="st-tab" data-part="wear" aria-pressed="false">穿戴配饰</button>
+          <div class="st-tabs" id="st-tabs" role="group" aria-label="捏脸分区">
+            <button type="button" class="st-tab active" data-part="coat" aria-pressed="true">毛色</button>
+            <button type="button" class="st-tab" data-part="contour" aria-pressed="false">轮廓</button>
+            <button type="button" class="st-tab" data-part="eyes" aria-pressed="false">眼睛</button>
+            <button type="button" class="st-tab" data-part="face" aria-pressed="false">表情</button>
+            <button type="button" class="st-tab" data-part="wear" aria-pressed="false">配饰</button>
           </div>
 
           <div class="st-picker-body" id="st-picker-body"></div>
 
-          <!-- Offline Cat Photo Studio Overlay over right picker column (keeps left live cat 100% visible, stageDeltaH = 0) -->
-          <div class="st-photo-box hidden" id="st-photo-box" aria-label="真猫照相馆">
+          <div class="st-photo-box hidden" role="region" id="st-photo-box" aria-label="真猫照相馆">
             <div class="st-photo-head">
               <div class="st-photo-head-title">
                 <strong>真猫照相馆</strong>
                 <span class="st-photo-trust">本机离线识别，照片绝不上传</span>
               </div>
-              <button type="button" class="st-link" id="st-photo-close">收起</button>
+              <button type="button" class="st-link" id="st-photo-close" data-icon="back">返回编辑</button>
             </div>
 
             <input id="st-photo-file" type="file" accept="image/*" class="hidden" />
 
             <div class="st-photo-dropzone" id="st-photo-dropzone" role="button" tabindex="0">
               <div class="st-photo-empty" id="st-photo-empty">
-                <div class="st-photo-frame-icon" aria-hidden="true">
-                  <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
-                    <rect x="3" y="6.5" width="22" height="16.5" rx="4" stroke="currentColor" stroke-width="1.7" />
-                    <path d="M9.5 6.5L11.2 4.2H16.8L18.5 6.5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
-                    <circle cx="14" cy="14.8" r="4.2" stroke="currentColor" stroke-width="1.7" />
-                    <circle cx="20.5" cy="10.4" r="1.1" fill="currentColor" />
-                  </svg>
-                </div>
-                <div class="st-photo-empty-text">
-                  <strong>点击选一张主子正面照，或直接拖进来</strong>
-                  <small>自动吸取毛色、花纹与异瞳，1 秒上桌陪你打字</small>
-                </div>
+                <span data-icon="camera" aria-hidden="true"></span>
+                <strong>点击选择或拖入猫咪正面照</strong>
+                <small>自动提取毛色、花纹和瞳色</small>
               </div>
 
               <div class="st-photo-preview-row hidden" id="st-photo-preview-row">
-                <div class="st-photo-crop-wrap" title="猫脸对准虚线框">
+                <div class="st-photo-crop-wrap" title="让猫脸对准圆框">
                   <canvas id="st-photo-crop-canvas" class="st-photo-crop-canvas" width="120" height="120"></canvas>
                   <span class="st-photo-crop-ring" aria-hidden="true"></span>
                 </div>
                 <div class="st-photo-meta">
                   <div class="st-photo-badges">
-                    <span class="st-photo-coat-tag" id="st-photo-coat-label">识别中…</span>
+                    <span class="st-photo-coat-tag" id="st-photo-coat-label" aria-live="polite">识别中…</span>
                     <button type="button" class="st-photo-title-pill" id="st-photo-job-btn" title="点击换一个上桌岗位头衔">
                       <span id="st-photo-job-label">首席呼噜官</span>
                     </button>
                   </div>
                   <div class="st-photo-swatches" id="st-photo-swatches"></div>
-                  <p class="st-photo-note" id="st-photo-note">已按主子毛色微调，可在左侧实时看活猫效果</p>
+                  <p class="st-photo-note" id="st-photo-note">在左侧查看效果</p>
                   <button type="button" class="st-link st-photo-reupload" id="st-photo-reupload">换一张照片</button>
                 </div>
               </div>
             </div>
 
             <div class="st-photo-demos">
-              <span class="st-photo-demos-label">没带猫照？先试玩</span>
+              <span class="st-photo-demos-label">试用照片</span>
               <div class="st-photo-demo-list" id="st-photo-demo-list">
                 <button type="button" class="st-demo-chip" data-demo-cat="orange-chonk">橘白大胖</button>
                 <button type="button" class="st-demo-chip" data-demo-cat="calico-lady">三花小主</button>
@@ -167,18 +129,18 @@
             </div>
 
             <div class="st-photo-footer-actions">
-              <button type="button" class="st-mini-btn" id="st-photo-export-badge">存上桌打工工牌</button>
-              <button type="button" class="st-mini-btn primary" id="st-photo-apply-desktop">让主子上桌打字</button>
+              <button type="button" class="st-mini-btn" id="st-photo-export-badge">生成打工工牌</button>
             </div>
           </div>
         </section>
       </div>
 
       <footer class="st-footer">
-        <div class="st-summary" id="st-summary">挑好花色与表情，保存即刻换上桌面</div>
+        <div id="st-toast" class="st-toast hidden" role="status" aria-live="polite"></div>
+        <div class="st-summary" id="st-summary"></div>
         <div class="st-footer-btns">
           <button type="button" class="st-btn" id="st-btn-cancel">取消</button>
-          <button type="button" class="st-btn primary" id="st-btn-save">保存并换上桌面</button>
+          <button type="button" class="st-btn primary" id="st-btn-save">保存并换上</button>
         </div>
       </footer>
     </div>

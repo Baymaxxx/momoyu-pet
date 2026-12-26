@@ -43,7 +43,6 @@ export const EXPECTED_ROLLOUT_FEATURE_KEYS = [
   'photo_studio',
   'social_coop_v1',
   'desk_fx_v1',
-  'emotion_dramas_v1',
 ];
 const ALLOWED_ROLLOUT_TOP_KEYS = new Set([
   'schemaVersion',
@@ -67,7 +66,7 @@ const ALLOWED_ROLLOUT_RULE_KEYS = new Set([
 export function parseArgs(argv) {
   const opts = {
     channel: 'canary',
-    primary: process.env.MOMOYU_UPDATE_PRIMARY || 'edgeone',
+    primary: process.env.MOMOYU_UPDATE_PRIMARY || 'momoyu-cn',
     promoteCanary: false,
     disabledVersions: [],
     contentOnly: false,
@@ -401,6 +400,9 @@ const sources = {
   edgeone: 'https://lingjidan.cn/hot-update/',
   shanghai: 'https://www.dianmm.site/momoyu/hot-update/',
 };
+function archiveFallbacks(primary, name) {
+  return primary === 'momoyu-cn' ? [] : [sources[primary === 'shanghai' ? 'edgeone' : 'shanghai'] + name];
+}
 const requiredFiles = ['index.html', 'menu.html'];
 const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 
@@ -435,7 +437,8 @@ export function verifyManifest(raw, publicKey) {
     const primary = Object.keys(sources).find(key => payload.tarGzUrl === sources[key] + name);
     const fallback = primary === 'shanghai' ? 'edgeone' : 'shanghai';
     if (!/^[a-f0-9]{128}$/i.test(payload.signatureHex) || !Array.isArray(payload.fallbackUrls) ||
-        !primary || payload.fallbackUrls.length !== 1 || payload.fallbackUrls[0] !== sources[fallback] + name ||
+        !primary || (!(primary === 'momoyu-cn' && payload.fallbackUrls.length === 0) &&
+          (payload.fallbackUrls.length !== 1 || payload.fallbackUrls[0] !== sources[fallback] + name)) ||
         !Number.isSafeInteger(payload.sizeBytes) || payload.sizeBytes < 1 || payload.sizeBytes > MAX_TAR_GZ_BYTES ||
         !/^[a-f0-9]{64}$/.test(payload.sha256) || payload.disabledVersions?.includes(payload.bundleVersion)) {
       throw new Error('清单下载信息不合法或已熔断');
@@ -536,7 +539,7 @@ export function publishWeb(opts, privateKey, dir = outDir, dist = path.join(repo
       minNativeVersion: opts.minNative,
       maxNativeVersion: opts.maxNative,
       tarGzUrl: sources[opts.primary] + name,
-      fallbackUrls: [sources[opts.primary === 'shanghai' ? 'edgeone' : 'shanghai'] + name],
+      fallbackUrls: archiveFallbacks(opts.primary, name),
       sha256: digest,
       sizeBytes: bytes.length,
       signatureHex: crypto.sign(null, bytes, privateKey).toString('hex'),
@@ -920,8 +923,8 @@ function main() {
       maxNativeVersion: null,
       delivery: 'signed-ota',
       entryPath: `/plugins/${spec.id}/index.js`,
-      tarGzUrl: `https://www.dianmm.site/momoyu/hot-update/${tarName}`,
-      fallbackUrls: [`https://lingjidan.cn/hot-update/${tarName}`],
+      tarGzUrl: sources[opts.primary] + tarName,
+      fallbackUrls: archiveFallbacks(opts.primary, tarName),
       sha256,
       sizeBytes: tarBytes.length,
       signatureHex: tarSigHex,

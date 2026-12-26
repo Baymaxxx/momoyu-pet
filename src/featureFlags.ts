@@ -40,7 +40,7 @@ export const HIDDEN_TOOLBOX_PLUGIN_IDS = [
 const HIDDEN_TOOLBOX_PLUGIN_SET = new Set<string>(HIDDEN_TOOLBOX_PLUGIN_IDS);
 
 export const FEATURE_FLAGS = {
-  // === A. 伴侣面板 · 顶栏与底栏（5 项隐藏，footer.cp-footer 明确保留） ===
+  // === A. 伴侣面板 · 顶栏与底栏 ===
   /** #1 顶栏 12 位随机 ID 与「双击猫可唤出」说明（#header-status-line） */
   headerStatusLine: false,
   /** #2 顶栏「置顶窗口」图钉按钮（#btn-header-pin） */
@@ -51,10 +51,12 @@ export const FEATURE_FLAGS = {
   weeklyFoldBar: false,
   /** #5 底部 24px「本地静默陪伴 · 0 打扰 0 上传」信任条（#cp-trust-strip） */
   trustStrip: false,
-  /** 明确保留：底部 44px 运维栏 footer.cp-footer（摸摸鱼 v0.6.5 / 检查更新 / 退出） */
-  footerBar: true,
+  /** 版本、检查更新、退出统一移入设置 */
+  footerBar: false,
 
-  // === B. 伴侣面板 · 一级主 Tab（0 项隐藏，4 Tab 全保留） ===
+  // === B. 伴侣面板 · 一级主 Tab（极简 3 栏：搭子 / 我的猫 / 百宝箱；广场迁入百宝箱） ===
+  /** 一级 Tab「广场」（#tab-btn-square）已迁入「百宝箱」置顶入口 */
+  squareTopTab: false,
   /** 按 08:31 修订保留：一级 Tab「百宝箱」（#tab-btn-toolbox） */
   toolboxTab: true,
 
@@ -105,8 +107,8 @@ export const FEATURE_FLAGS = {
   // === G. 设置页（2 项隐藏） ===
   /** #30 剪贴板一键压图（办公，含「立即压」与快捷键设置行，后台静默不触发） */
   settingsClipboardCompress: false,
-  /** #31 直播挂件 OBS 透明源（折叠卡 #cp-settings-obs-card） */
-  settingsObsCard: false,
+  /** #31 直播源复制在高级设置中独立开放，不开启原生采集窗口 */
+  settingsObsCard: true,
 
   // === I. 桌面端独立窗口入口（与 Rust 端 feature_flags.rs 保持一致） ===
   /** #41 历史独立衣橱（wardrobe.html） */

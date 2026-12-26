@@ -625,7 +625,7 @@ export class GuestCatStage {
   }
 
   /**
-   * Immediately plays a guest visit (including `'cat_stack'` dual-cat stacking and 60s blind-box companions).
+   * Immediately plays a guest visit (including `'cat_stack'` dual-cat stacking and real friend companions).
    */
   public playVisit(req: GuestVisitRequest): void {
     const item: GuestVisitRequest = {

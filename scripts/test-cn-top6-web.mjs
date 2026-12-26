@@ -214,6 +214,9 @@ test('/invite/ OpenGraph card for IM unfurl & one-click cat pass card copy', () 
 
   const inviteMod = loadTsModule('src/inviteMain.ts', {
     require(id) {
+      if (id === './social/inviteLink') {
+        return { INVITE_PAGE: 'https://momoyu.dianmm.site/invite/' };
+      }
       if (id === './social/catIcons') {
         return { ATELIER_STAMP_ART: { headphones: '' }, getBreedMeta: () => ({ id: 'black', name: '黑米（小黑猫）' }) };
       }

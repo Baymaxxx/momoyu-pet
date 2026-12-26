@@ -7,8 +7,8 @@ import {
   createAccessory3DPreviewMesh,
   createCommunityAccessory3DPreviewMesh,
   disposeObject3D,
-  drawAccessories2D,
-} from './wardrobeAccessories';
+} from './wardrobeAccessories3d';
+import { drawAccessories2D } from './wardrobeAccessories';
 import {
   drawCustomParts2D,
   drawHeterochromiaEyeOverlay2D,

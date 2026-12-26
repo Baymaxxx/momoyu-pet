@@ -1,0 +1,134 @@
+@import "./portrait.css";
+@import "./seaside.css";
+/* Shared by the desktop surface, companion, wardrobe and studio. */
+:root {
+  --ui-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --ui-title: 18px;
+  --ui-body: 14px;
+  --ui-note: 12px;
+  --ui-count: 11px;
+  --ui-window: 20px;
+  --ui-radius: 16px;
+  --ui-control: 10px;
+  --ui-inset: 16px;
+  --ui-ease: cubic-bezier(.22, .85, .22, 1);
+  --ui-press: 130ms var(--ui-ease);
+  --ui-slide: 220ms var(--ui-ease);
+  --cp-paper: #faf7f1;
+  --cp-card: #fffefa;
+  --cp-soft: #f1ebe1;
+  --cp-soft-hover: #eae1d5;
+  --cp-ink: #332823;
+  --cp-ink-2: #71645a;
+  --cp-ink-3: var(--cp-ink-2);
+  --cp-border: rgba(83, 58, 38, .1);
+  --cp-border-strong: rgba(83, 58, 38, .18);
+  --cp-rim: inset 0 1px 0 rgba(255, 255, 255, .9);
+  --cp-card-shadow: 0 2px 5px rgba(68, 46, 24, .035), 0 8px 24px rgba(68, 46, 24, .055);
+  --cp-accent: #b64a24;
+  --cp-accent-text: #9d3918;
+  --cp-accent-hover: #a43e1a;
+  --cp-accent-soft: #fae6d9;
+  --cp-accent-fg: #fff;
+  --cp-green: #226844;
+  --cp-green-soft: rgba(44, 143, 93, .12);
+  --cp-gold: #88591c;
+  --cp-gold-soft: rgba(217, 148, 38, .14);
+  --cp-red: #ad3331;
+  --cp-red-soft: rgba(217, 70, 62, .1);
+  --cp-scroll: var(--cp-border-strong);
+  --cp-avatar-bg: radial-gradient(circle at 50% 36%, var(--cp-card), var(--cp-soft));
+  --cp-avatar-ring: var(--cp-border);
+  --cp-avatar-bell-rim: var(--cp-card);
+  --cp-tool-icon-bg: var(--cp-soft);
+  --cp-bg-soft: var(--cp-soft);
+}
+:root[data-momoyu-dark="1"] {
+  --cp-paper: #201d1c;
+  --cp-card: #2d2927;
+  --cp-soft: #393431;
+  --cp-soft-hover: #46403b;
+  --cp-ink: #fcf5ec;
+  --cp-ink-2: #c5b9ae;
+  --cp-border: rgba(255, 236, 212, .1);
+  --cp-border-strong: rgba(255, 236, 212, .2);
+  --cp-rim: inset 0 1px 0 rgba(255, 242, 224, .07);
+  --cp-card-shadow: 0 6px 20px rgba(0, 0, 0, .15);
+  --cp-accent: #ffa57b;
+  --cp-accent-text: #ffb391;
+  --cp-accent-hover: #ffb997;
+  --cp-accent-soft: #513429;
+  --cp-accent-fg: #2d1d15;
+  --cp-green: #80d7a6;
+  --cp-gold: #f5c174;
+  --cp-red: #ff9891;
+}
+:root[data-momoyu-theme="seaside"] {
+  --cp-paper: #fff9ec;
+  --cp-card: #fffef7;
+  --cp-soft: #f4e8cd;
+  --cp-soft-hover: #ffe6a4;
+  --cp-ink: #26263c;
+  --cp-ink-2: #55536a;
+  --cp-border: rgba(38,38,60,.2);
+  --cp-border-strong: rgba(38,38,60,.45);
+  --cp-card-shadow: inset 0 0 0 1.75px #26263c, 0 2px 0 #26263c;
+  --cp-rim: inset 0 0 0 0 transparent;
+  --cp-accent: #156585;
+  --cp-accent-text: #174f68;
+  --cp-accent-hover: #104c68;
+  --cp-accent-soft: #d4f3fc;
+  --sea-gold: #ffcf45;
+  --sea-key: inset 0 0 0 1.75px #26263c, inset 0 4px 0 #fff3ac, inset 0 -5px 0 #f3a934, 0 2px 0 #26263c;
+  --sea-sky: url("./seaside-sky.svg") center bottom / 344px 56px repeat-x, linear-gradient(#90d6fb, #d6faff);
+}
+:root[data-momoyu-theme="matcha"] {
+  --cp-paper: #f1f5ec; --cp-soft: #e4ecde; --cp-soft-hover: #d5e5ce;
+  --cp-ink: #20372a; --cp-ink-2: #536452;
+  --cp-accent: #316948; --cp-accent-text: #235237; --cp-accent-hover: #275939; --cp-accent-soft: #daebdb;
+}
+:root[data-momoyu-theme="sakura"] {
+  --cp-paper: #fcf2f4; --cp-soft: #f5e5eb; --cp-soft-hover: #f6d9e4;
+  --cp-ink: #462431; --cp-ink-2: #755561;
+  --cp-accent: #ac385d; --cp-accent-text: #942c4e; --cp-accent-hover: #962e51; --cp-accent-soft: #fbe0e9;
+}
+:root[data-momoyu-theme="mist"] {
+  --cp-paper: #eff4f9; --cp-soft: #e1ebf3; --cp-soft-hover: #d6e3f0;
+  --cp-ink: #22364c; --cp-ink-2: #506176;
+  --cp-accent: #2a6291; --cp-accent-text: #204f7b; --cp-accent-hover: #204e7c; --cp-accent-soft: #dcebf8;
+}
+:root[data-momoyu-theme="osmanthus"] {
+  --cp-paper: #fbf4e3; --cp-soft: #f6e9cd; --cp-soft-hover: #efdfbc;
+  --cp-ink: #48331b; --cp-ink-2: #725933;
+  --cp-accent: #91570f; --cp-accent-text: #784409; --cp-accent-hover: #7e4a09; --cp-accent-soft: #f8e4b8;
+}
+:root[data-momoyu-theme="midnight"] {
+  --cp-paper: #141b26; --cp-card: #1e2a3a; --cp-soft: #28384a; --cp-soft-hover: #34465d;
+  --cp-ink: #f3f7ff; --cp-ink-2: #b8c7dc; --cp-accent-fg: #121d30;
+  --cp-accent: #91bcff; --cp-accent-text: #a4caff; --cp-accent-hover: #b3d0ff; --cp-accent-soft: #244061;
+}
+:root[data-momoyu-theme="forest"] {
+  --cp-paper: #15201b; --cp-card: #1e2e25; --cp-soft: #273d31; --cp-soft-hover: #344739;
+  --cp-ink: #effbf2; --cp-ink-2: #b1c8ba; --cp-accent-fg: #10291b;
+  --cp-accent: #84d8ac; --cp-accent-text: #91deb6; --cp-accent-hover: #a5e9c5; --cp-accent-soft: #234436;
+}
+.ui-icon {
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+  pointer-events: none;
+}
+@keyframes ui-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --ui-press: 0s; --ui-slide: 0s; }
+  .companion-shell *, .companion-shell *::before, .companion-shell *::after,
+  .ui-motion, .ui-motion * {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

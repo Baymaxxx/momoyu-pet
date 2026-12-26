@@ -60,12 +60,20 @@ async function loadBundledTs(relPath, tauriHooks = null) {
             (args) => ({ path: args.path, namespace: 'tauri-mock' }),
           );
           build.onResolve(
+            { filter: /\?url$/ },
+            (args) => ({ path: args.path, namespace: 'url-stub' }),
+          );
+          build.onResolve(
             {
               filter:
                 /^\.\/(workdayMoneyDrawerPlugin|roomLayoutSimPlugin|catHabitRpgPlugin|warmReceiptMakerPlugin|warmCardStudioPlugin|travelFrogPlugin|lunchWheelPlugin|focusTimerPlugin|catImageStudioPlugin|paperPdfWorkshopPlugin)$/,
             },
             (args) => ({ path: args.path, namespace: 'plugin-stub' }),
           );
+          build.onLoad({ filter: /.*/, namespace: 'url-stub' }, () => ({
+            contents: 'export default "stub-url";',
+            loader: 'js',
+          }));
           build.onLoad({ filter: /.*/, namespace: 'tauri-mock' }, () => ({
             contents: `
               export async function invoke() { return null; }
@@ -307,7 +315,6 @@ test('deskPrefs: quiet defaults, validation, persistence, browser fallback & cro
       holidayHeadwearEnabled: true,
       softHoverFadeEnabled: false,
       hydrateReminderMinutes: 0,
-      emotionDramasEnabled: true,
     });
 
     assert.deepEqual(mod.loadDeskPrefs(), mod.DEFAULT_DESK_PREFS);
@@ -819,5 +826,545 @@ test('static compliance: Safari 13-15 syntax, 10-theme CSS tokens, zero hardcode
     for (const word of forbiddenGeekWords) {
       assert.equal(stripped.includes(word), false, `forbidden geek word "${word}" found in ${rel}`);
     }
+  }
+
+  // Zero per-frame shadowBlur guard on deskMusicStageEngine.ts code body (macOS performance iron rule)
+  const engineSrc = fs
+    .readFileSync(path.join(repoRoot, 'src/plugins/deskMusicStageEngine.ts'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+  assert.equal(/\bshadowBlur\b/.test(engineSrc), false, 'deskMusicStageEngine.ts must never use ctx.shadowBlur');
+});
+
+function createStrict25DCanvasMock() {
+  const ops = [];
+  const ellipses = [];
+  const grad = { addColorStop() {} };
+  const ctx = {
+    fillStyle: '#000',
+    strokeStyle: '#000',
+    lineWidth: 1,
+    lineCap: 'butt',
+    lineJoin: 'miter',
+    globalAlpha: 1,
+    font: '12px sans-serif',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    set shadowBlur(val) {
+      if (Number(val) > 0) {
+        throw new Error(`Zero shadowBlur rule violated: attempted shadowBlur=${val}`);
+      }
+    },
+    get shadowBlur() {
+      return 0;
+    },
+    save() { ops.push('save'); },
+    restore() { ops.push('restore'); },
+    translate() { ops.push('translate'); },
+    rotate() { ops.push('rotate'); },
+    scale() { ops.push('scale'); },
+    beginPath() { ops.push('beginPath'); },
+    closePath() { ops.push('closePath'); },
+    moveTo() { ops.push('moveTo'); },
+    lineTo() { ops.push('lineTo'); },
+    quadraticCurveTo() { ops.push('quadraticCurveTo'); },
+    bezierCurveTo() { ops.push('bezierCurveTo'); },
+    arcTo() { ops.push('arcTo'); },
+    arc() { ops.push('arc'); },
+    ellipse(cx, cy, rx, ry) {
+      ops.push('ellipse');
+      ellipses.push({ cx, cy, rx, ry });
+    },
+    fill() { ops.push('fill'); },
+    stroke() { ops.push('stroke'); },
+    fillRect() { ops.push('fillRect'); },
+    fillText() { ops.push('fillText'); },
+    strokeText() { ops.push('strokeText'); },
+    clearRect() { ops.push('clearRect'); },
+    rect() { ops.push('rect'); },
+    clip() { ops.push('clip'); },
+    createLinearGradient() { return grad; },
+    createRadialGradient() { return grad; },
+    roundRect() {
+      throw new Error('Safari 13-15 incompatibility: ctx.roundRect must NOT be called');
+    },
+  };
+  return { ctx, ops, ellipses };
+}
+
+function makeDeckMetrics(kbWidth = 266, kbHeight = 74, nowSec = 1.0) {
+  const tiltRad = (3.4 * Math.PI) / 180;
+  const cx = 210;
+  const cy = 353;
+  const halfH = kbHeight / 2;
+  const deskWidthScale = (localY) => 0.995 + (0.08 * localY) / kbHeight;
+  const cos = Math.cos(tiltRad);
+  const sin = Math.sin(tiltRad);
+  return {
+    logicalW: 420,
+    logicalH: 440,
+    nowSec,
+    dt: 0.016,
+    cx,
+    cy,
+    kbWidth,
+    kbHeight,
+    tiltRad,
+    topHalfW: (kbWidth * deskWidthScale(-halfH)) / 2,
+    botHalfW: (kbWidth * deskWidthScale(halfH)) / 2,
+    halfH,
+    deskWidthScale,
+    kbBounce: 0,
+    deskHopY: 0,
+    privacyClose: 0,
+    chromaKeyBg: false,
+    isMacDesktop: true,
+    localToWorld: (lx, ly) => ({
+      x: cx + lx * cos - ly * sin,
+      y: cy + lx * sin + ly * cos,
+    }),
+  };
+}
+
+test('deskMusicStageEngine 2.5D CustomDeskDeckHook: piano keybed, elliptical DJ vinyls (ry/rx=0.60), paw targeting & foreground notes', () => {
+  const engine = createDeskMusicStageEngine({
+    state: { active: true, mode: 'piano', songId: 'fur-elise', volume: 0 },
+  });
+  const hook = engine.createDeckHook();
+
+  assert.equal(hook.hideSidePeripherals, true);
+  assert.equal(hook.suppressKeyBubbles, true);
+  assert.equal(hook.preferFrontPawsOnly, true);
+  assert.equal(hook.needsAnimationFrame(), false, 'idle piano must not burn animation frames');
+
+  // Trigger several steps of Fur Elise (contains both white E5 and black D#5) and verify distinct paw targets & strict no-cross invariant
+  const pianoTargets = [];
+  for (let i = 0; i < 12; i += 1) {
+    engine.triggerKey({ muted: true });
+    assert.equal(hook.needsAnimationFrame(), true, 'struck piano must request animation frames');
+    const metrics = makeDeckMetrics(266, 74, 1.0 + i * 0.05);
+    const leftTarget = hook.resolvePawTarget(metrics, { vk: 65 + i, repeat: false, defaultSide: 'left' });
+    const rightTarget = hook.resolvePawTarget(metrics, { vk: 76 + (i % 5), repeat: false, defaultSide: 'right' });
+    assert.ok(leftTarget && rightTarget, 'piano resolvePawTarget must return coordinates for both hands');
+    const bounds = hook.getSurfaceBounds(266, 74);
+    for (const target of [leftTarget, rightTarget]) {
+      assert.ok(Math.abs(target.localX) <= bounds.halfW, 'piano paw X must stay inside surface bounds');
+      assert.ok(target.localY >= bounds.minY && target.localY <= bounds.maxY, 'piano paw Y must stay inside surface bounds');
+    }
+    assert.equal(leftTarget.side, 'left', 'left keyboard input must strictly drive left paw');
+    assert.equal(rightTarget.side, 'right', 'right keyboard input must strictly drive right paw');
+    assert.ok(leftTarget.localX <= -10, `left paw must stay strictly left of center, got ${leftTarget.localX}`);
+    assert.ok(rightTarget.localX >= 10, `right paw must stay strictly right of center, got ${rightTarget.localX}`);
+    assert.ok(
+      rightTarget.localX - leftTarget.localX >= 24,
+      `both paws must stay comfortably separated without crossing, gap=${rightTarget.localX - leftTarget.localX}`,
+    );
+    pianoTargets.push(leftTarget, rightTarget);
+  }
+  assert.ok(pianoTargets.some((t) => t.localY > 5), 'white key strikes must target front ivory zone (v=0.70)');
+  assert.ok(pianoTargets.some((t) => t.localY < 0), 'black key strikes must target upper ebony zone (v=0.34)');
+
+  // Render 2.5D piano deck + Layer 4.95 foreground notes on strict canvas mock (0 shadowBlur, 0 roundRect)
+  const pianoCanvas = createStrict25DCanvasMock();
+  const pianoDeckCtx = { ctx: pianoCanvas.ctx, ...makeDeckMetrics(266, 74, 2.0) };
+  hook.drawDeck(pianoDeckCtx);
+  hook.drawForeground(pianoDeckCtx);
+  assert.ok(pianoCanvas.ops.includes('arcTo'), 'piano 2.5D deck must use Safari-safe arcTo');
+  assert.ok(pianoCanvas.ops.includes('quadraticCurveTo'), 'piano 2.5D deck must draw curved perspective trapezoid');
+  assert.ok(pianoCanvas.ops.includes('strokeText'), 'foreground notes must draw readable outline strokeText');
+  assert.ok(pianoCanvas.ops.includes('fillText'), 'foreground notes must draw fillText');
+
+  // Let piano animations decay completely -> needsAnimationFrame returns to false (zero idle power)
+  for (let step = 1; step <= 45; step += 1) {
+    hook.drawDeck({ ctx: pianoCanvas.ctx, ...makeDeckMetrics(266, 74, 2.0 + step * 0.05) });
+  }
+  assert.equal(hook.needsAnimationFrame(), false, 'decayed piano must return to zero-overhead idle');
+
+  // Switch to DJ mode across all 3 palettes & verify elliptical vinyl platters (ry / rx === 0.60) + inner-bottom paw targeting
+  for (const djStyle of ['cyber', 'disco', 'lofi']) {
+    engine.updateState({ mode: 'dj', djBeatStyle: djStyle });
+    engine.resetSong();
+    assert.equal(hook.needsAnimationFrame(), true, `DJ (${djStyle}) must keep smooth platter spin alive`);
+
+    const djCanvas = createStrict25DCanvasMock();
+    const djBounds = hook.getSurfaceBounds(266, 74);
+    const leftTargets = [];
+    const rightTargets = [];
+    let scratchTarget = null;
+
+    for (let k = 0; k < DJ_STYLES[djStyle].scratchEvery; k += 1) {
+      const res = engine.triggerKey({ muted: true });
+      const metrics = makeDeckMetrics(266, 74, 5.0 + k * 0.04);
+      const t = hook.resolvePawTarget(metrics, { vk: 65 + k, repeat: false, defaultSide: 'left' });
+      assert.ok(t);
+      assert.ok(Math.abs(t.localX) <= djBounds.halfW);
+      assert.ok(t.localY >= djBounds.minY && t.localY <= djBounds.maxY);
+      assert.ok(t.localY > 0, 'DJ paw target must land on lower platter rim away from outer-top tonearm');
+      if (t.side === 'left') leftTargets.push(t);
+      else rightTargets.push(t);
+      if (res.isScratch) scratchTarget = t;
+    }
+
+    assert.ok(leftTargets.length > 0 && rightTargets.length > 0, 'DJ paws must alternate between left & right vinyl platters');
+    assert.ok(leftTargets.every((t) => t.localX < 0), 'left DJ paw must target left platter');
+    assert.ok(rightTargets.every((t) => t.localX > 0), 'right DJ paw must target right platter');
+    assert.ok(scratchTarget && scratchTarget.impactSquash >= 1.0, 'scratch beat must amplify paw squash');
+
+    const djDeckCtx = { ctx: djCanvas.ctx, ...makeDeckMetrics(266, 74, 6.0) };
+    hook.drawDeck(djDeckCtx);
+    hook.drawForeground(djDeckCtx);
+
+    // Verify vinyl platters are true perspective ellipses (ry / rx === 0.60, NEVER circular 1:1!)
+    const vinylEllipses = djCanvas.ellipses.filter((e) => e.rx >= 24 && e.rx <= 75);
+    assert.ok(vinylEllipses.length >= 4, `DJ (${djStyle}) must draw elliptical platters & grooves`);
+    for (const e of vinylEllipses) {
+      const ratio = e.ry / e.rx;
+      assert.ok(
+        Math.abs(ratio - 0.6) < 0.04,
+        `DJ (${djStyle}) platter ellipse must maintain 2.5D aspect ~0.60 (got rx=${e.rx}, ry=${e.ry}, ratio=${ratio.toFixed(3)})`,
+      );
+    }
+  }
+
+  // Deactivate stage -> needsAnimationFrame becomes false
+  engine.updateState({ active: false });
+  assert.equal(hook.needsAnimationFrame(), false);
+  engine.dispose();
+});
+
+test('KuroCatEngine 2.5D deck integration: Layer 1/4.95 Z-order, peripheral/bubble suppression, paw routing & 3-state zero-mic DJ headphones', async () => {
+  const { createServer } = await import('vite');
+  const vite = await createServer({
+    root: repoRoot,
+    configFile: false,
+    optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, ws: false },
+  });
+  try {
+  const catMod = await vite.ssrLoadModule('/src/catEngine.ts');
+  const { KuroCatEngine } = catMod;
+
+  const musicEngine = createDeskMusicStageEngine({
+    state: { active: true, mode: 'piano', songId: 'canon', volume: 0 },
+  });
+  const hook = musicEngine.createDeckHook();
+
+  // Build a lightweight prototype-backed engine instance matching real runtime fields
+  const mockCanvas = createStrict25DCanvasMock();
+  const calls = [];
+  const makePaw = (side) => ({
+    side,
+    mode: side === 'left' ? 'mouse' : 'idle',
+    pos: { x: 60, y: 330 },
+    vel: { x: 0, y: 0 },
+    target: { x: 60, y: 330 },
+    pokeTime: 0,
+    impactSquash: 0,
+    lastActiveAt: 0,
+    idleWeight: 0,
+    curlWeight: 0,
+    smears: [{ sx: 10, sy: 10, px: 20, py: 20, alpha: 0.2 }],
+  });
+
+  const engine = Object.assign(Object.create(KuroCatEngine.prototype), {
+    canvas: {
+      width: 420,
+      height: 440,
+      clientWidth: 420,
+      clientHeight: 440,
+      getBoundingClientRect: () => ({ width: 420, height: 440 }),
+    },
+    ctx: mockCanvas.ctx,
+    logicalW: 420,
+    logicalH: 440,
+    catCenterX: 196,
+    catTopY: 82,
+    catBaseY: 308,
+    catHeight: 226,
+    kbCenterX: 214,
+    kbCenterY: 353,
+    kbWidth: 266,
+    kbHeight: 74,
+    kbTiltRad: (3.4 * Math.PI) / 180,
+    kbBounce: 0,
+    deskHopY: 0,
+    keyboardLayout: '65',
+    keyboardOrientation: 'cat',
+    catBreed: 'black',
+    customSkin: null,
+    mouseVisible: true,
+    tabletActive: false,
+    showKeyBubbles: true,
+    mouseLeftDown: true,
+    mouseRightDown: false,
+    mouseMiddleDown: false,
+    mouseLeftPress: 1,
+    mouseRightPress: 0,
+    mouseMiddlePress: 0,
+    mouseScrollFlash: 0.5,
+    lastMouseMoveAt: 5000,
+    lastMouseClickAt: 5000,
+    lastMouseNX: 0.5,
+    lastMouseNY: 0.5,
+    hasGlobalScreenCursor: false,
+    embedded: false,
+    asleep: false,
+    sleepAmount: 0,
+    peekAmount: 0,
+    peekPreviewEdge: 'none',
+    peekSpring: { x: 0, v: 0 },
+    peekHover: 0,
+    peekHoverSpring: { x: 0, v: 0 },
+    spineLeanSpring: { x: 0, v: 0 },
+    headTiltSpring: { x: 0, v: 0, kick() {} },
+    eyeXSpring: { x: 0, v: 0 },
+    eyeYSpring: { x: 0, v: 0 },
+    faceTurnSpring: { x: 0, v: 0 },
+    squashSpring: { x: 0, v: 0, kick() {} },
+    headsetSpring: { x: 1, v: 0 },
+    headphonesOn: true,
+    externalHeadphonesMode: 'none',
+    lastHeadphonesStyle: 'gaming',
+    externalHeadphonesOverride: false,
+    externalSunglassesOverride: false,
+    sunglassesVisible: false,
+    sulkBackAmount: 0,
+    musicBeatEnergy: 0.65,
+    musicBeatPhase: 1.2,
+    elapsed: 1.5,
+    faceTurnX: 0,
+    agilityTuning: { slimFactor: 0.84, eyeLiveliness: 1.0 },
+    customDeskDeck: null,
+    pad: { enabled: false, points: [], setContacts() {}, press() {}, onPointerMove() {}, onScroll() {} },
+    bubbles: [{ id: 1, label: 'A' }],
+    mouseBadges: [{ id: 2, label: 'LMB' }],
+    tabletStrokes: [{ u: 0.5, v: 0.5, at: 1 }],
+    tabletWasDrawing: true,
+    leftPaw: makePaw('left'),
+    rightPaw: makePaw('right'),
+    heldKeys: new Map(),
+    keyAnims: new Map(),
+    recentKeyTimes: [],
+    lastAnyKeyAt: -10000,
+    lastRealKeyAt: -10000,
+    lastActionAt: -10000,
+    lastAmbientAt: -10000,
+    wakeAt: -10000,
+    curiousUntil: -10000,
+    scruffDemoUntil: -10000,
+    hydratePoseUntil: -10000,
+    lastDt: 0.016,
+    breathPhase: 0,
+    squintAmount: 0,
+    privacyMode: false,
+    privacyClose: 0,
+    gamepadActive: false,
+    hideDeskPeripherals: false,
+    chromaKeyBg: null,
+    isMacDesktop: true,
+    fxAtlasHandoverActive: false,
+    fxAtlasHostOverrideActive: false,
+    stickerPerf: null,
+    fishing2dHook: null,
+    treatActive: false,
+    treatPopScale: 0,
+    treatBlissAmt: 0,
+    presenceAway: false,
+    crownVisible: false,
+    santaHatVisible: false,
+    dndMoonVisible: false,
+    holidayHeadwearEnabled: false,
+    holidayHeadwearOverride: 'off',
+    hasUserHeadTop: false,
+    hydratePoseAmount: 0,
+    petEnergy: 0,
+    isCross: false,
+    crossAmount: 0,
+    curiousAmount: 0,
+    huntingAmount: 0,
+    cheekPuffAmount: 0,
+    rageHeatAmount: 0,
+    tailWhipBoost: 0,
+    isDragging: false,
+    scruffAmount: 0,
+    dizzyAmount: 0,
+    boopAmount: 0,
+    chinAmount: 0,
+    tailRecoil: 0,
+    tailGlanceAmount: 0,
+    tailYowlAmount: 0,
+    thinkAmt: 0,
+    agentThinking: false,
+    idleAct: null,
+    yawnAmount: 0,
+    stretchAmount: 0,
+    groomAmount: 0,
+    kneadAmount: 0,
+    dozeNod: 0,
+    isBlinking: false,
+    fxParticles: [],
+    hindPaw: { active: false, reach: 0, side: 'left', heldVks: new Set(), heldAt: new Map(), liftSpring: { kick() {} } },
+    catTail: { active: false, reach: 0, heldVks: new Set(), patAt: 0, tapAt: 0 },
+    catTailHeldAt: new Map(),
+    comedyInteractionsEnabled: true,
+    comedyState: {
+      isSulking: () => false,
+      isDraggingOrSulking: () => false,
+      getShakeRageStage: () => 0,
+      getKeyboardRgbMode: () => 'off',
+      recordTypingCombo: () => ({ emitStars: false }),
+    },
+    handoverDuelRunner: { isActive: () => false },
+    animeChibi: { isActive: () => false },
+    plazaSprite2d: { isActive: () => false },
+    nameTag2d: { onTypingImpulse() {}, isCollarActive: () => false },
+    dafeiyu: { resetLeftHandForMouse() {}, onMouseAction() {}, onKeyUp() {} },
+    computePeekTransform2D: () => ({ tx: 0, ty: 0, rot: 0, pivotX: 0, pivotY: 0 }),
+    getViewportTransform: () => ({ offsetX: 0, offsetY: 0, uniformScale: 1 }),
+    getSmallStageAtten: () => 1,
+    wakeCat() {},
+    wakeAction() {},
+    wakeAmbient() {},
+    pokeAnnoy() {},
+    getLiveShoulder: (paw) => ({ x: paw.side === 'left' ? 168 : 240, y: 229 }),
+    getLiveCurledPawPos: (paw) => ({ x: paw.side === 'left' ? 180 : 228, y: 312 }),
+    spinePoint: (t) => ({ x: 204, y: 82 + t * 226 }),
+    drawTail() { calls.push('drawTail'); },
+    drawCatBody() { calls.push('drawCatBody'); },
+    drawPaw(_ctx, paw) { calls.push(`drawPaw:${paw.side}`); },
+    drawCatAliveFx() { calls.push('drawCatAliveFx'); },
+    drawMiniMouse() { calls.push('drawMiniMouse'); },
+    drawDrawingTablet() { calls.push('drawDrawingTablet'); },
+    drawPadClick() { calls.push('drawPadClick'); },
+    drawKeyboard() { calls.push('drawKeyboard'); },
+    drawKeyBubbles() { calls.push('drawKeyBubbles'); },
+    drawMouseBadges() { calls.push('drawMouseBadges'); },
+  });
+
+  // 1) Mounting customDeskDeck hides side peripherals, centers cat & desk, clears mouse residuals & bubbles without mutating user settings!
+  engine.setCustomDeskDeck(hook);
+  assert.equal(engine.mouseVisible, true, 'must never overwrite user mouseVisible preference');
+  assert.equal(engine.showKeyBubbles, true, 'must never overwrite user showKeyBubbles preference');
+  assert.equal(engine.kbCenterX, 210, '65 layout must auto-center keyboard to logicalW * 0.5');
+  assert.equal(engine.catCenterX, 204, '65 layout must auto-center cat to logicalW * 0.5 - 6');
+  assert.equal(engine.mouseLeftDown, false, 'mouse button state must reset on deck mount');
+  assert.equal(engine.leftPaw.mode, 'idle', 'leftPaw must smoothly exit mouse mode');
+  assert.equal(engine.leftPaw.smears.length, 0, 'leftPaw mouse smears must be cleared');
+  assert.equal(engine.bubbles.length, 0, 'existing key bubbles must be cleared');
+  assert.equal(engine.mouseBadges.length, 0, 'existing mouse badges must be cleared');
+
+  // 2) Global mouse move keeps eye-tracking coordinates while NEVER hijacking leftPaw back to mouse mode!
+  engine.onGlobalMouseMove(0.82, 0.34);
+  assert.equal(engine.hasGlobalScreenCursor, true, 'full-screen eye tracking must stay active');
+  assert.equal(engine.lastMouseNX, 0.82, 'cursor eye tracking X must update');
+  assert.equal(engine.leftPaw.mode, 'idle', 'mouse move must NOT hijack leftPaw while side peripherals suppressed');
+  engine.onMouseDown('left');
+  assert.equal(engine.mouseLeftDown, false, 'mouse clicks must be ignored while side peripherals suppressed');
+  engine.pad.enabled = true;
+  engine.onTrackpad([{ x: 0.5, y: 0.5 }]);
+  assert.equal(engine.leftPaw.mode, 'idle', 'trackpad must be ignored while side peripherals suppressed');
+  engine.pad.enabled = false;
+
+  // 3) 3-state headphones override: suppress overrides user headphonesOn, dj draws zero-mic monitor headphones, kick on exit!
+  assert.equal(engine.isEffectiveHeadphonesOn(), true);
+  engine.setExternalHeadphonesMode('suppress');
+  assert.equal(engine.isEffectiveHeadphonesOn(), false, 'piano mode suppress must hide user headphonesOn');
+  assert.ok(engine.headsetSpring.v < -2.0, 'suppressing active headphones must kick spring cleanly down');
+
+  engine.headsetSpring.v = 0;
+  engine.setExternalHeadphonesMode('dj');
+  assert.equal(engine.isEffectiveHeadphonesOn(), true, 'DJ mode must force headphones ON');
+  assert.equal(engine.externalHeadphonesOverride, true, 'legacy override boolean must mirror dj mode');
+  assert.ok(engine.headsetSpring.v > 2.0, 'entering DJ mode must spring headphones on');
+
+  // Render zero-mic DJ studio monitor headphones onto strict canvas mock (0 shadowBlur, 0 roundRect)
+  const hpCanvas = createStrict25DCanvasMock();
+  engine.headsetSpring.x = 1.0;
+  engine.drawHeadphonesBack(hpCanvas.ctx);
+  engine.drawHeadphonesFront(hpCanvas.ctx);
+  assert.ok(hpCanvas.ops.includes('bezierCurveTo'), 'DJ headband arch must render smoothly');
+  assert.ok(hpCanvas.ellipses.length >= 6, 'DJ studio monitor earpads & circular shells must render');
+
+  // Exit DJ -> suppress must impart crisp -2.8 downward velocity kick
+  engine.headsetSpring.v = 0;
+  engine.setExternalHeadphonesMode('suppress');
+  assert.ok(engine.headsetSpring.v <= -2.79, 'leaving DJ mode must apply crisp retract kick');
+
+  // Restore to 'none' seamlessly restores user's original headphonesOn
+  engine.setExternalHeadphonesMode('none');
+  assert.equal(engine.isEffectiveHeadphonesOn(), true, 'none mode must restore user headphonesOn');
+  engine.setExternalHeadphonesOverride(true);
+  assert.equal(engine.externalHeadphonesMode, 'dj', 'legacy setExternalHeadphonesOverride(true) maps to dj');
+  engine.setExternalHeadphonesOverride(false);
+  assert.equal(engine.externalHeadphonesMode, 'none', 'legacy setExternalHeadphonesOverride(false) maps to none');
+
+  // 4) Piano key down: preferFrontPawsOnly blocks 3rd-key hind paw & 4th-key tail whip, suppresses bubbles, targets struck key!
+  const vks = [65, 83, 68, 70];
+  for (let i = 0; i < vks.length; i += 1) {
+    musicEngine.triggerKey({ muted: true });
+    engine.onKeyDown(vks[i], false, false);
+  }
+  assert.equal(engine.hindPaw.active, false, 'preferFrontPawsOnly must block 3rd-key raised hind paw');
+  assert.equal(engine.catTail.active, false, 'preferFrontPawsOnly must block 4th-key tail whip');
+  assert.equal(engine.bubbles.length, 0, 'suppressKeyBubbles must prevent spawning keycap bubbles');
+
+  // 5) Z-Order proof: Layer 1 drawDeck runs BEFORE drawCatBody & drawPaw; Layer 4.95 drawForeground runs AFTER drawPaw!
+  const trackedHook = {
+    ...hook,
+    drawDeck(deck) {
+      calls.push('customDeskDeck:drawDeck');
+      hook.drawDeck(deck);
+    },
+    drawForeground(deck) {
+      calls.push('customDeskDeck:drawForeground');
+      hook.drawForeground(deck);
+    },
+  };
+  engine.setCustomDeskDeck(trackedHook);
+  calls.length = 0;
+  engine.render();
+
+  const deckIdx = calls.indexOf('customDeskDeck:drawDeck');
+  const bodyIdx = calls.indexOf('drawCatBody');
+  const leftPawIdx = calls.indexOf('drawPaw:left');
+  const rightPawIdx = calls.indexOf('drawPaw:right');
+  const fgIdx = calls.indexOf('customDeskDeck:drawForeground');
+  assert.ok(deckIdx >= 0, 'customDeskDeck.drawDeck must be invoked in Layer 1');
+  assert.ok(deckIdx < bodyIdx && bodyIdx < leftPawIdx && leftPawIdx < rightPawIdx, 'Layer 1 deck must render strictly beneath cat body & front paws');
+  assert.ok(fgIdx > rightPawIdx, 'Layer 4.95 foreground notes must render strictly above front paws');
+  assert.equal(calls.includes('drawKeyboard'), false, 'mechanical keyboard must be replaced by custom deck');
+  assert.equal(calls.includes('drawMiniMouse'), false, 'office mouse must stay hidden');
+  assert.equal(calls.includes('drawKeyBubbles'), false, 'key bubbles must stay hidden');
+
+  // 6) computePacingTier keeps DJ spinning in ambient while respecting deep sleep!
+  engine.heldKeys.clear();
+  engine.leftPaw.mode = 'idle';
+  engine.leftPaw.smears = [];
+  engine.leftPaw.pos = { ...engine.leftPaw.target };
+  engine.rightPaw.mode = 'idle';
+  engine.rightPaw.smears = [];
+  engine.rightPaw.pos = { ...engine.rightPaw.target };
+  engine.musicBeatEnergy = 0;
+  engine.headsetSpring.x = 1;
+  engine.headsetSpring.v = 0;
+  musicEngine.updateState({ mode: 'dj' });
+  assert.equal(engine.computePacingTier(100_000), 'ambient', 'idle DJ turntable must stay smooth in ambient tier');
+  engine.sleepAmount = 0.99;
+  assert.equal(engine.computePacingTier(100_000), 'sleep', 'deep sleep must still enter power-saving sleep tier');
+
+  // Piano idle returns to idle pacing tier (zero overhead when still)
+  engine.sleepAmount = 0;
+  musicEngine.updateState({ mode: 'piano' });
+  assert.equal(engine.computePacingTier(100_000), 'idle', 'idle piano must drop to low-power idle tier');
+
+  // 7) Unmounting restores keyboard layout & mouse seamlessly
+  engine.sleepAmount = 0;
+  engine.setCustomDeskDeck(null);
+  assert.equal(engine.kbCenterX, 214, 'unmounting deck must restore original off-center layout with mouse');
+  assert.equal(engine.catCenterX, 196, 'unmounting deck must restore original cat X with mouse');
+
+  musicEngine.dispose();
+  } finally {
+    await vite.close();
   }
 });

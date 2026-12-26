@@ -32,7 +32,7 @@ import { isKeyboardLayoutId, normalizeKeyboardLayout, type KeyboardLayoutId } fr
 import { onLocaleLoaded, setActiveLocale } from './i18n';
 import type { CollarColorId, KuroCatEngine3D } from './catEngine3d';
 import type { GamepadInputState } from './keyboard3d';
-import type { AccessoryStage3D } from './wardrobeAccessories';
+import type { AccessoryStage3D } from './wardrobeAccessories3d';
 import type { CustomParts3DStage } from './wardrobeParts3d';
 import {
   drawCustomParts2D,
@@ -1187,7 +1187,7 @@ function syncObs3D(
   if (!loading3d) {
     loading3d = Promise.all([
       import('./catEngine3d'),
-      loadWardrobeAccModule(),
+      import('./wardrobeAccessories3d'),
       import('./wardrobeParts3d'),
     ])
       .then(([{ KuroCatEngine3D }, accMod, parts3dMod]) => {

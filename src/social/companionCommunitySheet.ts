@@ -1,3 +1,4 @@
+import { icon } from '../ui/icons';
 import envelopeUrl from '../assets/atelier/props/envelope.webp';
 import pawUrl from '../assets/atelier/props/paw.webp';
 import {
@@ -123,7 +124,7 @@ export class CompanionCommunitySheet {
         ${
           wx
             ? `<div class="cp-comm-keeper-id-row">
-                 <div style="min-width:0;">
+                 <div class="cp-comm-contact">
                    <small>猫管家微信号</small>
                    <strong id="cp-comm-keeper-wx">${escapeHtml(wx)}</strong>
                  </div>
@@ -144,7 +145,7 @@ export class CompanionCommunitySheet {
             ? `<div class="cp-comm-mini-tip">猫管家正在换新群码，先去小猫许愿箱留个爪印吧～</div>`
             : ''
         }
-        <button type="button" class="cp-btn cp-comm-full-btn" data-comm-tab="wish">顺便去小猫许愿箱留个爪印 →</button>
+        <button type="button" class="cp-btn cp-comm-full-btn" data-comm-tab="wish">顺便去小猫许愿箱留个爪印${icon('next',14)}</button>
       </div>
     `;
   }
@@ -161,8 +162,8 @@ export class CompanionCommunitySheet {
           <strong>${escapeHtml(this.configError || '小猫暂时连不上网络，稍后再试')}</strong>
           <p>请检查网络后点下方重试，不影响桌角小猫继续陪你敲键盘。</p>
           <div class="cp-comm-btn-row">
-            <button type="button" class="cp-btn primary" id="cp-comm-retry-btn" style="flex:1;">重新试试</button>
-            <button type="button" class="cp-btn" data-comm-tab="wish" style="flex:1;">去小猫许愿箱</button>
+            <button type="button" class="cp-btn primary" id="cp-comm-retry-btn">重新试试</button>
+            <button type="button" class="cp-btn" data-comm-tab="wish">去小猫许愿箱</button>
           </div>
         </div>
       `;
@@ -179,7 +180,7 @@ export class CompanionCommunitySheet {
           <img class="cp-comm-art" src="${envelopeUrl}" alt="暖纸火漆信封" />
           <strong>${escapeHtml(cfg.groupName || '摸摸鱼 · 桌角养猫搭子 1 群')}</strong>
           <p>猫管家正在布置第一批猫友群，先去小猫许愿箱留个爪印，开放后悄悄喊你！</p>
-          <button type="button" class="cp-btn primary cp-comm-full-btn" data-comm-tab="wish">先去小猫许愿箱留个爪印 →</button>
+          <button type="button" class="cp-btn primary cp-comm-full-btn" data-comm-tab="wish">先去小猫许愿箱留个爪印${icon('next',14)}</button>
         </div>
       `;
     }
@@ -226,8 +227,8 @@ export class CompanionCommunitySheet {
           <strong>猫管家盖章收下啦！</strong>
           <p>小纸条仅猫管家私密拆阅，绝不对外公开。下周画新帽子或修小毛病时会第一时间翻开看。</p>
           <div class="cp-comm-btn-row">
-            <button type="button" class="cp-btn primary" id="cp-comm-wish-again" style="flex:1;">再写一张</button>
-            <button type="button" class="cp-btn" data-comm-tab="join" style="flex:1;">看看猫友群</button>
+            <button type="button" class="cp-btn primary" id="cp-comm-wish-again">再写一张</button>
+            <button type="button" class="cp-btn" data-comm-tab="join">看看猫友群</button>
           </div>
         </div>
       `;
@@ -323,7 +324,7 @@ export class CompanionCommunitySheet {
               aria-selected="${this.activeTab === 'wish' ? 'true' : 'false'}"
             >小猫许愿箱</button>
           </div>
-          <button type="button" class="cp-comm-close" id="cp-comm-close-btn" aria-label="关闭浮层">×</button>
+          <button type="button" class="cp-comm-close" id="cp-comm-close-btn" aria-label="关闭浮层">${icon('close',16)}</button>
         </div>
         <div class="cp-comm-sheet-body">
           ${this.activeTab === 'join' ? this.renderJoinPane() : this.renderWishPane()}

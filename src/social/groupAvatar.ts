@@ -130,10 +130,10 @@ function resolveMemberSkinOverride(
   return base;
 }
 
-function readCssColorVar(varName: string, fallback: string): string {
+function readCssColorVar(element: Element, varName: string, fallback: string): string {
   if (typeof document === 'undefined' || typeof window === 'undefined') return fallback;
   try {
-    const val = window.getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+    const val = window.getComputedStyle(element).getPropertyValue(varName).trim();
     return val || fallback;
   } catch {
     return fallback;
@@ -200,7 +200,7 @@ export async function renderGroupCollageCanvas(
     const loadout = normalizeLiveLoadout(m.accessories);
     return renderLiveCatPortraitDataUrl(m.breed, {
       sizePx: 128,
-      framing: 'head',
+      framing: 'portrait',
       skin,
       customSkins: opts.customSkins,
       loadout,
@@ -219,11 +219,8 @@ export async function renderGroupCollageCanvas(
   ctx.clearRect(0, 0, sizeCss, sizeCss);
 
   const slots = getGroupCollageSlots(resolvedMembers.length, sizeCss);
-  const ringColor =
-    themeMode === 'seaside'
-      ? '#242537'
-      : readCssColorVar('--cp-card', themeMode === 'dark' ? '#27211d' : '#ffffff');
-  const ringWidth = themeMode === 'seaside' ? 1.2 : 1.5;
+  const ringColor = readCssColorVar(canvas, '--cp-card', themeMode === 'dark' ? '#27211d' : '#ffffff');
+  const ringWidth = 1.25;
 
   resolvedMembers.forEach((member, idx) => {
     const slot = slots[idx];
@@ -287,7 +284,8 @@ export async function renderGroupCollageCanvas(
 
 export function renderGroupAvatarPlaceholderHtml(group: Pick<GroupSummary, 'id' | 'memberCount'>, sizeCss = 42): string {
   const safeId = String(group.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
-  return `<span class="cp-group-avatar" data-group-collage="${safeId}" style="width:${sizeCss}px;height:${sizeCss}px;" aria-hidden="true"><canvas class="cp-group-avatar-canvas" width="${sizeCss * 2}" height="${sizeCss * 2}" style="width:${sizeCss}px;height:${sizeCss}px;"></canvas></span>`;
+  const size = Math.max(28, Math.round(sizeCss || 42));
+  return `<span class="cp-group-avatar" data-group-collage="${safeId}" data-size="${size}" aria-hidden="true"><canvas class="cp-group-avatar-canvas" width="${size}" height="${size}"></canvas></span>`;
 }
 
 export function hydrateGroupAvatars(
@@ -311,7 +309,7 @@ export function hydrateGroupAvatars(
     if (!group || !canvas) continue;
     void renderGroupCollageCanvas(canvas, group.previewMembers, {
       ownerPetId: group.ownerPetId,
-      sizeCss: 42,
+      sizeCss: Number(el.dataset.size) || 42,
       customSkins: opts.customSkins,
       myPetId: opts.myPetId,
       myLoadout: opts.myLoadout,

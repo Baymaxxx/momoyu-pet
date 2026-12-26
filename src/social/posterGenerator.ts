@@ -1,3 +1,4 @@
+import { posterInvite, INVITE_PAGE } from './inviteLink';
 /**
  * Warm Editorial Atelier Postcard & Weekly Report PNG Generator (900x1200).
  * Uses real hand-painted watercolor cat & stamp assets + ISO/IEC 18004 scannable QR codes
@@ -386,7 +387,7 @@ export async function generateInvitePostcardBlob(opts: InvitePostcardOptions): P
   const shortDisplay = opts.inviteUrl.replace(/^https?:\/\//, '').slice(0, 38);
   ctx.fillText(shortDisplay, 110, 1084);
 
-  drawRealQrCode(ctx, w - 306, 864, 200, opts.inviteUrl || 'https://lingjidan.cn/');
+  drawRealQrCode(ctx, w - 306, 864, 200, posterInvite(opts.inviteUrl || INVITE_PAGE));
   ctx.fillStyle = '#8b7b6c';
   ctx.textAlign = 'center';
   ctx.font = '600 16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
@@ -816,10 +817,10 @@ export async function generateSavingsReportBlob(opts: SavingsReportOptions): Pro
 
   ctx.fillStyle = '#76695E';
   ctx.font = '600 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('官网免装试用或领桌面版：lingjidan.cn/tools', 72, 1094);
+  ctx.fillText('官网免装试用或领桌面版：momoyu.dianmm.site/tools', 72, 1094);
 
   // Real scannable 92x92 QR Code (x:736, y:1018)
-  drawRealQrCode(ctx, 736, 1018, 92, opts.toolsUrl || 'https://lingjidan.cn/tools');
+  drawRealQrCode(ctx, 736, 1018, 92, opts.toolsUrl || 'https://momoyu.dianmm.site/tools');
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('省钱战报卡生成失败'))), 'image/png');

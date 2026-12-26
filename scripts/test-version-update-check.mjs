@@ -363,26 +363,26 @@ test('direct install update preserves full UpdateInfo payload, switches action t
   assert.equal(downloadingCtrl.footerButtonLabel, '下载中…');
 
   const payload = mod.toRustUpdateInfoPayload(norm);
-  assert.equal(payload.releaseUrl, 'https://www.dianmm.site/momoyu/');
-  assert.equal(payload.changelogUrl, 'https://www.dianmm.site/momoyu/');
+  assert.equal(payload.releaseUrl, 'https://momoyu.dianmm.site/');
+  assert.equal(payload.changelogUrl, 'https://momoyu.dianmm.site/');
   assert.equal(payload.downloadUrl, 'https://momoyu.dianmm.site/downloads/Momoyu_0.6.5_macos.dmg');
   assert.equal(payload.assetSize, 17324815);
 
   assert.equal(
     mod.sanitizeDomesticReleaseUrl('https://github.com/Baymaxxx/momoyu-pet/releases/tag/v0.6.5'),
-    'https://www.dianmm.site/momoyu/',
+    'https://momoyu.dianmm.site/',
   );
   assert.equal(
     mod.sanitizeDomesticReleaseUrl('https://momoyu.dianmm.site/'),
-    'https://www.dianmm.site/momoyu/',
+    'https://momoyu.dianmm.site/',
   );
   assert.equal(
     mod.sanitizeDomesticReleaseUrl('https://www.dianmm.site/momoyu/'),
-    'https://www.dianmm.site/momoyu/',
+    'https://momoyu.dianmm.site/',
   );
   assert.equal(
     mod.sanitizeDomesticReleaseUrl('https://lingjidan.cn/'),
-    'https://lingjidan.cn/',
+    'https://momoyu.dianmm.site/',
   );
-  assert.equal(mod.sanitizeDomesticReleaseUrl(''), 'https://www.dianmm.site/momoyu/');
+  assert.equal(mod.sanitizeDomesticReleaseUrl(''), 'https://momoyu.dianmm.site/');
 });

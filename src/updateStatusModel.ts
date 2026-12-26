@@ -1,7 +1,7 @@
 import type { HotContentPack, HotUpdateStatus } from './hotUpdateClient';
 
 export const FALLBACK_APP_VERSION = '0.6.5';
-export const DEFAULT_DOMESTIC_RELEASE_URL = 'https://www.dianmm.site/momoyu/';
+export const DEFAULT_DOMESTIC_RELEASE_URL = 'https://momoyu.dianmm.site/';
 
 export interface RawUpdateInfo {
   currentVersion?: string;
@@ -113,26 +113,7 @@ export function cleanVersionString(raw: string | null | undefined, fallback = FA
 
 export function sanitizeDomesticReleaseUrl(rawUrl: string | null | undefined): string {
   const trimmed = String(rawUrl ?? '').trim();
-  if (!trimmed || !/^https:\/\//i.test(trimmed)) {
-    return DEFAULT_DOMESTIC_RELEASE_URL;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    const host = parsed.hostname.toLowerCase();
-    // Never jump to GitHub; also redirect momoyu.dianmm.site to www.dianmm.site/momoyu/
-    // so older native shells (v0.6.2-v0.6.5) pass is_allowed_release_url whitelist cleanly.
-    if (
-      host === 'github.com' ||
-      host.endsWith('.github.com') ||
-      host.endsWith('.githubusercontent.com') ||
-      host === 'momoyu.dianmm.site'
-    ) {
-      return DEFAULT_DOMESTIC_RELEASE_URL;
-    }
-    return trimmed;
-  } catch {
-    return DEFAULT_DOMESTIC_RELEASE_URL;
-  }
+  return trimmed.startsWith(DEFAULT_DOMESTIC_RELEASE_URL) ? trimmed : DEFAULT_DOMESTIC_RELEASE_URL;
 }
 
 function normalizeStringArray(raw: unknown): string[] {

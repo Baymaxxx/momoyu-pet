@@ -6,56 +6,51 @@
     <title>摸摸鱼</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23faf6ef'/><circle cx='16' cy='16' r='9' fill='%23e46835'/></svg>" />
     <link rel="stylesheet" href="/src/companion.css" />
+    <link rel="stylesheet" href="/src/imThemes.css" />
   </head>
   <body>
     <div id="companion-shell" class="companion-shell">
       <header class="cp-header" data-tauri-drag-region>
-        <button type="button" class="cp-identity-btn" id="btn-identity" title="点我查看我的猫咪档案与捏脸工坊">
+        <div class="cp-identity-btn" data-tauri-drag-region>
           <span class="cp-cat-swatch" id="header-cat-swatch" aria-hidden="true"></span>
           <span class="cp-title-col">
-            <strong id="header-cat-title">摸摸鱼 · 奶盖</strong>
+            <strong id="header-cat-title">摸摸鱼</strong>
             <small id="header-status-line" class="hidden">正在连接工位搭子…</small>
           </span>
-        </button>
+        </div>
 
         <div class="cp-header-acts">
+          <button type="button" class="cp-link-btn" id="btn-chat-reset" hidden title="关闭低调聊天，恢复奶油暖纸">切回暖纸</button>
+          <button type="button" class="cp-round-btn" id="btn-chat-size" hidden></button>
           <button type="button" class="cp-round-btn hidden" id="btn-header-pin" title="置顶窗口（默认点击其他应用退回后台）" aria-label="置顶窗口" aria-pressed="false"></button>
           <button type="button" class="cp-round-btn" id="btn-header-dnd" title="开启免打扰（暂停桌面来访弹窗）" aria-label="免打扰"></button>
-          <button type="button" class="cp-round-btn" id="btn-header-settings" title="偏好设置与主题" aria-label="系统设置"></button>
+          <button type="button" class="cp-round-btn" id="btn-header-settings" title="偏好设置与主题" aria-label="设置"></button>
           <button type="button" class="cp-round-btn" id="btn-header-close" title="收起面板" aria-label="收起面板"></button>
         </div>
       </header>
 
       <div id="cp-toast" class="cp-toast hidden" role="status" aria-live="polite"></div>
 
-      <nav class="cp-tabs cp-tabs-4" id="cp-tabs" role="tablist" aria-label="摸摸鱼主切换">
+      <nav class="cp-tabs cp-tabs-3" id="cp-tabs" role="tablist" aria-label="摸摸鱼主切换">
         <button type="button" class="cp-tab active" data-tab="friends" id="tab-btn-friends" role="tab" aria-selected="true"></button>
-        <button type="button" class="cp-tab" data-tab="square" id="tab-btn-square" role="tab" aria-selected="false"></button>
-        <button type="button" class="cp-tab" data-tab="toolbox" id="tab-btn-toolbox" role="tab" aria-selected="false"></button>
         <button type="button" class="cp-tab" data-tab="cats" id="tab-btn-cats" role="tab" aria-selected="false"></button>
+        <button type="button" class="cp-tab" data-tab="toolbox" id="tab-btn-toolbox" role="tab" aria-selected="false"></button>
       </nav>
 
-      <!-- Spec 3.2: Gentle 40px single-line autostart nudge bar (never forced silently on install) -->
       <div class="cp-autostart-nudge hidden" id="cp-autostart-nudge" role="region" aria-label="开机自动叫醒小猫提醒"></div>
 
-      <!-- Phase 2 Q5: Friday 17:00 - Sunday 23:59 collapsible warm-paper weekly report fold bar -->
       <div class="cp-weekly-fold hidden" id="cp-weekly-fold" role="region" aria-label="本周暖纸周报"></div>
 
-      <main class="cp-body" id="cp-body"></main>
+      <div class="cp-workspace" id="cp-workspace">
+        <aside id="cp-conversations" hidden aria-label="会话列表"></aside>
+        <main class="cp-body" id="cp-body" role="tabpanel" tabindex="-1"></main>
+      </div>
 
-      <!-- Spec 3.3: Ultra-thin 24px zero-anxiety trust strip (hover shows real resident memory) -->
       <div class="cp-trust-strip hidden" id="cp-trust-strip" title="本地静默陪伴 · 0 打扰 0 上传">
         <span class="cp-trust-dot" aria-hidden="true"></span>
         <span id="cp-trust-text">本地静默陪伴 · 0 打扰 0 上传</span>
       </div>
 
-      <footer class="cp-footer">
-        <span class="cp-version" id="cp-version-label">摸摸鱼 v0.6.5</span>
-        <div class="cp-footer-acts">
-          <button type="button" class="cp-upd-pill" id="btn-check-update">检查更新</button>
-          <button type="button" class="cp-quit-btn" id="btn-quit-app">退出</button>
-        </div>
-      </footer>
 
       <!-- Resizable edge & corner handles (smooth native Tauri window resize on macOS & Windows) -->
       <div class="cp-resize-edge n" data-resize="North" aria-hidden="true"></div>

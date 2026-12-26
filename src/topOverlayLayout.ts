@@ -1,4 +1,11 @@
 export type DesktopTopOverlayId =
+  | 'context-menu'
+  | 'update-toast'
+  | 'treat-hud-pill'
+  | 'momoyu-away-note'
+  | 'momoyu-mail-envelope'
+  | 'momoyu-touch-note'
+  | 'skill-workday-pill'
   | 'momoyu-gift-pill'
   | 'momoyu-drop-popover'
   | 'momoyu-onboard-pill'
@@ -8,6 +15,26 @@ export type DesktopTopOverlayId =
   | 'momoyu-return-pill'
   | 'momoyu-corner-pin'
   | 'momoyu-sticker-speech';
+
+type DesktopNotice = DesktopTopOverlayId | 'agent-bubble' | 'santa-hat-bubble';
+
+// A single visual slot. Yielding never dismisses a message or changes its timer.
+// Direct manipulation comes first, passive indicators resume when the slot frees up.
+export const DESKTOP_NOTICE_PRIORITY: readonly DesktopNotice[] = [
+  'context-menu', 'momoyu-drop-hover-hint', 'momoyu-drop-popover',
+  'treat-hud-pill', 'momoyu-sticker-speech', 'friend-interaction-bubble',
+  'momoyu-touch-note', 'momoyu-return-pill', 'skill-workday-pill', 'momoyu-onboard-pill',
+  'momoyu-gift-pill', 'update-toast', 'santa-hat-bubble', 'agent-bubble',
+  'momoyu-mail-envelope', 'momoyu-unread-badge', 'momoyu-away-note', 'momoyu-corner-pin',
+];
+
+export function selectDesktopNotice(
+  visible: (id: DesktopNotice) => boolean,
+  needsUnlock = false,
+): DesktopNotice | undefined {
+  if (needsUnlock && visible('update-toast') && !visible('context-menu')) return 'update-toast';
+  return DESKTOP_NOTICE_PRIORITY.find(visible);
+}
 
 export interface DesktopTopOverlaySpec {
   readonly id: DesktopTopOverlayId;
@@ -22,6 +49,13 @@ export interface DesktopTopOverlaySpec {
 }
 
 export const DESKTOP_TOP_OVERLAY_SPECS: readonly DesktopTopOverlaySpec[] = [
+  { id: 'context-menu', minStageWidthLog: 228, minHeightPx: 48, minTopPx: 6, interactive: true },
+  { id: 'update-toast', minStageWidthLog: 286, minHeightPx: 38, minTopPx: 8, interactive: true },
+  { id: 'treat-hud-pill', minStageWidthLog: 256, minHeightPx: 32, minTopPx: 10, interactive: false },
+  { id: 'momoyu-away-note', minStageWidthLog: 212, minHeightPx: 32, minTopPx: 10, interactive: true },
+  { id: 'momoyu-mail-envelope', minStageWidthLog: 212, minHeightPx: 36, minTopPx: 10, interactive: true },
+  { id: 'momoyu-touch-note', minStageWidthLog: 236, minHeightPx: 34, minTopPx: 8, interactive: false },
+  { id: 'skill-workday-pill', minStageWidthLog: 248, minHeightPx: 32, minTopPx: 10, interactive: true },
   {
     id: 'momoyu-drop-popover',
     minStageWidthLog: 312,
@@ -104,6 +138,21 @@ export interface DesktopTopOverlayNeedsInput {
   readonly handoverActive: boolean;
   readonly minAgentStageWidthLog: number;
   readonly activeTopOverlays: readonly ActiveDesktopTopOverlay[];
+  readonly preciseHit?: boolean;
+}
+
+/** Position the final surface, not its entrance animation. Keep the tail
+ * aimed at the actual cat even when a window edge clamps the card. */
+export function placeDesktopNotice(
+  width: number, height: number, viewportWidth: number,
+  crownX: number, clearBottom: number, minTop = 8,
+): { center: number; top: number; tail: number } {
+  const half = width / 2;
+  const margin = Math.min(10, Math.max(0, (viewportWidth - width) / 2));
+  const center = Math.round(Math.max(half + margin, Math.min(viewportWidth - half - margin, crownX)));
+  const top = Math.max(minTop, Math.floor(clearBottom - height));
+  const tail = Math.round(Math.max(16, Math.min(width - 16, crownX - center + half)));
+  return { center, top, tail };
 }
 
 export interface DesktopTopOverlayNeedsResult {
@@ -166,7 +215,7 @@ export function computeDesktopTopOverlayNeeds(
       requiredTopSpacePx = agentStackH + DEFAULT_TOP_MARGIN_PX;
     }
     const clearanceHeadroom = Math.max(0, Math.ceil(requiredTopSpacePx - rawAnchorTopPx));
-    const interactiveHitHeadroom = anyTopOverlayInteractive
+    const interactiveHitHeadroom = anyTopOverlayInteractive && !input.preciseHit
       ? Math.max(0, Math.ceil(maxInteractiveBottomPx - INTERACTIVE_HIT_BAND_SAFE_PX))
       : 0;
     neededHeadroomLog = Math.max(clearanceHeadroom, interactiveHitHeadroom);

@@ -55,6 +55,7 @@ function resolveCatHeadAnchor(
 export function createPetQuietOpsController(
   stageEl: HTMLElement,
   getEngine: () => KuroCatEngine | null,
+  onLayoutChange?: () => void,
 ): PetQuietOpsController {
   let lastHeartAt = 0;
   let activeNoteEl: HTMLElement | null = null;
@@ -72,6 +73,7 @@ export function createPetQuietOpsController(
     if (activeNoteEl) {
       activeNoteEl.remove();
       activeNoteEl = null;
+      onLayoutChange?.();
     }
     for (const h of activeHearts) {
       h.remove();
@@ -147,17 +149,17 @@ export function createPetQuietOpsController(
       activeNoteEl = null;
     }
 
-    const anchor = resolveCatHeadAnchor(stageEl, getEngine());
     const note = document.createElement('div');
-    note.className = 'pet-touch-note';
+    note.id = 'momoyu-touch-note';
+    note.className = 'pet-note pet-touch-note ui-motion';
     note.setAttribute('role', 'status');
     note.setAttribute('aria-live', 'polite');
     note.textContent = text;
-    note.style.left = `${Math.round(anchor.headCenterX)}px`;
-    // 14px clear gap above cat ear tips
-    note.style.top = `${Math.max(10, Math.round(anchor.headTopY - 32))}px`;
-    stageEl.appendChild(note);
+    // Share the native headroom apron. Appending inside the stage would move
+    // the note back down onto the ears whenever the OS expands the window.
+    document.body.appendChild(note);
     activeNoteEl = note;
+    onLayoutChange?.();
 
     // 220ms fade-in + 2600ms stay + 360ms fade-out = 3180ms total
     activeNoteTimer = window.setTimeout(() => {
@@ -165,6 +167,7 @@ export function createPetQuietOpsController(
       activeNoteTimer = window.setTimeout(() => {
         if (activeNoteEl === note) activeNoteEl = null;
         note.remove();
+        onLayoutChange?.();
         activeNoteTimer = null;
       }, 380);
     }, 2820);

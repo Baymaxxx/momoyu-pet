@@ -52,13 +52,14 @@ async function loadTsModule(relPath) {
   return import(dataUrl);
 }
 
-test('FEATURE_FLAGS matches 2026-12-16 08:32 42-item hide spec defaults', async () => {
+test('Core features stay discoverable while secondary chrome and optional plugins remain hidden', async () => {
   const ff = await loadTsModule('src/featureFlags.ts');
   const f = ff.FEATURE_FLAGS;
 
-  // Preserved core entries (must stay true)
-  assert.equal(f.footerBar, true, 'footer.cp-footer must be preserved');
+  // Version and quit live in Settings, not a permanent bottom toolbar.
+  assert.equal(f.footerBar, false);
   assert.equal(f.toolboxTab, true, 'toolbox tab must be preserved per 08:31 revision');
+  assert.equal(f.squareTopTab, false, 'square top tab moved into toolbox top entry');
   assert.equal(f.settingsCommunityEntry, true, 'settings community entry must be preserved');
 
   // A. Header & Footer (5 hidden)
@@ -103,7 +104,7 @@ test('FEATURE_FLAGS matches 2026-12-16 08:32 42-item hide spec defaults', async 
 
   // G. Settings (2 hidden)
   assert.equal(f.settingsClipboardCompress, false);
-  assert.equal(f.settingsObsCard, false);
+  assert.equal(f.settingsObsCard, true, 'advanced OBS tools are available inside collapsed Settings');
 
   // I. Standalone windows (2 hidden)
   assert.equal(f.legacyWardrobeWindow, false);
@@ -136,6 +137,7 @@ test('resolveSafeCompanionView safely falls back hidden routes without blank scr
   const ff = await loadTsModule('src/featureFlags.ts');
 
   assert.equal(ff.resolveSafeCompanionView('stamps'), 'cats');
+  assert.equal(ff.resolveSafeCompanionView('square'), 'square');
   assert.equal(ff.resolveSafeCompanionView('toolbox'), 'toolbox');
   assert.equal(ff.resolveSafeCompanionView('plugin', 'cat-image-studio'), 'toolbox');
   assert.equal(ff.resolveSafeCompanionView('plugin', 'focus-timer'), 'toolbox');
@@ -146,27 +148,36 @@ test('resolveSafeCompanionView safely falls back hidden routes without blank scr
   assert.equal(ff.resolveSafeCompanionView('unknown-route'), 'friends');
 });
 
-test('menu.html preserves 4 tabs and 44px footer.cp-footer while hiding FOUC targets by default', () => {
+test('menu.html has 3 core tabs, one settings entry and no permanent footer', () => {
   const html = fs.readFileSync(path.join(repoRoot, 'menu.html'), 'utf8');
   const css = fs.readFileSync(path.join(repoRoot, 'src/companion.css'), 'utf8');
 
+  assert.ok(html.includes('class="cp-tabs cp-tabs-3" id="cp-tabs"'));
   assert.ok(html.includes('id="tab-btn-friends"'));
-  assert.ok(html.includes('id="tab-btn-square"'));
+  assert.equal(html.includes('id="tab-btn-square"'), false, 'tab-btn-square must be removed from top nav');
   assert.ok(html.includes('id="tab-btn-toolbox"'));
   assert.ok(html.includes('id="tab-btn-cats"'));
-  assert.ok(html.includes('<footer class="cp-footer">'));
-  assert.ok(html.includes('id="cp-version-label"'));
-  assert.ok(html.includes('id="btn-check-update"'));
-  assert.ok(html.includes('id="btn-quit-app"'));
+  assert.doesNotMatch(html, /<footer|id="btn-quit-app"/);
+  assert.equal(html.match(/id="btn-header-settings"/g)?.length, 1);
+  const main = fs.readFileSync(path.join(repoRoot, 'src/companionMain.ts'), 'utf8');
+  const settings = main.slice(main.indexOf('function renderSettingsView()'));
+  for (const id of ['settings-version-title', 'btn-settings-check-update', 'btn-quit-app']) {
+    assert.ok(settings.includes('id="' + id + '"'), id);
+  }
+  const advanced = settings.match(/<details class="cp-advanced"[\s\S]*?<\/details>/)?.[0];
+  assert.match(advanced, /id="sw-obs"/);
+  assert.match(advanced, /id="sw-mcp"/);
+  assert.match(advanced, /data-settings-section="passport"/);
 
   // P2 #3: FOUC prevention — default hidden class on hidden chrome elements in menu.html
   assert.ok(html.includes('<small id="header-status-line" class="hidden">'));
   assert.ok(html.includes('class="cp-round-btn hidden" id="btn-header-pin"'));
   assert.ok(html.includes('class="cp-trust-strip hidden" id="cp-trust-strip"'));
 
-  assert.ok(css.includes('.cp-trust-strip.hidden'));
-  assert.ok(css.includes('.cp-sq-actions.cols-2'));
-  assert.ok(css.includes('.cp-tabs.cp-tabs-3'));
+  assert.match(css, /\.hidden,\s*\[hidden\]\s*\{\s*display: none !important/);
+  assert.match(css, /\.cp-tabs\s*\{[^}]*--tabs: 3;/);
+  const square = fs.readFileSync(path.join(repoRoot, 'src/ui/companion/square.css'), 'utf8');
+  assert.match(square, /\.cp-sq-actions\.cols-2\s*\{/);
 });
 
 test('P1 #1: dropzoneHost filters hidden image/PDF actions BEFORE mutating activeBatch and clears batch', async () => {

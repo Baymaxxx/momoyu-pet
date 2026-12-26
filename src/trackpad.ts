@@ -40,21 +40,86 @@ export function contactCentroid(points: readonly PadPoint[]): PadPoint | undefin
   };
 }
 
-export function drawClickMark(ctx: CanvasRenderingContext2D, radius: number): void {
+export type TrackpadTheme = 'white' | 'black' | 'foundation_rgb';
+
+export interface TrackpadPalette {
+  shadow: string;
+  metal: [string, string, string];
+  glassTop: string;
+  glassBottom: string;
+  glassPressed: string;
+  rim: string;
+  touchDot: string;
+  clickOuter: string;
+  clickRing: string;
+  clickCenter: string;
+}
+
+const TRACKPAD_PALETTES: Record<TrackpadTheme, TrackpadPalette> = {
+  // Default warm cream-paper aluminum matching macbookFinishes.white and Momoyu's cozy desk tone.
+  white: {
+    shadow: 'rgba(68, 60, 52, 0.18)',
+    metal: ['#ece8e1', '#dcd6cd', '#c4bdb3'],
+    glassTop: '#fdfbf7',
+    glassBottom: '#f0ece5',
+    glassPressed: '#e5dfd5',
+    rim: 'rgba(255, 253, 249, 0.80)',
+    touchDot: '#d97a4a',
+    clickOuter: '#fdfbf7',
+    clickRing: '#e46835',
+    clickCenter: '#a84722',
+  },
+  // Space-black matte metal matching macbookFinishes.black.
+  black: {
+    shadow: 'rgba(12, 14, 18, 0.36)',
+    metal: ['#4b4e57', '#353840', '#24262c'],
+    glassTop: '#3a3d45',
+    glassBottom: '#282a31',
+    glassPressed: '#1f2127',
+    rim: 'rgba(255, 255, 255, 0.16)',
+    touchDot: '#f3a261',
+    clickOuter: 'rgba(255, 255, 255, 0.88)',
+    clickRing: '#e8a846',
+    clickCenter: '#f7d08a',
+  },
+  // Warm milk-tea cream matching the foundation_rgb keyboard shell.
+  foundation_rgb: {
+    shadow: 'rgba(92, 68, 46, 0.22)',
+    metal: ['#f5ead8', '#e9d8be', '#d8c09f'],
+    glassTop: '#fffcf6',
+    glassBottom: '#f4eadb',
+    glassPressed: '#ebdcc7',
+    rim: 'rgba(255, 252, 246, 0.88)',
+    touchDot: '#e88b5a',
+    clickOuter: '#fffcf6',
+    clickRing: '#e46835',
+    clickCenter: '#b84a20',
+  },
+};
+
+export function getTrackpadPalette(theme: TrackpadTheme = 'white'): TrackpadPalette {
+  return TRACKPAD_PALETTES[theme];
+}
+
+export function drawClickMark(
+  ctx: CanvasRenderingContext2D,
+  radius: number,
+  palette: Pick<TrackpadPalette, 'clickOuter' | 'clickRing' | 'clickCenter'> = TRACKPAD_PALETTES.white,
+): void {
   ctx.beginPath();
   ctx.arc(0, 0, radius * 0.77, 0, Math.PI * 2);
   ctx.lineWidth = radius * 0.39;
-  ctx.strokeStyle = '#fff';
+  ctx.strokeStyle = palette.clickOuter;
   ctx.stroke();
   ctx.lineWidth = radius * 0.22;
-  ctx.strokeStyle = '#1555bd';
+  ctx.strokeStyle = palette.clickRing;
   ctx.stroke();
   ctx.beginPath();
   ctx.arc(0, 0, radius * 0.24, 0, Math.PI * 2);
-  ctx.fillStyle = '#103878';
+  ctx.fillStyle = palette.clickCenter;
   ctx.fill();
   ctx.lineWidth = radius * 0.12;
-  ctx.strokeStyle = '#fff';
+  ctx.strokeStyle = palette.clickOuter;
   ctx.stroke();
 }
 

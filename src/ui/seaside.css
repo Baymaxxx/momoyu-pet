@@ -1,0 +1,94 @@
+/* 海边工位。窗框和键帽共用一套光照，办公聊天保留自己的会话表面。 */
+:root[data-momoyu-theme="seaside"] .companion-shell,
+:root[data-momoyu-theme="seaside"] .st-shell,
+:root[data-momoyu-theme="seaside"] .wardrobe-panel {
+  border: 2px solid var(--cp-ink);
+  box-shadow: none;
+}
+:root[data-momoyu-theme="seaside"] .cp-header,
+:root[data-momoyu-theme="seaside"] .st-header,
+:root[data-momoyu-theme="seaside"] .wardrobe-header {
+  background: var(--sea-sky);
+  box-shadow: inset 0 -2px var(--cp-ink);
+  color: var(--cp-ink);
+}
+:root[data-momoyu-theme="seaside"] .wardrobe-header {
+  margin: 0 -16px 6px;
+  padding: 0 16px;
+}
+:root[data-momoyu-theme="seaside"] .cp-header-acts { gap: 6px; }
+:root[data-momoyu-theme="seaside"] .st-main { padding-top: 12px; }
+:root[data-momoyu-theme="seaside"] .st-picker-body { padding-top: 14px; }
+:root[data-momoyu-theme="seaside"] .st-tile,
+:root[data-momoyu-theme="seaside"] .st-gift-card { min-height: 63px; }
+:root[data-momoyu-theme="seaside"] .cp-workspace[data-chat-style="regular"] .cp-friend-list {
+  gap: 10px;
+}
+:root[data-momoyu-theme="seaside"] .cp-tabs::before,
+:root[data-momoyu-theme="seaside"] .st-tabs::before,
+:root[data-momoyu-theme="seaside"] .menu-tabs::before {
+  bottom: 6px;
+}
+:root[data-momoyu-theme="seaside"] #btn-chat-reset {
+  background: var(--cp-card);
+  padding: 4px 6px;
+  color: var(--cp-ink);
+}
+:root[data-momoyu-theme="seaside"] .cp-round-btn,
+:root[data-momoyu-theme="seaside"] .st-close-btn,
+:root[data-momoyu-theme="seaside"] #btn-close-wardrobe {
+  background: var(--cp-card);
+  box-shadow: inset 0 0 0 1.5px var(--cp-ink), 0 2px var(--cp-ink);
+  color: var(--cp-ink);
+}
+:root[data-momoyu-theme="seaside"] .cp-round-btn:hover,
+:root[data-momoyu-theme="seaside"] .cp-round-btn.soft-active,
+:root[data-momoyu-theme="seaside"] .cp-round-btn.dnd-on { background: var(--sea-gold); }
+:root[data-momoyu-theme="seaside"] .cp-tabs,
+:root[data-momoyu-theme="seaside"] .st-tabs,
+:root[data-momoyu-theme="seaside"] .menu-tabs {
+  box-shadow: inset 0 0 0 2px var(--cp-ink);
+  background: var(--cp-soft);
+}
+@media (max-width: 779px) {
+  :root[data-momoyu-theme="seaside"] .cp-tabs { margin-top: 8px; }
+}
+:root[data-momoyu-theme="seaside"] .cp-tabs::before,
+:root[data-momoyu-theme="seaside"] .st-tabs::before,
+:root[data-momoyu-theme="seaside"] .menu-tabs::before,
+:root[data-momoyu-theme="seaside"] .cp-workspace:not([data-chat-style="blue"]):not([data-chat-style="green"]) .cp-btn.primary,
+:root[data-momoyu-theme="seaside"] .wardrobe-primary-btn,
+:root[data-momoyu-theme="seaside"] .st-btn.primary,
+:root[data-momoyu-theme="seaside"] .pet-shortcuts button:first-child {
+  background: var(--sea-gold);
+  color: var(--cp-ink);
+  box-shadow: var(--sea-key);
+}
+:root[data-momoyu-theme="seaside"] .cp-tab.active,
+:root[data-momoyu-theme="seaside"] .menu-tab-btn.active,
+:root[data-momoyu-theme="seaside"] .st-tab.active { color: var(--cp-ink); }
+:root[data-momoyu-theme="seaside"] .cp-workspace:not([data-chat-style="blue"]):not([data-chat-style="green"]) .cp-btn.primary:active,
+:root[data-momoyu-theme="seaside"] .st-btn.primary:active,
+:root[data-momoyu-theme="seaside"] .wardrobe-primary-btn:active {
+  transform: translateY(2px) scale(.97);
+  box-shadow: inset 0 0 0 2px var(--cp-ink), inset 0 5px #f3a934;
+}
+:root[data-momoyu-theme="seaside"] .cp-breed[aria-pressed="true"],
+:root[data-momoyu-theme="seaside"] .wardrobe-tile.active,
+:root[data-momoyu-theme="seaside"] .st-tile.active,
+:root[data-momoyu-theme="seaside"] .st-gift-card.active {
+  background: #ffedaa;
+  color: var(--cp-ink);
+  box-shadow: var(--cp-card-shadow);
+}
+:root[data-momoyu-theme="seaside"] .st-stage-card {
+  background: linear-gradient(#a8e4ff, #e2fbff 64%, #79dce4 64%, #acedef 73%, #ffe1a4 73%, #ffefc9);
+}
+:root[data-momoyu-theme="seaside"] .st-stage-card::before { background: rgba(255,255,255,.42); }
+:root[data-momoyu-theme="seaside"] .pet-shortcuts,
+:root[data-momoyu-theme="seaside"] .pet-status,
+:root[data-momoyu-theme="seaside"] .pet-note,
+:root[data-momoyu-theme="seaside"] .sm-speech-bubble {
+  background: var(--cp-card);
+  box-shadow: var(--cp-card-shadow);
+}

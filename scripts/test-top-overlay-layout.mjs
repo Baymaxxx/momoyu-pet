@@ -215,4 +215,86 @@ function expectedBuiltInHeadroom2D65(stageH) {
   assert.match(css, /\.momoyu-gift-text\s*\{[\s\S]*min-width:\s*0;[\s\S]*flex:\s*0\s+1\s+auto;/);
 }
 
-console.log('ALL TOP OVERLAY LAYOUT TESTS PASSED (7/7)');
+// 8. A lower-priority notice resumes without being marked dismissed.
+{
+  const { DESKTOP_NOTICE_PRIORITY, selectDesktopNotice } = layout;
+  const visible = new Set(['momoyu-corner-pin', 'momoyu-unread-badge', 'friend-interaction-bubble']);
+  const current = (unlock = false) => selectDesktopNotice(id => visible.has(id), unlock);
+  assert.equal(current(), 'friend-interaction-bubble');
+  visible.add('update-toast');
+  assert.equal(current(true), 'update-toast');
+  visible.add('context-menu');
+  assert.equal(current(true), 'context-menu');
+  visible.delete('context-menu');
+  visible.delete('update-toast');
+  visible.add('momoyu-drop-popover');
+  assert.equal(current(), 'momoyu-drop-popover');
+  visible.delete('momoyu-drop-popover');
+  visible.delete('friend-interaction-bubble');
+  assert.equal(current(), 'momoyu-unread-badge');
+  visible.clear();
+  assert.equal(current(), undefined);
+  assert.deepEqual([...DESKTOP_NOTICE_PRIORITY].sort(),
+    [...specById.keys(), 'santa-hat-bubble', 'agent-bubble'].sort());
+}
+
+// 9. At small and large scales, the last shortcut remains inside the hit band
+// and the entire strip is clear of the ears, including headwear.
+{
+  const strip = specById.get('context-menu');
+  assert.equal(strip.interactive, true);
+  for (const [width, height, stripHeight] of [[84, 88, 102], [175, 180, 102], [420, 440, 56], [630, 660, 56]]) {
+    for (const hat of [0, Math.round(height * .14)]) {
+      const anchor = expectedBuiltInHeadroom2D65(height) - hat;
+      const result = computeDesktopTopOverlayNeeds({
+        stageWidth: width, builtInHeadroomPx: anchor, agentStackHeightPx: 0,
+        hasAgentOrSanta: false, santaInteractive: false, handoverActive: false,
+        minAgentStageWidthLog: 280,
+        activeTopOverlays: [{ ...strip, topPx: strip.minTopPx, heightPx: stripHeight }],
+      });
+      const bottom = strip.minTopPx + stripHeight;
+      assert.ok(bottom <= result.neededHeadroomLog + 54);
+      assert.ok(bottom <= result.neededHeadroomLog + anchor + 6);
+      assert.ok(width + result.neededHorizLog >= strip.minStageWidthLog);
+      assert.equal(result.headroomBannerOpen, true);
+    }
+  }
+}
+
+// 10. At 44% scale a 2D cat sits towards the bottom right. Its note and
+// shortcut strip stay close to the crown, with the tail aimed at the cat.
+{
+  const { placeDesktopNotice } = layout;
+  assert.deepEqual(placeDesktopNotice(368, 56, 420, 321, 269, 6), { center: 226, top: 213, tail: 279 });
+  assert.deepEqual(placeDesktopNotice(200, 38, 420, 321, 269), { center: 310, top: 231, tail: 111 });
+  for (const [viewport, width, height] of [[84, 76, 76], [228, 212, 102], [420, 368, 56], [630, 200, 44]]) {
+    for (const x of [0, 20, viewport / 2, viewport - 12, viewport]) {
+      const { center, top, tail } = placeDesktopNotice(width, height, viewport, x, -22);
+      assert.ok(center - width / 2 >= 0 && center + width / 2 <= viewport);
+      assert.ok(tail >= 16 && tail <= width - 16);
+      assert.equal(top, 8);
+    }
+  }
+}
+
+// 11. The modern native rectangle removes the legacy top-band constraint.
+// It must still request enough extra space for ears, headwear and the sides.
+{
+  const strip = specById.get('context-menu');
+  for (const [stageWidth, crown, heightPx] of [[420, 269, 56], [420, 58, 56], [100, -18, 102]]) {
+    const input = {
+      stageWidth, builtInHeadroomPx: crown - 6, agentStackHeightPx: 0,
+      hasAgentOrSanta: false, santaInteractive: false, handoverActive: false,
+      minAgentStageWidthLog: 280,
+      activeTopOverlays: [{ ...strip, topPx: strip.minTopPx, heightPx }],
+    };
+    const precise = computeDesktopTopOverlayNeeds({ ...input, preciseHit: true });
+    const legacy = computeDesktopTopOverlayNeeds(input);
+    assert.equal(precise.neededHeadroomLog, Math.max(0, strip.minTopPx + heightPx - crown));
+    assert.ok(precise.neededHeadroomLog <= legacy.neededHeadroomLog);
+    assert.equal(precise.neededHorizLog, legacy.neededHorizLog);
+    assert.equal(precise.headroomBannerOpen, true);
+  }
+}
+
+console.log('ALL TOP OVERLAY LAYOUT TESTS PASSED (11/11)');

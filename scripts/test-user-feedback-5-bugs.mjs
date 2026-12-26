@@ -100,12 +100,14 @@ test('Bug 3: momoyu-unread-badge & friend-interaction-bubble are registered as i
   assert.match(mainSrc, /tryHandleOverlayClick\(cx,\s*cy\)/);
 });
 
-test('Bug 4: room extra action chips do not hardcode misleading active red border', () => {
+test('Bug 4: the chat action menu opens with no falsely selected action', () => {
   const src = fs.readFileSync(companionMainPath, 'utf8');
-  assert.doesNotMatch(src, /class="cp-chip active"[^>]*data-room-act="mischief"/);
-  assert.doesNotMatch(src, /class="cp-chip active"[^>]*data-room-act="offer"/);
-  assert.match(src, /class="cp-chip"[^>]*data-room-act="mischief"/);
-  assert.match(src, /class="cp-chip"[^>]*data-room-act="offer"/);
+  assert.match(src, /id="cp-moves"[^>]*hidden/);
+  for (const kind of ['mischief', 'offer']) {
+    const button = src.match(new RegExp('<button[^>]+data-room-act="' + kind + '"[^>]*>'))?.[0];
+    assert.ok(button, kind);
+    assert.doesNotMatch(button, /\bactive\b|aria-pressed="true"/);
+  }
 });
 
 test('Bug 5: petFriendStage never forces pinned:true and companion panel resists legacy Windows topmost lock', () => {
@@ -115,5 +117,5 @@ test('Bug 5: petFriendStage never forces pinned:true and companion panel resists
   assert.match(compSrc, /set_companion_pinned',\s*\{\s*pinned:\s*false\s*\}/);
   assert.match(compSrc, /function resolveEffectiveCompanionPinned\(/);
   assert.match(compSrc, /addEventListener\('blur'[\s\S]{0,160}scheduleSubwindowAlwaysOnTop/);
-  assert.match(compSrc, /btn-open-cat-studio[\s\S]{0,260}applySubwindowAlwaysOnTop\(false\)/);
+  assert.match(compSrc, /applySubwindowAlwaysOnTop\(false\);\s*await invoke\('open_cat_studio_window', \{ tab \}\)/);
 });

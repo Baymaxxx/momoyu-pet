@@ -23,13 +23,11 @@ pub const HOT_UPDATE_PUBKEY_HEX: &str =
     "95abbdd05f2ee6e9bf915e184b4b09c8a9de1fe78a6c13d70a2eb822f0d348a8";
 
 const CONTENT_PACK_ENDPOINTS: &[&str] = &[
-    "https://www.dianmm.site/momoyu/hot-update/content-pack.json",
-    "https://lingjidan.cn/hot-update/content-pack.json",
+    "https://momoyu.dianmm.site/hot-update/content-pack.json",
 ];
 
 const PLUGIN_CATALOG_ENDPOINTS: &[&str] = &[
-    "https://www.dianmm.site/momoyu/hot-update/plugins-catalog.json",
-    "https://lingjidan.cn/hot-update/plugins-catalog.json",
+    "https://momoyu.dianmm.site/hot-update/plugins-catalog.json",
 ];
 
 const MAX_TAR_GZ_BYTES: usize = 12 * 1024 * 1024;
@@ -915,12 +913,37 @@ impl HotUpdateRuntime {
         Err(last_err)
     }
 
+    fn is_remote_disabled() -> bool {
+        std::env::var("MOMOYU_HOT_UPDATE_DISABLE_REMOTE")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+            || std::env::var("MOMOYU_HOT_UPDATE_MANIFEST_URL")
+                .ok()
+                .is_some_and(|v| {
+                    let t = v.trim();
+                    t.starts_with("http://127.0.0.1:1/") || t.starts_with("http://localhost:1/")
+                })
+    }
+
     /// Sync Layer A (Store-compliant pure-JSON content pack) + Layer B (Direct-Download web bundle).
     pub fn check_and_stage_sync(&self, app: Option<&AppHandle>) -> HotUpdateStatus {
         let Ok(_checking) = self.checking.try_lock() else {
             return self.status();
         };
         let mut err_notes: Vec<String> = Vec::new();
+        if Self::is_remote_disabled() {
+            {
+                let mut g = self.inner.lock().unwrap();
+                g.last_checked_at = Some(now_unix_secs());
+                g.last_error = None;
+            }
+            let status = self.status();
+            if let Some(a) = app {
+                let _ = a.emit("momoyu-hot-update-status", &status);
+            }
+            return status;
+        }
+
         // Check the signed kill switch before slower, unrelated content and plugin requests.
         let epoch = self.inner.lock().unwrap().epoch;
         if self.web_ota_allowed {
@@ -1178,6 +1201,9 @@ impl HotUpdateRuntime {
         &self,
         app: Option<&AppHandle>,
     ) -> Result<PluginSystemSnapshot, String> {
+        if Self::is_remote_disabled() {
+            return Ok(self.plugin_snapshot());
+        }
         let raw = Self::fetch_first_text(PLUGIN_CATALOG_ENDPOINTS)?;
         let catalog =
             decode_and_verify_envelope::<PluginCatalogManifest>(&raw, HOT_UPDATE_PUBKEY_HEX)?;
@@ -1298,9 +1324,7 @@ impl HotUpdateRuntime {
                 return Err("当前为微软商店版，该云端扩展需等待商店版本随包内置".to_string());
             }
             if !item.tar_gz_url.trim().is_empty() {
-                let mut urls = Vec::with_capacity(1 + item.fallback_urls.len());
-                urls.push(item.tar_gz_url.clone());
-                urls.extend(item.fallback_urls.clone());
+                let urls = sources::archive_urls(&item.tar_gz_url, &item.fallback_urls);
                 let bytes = Self::fetch_first_bytes(&urls, MAX_PLUGIN_TAR_GZ_BYTES)?;
                 let installed =
                     self.stage_verified_ota_plugin_bytes(&item, &bytes, HOT_UPDATE_PUBKEY_HEX)?;

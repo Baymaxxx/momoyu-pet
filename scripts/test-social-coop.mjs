@@ -3,11 +3,10 @@
  * Unit & integration tests for Momoyu #3 Social Coop features:
  * - src/social/coopProtocol.ts (cat_stack & gift_box zero-width wire framing, fallback, sticker orthogonality)
  * - src/social/partnerGiftBox.ts (1000-key ticket math, bonus tickets, 12-item catalog cross-check, persistence)
- * - src/social/blindBoxVisit.ts (remote fetch, 2.4s timeout/offline fallback, self/recent dedup, 60s visit payload)
  * - src/social/guestCatStage.ts (cat_stack parabola/headroom geometry, tap bounce, click slip-wobble, snapshot)
  * - src/social/dualPolaroid.ts (900x1200 3:4 layout, warm/seaside themes, stack/side-by-side poses, export paths)
  * - src/social/petFriendStage.ts (coop decode integration, gift try-on & polaroid capture actions, zero pinned:true)
- * - Static Safari 13-15 compatibility & geek-jargon audit across all 6 touched social modules.
+ * - Static Safari 13-15 compatibility, zero blind-box residue, & geek-jargon audit across all 5 social modules.
  */
 
 import assert from 'node:assert/strict';
@@ -360,106 +359,37 @@ test('partnerGiftBox: 1000-key ticket accounting, bonus tickets, persistence iso
   assert.equal(giftMod.listReceivedPartnerGifts({ storage })[0].triedOn, true);
 });
 
-test('blindBoxVisit: remote draw, self & recent dedup, 2.4s timeout/offline official fallback, 60s visit payload', async () => {
-  const bb = await loadTsModule('src/social/blindBoxVisit.ts');
-  assert.equal(bb.OFFICIAL_BLINDBOX_FALLBACK.length, 12);
+test('blindBoxVisit removed: zero blind-box module or IPC residue in social coop files & rollout config', () => {
+  assert.equal(
+    fs.existsSync(path.join(repoRoot, 'src/social/blindBoxVisit.ts')),
+    false,
+    'src/social/blindBoxVisit.ts must be deleted',
+  );
+  const petFriendSrc = fs.readFileSync(path.join(repoRoot, 'src/social/petFriendStage.ts'), 'utf8');
+  assert.equal(petFriendSrc.includes('blindBoxVisit'), false, 'petFriendStage must not reference blindBoxVisit');
+  assert.equal(petFriendSrc.includes('triggerBlindBoxVisit'), false, 'petFriendStage must not expose triggerBlindBoxVisit');
+  assert.equal(petFriendSrc.includes('blindbox:'), false, 'petFriendStage must not contain blindbox: prefix logic');
+  assert.equal(
+    petFriendSrc.includes("invoke('set_wardrobe_accessories'"),
+    false,
+    'petFriendStage must not call misspelled set_wardrobe_accessories IPC',
+  );
+  assert.ok(
+    petFriendSrc.includes("invoke('set_active_wardrobe_accessories', { accessories: nextLoadout })"),
+    'petFriendStage must call real Rust IPC set_active_wardrobe_accessories',
+  );
 
-  const storage = createMemoryStorage();
+  const guestStageSrc = fs.readFileSync(path.join(repoRoot, 'src/social/guestCatStage.ts'), 'utf8');
+  assert.equal(guestStageSrc.includes('blind-box'), false, 'guestCatStage comments must not reference blind-box');
 
-  // 1. Timeout / offline automatically falls back to official 12 showcase cats
-  const offlineRes = await bb.drawBlindBoxVisitor({
-    storage,
-    timeoutMs: 60,
-    rng: () => 0.0,
-    fetcher: () => new Promise(() => {}), // hangs forever -> triggers timeout fallback
-  });
-  assert.equal(offlineRes.fromRemote, false);
-  assert.equal(offlineRes.visitor.isOfficial, true);
-  assert.equal(offlineRes.visitor.visitDurationMs, 60_000);
-  assert.ok(offlineRes.visitor.moodLabel.length > 0);
-  assert.equal(bb.getRecentBlindBoxHistory({ storage }).length, 1);
-
-  // 2. Remote list draw excludes self (myCatId & myFriendCode) and avoids recently drawn cats
-  const storage2 = createMemoryStorage();
-  const remoteCats = [
-    {
-      id: 'my-own-cat',
-      displayName: '我自己的布偶 · #0001',
-      breed: 'ragdoll',
-      recipe: { skin: {}, accessories: {} },
-      moodId: 'waiting_friday',
-      petCount: 10,
-      friendCode: 'MY-SELF-01',
-      isOfficial: false,
-      createdAt: 1000,
-    },
-    {
-      id: 'cat-a',
-      displayName: '海盐布偶 · #1001',
-      breed: 'ragdoll',
-      recipe: { skin: {}, accessories: { headTop: 'beret' } },
-      moodId: 'coffee_saved',
-      petCount: 22,
-      friendCode: 'MMY-AAAA',
-      isOfficial: false,
-      createdAt: 2000,
-    },
-    {
-      id: 'cat-b',
-      displayName: '三花甜妹 · #1002',
-      breed: 'calico',
-      recipe: { skin: {}, accessories: { face: 'friday-shades' } },
-      moodId: 'no_burnout',
-      petCount: 30,
-      friendCode: null,
-      isOfficial: false,
-      createdAt: 3000,
-    },
-    {
-      id: 'cat-c',
-      displayName: '煤球工友 · #1003',
-      breed: 'black',
-      recipe: { skin: {}, accessories: { neck: 'winter-scarf' } },
-      moodId: 'almost_offwork',
-      petCount: 18,
-      friendCode: 'MMY-CCCC',
-      isOfficial: false,
-      createdAt: 4000,
-    },
-  ];
-  const mockFetcher = async () => ({ items: remoteCats, fromRemote: true });
-
-  const drawnIds = [];
-  for (let i = 0; i < 3; i += 1) {
-    const res = await bb.drawBlindBoxVisitor({
-      storage: storage2,
-      myCatId: 'my-own-cat',
-      myFriendCode: 'MY-SELF-01',
-      fetcher: mockFetcher,
-      rng: () => 0.0,
-      now: 1700000000000 + i * 1000,
-    });
-    assert.notEqual(res.visitor.id, 'my-own-cat', 'must never draw self cat');
-    assert.equal(res.fromRemote, true);
-    drawnIds.push(res.visitor.id);
-  }
-  assert.equal(new Set(drawnIds).size, 3, '3 consecutive draws must visit 3 distinct cats without repeat');
-
-  // 4th draw relaxes cleanly without repeating the immediately previous cat
-  const fourth = await bb.drawBlindBoxVisitor({
-    storage: storage2,
-    myCatId: 'my-own-cat',
-    fetcher: mockFetcher,
-    rng: () => 0.0,
-  });
-  assert.notEqual(fourth.visitor.id, drawnIds[2], 'relaxed draw must still avoid immediate back-to-back repeat');
-
-  const visitPayload = bb.buildBlindBoxVisitPayload(fourth.visitor, 'cat_stack');
-  assert.equal(visitPayload.kind, 'cat_stack');
-  assert.equal(visitPayload.durationMs, 60_000);
-  assert.equal(visitPayload.senderId, `blindbox:${fourth.visitor.id}`);
-  assert.equal(bb.canAddBlindBoxFriend({ friendCode: 'MMY-AAAA' }), true);
-  assert.equal(bb.canAddBlindBoxFriend({ friendCode: null }), false);
+  const rolloutRaw = fs.readFileSync(path.join(repoRoot, 'config/rollout-config.json'), 'utf8');
+  assert.equal(rolloutRaw.includes('盲盒请猫'), false, 'rollout-config.json label must not mention 盲盒请猫');
+  const rolloutJson = JSON.parse(rolloutRaw);
+  assert.ok(rolloutJson.features.social_coop_v1, 'social_coop_v1 rollout key must remain intact');
+  assert.ok(
+    rolloutJson.features.social_coop_v1.allowPetIds.includes('42123CA90150'),
+    'social_coop_v1 allowPetIds must keep 42123CA90150',
+  );
 });
 
 test('GuestCatStage: cat_stack headroom safety across canvas sizes, outgoing mirror, click wobble & dual snapshot', async () => {
@@ -717,7 +647,6 @@ test('dualPolaroid: strict 900x1200 (3:4), warm & seaside themes, side_by_side &
 test('petFriendStage: decodes cat_stack & gift_box wires, exposes polaroid capture & gift try-on, zero pinned:true', async () => {
   const coop = await loadTsModule('src/social/coopProtocol.ts');
   const giftMod = await loadTsModule('src/social/partnerGiftBox.ts');
-  const bb = await loadTsModule('src/social/blindBoxVisit.ts');
   const stageSrc = fs.readFileSync(path.join(repoRoot, 'src/social/petFriendStage.ts'), 'utf8');
   assert.doesNotMatch(stageSrc, /pinned:\s*true/, 'petFriendStage.ts must never contain pinned:true');
 
@@ -875,13 +804,7 @@ test('petFriendStage: decodes cat_stack & gift_box wires, exposes polaroid captu
     assert.equal(triedOnGifts.length, 1);
     assert.equal(triedOnGifts[0].itemId, 'straw-hat');
     assert.equal(giftMod.listReceivedPartnerGifts({ storage })[0].triedOn, true);
-
-    // 3. Blind box one-click visit
-    ctrl.triggerBlindBoxVisit(bb.OFFICIAL_BLINDBOX_FALLBACK[0], 'cat_stack');
-    const bbSnap = ctrl.getActiveDualCatSnapshot();
-    assert.equal(bbSnap.active, true);
-    assert.equal(bbSnap.isStacked, true);
-    assert.ok(bbSnap.remainingMs > 50_000);
+    assert.equal('triggerBlindBoxVisit' in ctrl, false, 'controller must not expose removed triggerBlindBoxVisit');
   } finally {
     globalThis.window = prevWin;
     globalThis.document = prevDoc;
@@ -893,7 +816,6 @@ test('static audit: Safari 13-15 syntax compatibility & zero forbidden geek word
   const targetFiles = [
     'src/social/coopProtocol.ts',
     'src/social/partnerGiftBox.ts',
-    'src/social/blindBoxVisit.ts',
     'src/social/dualPolaroid.ts',
     'src/social/guestCatStage.ts',
     'src/social/petFriendStage.ts',
@@ -938,7 +860,7 @@ test('static audit: Safari 13-15 syntax compatibility & zero forbidden geek word
 
   // Ensure new user-facing string literals avoid geek jargon
   const forbiddenUiWords = ['Ed25519', 'Schema', 'Layer A', 'Layer B', 'Layer C', 'OTA', 'SHA-256', '热更', '冷启动', '防刷', '哈希'];
-  for (const rel of ['src/social/coopProtocol.ts', 'src/social/partnerGiftBox.ts', 'src/social/blindBoxVisit.ts', 'src/social/dualPolaroid.ts']) {
+  for (const rel of ['src/social/coopProtocol.ts', 'src/social/partnerGiftBox.ts', 'src/social/dualPolaroid.ts']) {
     const raw = fs.readFileSync(path.join(repoRoot, rel), 'utf8');
     const noComments = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     for (const word of forbiddenUiWords) {

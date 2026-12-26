@@ -32,6 +32,8 @@ for (const page of ['','cat','join','join-admin','mac-desktop-cat','office-typin
   const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
   assert.ok(!html.includes('%MOMOYU_DOWNLOAD_BASE%'));
   assert.ok(!html.includes('%MOMOYU_ICP_NUMBER%'));
+  const headHtml = html.split(/<\/head>/i)[0] || '';
+  assert.ok(!/<(?:rect|circle|path|svg)\b|<\/svg>"/i.test(headHtml), page + ' broken head markup');
   for (const [,href] of html.matchAll(/href="([^"]*Momoyu_[^"]*)"/g)) {
     assert.ok(installers.some(file => href === base + file), href);
   }

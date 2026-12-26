@@ -45,7 +45,6 @@ export const ROLLOUT_FEATURE_KEYS = Object.freeze([
   'photo_studio',
   'social_coop_v1',
   'desk_fx_v1',
-  'emotion_dramas_v1',
 ]);
 
 export const DEFAULT_FEATURE_META = Object.freeze({
@@ -72,11 +71,6 @@ export const DEFAULT_FEATURE_META = Object.freeze({
   desk_fx_v1: {
     label: '桌搭氛围（RGB流光/连击星/节日头饰/喝水提醒/柔化透明）',
     shortLabel: '桌搭氛围',
-    scope: '桌面主猫与设置页',
-  },
-  emotion_dramas_v1: {
-    label: '3 套活猫陪伴小剧场（贴屏/下班深夜/偷吃抓包）',
-    shortLabel: '活猫陪伴小剧场',
     scope: '桌面主猫与设置页',
   },
 });

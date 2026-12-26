@@ -11,8 +11,7 @@ const MAX_SKILL_STORAGE_BYTES: usize = 64 * 1024;
 
 /// Multi-source skill registry & package mirrors (Momoyu self-hosted only):
 const SKILL_MIRRORS: &[(&str, &str)] = &[
-    ("dianmm.site", "https://www.dianmm.site/momoyu/skills"),
-    ("lingjidan.cn", "https://lingjidan.cn/skills"),
+    ("momoyu.dianmm.site", "https://momoyu.dianmm.site/skills"),
 ];
 
 const ALLOWED_PERMISSIONS: &[&str] = &[

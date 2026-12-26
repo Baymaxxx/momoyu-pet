@@ -1,3 +1,4 @@
+import { icon } from '../ui/icons';
 import lunchWheelArtUrl from '../assets/atelier/items/lunch-wheel.webp';
 import type { MomoyuPluginHost, MomoyuPluginModule } from './types';
 
@@ -28,7 +29,7 @@ interface LunchWheelState {
 const PRESETS: MealScenePreset[] = [
   {
     id: 'workday',
-    label: '工作日快餐',
+    label: '快餐',
     items: [
       '隆江猪脚饭',
       '兰州牛肉拉面',
@@ -46,7 +47,7 @@ const PRESETS: MealScenePreset[] = [
   },
   {
     id: 'light',
-    label: '轻食减脂',
+    label: '轻食',
     items: [
       '煎鸡胸荞麦面',
       '牛油果嫩蛋波奇饭',
@@ -60,7 +61,7 @@ const PRESETS: MealScenePreset[] = [
   },
   {
     id: 'feast',
-    label: '约饭打牙祭',
+    label: '聚餐',
     items: [
       '贵州酸汤牛肉火锅',
       '炭火厚切烤肉',
@@ -74,7 +75,7 @@ const PRESETS: MealScenePreset[] = [
   },
   {
     id: 'tea',
-    label: '下午茶续命',
+    label: '下午茶',
     items: [
       '生椰拿铁少冰',
       '海盐芝士厚乳茶',
@@ -97,8 +98,31 @@ const CAT_QUIPS = [
   '小猫闻着味儿了，这顿绝对稳稳幸福。',
 ];
 
-const DICE_SVG = `<svg width="14" height="14" viewBox="0 0 20 20" fill="none" style="flex-shrink:0;"><rect x="3" y="3" width="14" height="14" rx="3.2" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.6"/><circle cx="7.3" cy="7.3" r="1.15" fill="currentColor"/><circle cx="12.7" cy="7.3" r="1.15" fill="currentColor"/><circle cx="10" cy="10" r="1.15" fill="currentColor"/><circle cx="7.3" cy="12.7" r="1.15" fill="currentColor"/><circle cx="12.7" cy="12.7" r="1.15" fill="currentColor"/></svg>`;
-const BOWL_SVG = `<svg width="13" height="13" viewBox="0 0 20 20" fill="none" style="flex-shrink:0;"><path d="M3 10.5H17C16.7 14.1 13.8 16.5 10 16.5C6.2 16.5 3.3 14.1 3 10.5Z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.8 6.8C6.8 5.4 7.5 4.8 7.5 3.8M10 6.5C10 5.1 10.7 4.5 10.7 3.5M13.2 6.8C13.2 5.4 13.9 4.8 13.9 3.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+const LUNCH_STYLES = `
+  .lunch-tool { display: grid; gap: 14px; min-width: 0; }
+  .lunch-tool .lunch-result { display: grid; grid-template-columns: 60px 1fr; align-items: center; }
+  .lunch-tool .lunch-result img { object-fit: contain; }
+  .lunch-tool .lunch-result h2 { font-size: var(--ui-title); overflow-wrap: anywhere; }
+  .lunch-tool .lunch-result .has-result { color: var(--cp-accent-text); }
+  .lunch-tool small { color: var(--cp-ink-2); line-height: 1.5; }
+  .lunch-tool .lunch-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
+  .lunch-tool .lunch-actions .primary { flex: 1; min-height: 36px; }
+  .lunch-tool .lunch-scenes { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .lunch-tool .lunch-scenes button { min-height: 30px; padding: 5px; }
+  .lunch-tool .lunch-menu { display: grid; gap: 8px; }
+  .lunch-tool .lunch-add { display: flex; gap: 8px; }
+  .lunch-tool .lunch-add input { flex: 1; min-width: 0; background: var(--cp-card); }
+  .lunch-tool .lunch-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
+  .lunch-tool .lunch-choice { display: flex; align-items: center; border-radius: var(--ui-control); }
+  .lunch-tool .lunch-choice:hover { background: var(--cp-soft); }
+  .lunch-tool .lunch-choice button { min-height: 32px; text-align: left; font-size: var(--ui-note); }
+  .lunch-tool .lunch-dish { flex: 1; padding: 6px 8px; overflow-wrap: anywhere; }
+  .lunch-tool .lunch-dish[aria-pressed="false"] { color: var(--cp-ink-2); text-decoration: line-through; }
+  .lunch-tool .lunch-choice.is-picked { color: var(--cp-accent-text); background: var(--cp-accent-soft); }
+  .lunch-tool .lunch-remove { color: var(--cp-ink-2); padding: 0 7px; }
+  .lunch-tool .lunch-remove:hover { color: var(--cp-red); }
+  .lunch-tool .lunch-history { overflow-wrap: anywhere; }
+`;
 
 function todayKey(): string {
   const d = new Date();
@@ -268,7 +292,7 @@ function startSpin(host: MomoyuPluginHost): void {
       dishEl.classList.add('is-spinning');
     }
     if (subEl) {
-      subEl.textContent = '小猫正在拨转干饭签筒…';
+      subEl.textContent = '正在抽签…';
     }
     const delay = 48 + Math.round((step / steps) * (step / steps) * 165);
     spinTimer = window.setTimeout(tick, delay);
@@ -286,13 +310,13 @@ const lunchWheelPlugin: MomoyuPluginModule = {
     void ensureLoaded(host);
     if (!state.todayChoice || state.todayChoice.date !== todayKey()) return null;
     return `
-      <div class="cp-plugin-strip" data-open-plugin="lunch-wheel">
-        <div class="cp-plugin-strip-main">
-          <span class="cp-plugin-strip-badge" style="display:inline-flex;align-items:center;gap:4px;">${BOWL_SVG}<span>今日干饭</span></span>
-          <span style="font-size:11.5px;font-weight:700;color:var(--cp-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(state.todayChoice.dish)}</span>
-        </div>
-        <span class="cp-plugin-strip-cta">换一签 ›</span>
-      </div>`;
+      <button type="button" class="cp-plugin-strip" data-open-plugin="lunch-wheel">
+        <span class="cp-plugin-strip-main">
+          <span class="cp-plugin-strip-badge">${icon('bowl', 14)} 今日午餐</span>
+          <span class="cp-plugin-strip-text">${esc(state.todayChoice.dish)}</span>
+        </span>
+        <span class="cp-plugin-strip-cta">换一签${icon('next', 14)}</span>
+      </button>`;
   },
 
   bindStatusStrip(container, host) {
@@ -307,7 +331,7 @@ const lunchWheelPlugin: MomoyuPluginModule = {
 
   renderView(container, host) {
     if (!state.loaded) {
-      container.innerHTML = `<div class="cp-card" style="text-align:center;padding:24px 12px;color:var(--cp-ink-2);">正在摆好干饭签筒…</div>`;
+      container.innerHTML = `<p class="cp-center-note" role="status">正在准备菜单…</p>`;
       void ensureLoaded(host);
       return;
     }
@@ -319,101 +343,68 @@ const lunchWheelPlugin: MomoyuPluginModule = {
       ? spinPreviewDish || '抽签中…'
       : todayHit
         ? todayHit.dish
-        : '还没想好吃什么？';
+        : '让小猫来选';
     const displayNote = spinning
-      ? '小猫正在拨转干饭签筒…'
+      ? '正在抽签…'
       : todayHit
         ? todayHit.note
-        : `已备好 ${activeCount} 道备选，点一下让小猫替你拍板`;
-    const peers = host.pet.getContext().friendPeers || [];
+        : `${getPreset(state.scene).label} · ${activeCount} 道备选`;
 
     container.innerHTML = `
-      <div class="cp-room-bar">
-        <button type="button" class="cp-back-btn" id="btn-lunch-back">‹ 百宝箱</button>
-        <span class="cp-stamp">今天中午吃什么</span>
-      </div>
-
-      <div class="cp-card" style="gap:10px;padding:12px;">
-        <div style="display:flex;align-items:center;gap:11px;">
-          <div style="width:58px;height:58px;border-radius:14px;background:var(--cp-soft);border:1px solid var(--cp-border);display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;">
-            <img src="${lunchWheelArtUrl}" alt="" width="52" height="52" draggable="false" style="width:52px;height:52px;object-fit:contain;" />
+      <style>${LUNCH_STYLES}</style>
+      <section class="lunch-tool">
+        <header class="cp-page-head">
+          <h1>今天中午吃什么</h1>
+          <button type="button" class="cp-back-btn" id="btn-lunch-back">${icon('back', 16)}百宝箱</button>
+        </header>
+        <section class="cp-card lunch-result">
+          <img src="${lunchWheelArtUrl}" alt="" width="60" height="60" draggable="false">
+          <div aria-live="polite" aria-busy="${spinning}">
+            <h2 id="cp-lunch-dish-name" class="${todayHit || spinning ? 'has-result' : ''}">${esc(displayDish)}</h2>
+            <small id="cp-lunch-dish-note">${esc(displayNote)}</small>
           </div>
-          <div style="min-width:0;flex:1;">
-            <div style="font-size:10.5px;color:var(--cp-ink-3);font-weight:600;margin-bottom:2px;">
-              ${todayHit && !spinning ? '小猫今日拍板' : '工位干饭签筒'}
-            </div>
-            <div id="cp-lunch-dish-name" style="font-size:16.5px;font-weight:800;color:${todayHit || spinning ? 'var(--cp-accent-text)' : 'var(--cp-ink)'};letter-spacing:-0.01em;line-height:1.25;word-break:break-word;">
-              ${esc(displayDish)}
-            </div>
-            <div id="cp-lunch-dish-note" style="font-size:11px;color:var(--cp-ink-2);margin-top:3px;line-height:1.4;">
-              ${esc(displayNote)}
-            </div>
+          <div class="lunch-actions">
+            <button type="button" class="cp-btn primary" id="btn-lunch-spin" ${spinning ? 'disabled' : ''}>
+              ${icon('dice', 16)}${spinning ? '正在抽签…' : todayHit ? '再抽一次' : '抽一签'}
+            </button>
+            ${todayHit && !spinning
+              ? `<button type="button" class="cp-btn" id="btn-lunch-invite" title="复制邀饭消息">${icon('copy', 16)}复制邀请</button>`
+              : ''}
           </div>
+        </section>
+        <div class="cp-mini-seg lunch-scenes" role="group" aria-label="菜单分类">
+          ${PRESETS.map(p => `<button type="button" class="${state.scene === p.id ? 'active' : ''}"
+            data-lunch-scene="${esc(p.id)}" aria-pressed="${state.scene === p.id}">${esc(p.label)}</button>`).join('')}
         </div>
-
-        <div style="display:flex;gap:7px;">
-          <button type="button" class="cp-btn primary" id="btn-lunch-spin" style="flex:1;justify-content:center;" ${spinning ? 'disabled' : ''}>
-            ${DICE_SVG}
-            <span>${spinning ? '正在摇签…' : todayHit ? '再摇一签' : '帮我决定！'}</span>
-          </button>
-          ${
-            todayHit && !spinning
-              ? `<button type="button" class="cp-btn soft" id="btn-lunch-invite" style="padding:0 12px;" title="复制邀饭文案喊工位搭子一起吃">喊搭子吃</button>`
-              : ''
-          }
-        </div>
-      </div>
-
-      <div class="cp-card" style="gap:9px;padding:11px;">
-        <div style="display:flex;flex-wrap:wrap;gap:5px;">
-          ${PRESETS.map(
-            (p) => `
-              <button type="button" class="cp-chip ${state.scene === p.id ? 'active' : ''}" data-lunch-scene="${p.id}">
-                <span>${esc(p.label)}</span>
-              </button>`,
-          ).join('')}
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--cp-ink-3);">
-          <span>今日备选（${activeCount}/${items.length}）· 点条目可临时划掉</span>
-          ${
-            (state.excluded[state.scene]?.length || 0) > 0
-              ? `<button type="button" class="cp-link-btn" id="btn-lunch-restore">全部恢复</button>`
-              : ''
-          }
-        </div>
-
-        <div style="display:flex;flex-wrap:wrap;gap:5px;">
-          ${items
-            .map(
-              (item) => `
-                <button
-                  type="button"
-                  data-lunch-toggle="${esc(item.name)}"
-                  style="appearance:none;border:1px solid ${item.excluded ? 'var(--cp-border)' : todayHit?.dish === item.name ? 'var(--cp-accent)' : 'var(--cp-border)'};background:${item.excluded ? 'transparent' : todayHit?.dish === item.name ? 'var(--cp-accent-soft)' : 'var(--cp-soft)'};color:${item.excluded ? 'var(--cp-ink-3)' : todayHit?.dish === item.name ? 'var(--cp-accent-text)' : 'var(--cp-ink)'};text-decoration:${item.excluded ? 'line-through' : 'none'};opacity:${item.excluded ? '0.62' : '1'};border-radius:999px;padding:4px 9px;font:inherit;font-size:11px;font-weight:${todayHit?.dish === item.name ? '700' : '500'};cursor:pointer;display:inline-flex;align-items:center;gap:4px;transition:all 0.12s ease;"
-                  title="${item.excluded ? '点击重新加入候选' : '点击暂时划掉今天不想吃的'}"
-                >
-                  <span>${esc(item.name)}</span>
-                  ${item.custom ? `<span data-lunch-del="${esc(item.name)}" style="font-size:11px;opacity:0.7;padding-left:2px;" title="删除自定义店名">×</span>` : ''}
-                </button>`,
-            )
-            .join('')}
-        </div>
-
-        <form class="cp-composer" id="cp-lunch-add-form" style="margin-top:2px;">
-          <input class="cp-input" id="cp-lunch-add-input" maxlength="20" placeholder="加一家楼下常去的店，如 沙县 / 牛肉粉" />
-          <button type="submit" class="cp-send-btn">添加</button>
-        </form>
-      </div>
-
-      ${
-        state.history.length > 0
-          ? `<div style="padding:0 4px;font-size:10.5px;color:var(--cp-ink-3);line-height:1.5;">
-               最近摇到：${state.history.slice(0, 4).map((x) => esc(x)).join(' · ')}${peers.length > 0 ? '' : ''}
-             </div>`
-          : ''
-      }
-    `;
+        <section class="lunch-menu">
+          <div class="cp-page-head">
+            <h2>备选菜单　${activeCount} / ${items.length}</h2>
+            ${items.length > activeCount
+              ? '<button type="button" class="cp-link-btn" id="btn-lunch-restore">全部恢复</button>'
+              : '<small>点击菜名可划掉</small>'}
+          </div>
+          <form class="lunch-add" id="cp-lunch-add-form">
+            <input class="cp-input" id="cp-lunch-add-input" maxlength="20" aria-label="自定义菜名或店名" placeholder="输入菜名或店名">
+            <button type="submit" class="cp-btn">${icon('plus', 14)}添加</button>
+          </form>
+          <div class="lunch-options">
+            ${items.map(item => {
+              const name = esc(item.name);
+              const selected = !item.excluded && todayHit?.dish === item.name;
+              return `<div class="lunch-choice${selected ? ' is-picked' : ''}">
+                <button type="button" class="lunch-dish" data-lunch-toggle="${name}"
+                  aria-pressed="${!item.excluded}" title="${item.excluded ? '恢复备选' : '划掉这道菜'}">${name}</button>
+                ${item.custom
+                  ? `<button type="button" class="lunch-remove" data-lunch-del="${name}" aria-label="删除${name}" title="从菜单中删除">${icon('close', 14)}</button>`
+                  : ''}
+              </div>`;
+            }).join('')}
+          </div>
+        </section>
+        ${state.history.length
+          ? `<small class="lunch-history">最近抽到　${state.history.slice(0, 4).map(esc).join(' · ')}</small>`
+          : ''}
+      </section>`;
 
     container.querySelector('#btn-lunch-back')?.addEventListener('click', () => {
       clearSpinTimer();

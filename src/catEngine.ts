@@ -11,16 +11,18 @@ import { macbookFinishes } from './macbookFinish';
 import { paintMacBookLegend } from './macbookLegend';
 import {
   drawClickMark,
+  getTrackpadPalette,
   PAD_DEPTH_RATIO,
   PAD_USABLE,
   padCenterDepth,
   padPosition,
   Trackpad,
   type PadPoint,
+  type TrackpadTheme,
 } from './trackpad';
 import { catAudio, sampleTailYowlMouth } from './audio';
 import { t } from './i18n';
-import { resolveCustomSkin, DEFAULT_BUILTIN_CATS, type CatSkinConfig, type ResolvedSkin } from './catSkins';
+import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { DaFeiYuRenderer, type DaFeiYuLayout } from './dafeiyuRenderer';
 import { AnimeChibi2DRenderer } from './animeChibi2dRenderer';
 import { GAMEPAD_BTN, type GamepadInputState } from './gamepadTypes';
@@ -59,19 +61,6 @@ import {
   type KeyboardRgbMode,
   type ShakeRageStage,
 } from './catComedyState';
-import {
-  computeEmotionViewport,
-  emotionDramaAudio,
-  EmotionDramaController,
-  renderEmotionDramaFrame,
-  type EmotionBackdropMode,
-  type EmotionDramaGateState,
-  type EmotionDramaId,
-  type EmotionDramaSettings,
-  type EmotionDramaSnapshot,
-  type EmotionDramaSoundKind,
-  type EmotionDramaTriggerOptions,
-} from './emotion2d';
 import {
   drawHighFidelitySideOr34Cat,
   drawSubtleHandoverTensionLines,
@@ -146,6 +135,56 @@ export interface Fishing2DHook {
   drawHeadOverlay?: (rc: Fishing2DRenderContext) => void;
   drawForeground: (rc: Fishing2DRenderContext) => void;
 }
+
+export interface CustomDeskDeckContext {
+  ctx: CanvasRenderingContext2D;
+  logicalW: number;
+  logicalH: number;
+  nowSec: number;
+  dt: number;
+  cx: number;
+  cy: number;
+  kbWidth: number;
+  kbHeight: number;
+  tiltRad: number;
+  topHalfW: number;
+  botHalfW: number;
+  halfH: number;
+  deskWidthScale: (localY: number) => number;
+  kbBounce: number;
+  deskHopY: number;
+  privacyClose: number;
+  chromaKeyBg: boolean;
+  isMacDesktop: boolean;
+  localToWorld: (lx: number, ly: number) => { x: number; y: number };
+}
+
+export interface CustomDeskDeckPawTarget {
+  side: 'left' | 'right';
+  localX: number;
+  localY: number;
+  impactSquash?: number;
+}
+
+export interface CustomDeskDeckHook {
+  drawDeck: (deck: CustomDeskDeckContext) => void;
+  drawForeground?: (deck: CustomDeskDeckContext) => void;
+  hideSidePeripherals?: boolean;
+  suppressKeyBubbles?: boolean;
+  preferFrontPawsOnly?: boolean;
+  needsAnimationFrame?: () => boolean;
+  resolvePawTarget?: (
+    deck: Omit<CustomDeskDeckContext, 'ctx'>,
+    input: { vk: number; repeat: boolean; defaultSide: 'left' | 'right' },
+  ) => CustomDeskDeckPawTarget | null;
+  getSurfaceBounds?: (kbWidth: number, kbHeight: number) => {
+    halfW: number;
+    minY: number;
+    maxY: number;
+  };
+}
+
+export type ExternalHeadphonesMode = 'none' | 'dj' | 'suppress';
 export {
   DEFAULT_TAIL_KEY_IDS,
   TAIL_KEY_PRESETS,
@@ -512,7 +551,7 @@ export class KuroCatEngine {
     this.wakeAction();
   }
   public onTrackpad(points: readonly PadPoint[]): void {
-    if (!this.pad.enabled) return;
+    if (!this.pad.enabled || this.isSidePeripheralSuppressed()) return;
     const now = performance.now();
     this.pad.setContacts(points, now);
     if (points.length) {
@@ -555,7 +594,7 @@ export class KuroCatEngine {
   private chromaKeyBg: string | null = null;
   private embedded = false;
   private allowDeepSleepFreeze = true;
-  private avatarFraming: 'none' | 'head' | 'bust' = 'none';
+  private avatarFraming: 'none' | 'head' | 'bust' | 'portrait' = 'none';
   private hideDeskPeripherals = false;
   private readonly onWindowResize = () => this.resize();
   private resizeObserver: ResizeObserver | null = null;
@@ -666,26 +705,6 @@ export class KuroCatEngine {
   });
   private handoverDuelFixedElapsedSec: number | null = null;
   private stickerPerf: { script: StickerPerformanceScript; progress01: number } | null = null;
-  private currentSkinConfig: CatSkinConfig | null = null;
-  private emotionAccessories: EquippedAccessories | null = null;
-  private emotionBackdropMode: EmotionBackdropMode = 'transparent';
-  private emotionPortraitBoost = 1.0;
-  private emotionVerticalBias = 0.5;
-  public onEmotionSoundCue: ((kind: EmotionDramaSoundKind) => void) | null = null;
-  public onEmotionStateChange: ((snapshot: EmotionDramaSnapshot) => void) | null = null;
-  private emotionDramaCtrl = new EmotionDramaController({
-    onSoundCue: (kind) => {
-      if (this.onEmotionSoundCue) {
-        this.onEmotionSoundCue(kind);
-      } else {
-        emotionDramaAudio.play(kind);
-      }
-    },
-    onStateChange: (snapshot) => {
-      this.onEmotionStateChange?.(snapshot);
-      this.wakeAction();
-    },
-  });
 
   // #1 活猫喜剧状态机 + 狩猎/4阶狂甩/背身赌气/3键后爪/4键尾抽
   private comedyInteractionsEnabled = true;
@@ -727,6 +746,9 @@ export class KuroCatEngine {
   private holidayHeadwearPhase = 0;
 
   // #6 外部纯渲染覆盖（不污染用户持久化设置）与演奏台踩点
+  private customDeskDeck: CustomDeskDeckHook | null = null;
+  private externalHeadphonesMode: ExternalHeadphonesMode = 'none';
+  private lastHeadphonesStyle: 'gaming' | 'dj' = 'gaming';
   private externalHeadphonesOverride = false;
   private externalSunglassesOverride = false;
   private musicBeatPhase = 0;
@@ -740,7 +762,6 @@ export class KuroCatEngine {
 
   public startHandoverDuel(options: HandoverDuelOptions): void {
     this.handoverDuelFixedElapsedSec = null;
-    this.emotionDramaCtrl.updateGate({ handoverDuelActive: true });
     this.handoverDuelRunner.start(options, performance.now());
     this.wakeAction();
   }
@@ -763,13 +784,6 @@ export class KuroCatEngine {
   public setFxAtlasHandoverActive(active: boolean): void {
     if (this.fxAtlasHandoverActive === active) return;
     this.fxAtlasHandoverActive = active;
-    if (active) {
-      this.emotionDramaCtrl.updateGate({ handoverDuelActive: true });
-    } else {
-      this.emotionDramaCtrl.updateGate({
-        handoverDuelActive: this.handoverDuelRunner.isActive() || this.fxAtlasHostOverrideActive,
-      });
-    }
     this.wakeAction();
   }
 
@@ -780,14 +794,6 @@ export class KuroCatEngine {
   public setFxAtlasHostOverrideActive(active: boolean): void {
     if (this.fxAtlasHostOverrideActive === active) return;
     this.fxAtlasHostOverrideActive = active;
-    if (active) {
-      this.emotionDramaCtrl.updateGate({ handoverDuelActive: true });
-      this.emotionDramaCtrl.cancel();
-    } else {
-      this.emotionDramaCtrl.updateGate({
-        handoverDuelActive: this.handoverDuelRunner.isActive() || this.fxAtlasHandoverActive,
-      });
-    }
     this.wakeAction();
   }
 
@@ -806,9 +812,6 @@ export class KuroCatEngine {
       catAudio.stopHandoverDuelYowl();
       this.wakeAction();
     }
-    this.emotionDramaCtrl.updateGate({
-      handoverDuelActive: this.fxAtlasHostOverrideActive,
-    });
   }
 
   public isHandoverDuelActive(): boolean {
@@ -817,7 +820,6 @@ export class KuroCatEngine {
 
   public setStickerPerformance(script: StickerPerformanceScript, progress01: number): void {
     const p = Number.isFinite(progress01) ? Math.max(0, Math.min(1, progress01)) : 0;
-    this.emotionDramaCtrl.updateGate({ stickerPerfActive: true });
     this.stickerPerf = { script, progress01: p };
     this.wakeAction();
   }
@@ -825,156 +827,11 @@ export class KuroCatEngine {
   public clearStickerPerformance(): void {
     if (!this.stickerPerf) return;
     this.stickerPerf = null;
-    this.emotionDramaCtrl.updateGate({ stickerPerfActive: false });
     this.wakeAction();
   }
 
   public getStickerPerformance(): { script: StickerPerformanceScript; progress01: number } | null {
     return this.stickerPerf;
-  }
-
-  public triggerEmotionDrama(
-    dramaId: EmotionDramaId,
-    options?: EmotionDramaTriggerOptions,
-  ): boolean {
-    this.emotionDramaCtrl.updateGate({
-      handoverDuelActive:
-        this.handoverDuelRunner.isActive() ||
-        this.fxAtlasHandoverActive ||
-        this.fxAtlasHostOverrideActive,
-      stickerPerfActive: this.stickerPerf !== null,
-      draggingOrSulking: this.isDraggingOrSulking(),
-    });
-    const ok = this.emotionDramaCtrl.trigger(dramaId, options);
-    if (ok) this.wakeAction();
-    return ok;
-  }
-
-  public cancelEmotionDrama(): void {
-    if (this.emotionDramaCtrl.cancel()) {
-      this.wakeAction();
-    }
-  }
-
-  public isEmotionDramaActive(): boolean {
-    return this.emotionDramaCtrl.isActive();
-  }
-
-  public getEmotionDramaSnapshot(): EmotionDramaSnapshot {
-    return this.emotionDramaCtrl.getSnapshot();
-  }
-
-  public setEmotionDramaSettings(patch: Partial<EmotionDramaSettings>): void {
-    this.emotionDramaCtrl.updateSettings(patch);
-  }
-
-  public setEmotionDramaGate(patch: Partial<EmotionDramaGateState>): void {
-    this.emotionDramaCtrl.updateGate(patch);
-  }
-
-  public setEmotionDramaAccessories(accessories: EquippedAccessories | null): void {
-    this.emotionAccessories = accessories;
-    this.wakeAction();
-  }
-
-  public setEmotionBackdropMode(
-    mode: EmotionBackdropMode,
-    opts?: { portraitBoost?: number; verticalBias?: number },
-  ): void {
-    this.emotionBackdropMode = mode;
-    if (opts?.portraitBoost !== undefined) this.emotionPortraitBoost = opts.portraitBoost;
-    if (opts?.verticalBias !== undefined) this.emotionVerticalBias = opts.verticalBias;
-    this.wakeAction();
-  }
-
-  public triggerEmotionEarTwitch(): void {
-    this.emotionDramaCtrl.triggerEarTwitch();
-    this.wakeAction();
-  }
-
-  public patEmotionGlassOnce(): void {
-    this.emotionDramaCtrl.patGlassOnce();
-    this.wakeAction();
-  }
-
-  public petEmotionScene1(): void {
-    this.emotionDramaCtrl.petScene1Cat();
-    this.wakeAction();
-  }
-
-  public slapEmotionOffworkKey(keyLabel?: string): void {
-    this.emotionDramaCtrl.triggerOffworkKeySlap(keyLabel);
-    this.wakeAction();
-  }
-
-  public toggleEmotionNightLamp(): void {
-    this.emotionDramaCtrl.toggleNightLamp();
-    this.wakeAction();
-  }
-
-  public yawnEmotionNight(): void {
-    this.emotionDramaCtrl.triggerNightYawn();
-    this.wakeAction();
-  }
-
-  public sneakEmotionFish(): void {
-    this.emotionDramaCtrl.enterScene3Sneak();
-    this.wakeAction();
-  }
-
-  public catchEmotionFish(): void {
-    this.emotionDramaCtrl.triggerScene3Caught();
-    this.wakeAction();
-  }
-
-  public exposeEmotionFish(): void {
-    this.emotionDramaCtrl.triggerScene3Expose();
-    this.wakeAction();
-  }
-
-  public notifyEmotionUserKey(keyLabel?: string): void {
-    this.emotionDramaCtrl.onUserKey(keyLabel);
-    if (this.emotionDramaCtrl.isActive()) this.wakeAction();
-  }
-
-  public notifyEmotionUserPointerMove(): void {
-    this.emotionDramaCtrl.onUserPointerActivity();
-    if (this.emotionDramaCtrl.isActive()) this.wakeAction();
-  }
-
-  public notifyEmotionUserPetted(): void {
-    this.emotionDramaCtrl.onUserPettedCat();
-    if (this.emotionDramaCtrl.isActive()) this.wakeAction();
-  }
-
-  public handleEmotionPointerDown(clientX: number, clientY: number): boolean {
-    if (!this.emotionDramaCtrl.isActive()) return false;
-    const rect = this.canvas.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return false;
-    const cw = this.canvas.width;
-    const ch = this.canvas.height;
-    const dpr = cw / Math.max(1, rect.width);
-    const vp = computeEmotionViewport(cw, ch, {
-      portraitBoost: this.emotionPortraitBoost,
-      verticalBias: this.emotionVerticalBias,
-      backdropMode: this.emotionBackdropMode,
-      dramaId: this.emotionDramaCtrl.getActiveDramaId(),
-      cssW: rect.width,
-      dpr,
-    });
-    const px = ((clientX - rect.left) / rect.width) * cw;
-    const py = ((clientY - rect.top) / rect.height) * ch;
-    const lx = (px - vp.ox) / vp.scale;
-    const ly = (py - vp.oy) / vp.scale;
-    const handled = this.emotionDramaCtrl.handleLogicalPointerDown(lx, ly);
-    if (handled) this.wakeAction();
-    return handled;
-  }
-
-  private resolveCurrentEmotionSkinConfig(): CatSkinConfig {
-    if (this.currentSkinConfig) return this.currentSkinConfig;
-    const id = this.catBreed === 'ragdoll' ? 'ragdoll' : 'black';
-    return DEFAULT_BUILTIN_CATS.find((c) => c.id === id) ?? DEFAULT_BUILTIN_CATS[0];
   }
 
   // ---- 新增公开 API（供 main.ts / 演奏台 / 预览台集成） ----
@@ -999,7 +856,6 @@ export class KuroCatEngine {
       this.hindPaw.active = false;
       this.hindPaw.reach = 0;
       this.hindPaw.impactSquash = 0;
-      this.emotionDramaCtrl.updateGate({ draggingOrSulking: this.isDraggingOrSulking() });
       this.wakeAction(now);
     }
   }
@@ -1037,14 +893,60 @@ export class KuroCatEngine {
     this.wakeAction();
   }
 
-  public setExternalHeadphonesOverride(active: boolean): void {
-    const next = Boolean(active);
-    if (this.externalHeadphonesOverride === next) return;
-    this.externalHeadphonesOverride = next;
-    if (next) {
+  public setCustomDeskDeck(hook: CustomDeskDeckHook | null): void {
+    const next = hook || null;
+    if (this.customDeskDeck === next) return;
+    this.customDeskDeck = next;
+    if (next?.hideSidePeripherals) {
+      this.mouseLeftDown = false;
+      this.mouseRightDown = false;
+      this.mouseMiddleDown = false;
+      this.mouseLeftPress = 0;
+      this.mouseRightPress = 0;
+      this.mouseMiddlePress = 0;
+      this.mouseScrollFlash = 0;
+      this.lastMouseMoveAt = -10000;
+      this.lastMouseClickAt = -10000;
+      this.mouseBadges.length = 0;
+      this.tabletStrokes.length = 0;
+      this.tabletWasDrawing = false;
+      this.leftPaw.smears.length = 0;
+      if (this.leftPaw.mode === 'mouse') {
+        this.leftPaw.mode = 'idle';
+      }
+    }
+    if (next?.suppressKeyBubbles) {
+      this.bubbles.length = 0;
+      this.mouseBadges.length = 0;
+    }
+    this.syncLayoutPositions();
+    this.wakeAction();
+  }
+
+  public setExternalHeadphonesMode(mode: ExternalHeadphonesMode): void {
+    const next: ExternalHeadphonesMode =
+      mode === 'dj' || mode === 'suppress' ? mode : 'none';
+    const prev = this.externalHeadphonesMode;
+    if (prev === next) return;
+    const wasEffective = this.isEffectiveHeadphonesOn();
+    this.externalHeadphonesMode = next;
+    this.externalHeadphonesOverride = next === 'dj';
+    if (next === 'dj') {
+      this.lastHeadphonesStyle = 'dj';
+    } else if (next === 'none' && this.headphonesOn) {
+      this.lastHeadphonesStyle = 'gaming';
+    }
+    const nowEffective = this.isEffectiveHeadphonesOn();
+    if (next === 'dj' && (!wasEffective || prev !== 'dj')) {
       this.headsetSpring.v += 2.2;
+    } else if ((prev === 'dj' || next === 'suppress') && !nowEffective) {
+      this.headsetSpring.v -= 2.8;
     }
     this.wakeAction();
+  }
+
+  public setExternalHeadphonesOverride(active: boolean): void {
+    this.setExternalHeadphonesMode(active ? 'dj' : 'none');
   }
 
   public setExternalSunglassesOverride(active: boolean): void {
@@ -1096,7 +998,6 @@ export class KuroCatEngine {
       this.isCross = false;
       this.annoy = 0;
     }
-    this.emotionDramaCtrl.updateGate({ draggingOrSulking: this.isDraggingOrSulking() });
     this.wakeAction(now);
   }
 
@@ -1165,6 +1066,7 @@ export class KuroCatEngine {
     holidayHeadwearRendered: boolean;
     hydratePoseActive: boolean;
     externalHeadphonesOverride: boolean;
+    externalHeadphonesMode: ExternalHeadphonesMode;
     externalSunglassesOverride: boolean;
     suppressFaceAccessories: boolean;
   } {
@@ -1195,13 +1097,38 @@ export class KuroCatEngine {
       holidayHeadwearRendered: holidayRendered,
       hydratePoseActive: now < this.hydratePoseUntil,
       externalHeadphonesOverride: this.externalHeadphonesOverride,
+      externalHeadphonesMode: this.externalHeadphonesMode,
       externalSunglassesOverride: this.externalSunglassesOverride,
       suppressFaceAccessories: this.sulkBackAmount > 0.5,
     };
   }
 
+  private isSidePeripheralSuppressed(): boolean {
+    return Boolean(this.customDeskDeck?.hideSidePeripherals);
+  }
+
+  private isEffectiveMouseVisible(): boolean {
+    return this.mouseVisible && !this.isSidePeripheralSuppressed();
+  }
+
+  private isEffectiveTabletActive(): boolean {
+    return this.tabletActive && !this.isSidePeripheralSuppressed();
+  }
+
+  private shouldShowKeyBubbles(): boolean {
+    return this.showKeyBubbles && !this.customDeskDeck?.suppressKeyBubbles;
+  }
+
   private isEffectiveHeadphonesOn(): boolean {
-    return this.headphonesOn || this.externalHeadphonesOverride;
+    if (this.externalHeadphonesMode === 'suppress') return false;
+    if (this.externalHeadphonesMode === 'dj') return true;
+    return this.headphonesOn;
+  }
+
+  private isDjHeadphonesVisual(): boolean {
+    if (this.externalHeadphonesMode === 'dj') return true;
+    if (this.externalHeadphonesMode === 'suppress') return this.lastHeadphonesStyle === 'dj';
+    return !this.headphonesOn && this.lastHeadphonesStyle === 'dj';
   }
 
   private isEffectiveSunglassesVisible(): boolean {
@@ -1304,7 +1231,6 @@ export class KuroCatEngine {
     if (res.event) {
       this.onComedyEvent(res.event, now);
     }
-    this.emotionDramaCtrl.updateGate({ draggingOrSulking: this.isDraggingOrSulking() });
     this.wakeAction(now);
     return true;
   }
@@ -1408,7 +1334,7 @@ export class KuroCatEngine {
     this.wakeAction();
   }
 
-  public setAvatarFraming(mode: 'none' | 'head' | 'bust'): void {
+  public setAvatarFraming(mode: 'none' | 'head' | 'bust' | 'portrait'): void {
     this.avatarFraming = mode;
     this.hideDeskPeripherals = mode === 'head';
     if (mode === 'head') {
@@ -2054,6 +1980,15 @@ export class KuroCatEngine {
     const cw = this.canvas.width;
     const ch = this.canvas.height;
     if (this.embedded) {
+      if (this.avatarFraming === 'portrait') {
+        // Render directly into the small companion avatar, without a CSS zoom or a cropped keyboard.
+        const uniformScale = (Math.min(cw, ch) / 152) * this.renderScale;
+        return {
+          offsetX: cw * 0.5 - this.catCenterX * uniformScale,
+          offsetY: ch * 0.5 - (this.catBaseY - 168) * uniformScale,
+          uniformScale,
+        };
+      }
       if (this.avatarFraming === 'head') {
         // Close-up framing centered on head + ears + top accessories (hat/crown/headset) + collar/bowtie
         const boxSize = 236;
@@ -2600,7 +2535,6 @@ export class KuroCatEngine {
           this.onComedyEvent(dragEv, now);
         }
       }
-      this.emotionDramaCtrl.updateGate({ draggingOrSulking: true });
       this.idleAct = null;
       this.curiousUntil = -10000;
       this.comedyState.clearHunting();
@@ -2624,7 +2558,6 @@ export class KuroCatEngine {
           this.onComedyEvent(endEv, now);
         }
       }
-      this.emotionDramaCtrl.updateGate({ draggingOrSulking: this.isDraggingOrSulking() });
       if (wasActive && this.scruffAmount > 0.22) {
         this.onScruffLand(now);
       }
@@ -2661,7 +2594,6 @@ export class KuroCatEngine {
       rageEv = this.comedyState.recordDragVelocity(velX, velY, now);
       if (rageEv === 'stage1' || rageEv === 'stage2' || rageEv === 'stage3') {
         this.onComedyEvent(rageEv, now);
-        this.emotionDramaCtrl.updateGate({ draggingOrSulking: true });
         return;
       }
     }
@@ -2871,10 +2803,10 @@ export class KuroCatEngine {
       this.mouseBaseX = isBigFish ? 72 : 54;
       this.mouseBaseY = isBigFish ? 322 : 334;
     }
-    if (!this.mouseVisible && !this.tabletActive) {
+    if (!this.isEffectiveMouseVisible() && !this.isEffectiveTabletActive()) {
       this.kbCenterX = this.logicalW * 0.5;
       this.catCenterX = isBigFish ? this.logicalW * 0.5 : this.logicalW * 0.5 - 6;
-    } else if (this.pad.enabled && !this.tabletActive) {
+    } else if (this.pad.enabled && !this.isEffectiveTabletActive()) {
       this.kbCenterX += 24;
       const x = this.padCenterX * this.deskWidthScale(this.padCenterY);
       const y = this.padCenterY;
@@ -2914,8 +2846,6 @@ export class KuroCatEngine {
     const resolved = this.resolveAppearance(breedId, skin);
     this.catBreed = resolved.breed;
     this.customSkin = resolved.customSkin;
-    this.currentSkinConfig =
-      skin ?? DEFAULT_BUILTIN_CATS.find((c) => c.id === breedId) ?? null;
     this.clearGradCache();
     if (this.customSkin?.tailHidden) {
       this.catTail.active = false;
@@ -2989,7 +2919,12 @@ export class KuroCatEngine {
     if (next !== this.headphonesOn) {
       this.headphonesOn = next;
       if (next) {
-        this.headsetSpring.v += 2.2;
+        if (this.externalHeadphonesMode !== 'dj') {
+          this.lastHeadphonesStyle = 'gaming';
+        }
+        if (this.isEffectiveHeadphonesOn()) {
+          this.headsetSpring.v += 2.2;
+        }
       }
       this.wakeAction();
     }
@@ -3173,7 +3108,7 @@ export class KuroCatEngine {
       this.gamepadActive && !this.privacyMode && this.peekAmount < 0.22
         ? this.computeGamepad2DLimbs()
         : null;
-    const mouseAllowed = this.mouseVisible && !this.gamepadActive;
+    const mouseAllowed = this.isEffectiveMouseVisible() && !this.gamepadActive;
     return {
       logicalW: this.logicalW,
       kbCenterX: this.kbCenterX,
@@ -3181,8 +3116,8 @@ export class KuroCatEngine {
       kbWidth: this.kbWidth,
       kbHeight: this.kbHeight,
       kbTiltRad: this.kbTiltRad,
-      mouseBtnX: this.pad.enabled && !this.tabletActive ? padPoint.x : mx + localBtnX * c - localBtnY * s,
-      mouseBtnY: this.pad.enabled && !this.tabletActive ? padPoint.y : my + localBtnX * s + localBtnY * c,
+      mouseBtnX: this.pad.enabled && !this.isEffectiveTabletActive() ? padPoint.x : mx + localBtnX * c - localBtnY * s,
+      mouseBtnY: this.pad.enabled && !this.isEffectiveTabletActive() ? padPoint.y : my + localBtnX * s + localBtnY * c,
       cursor: cursorPt,
       mouseNX: this.keyboardOrientation === 'cat' ? 1 - this.lastMouseNX : this.lastMouseNX,
       mouseLeft: mouseAllowed ? this.mouseLeftDown : false,
@@ -3575,7 +3510,6 @@ export class KuroCatEngine {
 
     this.plazaSprite2d.setOnImageReady(() => this.wakeAction());
     this.animeChibi.setOnImageReady(() => this.wakeAction());
-    emotionDramaAudio.bindVolumeSource(catAudio);
     const urlHoliday = readHolidayOverrideFromSearch();
     if (urlHoliday) {
       this.holidayHeadwearOverride = urlHoliday;
@@ -4287,7 +4221,7 @@ export class KuroCatEngine {
       this.idleAct === null &&
       (Math.abs(this.spineLeanSpring.v) > 0.04 || Math.abs(this.headTiltSpring.v) > 0.04);
     const mouseAge =
-      (this.mouseVisible || (this.tabletActive && is2dCat)) && this.lastMouseMoveAt > 0
+      (this.isEffectiveMouseVisible() || (this.isEffectiveTabletActive() && is2dCat)) && this.lastMouseMoveAt > 0
         ? now - this.lastMouseMoveAt
         : -1;
     // 100ms pre-return VSync warm-up window guarantees frame 0 of return-to-rest starts at 60 FPS (#234)
@@ -4301,7 +4235,6 @@ export class KuroCatEngine {
       this.isHandoverDuelActive() ||
       this.fxAtlasHostOverrideActive ||
       this.stickerPerf !== null ||
-      this.emotionDramaCtrl.isActive() ||
       pawAnimating ||
       dafeiyuAnimating ||
       catBodySettling ||
@@ -4361,6 +4294,7 @@ export class KuroCatEngine {
 
     const hasAmbientMotion =
       now - this.lastAmbientAt < AMBIENT_RENDER_AFTER_MS ||
+      Boolean(this.customDeskDeck?.needsAnimationFrame?.()) ||
       this.comedyState.getKeyboardRgbMode() !== 'off' ||
       this.idleAct !== null ||
       this.thinkAmt > 0.02 ||
@@ -5286,7 +5220,8 @@ export class KuroCatEngine {
     this.squashSpring.kick(1.85 * impulseScale);
 
     const activelyMousing =
-      this.mouseLeftDown || this.mouseRightDown || now - this.lastMouseMoveAt < 320;
+      !this.isSidePeripheralSuppressed() &&
+      (this.mouseLeftDown || this.mouseRightDown || now - this.lastMouseMoveAt < 320);
     const rawKeyPt = rawKeyPtForFx;
     this.nameTag2d.onTypingImpulse(rawKeyPt.x < this.kbCenterX ? -1 : 1);
 
@@ -5305,7 +5240,7 @@ export class KuroCatEngine {
       );
       const pt = dafeiyuUseTail ? this.getTailTargetPoint(spec) : rawKeyPt;
       this.activeAnimeRenderer().onKeyDown(vk, pt, dafeiyuLayout, repeat, dafeiyuUseTail);
-      if (this.showKeyBubbles) {
+      if (this.shouldShowKeyBubbles()) {
         const label = formatBubbleForVk(vk, spec, this.keyboardLayout);
         if (label) {
           this.spawnBubble(label, spec.id === 'space', pt.x, now);
@@ -5338,23 +5273,25 @@ export class KuroCatEngine {
       (this.typingEnergy > 0.24 ||
         (now - prevAnyKeyAt < 450 && (this.recentKeyTimes.length >= 2 || this.lastKeySynthetic)));
 
-    const multiLimb = !this.comedyInteractionsEnabled
-      ? this.shouldUseTailForKey(spec, rawKeyPt, activelyMousing, prevAnyKeyAt, now)
-        ? 'tail_normal'
-        : 'front'
-      : isSulkingNow
-        ? 'front'
-        : decideMultiKeyLimb({
-            tailKeyMode: this.tailKeyMode,
-            isCustomOrEdgeTailKey,
-            tailHidden: Boolean(this.customSkin?.tailHidden),
-            frontHeldCount: this.heldKeys.size,
-            hindHeldCount: this.hindPaw.heldVks.size,
-            tailHeldCount: this.catTail.heldVks.size,
-            activelyMousing,
-            rightFrontBusy,
-            isEnterBurstTail,
-          });
+    const multiLimb = this.customDeskDeck?.preferFrontPawsOnly
+      ? 'front'
+      : !this.comedyInteractionsEnabled
+        ? this.shouldUseTailForKey(spec, rawKeyPt, activelyMousing, prevAnyKeyAt, now)
+          ? 'tail_normal'
+          : 'front'
+        : isSulkingNow
+          ? 'front'
+          : decideMultiKeyLimb({
+              tailKeyMode: this.tailKeyMode,
+              isCustomOrEdgeTailKey,
+              tailHidden: Boolean(this.customSkin?.tailHidden),
+              frontHeldCount: this.heldKeys.size,
+              hindHeldCount: this.hindPaw.heldVks.size,
+              tailHeldCount: this.catTail.heldVks.size,
+              activelyMousing,
+              rightFrontBusy,
+              isEnterBurstTail,
+            });
 
     if (Math.random() < 0.16) {
       if (Math.random() < 0.5) this.earTwitchLeft = 1;
@@ -5400,7 +5337,7 @@ export class KuroCatEngine {
       this.squashSpring.kick(2.1 * impulseScale);
       this.kbBounce = Math.min(1, this.kbBounce + 0.35 * impulseScale);
 
-      if (this.showKeyBubbles) {
+      if (this.shouldShowKeyBubbles()) {
         const label = formatBubbleForVk(vk, spec, this.keyboardLayout);
         if (label) {
           this.spawnBubble(label, spec.id === 'space', clampedHindPt.x, now);
@@ -5457,7 +5394,7 @@ export class KuroCatEngine {
           impulseScale;
       }
 
-      if (this.showKeyBubbles) {
+      if (this.shouldShowKeyBubbles()) {
         const label = formatBubbleForVk(vk, spec, this.keyboardLayout);
         if (label) {
           this.spawnBubble(label, spec.id === 'space', clampedTailPt.x, now);
@@ -5503,13 +5440,34 @@ export class KuroCatEngine {
       chosen = this.rightPaw;
     }
 
+    let effectiveKeyBias = keyBias;
+    let customImpactSquash: number | undefined;
+    if (!sloppy && this.customDeskDeck?.resolvePawTarget) {
+      const deckMetrics = this.buildCustomDeskDeckMetrics();
+      const customTarget = this.customDeskDeck.resolvePawTarget(deckMetrics, {
+        vk,
+        repeat,
+        defaultSide: chosen.side,
+      });
+      if (customTarget) {
+        chosen = customTarget.side === 'left' ? this.leftPaw : this.rightPaw;
+        targetPoint = deckMetrics.localToWorld(customTarget.localX, customTarget.localY);
+        customImpactSquash = customTarget.impactSquash;
+        effectiveKeyBias = Math.max(
+          -1,
+          Math.min(1, customTarget.localX / Math.max(40, this.kbWidth * 0.48)),
+        );
+        this.lastKeyBias = effectiveKeyBias;
+      }
+    }
+
     const sideSign = chosen.side === 'left' ? -1 : 1;
     this.strikeRockVel += sideSign * (1.75 + this.typingEnergy * 1.25) * impulseScale;
     this.headTiltSpring.kick(sideSign * 0.42 * impulseScale);
     if (!activelyMousing) {
       // Lively groove impulse: rocks head & upper body back and forth as the cat types!
       this.typingSwayVel +=
-        (keyBias * 2.1 + Math.cos(this.typingGroovePhase) * 1.65) *
+        (effectiveKeyBias * 2.1 + Math.cos(this.typingGroovePhase) * 1.65) *
         (0.9 + this.typingEnergy * 0.45) *
         impulseScale;
     }
@@ -5535,7 +5493,10 @@ export class KuroCatEngine {
     chosen.mode = 'poke';
     chosen.target = clampedTarget;
     chosen.pokeTime = 0;
-    chosen.impactSquash = 0.85;
+    chosen.impactSquash =
+      typeof customImpactSquash === 'number' && Number.isFinite(customImpactSquash)
+        ? customImpactSquash
+        : 0.85;
     chosen.lastActiveAt = now;
     this.heldKeys.set(vk, {
       side: chosen.side,
@@ -5551,7 +5512,7 @@ export class KuroCatEngine {
       other.lastActiveAt = now;
     }
 
-    if (this.showKeyBubbles) {
+    if (this.shouldShowKeyBubbles()) {
       if (sloppy && sloppy.emitHmphBubble) {
         this.spawnBubble('哼', false, targetPoint.x, now);
       } else {
@@ -5638,7 +5599,7 @@ export class KuroCatEngine {
     this.lastMouseNY = ny;
     this.lastCursorEyeAt = now;
 
-    if (!this.mouseVisible && !this.tabletActive) {
+    if (!this.isEffectiveMouseVisible() && !this.isEffectiveTabletActive()) {
       if (!(this.asleep && this.sleepAmount > 0.92)) {
         this.wakeAmbient(now);
       }
@@ -5658,7 +5619,7 @@ export class KuroCatEngine {
     if (!this.embedded) {
       this.recordPointerSpeed(nx, ny, now);
     }
-    if (this.pad.enabled && !this.tabletActive) {
+    if (this.pad.enabled && !this.isEffectiveTabletActive()) {
       this.pad.onPointerMove(nx, ny, now);
     }
     const dir = this.keyboardOrientation === 'cat' ? -1 : 1;
@@ -5682,8 +5643,9 @@ export class KuroCatEngine {
   }
 
   private spawnMouseBadge(button: 'left' | 'right' | 'middle', now: number): void {
-    if (this.pad.enabled && !this.tabletActive) return;
-    if (!this.showKeyBubbles) return;
+    if (this.isSidePeripheralSuppressed()) return;
+    if (this.pad.enabled && !this.isEffectiveTabletActive()) return;
+    if (!this.shouldShowKeyBubbles()) return;
     const colors = this.getMouseButtonColors();
     const label = button === 'left' ? 'LMB' : button === 'right' ? 'RMB' : 'MMB';
     const color = button === 'left' ? colors.left : button === 'right' ? colors.right : colors.middle;
@@ -5706,10 +5668,23 @@ export class KuroCatEngine {
     });
   }
 
+  /** Opening a desktop control should not leave an RMB badge or a paw on the mouse. */
+  public releaseDesktopMouse(): void {
+    this.mouseLeftDown = this.mouseRightDown = this.mouseMiddleDown = false;
+    this.mouseLeftPress = this.mouseRightPress = this.mouseMiddlePress = 0;
+    this.lastMouseMoveAt = this.lastMouseClickAt = -10000;
+    this.mouseBadges.length = 0;
+    if (this.leftPaw.mode === 'mouse') {
+      this.leftPaw.mode = 'idle';
+      this.leftPaw.lastActiveAt = -10000;
+    }
+    this.wakeAction();
+  }
+
   public onMouseDown(button: string, point?: PadPoint): void {
     if (this.fishing2dHook) return;
-    if (!this.mouseVisible && !this.tabletActive) return;
-    if (this.pad.enabled && !this.tabletActive) this.pad.press(point);
+    if (!this.isEffectiveMouseVisible() && !this.isEffectiveTabletActive()) return;
+    if (this.pad.enabled && !this.isEffectiveTabletActive()) this.pad.press(point);
     const now = performance.now();
     this.wakeCat(now, 'abrupt');
     this.squashSpring.kick(1.2);
@@ -5743,7 +5718,7 @@ export class KuroCatEngine {
 
   public onMouseUp(button: string): void {
     if (this.fishing2dHook) return;
-    if (!this.mouseVisible && !this.tabletActive) return;
+    if (!this.isEffectiveMouseVisible() && !this.isEffectiveTabletActive()) return;
     this.wakeAction();
     if (button === 'left') {
       this.mouseLeftDown = false;
@@ -5759,9 +5734,9 @@ export class KuroCatEngine {
 
   public onMouseWheel(delta = 0): void {
     if (this.fishing2dHook) return;
-    if (!this.mouseVisible && !this.tabletActive) return;
+    if (!this.isEffectiveMouseVisible() && !this.isEffectiveTabletActive()) return;
     const now = performance.now();
-    if (this.pad.enabled && !this.tabletActive && delta !== 0) {
+    if (this.pad.enabled && !this.isEffectiveTabletActive() && delta !== 0) {
       this.pad.onScroll(delta, now);
     }
     if (delta !== 0) {
@@ -5982,8 +5957,65 @@ export class KuroCatEngine {
     return this.projectKeyboardPoint(uClamped, rowPos);
   }
 
+  private buildCustomDeskDeckMetrics(): Omit<CustomDeskDeckContext, 'ctx'> {
+    const cx = this.kbCenterX;
+    const cy = this.kbCenterY + this.kbBounce * 1.1 + this.deskHopY;
+    const halfH = this.kbHeight / 2;
+    const topHalfW = (this.kbWidth * this.deskWidthScale(-halfH)) / 2;
+    const botHalfW = (this.kbWidth * this.deskWidthScale(halfH)) / 2;
+    const tiltRad = this.kbTiltRad;
+    const cos = Math.cos(tiltRad);
+    const sin = Math.sin(tiltRad);
+    const nowSec = typeof performance !== 'undefined' ? performance.now() / 1000 : Date.now() / 1000;
+    return {
+      logicalW: this.logicalW,
+      logicalH: this.logicalH,
+      nowSec,
+      dt: this.lastDt,
+      cx,
+      cy,
+      kbWidth: this.kbWidth,
+      kbHeight: this.kbHeight,
+      tiltRad,
+      topHalfW,
+      botHalfW,
+      halfH,
+      deskWidthScale: (localY: number) => this.deskWidthScale(localY),
+      kbBounce: this.kbBounce,
+      deskHopY: this.deskHopY,
+      privacyClose: this.privacyClose,
+      chromaKeyBg: Boolean(this.chromaKeyBg),
+      isMacDesktop: this.isMacDesktop,
+      localToWorld: (lx: number, ly: number) => ({
+        x: cx + lx * cos - ly * sin,
+        y: cy + lx * sin + ly * cos,
+      }),
+    };
+  }
+
+  private renderDeskDeck(ctx: CanvasRenderingContext2D): void {
+    if (this.customDeskDeck) {
+      const deckCtx: CustomDeskDeckContext = {
+        ctx,
+        ...this.buildCustomDeskDeckMetrics(),
+      };
+      this.customDeskDeck.drawDeck(deckCtx);
+      return;
+    }
+    this.drawKeyboard(ctx);
+  }
+
+  private renderDeskDeckForeground(ctx: CanvasRenderingContext2D): void {
+    if (!this.customDeskDeck?.drawForeground) return;
+    const deckCtx: CustomDeskDeckContext = {
+      ctx,
+      ...this.buildCustomDeskDeckMetrics(),
+    };
+    this.customDeskDeck.drawForeground(deckCtx);
+  }
+
   private clampToKeyboardSurface(pt: Vec2): Vec2 {
-    // Transform into keyboard-local space and clamp so the plump paw pad NEVER extends past the keyboard bezel!
+    // Transform into keyboard-local space and clamp so the plump paw pad NEVER extends past the deck bezel!
     const dx = pt.x - this.kbCenterX;
     const dy = pt.y - this.kbCenterY;
     const cos = Math.cos(-this.kbTiltRad);
@@ -5991,9 +6023,10 @@ export class KuroCatEngine {
     const lx = dx * cos - dy * sin;
     const ly = dx * sin + dy * cos;
 
-    const maxX = this.kbWidth * 0.5 - 15;
-    const minY = -this.kbHeight * 0.5 + 8;
-    const maxY = this.kbHeight * 0.5 - 14;
+    const customBounds = this.customDeskDeck?.getSurfaceBounds?.(this.kbWidth, this.kbHeight);
+    const maxX = customBounds ? customBounds.halfW : this.kbWidth * 0.5 - 15;
+    const minY = customBounds ? customBounds.minY : -this.kbHeight * 0.5 + 8;
+    const maxY = customBounds ? customBounds.maxY : this.kbHeight * 0.5 - 14;
     const cx = Math.max(-maxX, Math.min(maxX, lx));
     const cy = Math.max(minY, Math.min(maxY, ly));
 
@@ -6051,17 +6084,6 @@ export class KuroCatEngine {
 
   private update(dt: number, now: number): void {
     this.elapsed += dt;
-    this.emotionDramaCtrl.updateGate({
-      handoverDuelActive:
-        this.handoverDuelRunner.isActive() ||
-        this.fxAtlasHandoverActive ||
-        this.fxAtlasHostOverrideActive,
-      stickerPerfActive: this.stickerPerf !== null,
-      fishingActive: Boolean(this.fishing2dHook),
-      treatActive: this.treatActive,
-      draggingOrSulking: this.isDraggingOrSulking(),
-    });
-    this.emotionDramaCtrl.step(dt);
     if (this.santaHatVisible) {
       this.santaHatPhase = (this.santaHatPhase + dt * 2.2) % (Math.PI * 2);
     }
@@ -7029,7 +7051,7 @@ export class KuroCatEngine {
     this.deskHopY = this.deskHopSpring.step(0, dt);
     this.headsetSpring.step(this.isEffectiveHeadphonesOn() ? 1 : 0, dt);
 
-    if (this.tabletActive && isCatMode) {
+    if (this.isEffectiveTabletActive() && isCatMode) {
       const penFollow = 1 - Math.exp(-18 * dt);
       this.tabletPenX += (this.tabletTargetPenX - this.tabletPenX) * penFollow;
       this.tabletPenY += (this.tabletTargetPenY - this.tabletPenY) * penFollow;
@@ -7541,7 +7563,9 @@ export class KuroCatEngine {
     }
 
     if (paw.mode === 'mouse') {
-      if (this.tabletActive && !this.isAnimeSprite2DBreed()) {
+      if (this.isSidePeripheralSuppressed()) {
+        paw.mode = heldKey ? 'poke' : 'idle';
+      } else if (this.isEffectiveTabletActive() && !this.isAnimeSprite2DBreed()) {
         const tm = this.getTablet2DMetrics();
         paw.target = {
           x: tm.nibX + 8.5,
@@ -7559,11 +7583,12 @@ export class KuroCatEngine {
             };
       }
       const stillHolding =
-        this.mouseLeftDown ||
-        this.mouseRightDown ||
-        this.mouseMiddleDown ||
-        (this.pad.enabled && this.pad.points.length > 0) ||
-        now - this.lastMouseMoveAt < 2200;
+        !this.isSidePeripheralSuppressed() &&
+        (this.mouseLeftDown ||
+          this.mouseRightDown ||
+          this.mouseMiddleDown ||
+          (this.pad.enabled && this.pad.points.length > 0) ||
+          now - this.lastMouseMoveAt < 2200);
       if (!stillHolding) {
         paw.mode = heldKey ? 'poke' : 'idle';
       }
@@ -7587,7 +7612,11 @@ export class KuroCatEngine {
       } else if (paw.mode === 'poke') {
         paw.pokeTime += dt;
         if (paw.pokeTime > 0.13) {
-          if (paw.side === 'left' && (this.mouseLeftDown || this.mouseRightDown || now - this.lastMouseMoveAt < 450)) {
+          if (
+            paw.side === 'left' &&
+            !this.isSidePeripheralSuppressed() &&
+            (this.mouseLeftDown || this.mouseRightDown || now - this.lastMouseMoveAt < 450)
+          ) {
             paw.mode = 'mouse';
           } else if (now - this.lastAnyKeyAt < 650 || this.heldKeys.size > 0) {
             paw.mode = 'curled';
@@ -7709,12 +7738,12 @@ export class KuroCatEngine {
       // Layer 0.5 (behind-kb) -> Layer 1 (real mechanical keyboard & mouse) -> Layer 4.5 (front-kb)
       this.onRenderFxBehindKeyboard?.(ctx, this.logicalW, this.logicalH);
       if (!this.gamepadActive && !this.hideDeskPeripherals) {
-        if (this.tabletActive) {
+        if (this.isEffectiveTabletActive()) {
           this.drawDrawingTablet(ctx);
-        } else if (this.mouseVisible) {
+        } else if (this.isEffectiveMouseVisible()) {
           this.drawMiniMouse(ctx);
         }
-        if (!this.chromaKeyBg) {
+        if (!this.customDeskDeck && !this.chromaKeyBg) {
           ctx.save();
           const shadowGrad = ctx.createRadialGradient(
             this.kbCenterX,
@@ -7741,10 +7770,13 @@ export class KuroCatEngine {
           ctx.fill();
           ctx.restore();
         }
-        this.drawKeyboard(ctx);
-        if (!this.tabletActive && this.mouseVisible) this.drawPadClick(ctx);
+        this.renderDeskDeck(ctx);
+        if (!this.isEffectiveTabletActive() && this.isEffectiveMouseVisible()) this.drawPadClick(ctx);
       }
       this.onRenderFxFrontKeyboard?.(ctx, this.logicalW, this.logicalH);
+      if (!this.privacyMode && !this.gamepadActive && !this.hideDeskPeripherals) {
+        this.renderDeskDeckForeground(ctx);
+      }
       ctx.restore();
       return;
     }
@@ -7762,37 +7794,6 @@ export class KuroCatEngine {
           return;
         }
       }
-    }
-
-    if (
-      !this.stickerPerf &&
-      !this.fishing2dHook &&
-      !this.treatActive &&
-      !this.isDraggingOrSulking() &&
-      this.emotionDramaCtrl.isActive()
-    ) {
-      ctx.restore();
-      const rect = this.canvas.getBoundingClientRect();
-      const cssW = rect.width > 0 ? rect.width : cw / Math.max(1, window.devicePixelRatio || 1);
-      const dpr = cw / Math.max(1, cssW);
-      const snap = this.emotionDramaCtrl.getSnapshot();
-      const vp = computeEmotionViewport(cw, ch, {
-        portraitBoost: this.emotionPortraitBoost,
-        verticalBias: this.emotionVerticalBias,
-        backdropMode: this.emotionBackdropMode,
-        dramaId: snap.dramaId,
-        cssW,
-        dpr,
-      });
-      renderEmotionDramaFrame(
-        ctx,
-        vp,
-        this.resolveCurrentEmotionSkinConfig(),
-        this.emotionAccessories,
-        snap,
-        this.emotionBackdropMode,
-      );
-      return;
     }
 
     if (this.isAnimeSprite2DBreed()) {
@@ -7911,10 +7912,10 @@ export class KuroCatEngine {
             ctx.globalAlpha = Math.max(0, 1 - peekP * 1.35);
             ctx.translate(0, peekP * 54);
           }
-          if (this.mouseVisible) {
+          if (this.isEffectiveMouseVisible()) {
             this.drawMiniMouse(ctx);
           }
-          if (!this.chromaKeyBg && peekP < 0.35) {
+          if (!this.customDeskDeck && !this.chromaKeyBg && peekP < 0.35) {
           ctx.save();
           const shadowGrad = ctx.createRadialGradient(
             this.kbCenterX,
@@ -7941,8 +7942,8 @@ export class KuroCatEngine {
           ctx.fill();
           ctx.restore();
         }
-        this.drawKeyboard(ctx);
-          if (this.mouseVisible) {
+        this.renderDeskDeck(ctx);
+          if (this.isEffectiveMouseVisible()) {
             this.drawPadClick(ctx);
           }
           ctx.restore();
@@ -7982,8 +7983,13 @@ export class KuroCatEngine {
         anime.renderEdgePeekHands(ctx, edgeX, midY, isLeft, peekP, now);
       }
 
+      // Layer 4.95: Pluggable custom desk deck foreground particles
+      if (!this.privacyMode && !this.gamepadActive && peekP < 0.35) {
+        this.renderDeskDeckForeground(ctx);
+      }
+
       // Layer 5: Keycap bubbles & mouse click badges (hidden while peeking or holding gamepad)
-      if (this.showKeyBubbles && !this.privacyMode && !this.gamepadActive && peekP < 0.4) {
+      if (this.shouldShowKeyBubbles() && !this.privacyMode && !this.gamepadActive && peekP < 0.4) {
         this.drawKeyBubbles(ctx);
         this.drawMouseBadges(ctx);
       }
@@ -8005,20 +8011,20 @@ export class KuroCatEngine {
         !this.privacyMode &&
         this.sleepAmount < 0.45 &&
         !this.gamepadActive &&
-        this.mouseVisible &&
+        this.isEffectiveMouseVisible() &&
         (this.mouseLeftDown ||
           this.mouseRightDown ||
           now - this.lastMouseMoveAt < 1050 ||
           now - this.lastMouseClickAt < 900);
       const spriteMouseTarget =
-        this.mouseVisible && !this.gamepadActive
+        this.isEffectiveMouseVisible() && !this.gamepadActive
           ? {
               x: this.mouseBaseX + this.mouseOffsetX,
               y: this.mouseBaseY + this.deskHopY + this.mouseOffsetY,
             }
           : null;
       const spriteMouseHome =
-        this.mouseVisible && !this.gamepadActive
+        this.isEffectiveMouseVisible() && !this.gamepadActive
           ? { x: this.mouseBaseX, y: this.mouseBaseY + this.deskHopY }
           : null;
 
@@ -8108,12 +8114,12 @@ export class KuroCatEngine {
             ctx.globalAlpha = Math.max(0, 1 - peekP * 1.35);
             ctx.translate(0, peekP * 54);
           }
-          if (this.tabletActive) {
+          if (this.isEffectiveTabletActive()) {
             this.drawDrawingTablet(ctx);
-          } else if (this.mouseVisible) {
+          } else if (this.isEffectiveMouseVisible()) {
             this.drawMiniMouse(ctx);
           }
-          if (!this.chromaKeyBg && peekP < 0.35) {
+          if (!this.customDeskDeck && !this.chromaKeyBg && peekP < 0.35) {
           ctx.save();
           const shadowGrad = ctx.createRadialGradient(
             this.kbCenterX,
@@ -8140,8 +8146,8 @@ export class KuroCatEngine {
           ctx.fill();
           ctx.restore();
         }
-        this.drawKeyboard(ctx);
-          if (!this.tabletActive && this.mouseVisible) this.drawPadClick(ctx);
+        this.renderDeskDeck(ctx);
+          if (!this.isEffectiveTabletActive() && this.isEffectiveMouseVisible()) this.drawPadClick(ctx);
           ctx.restore();
         }
       }
@@ -8163,8 +8169,13 @@ export class KuroCatEngine {
         ctx.restore();
       }
 
+      // Layer 3.95: Pluggable custom desk deck foreground particles
+      if (!this.privacyMode && !this.gamepadActive && peekP < 0.35) {
+        this.renderDeskDeckForeground(ctx);
+      }
+
       // Layer 4: Keycap bubbles & mouse click badges
-      if (this.showKeyBubbles && !this.privacyMode && !this.gamepadActive && peekP < 0.4) {
+      if (this.shouldShowKeyBubbles() && !this.privacyMode && !this.gamepadActive && peekP < 0.4) {
         this.drawKeyBubbles(ctx);
         this.drawMouseBadges(ctx);
       }
@@ -8230,12 +8241,12 @@ export class KuroCatEngine {
           ctx.globalAlpha = Math.max(0, 1 - peekP * 1.35);
           ctx.translate(0, peekP * 54);
         }
-        if (this.tabletActive) {
+        if (this.isEffectiveTabletActive()) {
           this.drawDrawingTablet(ctx);
-        } else if (this.mouseVisible) {
+        } else if (this.isEffectiveMouseVisible()) {
           this.drawMiniMouse(ctx);
         }
-        if (!this.chromaKeyBg && peekP < 0.35) {
+        if (!this.customDeskDeck && !this.chromaKeyBg && peekP < 0.35) {
           ctx.save();
           const shadowGrad = ctx.createRadialGradient(
             this.kbCenterX,
@@ -8262,8 +8273,8 @@ export class KuroCatEngine {
           ctx.fill();
           ctx.restore();
         }
-        this.drawKeyboard(ctx);
-        if (!this.tabletActive && this.mouseVisible) this.drawPadClick(ctx);
+        this.renderDeskDeck(ctx);
+        if (!this.isEffectiveTabletActive() && this.isEffectiveMouseVisible()) this.drawPadClick(ctx);
         ctx.restore();
       }
     }
@@ -8288,8 +8299,8 @@ export class KuroCatEngine {
 
       // 2) Draw keyboard IN FRONT of the hidden cat body
       if (!this.gamepadActive) {
-        this.drawKeyboard(ctx);
-        if (!this.tabletActive && this.mouseVisible) this.drawPadClick(ctx);
+        this.renderDeskDeck(ctx);
+        if (!this.isEffectiveTabletActive() && this.isEffectiveMouseVisible()) this.drawPadClick(ctx);
       }
 
       // 3) Draw two gripping cat paws resting right on the top edge of the keyboard
@@ -8366,7 +8377,7 @@ export class KuroCatEngine {
         drawCollarNameTag();
       }
       // Layer 4: True-scale velvety cat paws (tapered idle legs / Plan A gamepad paws / edge-gripping peek paws / poking / grooming / hugging Churu treat / covering eyes in privacy mode!)
-      if (!fishingRc && !this.gamepadActive && this.tabletActive && peekP < 0.78) {
+      if (!fishingRc && !this.gamepadActive && this.isEffectiveTabletActive() && peekP < 0.78) {
         this.drawTabletStylus(ctx, peekP);
       }
       if (!fishingRc && this.treatPopScale > 0.01 && peekP < 0.35) {
@@ -8457,8 +8468,13 @@ export class KuroCatEngine {
       this.onRenderFxFrontKeyboard?.(ctx, this.logicalW, this.logicalH);
     }
 
+    // Layer 4.95: Pluggable custom desk deck foreground particles (e.g. floating musical notes above paws)
+    if (!fishingRc && !this.privacyMode && !this.gamepadActive && !this.hideDeskPeripherals && peekP < 0.35) {
+      this.renderDeskDeckForeground(ctx);
+    }
+
     // Layer 5: Organic bouncing 3D keycap bubbles & crisp mouse click badges (hidden while peeking, fishing, or holding gamepad)
-    if (this.showKeyBubbles && !this.privacyMode && !this.gamepadActive && !fishingRc && peekP < 0.4) {
+    if (this.shouldShowKeyBubbles() && !this.privacyMode && !this.gamepadActive && !fishingRc && peekP < 0.4) {
       this.drawKeyBubbles(ctx);
       this.drawMouseBadges(ctx);
     }
@@ -10484,10 +10500,323 @@ export class KuroCatEngine {
     };
   }
 
-  /** Pass 1 (behind ears): sleek arched padded gaming headband + titanium sliders! */
+  private getHeadphoneFitMetrics(): {
+    cupX: number;
+    cupY: number;
+    archTopY: number;
+    archSideX: number;
+    cupScale: number;
+  } {
+    const isRagdoll = !this.customSkin && this.catBreed === 'ragdoll';
+    const contour = this.customSkin?.contour;
+    const hwScale = contour ? contour.headWidth : isRagdoll ? 1.01 : 1.0;
+    const jawSq = contour ? contour.jawSquareness : 0;
+    const faceShape = contour ? contour.faceShape : isRagdoll ? 'yuumi' : 'round';
+    const earShape = contour ? contour.earShape : 'pointed';
+    const faceBoost =
+      faceShape === 'yuumi'
+        ? 1.06
+        : faceShape === 'wide'
+          ? 1.08
+          : faceShape === 'oval'
+            ? 0.96
+            : faceShape === 'fox'
+              ? 0.93
+              : 1.0;
+    const cheekHw =
+      58 * hwScale * (1 + jawSq * 0.11) * faceBoost * this.getSlimWidthMultiplier(0.26);
+    const cupX = Math.max(48, Math.min(72, cheekHw + 3.5));
+    const archSideX = cupX + 3.2;
+    const archTopY =
+      faceShape === 'oval' ? -60 : faceShape === 'wide' ? -52 : faceShape === 'yuumi' ? -57 : -56;
+    const cupY = earShape === 'folded' || earShape === 'floppy' ? 8 : 5;
+    const cupScale = Math.max(0.92, Math.min(1.08, cupX / 58));
+    return { cupX, cupY, archTopY, archSideX, cupScale };
+  }
+
+  /** Pass 1 (behind ears, DJ studio monitor style): matte charcoal headband + cream stitched pad + light cool-silver rim + brushed titanium Y-swivel yoke (zero boom mic!). */
+  private drawDjHeadphonesBack(ctx: CanvasRenderingContext2D, hs: number): void {
+    const settled = Math.min(1, hs);
+    const dropY = -(1 - settled) * 38;
+    const sc = 0.86 + 0.14 * settled + Math.max(0, hs - 1) * 0.12;
+    const fit = this.getHeadphoneFitMetrics();
+    const ax = fit.archSideX;
+    const topY = fit.archTopY;
+    const endY = fit.cupY - 1;
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, settled * 1.45);
+    ctx.translate(0, dropY);
+    ctx.scale(sc, sc);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const traceArch = (inset = 0) => {
+      const sx = ax - inset * 0.65;
+      const ty = topY + inset;
+      ctx.beginPath();
+      ctx.moveTo(-sx, endY);
+      ctx.bezierCurveTo(-sx - 2.2, topY + 22 + inset * 0.7, -sx * 0.54, ty, 0, ty);
+      ctx.bezierCurveTo(sx * 0.54, ty, sx + 2.2, topY + 22 + inset * 0.7, sx, endY);
+    };
+
+    // 1) Crisp cool-silver outer specular rim so pure Black Cat & dark wallpapers never eat the headband silhouette
+    traceArch(0);
+    ctx.strokeStyle = '#9aa6bd';
+    ctx.lineWidth = 12.8;
+    ctx.stroke();
+
+    // 2) Storybook deep ink contour border
+    traceArch(0);
+    ctx.strokeStyle = '#17151f';
+    ctx.lineWidth = 10.6;
+    ctx.stroke();
+
+    // 3) Matte charcoal outer studio-monitor band
+    const bandGrad = ctx.createLinearGradient(0, topY - 4, 0, endY);
+    bandGrad.addColorStop(0.0, '#3a3649');
+    bandGrad.addColorStop(0.5, '#282530');
+    bandGrad.addColorStop(1.0, '#1c1a24');
+    traceArch(0);
+    ctx.strokeStyle = bandGrad;
+    ctx.lineWidth = 8.6;
+    ctx.stroke();
+
+    // 4) Fine cool-silver satin specular ridge along the top crown
+    ctx.beginPath();
+    ctx.moveTo(-ax * 0.44, topY + 1.8);
+    ctx.quadraticCurveTo(0, topY - 2.4, ax * 0.44, topY + 1.8);
+    ctx.strokeStyle = 'rgba(226, 236, 255, 0.42)';
+    ctx.lineWidth = 1.9;
+    ctx.stroke();
+
+    // 5) Plush inner headband cushion with delicate cream leather stitching
+    const padSpan = ax * 0.46;
+    ctx.beginPath();
+    ctx.moveTo(-padSpan, topY + 7.2);
+    ctx.quadraticCurveTo(0, topY + 3.4, padSpan, topY + 7.2);
+    ctx.strokeStyle = '#49414f';
+    ctx.lineWidth = 5.0;
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(238, 226, 210, 0.48)';
+    ctx.lineWidth = 1.05;
+    for (let i = -2; i <= 2; i += 1) {
+      const sx = i * (padSpan * 0.34);
+      const sy = topY + 5.6 + Math.abs(i) * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(sx - 1.8, sy - 1.0);
+      ctx.lineTo(sx + 1.8, sy + 0.9);
+      ctx.stroke();
+    }
+
+    // 6) Brushed titanium-silver sliders + Y-shaped swivel yoke + metallic pivot rivets
+    for (const s of [-1, 1] as const) {
+      const topSliderX = s * (ax - 1.4);
+      const pivotX = s * (ax + 0.3);
+      const pivotY = fit.cupY - 10;
+
+      // Dark outline behind slider arm
+      ctx.strokeStyle = '#1b1d28';
+      ctx.lineWidth = 7.0;
+      ctx.beginPath();
+      ctx.moveTo(topSliderX, fit.cupY - 22);
+      ctx.lineTo(pivotX, pivotY);
+      ctx.stroke();
+
+      // Brushed titanium slider core
+      const sliderGrad = ctx.createLinearGradient(topSliderX - 3, fit.cupY - 22, pivotX + 3, pivotY);
+      sliderGrad.addColorStop(0.0, '#d8e0ef');
+      sliderGrad.addColorStop(0.55, '#9ea9bf');
+      sliderGrad.addColorStop(1.0, '#727c92');
+      ctx.strokeStyle = sliderGrad;
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.moveTo(topSliderX, fit.cupY - 22);
+      ctx.lineTo(pivotX, pivotY);
+      ctx.stroke();
+
+      // Y-shaped swivel yoke branches embracing the upper & rear earcup hinges
+      ctx.strokeStyle = '#1b1d28';
+      ctx.lineWidth = 4.8;
+      ctx.beginPath();
+      ctx.moveTo(pivotX, pivotY);
+      ctx.quadraticCurveTo(pivotX + s * 2.2, fit.cupY - 4, s * (fit.cupX + 2.4), fit.cupY - 1);
+      ctx.moveTo(pivotX, pivotY);
+      ctx.quadraticCurveTo(pivotX - s * 2.8, fit.cupY - 4, s * (fit.cupX - 1.8), fit.cupY + 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#b9c4d8';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(pivotX, pivotY);
+      ctx.quadraticCurveTo(pivotX + s * 2.2, fit.cupY - 4, s * (fit.cupX + 2.4), fit.cupY - 1);
+      ctx.moveTo(pivotX, pivotY);
+      ctx.quadraticCurveTo(pivotX - s * 2.8, fit.cupY - 4, s * (fit.cupX - 1.8), fit.cupY + 2);
+      ctx.stroke();
+
+      // Swivel rivet cap
+      ctx.fillStyle = '#333949';
+      ctx.beginPath();
+      ctx.arc(pivotX, pivotY, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e5ecf8';
+      ctx.beginPath();
+      ctx.arc(pivotX, pivotY, 1.75, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  /** Pass 2 (in front of cheeks, DJ studio monitor style): plush protein-leather earpads + vinyl-textured circular monitor shells + subtle beat-breathing accent arc (strictly ZERO boom mic!). */
+  private drawDjHeadphonesFront(ctx: CanvasRenderingContext2D, hs: number): void {
+    const settled = Math.min(1, hs);
+    const dropY = -(1 - settled) * 38;
+    const sc = 0.86 + 0.14 * settled + Math.max(0, hs - 1) * 0.12;
+    const fit = this.getHeadphoneFitMetrics();
+    const turnShift = this.faceTurnX * 0.24;
+    const beat = Math.max(0, Math.min(1, this.musicBeatEnergy));
+    const breathWave = 0.5 + 0.5 * Math.sin(this.elapsed * 3.1 + this.musicBeatPhase * 0.6);
+    const arcAlpha = 0.58 + 0.22 * breathWave + beat * 0.2;
+    const haloAlpha = 0.14 + beat * 0.24;
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, settled * 1.45);
+    ctx.translate(0, dropY);
+    ctx.scale(sc, sc);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    for (const s of [-1, 1] as const) {
+      const accentColor = s < 0 ? '#4be2ff' : '#ff68b2';
+      const accentGlow = s < 0 ? `rgba(75, 226, 255, ${haloAlpha.toFixed(3)})` : `rgba(255, 104, 178, ${haloAlpha.toFixed(3)})`;
+      ctx.save();
+      ctx.translate(s * fit.cupX + turnShift * 0.45, fit.cupY);
+      ctx.rotate(s * 0.08);
+      ctx.scale(fit.cupScale, fit.cupScale);
+
+      // 1) Thick plush protein-leather over-ear cushion hugging the cheek
+      const padGrad = ctx.createLinearGradient(-s * 12, -18, s * 4, 18);
+      padGrad.addColorStop(0.0, '#443e52');
+      padGrad.addColorStop(0.55, '#2f2b36');
+      padGrad.addColorStop(1.0, '#1e1b24');
+      ctx.fillStyle = padGrad;
+      ctx.strokeStyle = '#15131c';
+      ctx.lineWidth = 1.55;
+      ctx.beginPath();
+      ctx.ellipse(-s * 3.6, 0, 10.6, 19.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Soft protein-leather sheen along cheek cushion curve
+      ctx.strokeStyle = 'rgba(225, 220, 238, 0.22)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.ellipse(-s * 4.5, -1, 7.6, 15.6, 0, s < 0 ? Math.PI * 0.65 : -Math.PI * 0.35, s < 0 ? Math.PI * 1.35 : Math.PI * 0.35);
+      ctx.stroke();
+
+      // 2) Brushed titanium outer bezel ring (guarantees high contrast against Black Cat & dark wallpapers)
+      const rimGrad = ctx.createLinearGradient(0, -18, 0, 18);
+      rimGrad.addColorStop(0.0, '#cfd8e8');
+      rimGrad.addColorStop(0.45, '#8f9bb2');
+      rimGrad.addColorStop(1.0, '#5a6377');
+      ctx.fillStyle = rimGrad;
+      ctx.strokeStyle = '#171822';
+      ctx.lineWidth = 1.55;
+      ctx.beginPath();
+      ctx.ellipse(s * 4.1, 0, 11.2, 17.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 3) Vintage round studio monitor disc housing (charcoal brushed metal)
+      const shellGrad = ctx.createLinearGradient(s * 4.4 - 9, -15, s * 4.4 + 9, 15);
+      shellGrad.addColorStop(0.0, '#3e3b4f');
+      shellGrad.addColorStop(0.5, '#262433');
+      shellGrad.addColorStop(1.0, '#171620');
+      ctx.fillStyle = shellGrad;
+      ctx.beginPath();
+      ctx.ellipse(s * 4.6, 0, 9.5, 15.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 4) Fine concentric vinyl-record micro-grooves etched onto the monitor disc
+      ctx.strokeStyle = 'rgba(218, 228, 248, 0.16)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.ellipse(s * 4.9, 0, 7.4, 12.6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(s * 5.0, 0, 5.4, 9.2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 5) Subtle theme accent light arc breathing gently with musicBeatEnergy (layered soft stroke, 0 shadowBlur)
+      const arcSpan = 0.85 + beat * 0.25;
+      const drawAccentArc = (startA: number, endA: number) => {
+        ctx.strokeStyle = accentGlow;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.ellipse(s * 5.0, 0, 6.8, 11.6, 0, startA, endA);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, arcAlpha);
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 1.65;
+        ctx.beginPath();
+        ctx.ellipse(s * 5.0, 0, 6.8, 11.6, 0, startA, endA);
+        ctx.stroke();
+        ctx.restore();
+      };
+      drawAccentArc(-Math.PI * 0.5 - arcSpan * 0.55, -Math.PI * 0.5 + arcSpan * 0.55);
+      drawAccentArc(Math.PI * 0.5 - arcSpan * 0.55, Math.PI * 0.5 + arcSpan * 0.55);
+
+      // 6) Center brushed-silver DJ monitor medallion & micro specular highlight
+      const capGrad = ctx.createLinearGradient(s * 5.4, -5.5, s * 5.4, 5.5);
+      capGrad.addColorStop(0.0, '#dce4f4');
+      capGrad.addColorStop(0.55, '#96a2b8');
+      capGrad.addColorStop(1.0, '#626b7e');
+      ctx.fillStyle = capGrad;
+      ctx.strokeStyle = '#1b1d28';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.ellipse(s * 5.4, 0, 3.5, 5.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Tiny vinyl spindle core dot + top-left glint
+      ctx.fillStyle = '#1e1c28';
+      ctx.beginPath();
+      ctx.ellipse(s * 5.5, 0, 1.15, 1.85, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.beginPath();
+      ctx.arc(s * 4.5, -2.5, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 7) Upper yoke clip cap visually joining Pass 1 swivel bracket to earcup
+      ctx.fillStyle = '#b4bfd4';
+      ctx.strokeStyle = '#1b1d28';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.ellipse(s * 2.2, -16.8, 3.2, 2.1, s * 0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /** Pass 1 (behind ears): sleek arched padded gaming headband + titanium sliders (or DJ monitor headband in DJ mode)! */
   private drawHeadphonesBack(ctx: CanvasRenderingContext2D): void {
     const hs = Math.max(0, Math.min(1.18, this.headsetSpring.x));
     if (hs <= 0.015) return;
+    if (this.isDjHeadphonesVisual()) {
+      this.drawDjHeadphonesBack(ctx, hs);
+      return;
+    }
 
     const settled = Math.min(1, hs);
     const dropY = -(1 - settled) * 38;
@@ -10552,10 +10881,14 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
-  /** Pass 2 (in front of cheeks): plush over-ear cups, glowing LED rings & curved boom mic! */
+  /** Pass 2 (in front of cheeks): plush over-ear cups, glowing LED rings & curved boom mic (or zero-mic DJ studio monitor cups in DJ mode)! */
   private drawHeadphonesFront(ctx: CanvasRenderingContext2D): void {
     const hs = Math.max(0, Math.min(1.18, this.headsetSpring.x));
     if (hs <= 0.015) return;
+    if (this.isDjHeadphonesVisual()) {
+      this.drawDjHeadphonesFront(ctx, hs);
+      return;
+    }
 
     const settled = Math.min(1, hs);
     const dropY = -(1 - settled) * 38;
@@ -11816,23 +12149,33 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
+  private getTrackpadTheme(): TrackpadTheme {
+    if (this.isFoundationRgbKeyboard() && this.keyboardLayout !== 'macbook') {
+      return 'foundation_rgb';
+    }
+    return this.whiteKeyboard ? 'white' : 'black';
+  }
+
   private drawPadClick(ctx: CanvasRenderingContext2D): void {
     const mark = this.pad.clickMark();
     if (!mark || this.privacyMode) return;
     const p = this.padWorldPoint(mark.point);
+    const palette = getTrackpadPalette(this.getTrackpadTheme());
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(this.kbTiltRad);
     const flatten = this.padDepth / (this.padWidth * PAD_DEPTH_RATIO);
     ctx.transform(1, 0, this.padShear * flatten, flatten, 0, 0);
     ctx.globalAlpha *= mark.opacity;
-    drawClickMark(ctx, 6.8 * mark.scale);
+    drawClickMark(ctx, 6.8 * mark.scale, palette);
     ctx.restore();
   }
 
   private drawMiniMouse(ctx: CanvasRenderingContext2D): void {
     if (this.pad.enabled) {
       const down = this.pad.pressed || this.mouseLeftDown || this.mouseRightDown;
+      const theme = this.getTrackpadTheme();
+      const palette = getTrackpadPalette(theme);
       ctx.save();
       ctx.translate(this.mouseBaseX, this.mouseBaseY + this.deskHopY);
       ctx.rotate(this.kbTiltRad);
@@ -11854,19 +12197,19 @@ export class KuroCatEngine {
           radius,
         );
       };
-      ctx.fillStyle = 'rgba(37,43,51,.18)';
+      ctx.fillStyle = palette.shadow;
       outline(0, 2.8, 6.3);
       ctx.fill();
       ctx.fillStyle = this.cachedLinearGradient(
-        `pad:metal:${w}:${Math.round(d * 10)}`,
+        `pad:metal:${theme}:${w}:${Math.round(d * 10)}`,
         -w / 2,
         0,
         w / 2,
         d / 2,
         [
-          [0, '#c6cbd0'],
-          [0.55, '#b2b7bc'],
-          [1, '#939aa1'],
+          [0, palette.metal[0]],
+          [0.55, palette.metal[1]],
+          [1, palette.metal[2]],
         ],
       );
       outline(0, 0, 6.3);
@@ -11878,14 +12221,18 @@ export class KuroCatEngine {
         glassY,
         w * 0.22,
         d / 2,
-        down ? 'pad:glass:1' : 'pad:glass:0',
+        down ? `pad:glass:${theme}:1` : `pad:glass:${theme}:0`,
         [
-          [0, '#fdfdfc'],
-          [1, down ? '#dfe3e5' : '#e9ecee'],
+          [0, palette.glassTop],
+          [1, down ? palette.glassPressed : palette.glassBottom],
         ],
       );
+      ctx.strokeStyle = palette.rim;
+      ctx.lineWidth = 0.85;
+      outline(1.0, this.padTravel - 0.35, 5.5);
+      ctx.stroke();
       ctx.restore();
-      ctx.fillStyle = '#167486';
+      ctx.fillStyle = palette.touchDot;
       for (const touch of this.pad.points) {
         const p = this.padOffset(touch);
         ctx.beginPath();
@@ -15870,12 +16217,12 @@ export class KuroCatEngine {
 
     // Layer 1: Rock-solid mouse & keyboard desk peripherals (NEVER shrunk, NEVER tilted, NEVER bounced)
     if (!this.gamepadActive && !this.hideDeskPeripherals) {
-      if (this.tabletActive) {
+      if (this.isEffectiveTabletActive()) {
         this.drawDrawingTablet(ctx);
-      } else if (this.mouseVisible) {
+      } else if (this.isEffectiveMouseVisible()) {
         this.drawMiniMouse(ctx);
       }
-      if (!this.chromaKeyBg) {
+      if (!this.customDeskDeck && !this.chromaKeyBg) {
         ctx.save();
         const shadowGrad = ctx.createRadialGradient(
           this.kbCenterX,
@@ -15902,8 +16249,8 @@ export class KuroCatEngine {
         ctx.fill();
         ctx.restore();
       }
-      this.drawKeyboard(ctx);
-      if (!this.tabletActive && this.mouseVisible) this.drawPadClick(ctx);
+      this.renderDeskDeck(ctx);
+      if (!this.isEffectiveTabletActive() && this.isEffectiveMouseVisible()) this.drawPadClick(ctx);
     }
 
     // Layer 2: Resident (old cat) and incoming (new cat)

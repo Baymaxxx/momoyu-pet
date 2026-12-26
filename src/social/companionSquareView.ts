@@ -1,11 +1,12 @@
+import { icon } from '../ui/icons';
 import {
   SQUARE_BREED_LABELS,
   SQUARE_MOOD_MAP,
   SQUARE_MOOD_PRESETS,
+  extractSquareLookTags,
   generateSquareDisplayName,
   isSquareBreed,
   sanitizeSquareRecipe,
-  summarizeSquareAccessories,
   type SquareBreedId,
   type SquareCatCard,
   type SquareRecipe,
@@ -20,14 +21,19 @@ import {
   type PublishedSquareRecord,
 } from './catSquareApi';
 import { mountSquareCatStage, type SquareCatStageHandle } from './squareCatCanvas';
+import type { SquareTryOnState } from './squareTryOn';
 import { FEATURE_FLAGS } from '../featureFlags';
 
 export interface CompanionSquareHost {
   container: HTMLElement;
+  localPreview?: boolean;
   getCurrentBreed: () => string;
   getCurrentRecipe: () => SquareRecipe;
   getMyFriendCode: () => string | null;
   onApplyTryOn: (card: SquareCatCard) => Promise<void>;
+  onRestoreLook?: () => Promise<void>;
+  getActiveTryOn?: () => SquareTryOnState | null;
+  onBackToToolbox?: () => void;
   onPassCard: (friendCode: string, displayName: string) => void;
   onOpenExternal: (url: string) => void;
   showToast: (msg: string, isError?: boolean) => void;
@@ -41,15 +47,8 @@ function esc(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
-const HEART_SVG =
-  '<svg viewBox="0 0 16 16" width="11" height="11" fill="currentColor" aria-hidden="true">' +
-  '<path d="M8 13.7C7.7 13.7 7.4 13.6 7.2 13.4C4.2 10.9 2 8.9 2 6.2C2 4.1 3.6 2.5 5.6 2.5C6.7 2.5 7.5 3 8 3.8C8.5 3 9.3 2.5 10.4 2.5C12.4 2.5 14 4.1 14 6.2C14 8.9 11.8 10.9 8.8 13.4C8.6 13.6 8.3 13.7 8 13.7Z"/>' +
-  '</svg>';
-
-const EXT_SVG =
-  '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-  '<path d="M6 3h7v7"/><path d="M13 3L6 10"/><path d="M12 10v3H3V4h3"/>' +
-  '</svg>';
+const HEART_SVG = icon('heart', 16);
+const EXT_SVG = icon('external', 16);
 
 export class CompanionSquareController {
   private sort: 'popular' | 'latest' = 'popular';
@@ -63,8 +62,16 @@ export class CompanionSquareController {
   private allowFriendCard = false;
   private host: CompanionSquareHost | null = null;
   private renderSeq = 0;
+  private tryOnBusy = false;
 
-  public unmountStages(): void {
+  public unmount(): void {
+    ++this.renderSeq;
+    this.host = null;
+    this.drawerMode = 'none';
+    this.unmountStages();
+  }
+
+  private unmountStages(): void {
     for (const h of this.mountedStages) {
       try {
         h.destroy();
@@ -79,22 +86,28 @@ export class CompanionSquareController {
     }
   }
 
+  public refresh(): void {
+    if (!this.host) return;
+    this.paint();
+  }
+
   public async render(host: CompanionSquareHost): Promise<void> {
     this.host = host;
     const seq = ++this.renderSeq;
     // Immediately render cached/official cats so panel never shows blank
     this.items = getFallbackSquareList({ sort: this.sort, breed: this.breed });
-    this.paint();
+    this.paint(true);
 
+    if (host.localPreview) return;
     const remote = await fetchSquareList({ sort: this.sort, breed: this.breed, timeoutMs: 2200 });
     if (seq !== this.renderSeq) return;
-    if (remote.items.length > 0) {
+    if (remote.fromRemote && remote.items.length > 0) {
       this.items = remote.items;
       this.paint();
     }
   }
 
-  private paint(): void {
+  private paint(resetScroll = false): void {
     const host = this.host;
     if (!host) return;
     this.unmountStages();
@@ -108,16 +121,16 @@ export class CompanionSquareController {
         }
       : null;
 
+    const activeTryOn = host.getActiveTryOn ? host.getActiveTryOn() : null;
+
     const toolbarHtml = `
       <div class="cp-sq-toolbar">
-        <div class="cp-sq-top-row">
-          <div class="cp-mini-seg" role="group" aria-label="排序">
-            <button type="button" class="cp-mini-seg-btn ${this.sort === 'popular' ? 'active' : ''}" data-sq-sort="popular">人气</button>
-            <button type="button" class="cp-mini-seg-btn ${this.sort === 'latest' ? 'active' : ''}" data-sq-sort="latest">最新</button>
-          </div>
+        <div class="cp-sq-subbar">
+          <button type="button" class="cp-sq-back-btn" id="btn-sq-back" aria-label="返回百宝箱">${icon('back',16)}百宝箱</button>
+          <strong class="cp-sq-page-title">猫咪广场</strong>
           ${
             myDisplayRecord
-              ? `<button type="button" class="cp-sq-pub-btn is-published" id="btn-sq-manage">已晒出 · 管理</button>`
+              ? `<button type="button" class="cp-sq-pub-btn is-published" id="btn-sq-manage">管理晒猫</button>`
               : `<button type="button" class="cp-sq-pub-btn" id="btn-sq-publish">晒我的猫</button>`
           }
         </div>
@@ -128,14 +141,28 @@ export class CompanionSquareController {
             <button type="button" class="cp-sq-pill ${this.breed === 'calico' ? 'active' : ''}" data-sq-breed="calico">三花</button>
             <button type="button" class="cp-sq-pill ${this.breed === 'black' ? 'active' : ''}" data-sq-breed="black">小黑</button>
           </div>
-          ${
-            FEATURE_FLAGS.squareWebLink
-              ? `<button type="button" class="cp-sq-ext-btn" id="btn-sq-open-web" title="在浏览器打开网页版广场" aria-label="在浏览器打开网页版广场">
-                   ${EXT_SVG}
-                 </button>`
-              : ''
-          }
+          <div class="cp-sq-filter-right">
+            <div class="cp-mini-seg" role="group" aria-label="排序">
+              <button type="button" class="cp-mini-seg-btn ${this.sort === 'popular' ? 'active' : ''}" data-sq-sort="popular">人气</button>
+              <button type="button" class="cp-mini-seg-btn ${this.sort === 'latest' ? 'active' : ''}" data-sq-sort="latest">最新</button>
+            </div>
+            ${
+              FEATURE_FLAGS.squareWebLink
+                ? `<button type="button" class="cp-sq-ext-btn" id="btn-sq-open-web" title="在浏览器打开网页版广场" aria-label="在浏览器打开网页版广场">
+                     ${EXT_SVG}
+                   </button>`
+                : ''
+            }
+          </div>
         </div>
+        ${
+          activeTryOn
+            ? `<div class="cp-sq-tryon-bar" id="cp-sq-tryon-bar" role="status">
+                 <span class="cp-sq-tryon-text">正在试穿「${esc(activeTryOn.activeCardName)}」同款</span>
+                 <button type="button" class="cp-sq-restore-btn" id="btn-sq-restore-look">还原我的装扮</button>
+               </div>`
+            : ''
+        }
       </div>
     `;
 
@@ -143,14 +170,16 @@ export class CompanionSquareController {
       .map((card, idx) => {
         const mood = SQUARE_MOOD_MAP.get(card.moodId) || SQUARE_MOOD_PRESETS[0];
         const breedLabel = SQUARE_BREED_LABELS[card.breed] || '布偶';
-        const accSummary = summarizeSquareAccessories(card.recipe);
+        const lookTags = extractSquareLookTags(card, 3);
         const petted = this.pettedIds.has(card.id);
         const canPass = Boolean(card.friendCode);
+        const isWearing = Boolean(activeTryOn && activeTryOn.activeCardId === card.id);
+        const tryOnLabel = isWearing ? '✓ 穿着中 · 还原' : '穿同款';
         return `
-          <article class="cp-sq-card" data-sq-card-id="${esc(card.id)}">
+          <article class="cp-sq-card ${isWearing ? 'is-wearing' : ''}" data-sq-card-id="${esc(card.id)}">
             <div class="cp-sq-card-top">
               <div class="cp-sq-stage ${card.breed === 'black' ? 'is-black-cat' : ''}" data-sq-stage-idx="${idx}">
-                <canvas class="cp-sq-canvas" width="152" height="152" data-sq-canvas-idx="${idx}"></canvas>
+                <canvas class="cp-sq-canvas" width="192" height="192" data-sq-canvas-idx="${idx}"></canvas>
               </div>
               <div class="cp-sq-meta">
                 <div class="cp-sq-name-row">
@@ -158,25 +187,25 @@ export class CompanionSquareController {
                   <span class="cp-sq-breed-tag">${esc(breedLabel)}</span>
                 </div>
                 <div class="cp-sq-mood-row">
-                  <span class="cp-sq-mood" style="--mood-bg:${mood.bg};--mood-fg:${mood.fg};--mood-dark-bg:${mood.darkBg};--mood-dark-fg:${mood.darkFg};">${esc(mood.label)}</span>
+                  <span class="cp-sq-mood">${esc(mood.label)}</span>
                   ${FEATURE_FLAGS.squareOfficialBadge && card.isOfficial ? '<span class="cp-sq-official-tag">官方样板</span>' : ''}
                 </div>
-                <div class="cp-sq-acc">${esc(accSummary)}</div>
-                <div class="cp-sq-purr" data-sq-count-id="${esc(card.id)}">
-                  <span class="cp-sq-heart-ic">${HEART_SVG}</span>
-                  <span class="cp-sq-count-num">${card.petCount}</span> 次云吸
+                <div class="cp-sq-look-tags">
+                  ${lookTags.map((tag) => `<span class="cp-sq-look-tag">${esc(tag)}</span>`).join('')}
                 </div>
               </div>
             </div>
-            <div class="cp-sq-actions ${canPass || FEATURE_FLAGS.squareQuietPlaceholder ? '' : 'cols-2'}">
-              <button type="button" class="cp-sq-act pet ${petted ? 'is-petted' : ''}" data-sq-pet="${esc(card.id)}">
-                ${HEART_SVG}<span>${petted ? '已云吸' : '云吸 +1'}</span>
+            <div class="cp-sq-actions ${canPass || FEATURE_FLAGS.squareQuietPlaceholder ? 'has-pass' : 'cols-2'}">
+              <button type="button" class="cp-sq-act tryon ${isWearing ? 'is-wearing' : ''}" data-sq-tryon="${esc(card.id)}">
+                ${tryOnLabel}
               </button>
-              <button type="button" class="cp-sq-act tryon" data-sq-tryon="${esc(card.id)}">穿同款</button>
+              <button type="button" class="cp-sq-act pet ${petted ? 'is-petted' : ''}" data-sq-pet="${esc(card.id)}" title="云吸 +1" aria-label="云吸 +1">
+                ${HEART_SVG}<span class="cp-sq-count-num">${card.petCount}</span>
+              </button>
               ${
                 canPass || FEATURE_FLAGS.squareQuietPlaceholder
                   ? `<button type="button" class="cp-sq-act pass ${canPass ? '' : 'is-disabled'}" data-sq-pass="${esc(card.id)}" ${canPass ? '' : 'disabled'}>
-                       ${canPass ? '递名片' : '安静晒猫'}
+                       ${canPass ? '加搭子' : '安静晒猫'}
                      </button>`
                   : ''
               }
@@ -188,6 +217,10 @@ export class CompanionSquareController {
 
     const drawerHtml = this.buildDrawerHtml(myDisplayRecord);
 
+    const oldList = resetScroll ? null : host.container.querySelector('.cp-sq-list');
+    const previousScroll = oldList?.scrollTop || 0;
+    const atEnd = oldList && previousScroll > 0 &&
+      oldList.scrollHeight - oldList.clientHeight - previousScroll < 8;
     host.container.innerHTML = `
       <div class="cp-sq-wrap" id="cp-sq-wrap">
         ${toolbarHtml}
@@ -198,13 +231,16 @@ export class CompanionSquareController {
       </div>
     `;
 
-    // Mount 76x76 1:1 compact 2D cat stages
+    const list = host.container.querySelector<HTMLElement>('.cp-sq-list');
+    if (list) list.scrollTop = atEnd ? list.scrollHeight : previousScroll;
+
+    // Mount 96x96 1:1 compact 2D cat stages
     const stageHandles = new Map<string, SquareCatStageHandle>();
     host.container.querySelectorAll<HTMLCanvasElement>('[data-sq-canvas-idx]').forEach((canvas) => {
       const idx = Number(canvas.dataset.sqCanvasIdx);
       const card = this.items[idx];
       if (!card) return;
-      const handle = mountSquareCatStage(canvas, card, { mode: 'compact', sizeCss: 76 });
+      const handle = mountSquareCatStage(canvas, card, { mode: 'compact', sizeCss: 96 });
       this.mountedStages.push(handle);
       stageHandles.set(card.id, handle);
       const stageBox = canvas.parentElement;
@@ -215,7 +251,22 @@ export class CompanionSquareController {
       });
     });
 
-    // Bind toolbar events
+    // Bind top bar & toolbar events
+    document.getElementById('btn-sq-back')?.addEventListener('click', () => {
+      host.onBackToToolbox?.();
+    });
+
+    document.getElementById('btn-sq-restore-look')?.addEventListener('click', () => {
+      if (this.tryOnBusy || !host.onRestoreLook) return;
+      this.tryOnBusy = true;
+      void Promise.resolve(host.onRestoreLook())
+        .catch(() => {})
+        .finally(() => {
+          this.tryOnBusy = false;
+          if (this.host === host) this.paint();
+        });
+    });
+
     host.container.querySelectorAll<HTMLButtonElement>('[data-sq-sort]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const next = btn.dataset.sqSort === 'latest' ? 'latest' : 'popular';
@@ -270,8 +321,7 @@ export class CompanionSquareController {
         card.petCount = res.petCount;
         this.pettedIds.add(id);
         btn.classList.add('is-petted');
-        btn.innerHTML = `${HEART_SVG}<span>已云吸</span>`;
-        const numEl = cardEl?.querySelector<HTMLElement>('.cp-sq-count-num');
+        const numEl = btn.querySelector<HTMLElement>('.cp-sq-count-num');
         if (numEl) {
           numEl.textContent = String(card.petCount);
           numEl.classList.remove('is-pop');
@@ -283,10 +333,23 @@ export class CompanionSquareController {
 
     host.container.querySelectorAll<HTMLButtonElement>('[data-sq-tryon]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (this.tryOnBusy) return;
         const id = btn.dataset.sqTryon || '';
         const card = this.items.find((c) => c.id === id);
         if (!card) return;
-        void host.onApplyTryOn(card);
+        const curTryOn = host.getActiveTryOn ? host.getActiveTryOn() : null;
+        const isWearingThis = Boolean(curTryOn && curTryOn.activeCardId === card.id);
+        this.tryOnBusy = true;
+        const task =
+          isWearingThis && host.onRestoreLook
+            ? host.onRestoreLook()
+            : host.onApplyTryOn(card);
+        void Promise.resolve(task)
+          .catch(() => {})
+          .finally(() => {
+            this.tryOnBusy = false;
+            if (this.host === host) this.paint();
+          });
       });
     });
 
@@ -324,10 +387,10 @@ export class CompanionSquareController {
       const mood = SQUARE_MOOD_MAP.get(myRecord.item.moodId) || SQUARE_MOOD_PRESETS[0];
       return `
         <div class="cp-sq-drawer-mask" id="cp-sq-drawer-mask">
-          <div class="cp-sq-drawer" role="dialog" aria-label="管理已晒出的小猫">
+          <div class="cp-sq-drawer" role="dialog" aria-modal="true" aria-label="管理已晒出的小猫">
             <div class="cp-sq-drawer-head">
               <strong>已晒出 · 我的小猫</strong>
-              <button type="button" class="cp-sq-drawer-close" id="btn-sq-drawer-close" aria-label="关闭">×</button>
+              <button type="button" class="cp-sq-drawer-close" id="btn-sq-drawer-close" aria-label="关闭">${icon('close',16)}</button>
             </div>
             <div class="cp-sq-drawer-preview">
               <div class="cp-sq-drawer-stage ${myRecord.item.breed === 'black' ? 'is-black-cat' : ''}">
@@ -335,7 +398,7 @@ export class CompanionSquareController {
               </div>
               <div class="cp-sq-drawer-info">
                 <strong>${esc(myRecord.item.displayName)}</strong>
-                <span class="cp-sq-mood" style="--mood-bg:${mood.bg};--mood-fg:${mood.fg};--mood-dark-bg:${mood.darkBg};--mood-dark-fg:${mood.darkFg};">${esc(mood.label)}</span>
+                <span class="cp-sq-mood">${esc(mood.label)}</span>
                 <small>累计收获 ${myRecord.item.petCount} 次云吸</small>
                 <small>${myRecord.item.friendCode ? '已公开工位搭子串门码' : '仅安静晒猫（未公开串门码）'}</small>
               </div>
@@ -353,10 +416,10 @@ export class CompanionSquareController {
     const previewName = generateSquareDisplayName(breed, 428);
     return `
       <div class="cp-sq-drawer-mask" id="cp-sq-drawer-mask">
-        <div class="cp-sq-drawer" role="dialog" aria-label="把小猫放到广场晒一晒">
+        <div class="cp-sq-drawer" role="dialog" aria-modal="true" aria-label="把小猫放到广场晒一晒">
           <div class="cp-sq-drawer-head">
             <strong>晒我的小猫</strong>
-            <button type="button" class="cp-sq-drawer-close" id="btn-sq-drawer-close" aria-label="关闭">×</button>
+            <button type="button" class="cp-sq-drawer-close" id="btn-sq-drawer-close" aria-label="关闭">${icon('close',16)}</button>
           </div>
           <div class="cp-sq-drawer-preview">
             <div class="cp-sq-drawer-stage ${breed === 'black' ? 'is-black-cat' : ''}">
@@ -374,11 +437,11 @@ export class CompanionSquareController {
           </div>
 
           <div class="cp-sq-drawer-sec">
-            <div class="cp-sq-drawer-label">选一个今日情绪胶囊</div>
+            <div class="cp-sq-drawer-label">今天的心情</div>
             <div class="cp-sq-mood-grid">
               ${SQUARE_MOOD_PRESETS.map(
                 (m) => `
-                  <button type="button" class="cp-sq-mood-opt ${this.selectedMoodId === m.id ? 'active' : ''}" data-pick-mood="${esc(m.id)}">
+                  <button type="button" class="cp-sq-mood-opt ${this.selectedMoodId === m.id ? 'active' : ''}" aria-pressed="${this.selectedMoodId === m.id}" data-pick-mood="${esc(m.id)}">
                     ${esc(m.label)}
                   </button>`,
               ).join('')}
@@ -387,15 +450,15 @@ export class CompanionSquareController {
 
           <div class="cp-ctrl-row cp-sq-drawer-toggle">
             <div>
-              <div style="font-size:11.5px;font-weight:700;color:var(--cp-ink);">欢迎工位搭子串门</div>
-              <div style="font-size:10px;color:var(--cp-ink-3);">默认关闭，开启后才显示递名片按钮</div>
+              <strong>欢迎工位搭子串门</strong>
+              <div class="cp-sq-consent-note">开启后，其他人可以申请加你为搭子</div>
             </div>
-            <button type="button" class="cp-switch ${this.allowFriendCard ? 'on' : ''}" id="sw-sq-allow-friend" aria-pressed="${this.allowFriendCard}"></button>
+            <button type="button" class="cp-switch ${this.allowFriendCard ? 'on' : ''}" id="sw-sq-allow-friend" aria-label="允许其他人申请加搭子" aria-pressed="${this.allowFriendCard}"></button>
           </div>
 
           <div class="cp-sq-drawer-foot">
             <button type="button" class="cp-btn" id="btn-sq-cancel-pub">取消</button>
-            <button type="button" class="cp-btn primary" id="btn-sq-confirm-pub">放到广场晒一晒</button>
+            <button type="button" class="cp-btn primary" id="btn-sq-confirm-pub">晒我的猫</button>
           </div>
         </div>
       </div>
@@ -440,6 +503,7 @@ export class CompanionSquareController {
         this.selectedMoodId = id;
         host.container.querySelectorAll<HTMLButtonElement>('[data-pick-mood]').forEach((b) => {
           b.classList.toggle('active', b.dataset.pickMood === id);
+          b.setAttribute('aria-pressed', String(b.dataset.pickMood === id));
         });
       });
     });

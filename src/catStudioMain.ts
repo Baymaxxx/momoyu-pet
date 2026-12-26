@@ -1,10 +1,12 @@
+import { consumeStudioTab } from './ui/studioEntry';
 import { invoke } from '@tauri-apps/api/core';
-import { emit } from '@tauri-apps/api/event';
+import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   applySubwindowAlwaysOnTop,
   scheduleSubwindowAlwaysOnTop,
 } from './windowZOrderFallback';
+import { icon, type IconName } from './ui/icons';
 import { initAppleTheme } from './appleTheme';
 import { KuroCatEngine } from './catEngine';
 import {
@@ -38,7 +40,6 @@ import {
   type SeasonalAccessoryItem,
 } from './social/opsMoodPack';
 import {
-  ATELIER_ICONS,
   CUSTOM_CAT_NAME_STORAGE_KEY,
   CUSTOM_CAT_THUMB_STORAGE_KEY,
 } from './social/catIcons';
@@ -74,6 +75,38 @@ watchErrors('cat-studio');
 type StudioPart = 'coat' | 'contour' | 'eyes' | 'face' | 'wear';
 type CoatColorTarget = 'main' | 'secondary' | 'earInner';
 type EyeColorTarget = 'left' | 'right';
+
+const nativeStudio = '__TAURI_INTERNALS__' in window;
+const PREVIEW_WARDROBE_KEY = 'momoyu_wardrobe_preview_v1';
+const STUDIO_OPEN_EVENT = 'momoyu-cat-studio-opened';
+
+type PreviewWardrobe = Partial<WardrobeState> & {
+  skins?: CatSkinConfig[];
+  collarColor?: string;
+};
+
+function readPreviewWardrobe(): PreviewWardrobe {
+  const raw = localStorage.getItem(PREVIEW_WARDROBE_KEY);
+  if (!raw) return {};
+  const state = JSON.parse(raw);
+  if (!state || typeof state !== 'object' || Array.isArray(state)) throw new Error('本地预览数据格式有误');
+  return state;
+}
+
+function savePreviewWardrobe({ skin, accessories, collarColor }: StudioDraft): void {
+  // Merge at save time so the companion and the studio can share the preview safely.
+  const state = readPreviewWardrobe();
+  const others = (state.skins || []).filter((entry) => entry.id !== skin.id);
+  const next: PreviewWardrobe = {
+    ...state,
+    skins: [...others, skin],
+    activeAssetSkinId: skin.id,
+    activeAccessories: accessories,
+    skinAccessories: { ...state.skinAccessories, [skin.id]: accessories },
+    collarColor,
+  };
+  localStorage.setItem(PREVIEW_WARDROBE_KEY, JSON.stringify(next));
+}
 
 interface StudioDraft {
   name: string;
@@ -200,7 +233,7 @@ const MOUTHS: Array<{ id: CatMouthShape; label: string; svg: string }> = [
 ];
 
 const EYEBROWS: Array<{ id: CatEyebrowStyle; label: string; svg: string }> = [
-  { id: 'none', label: '清爽无眉', svg: `<svg width="28" height="16" viewBox="0 0 28 16" fill="none"><line x1="8" y1="8" x2="20" y2="8" stroke="currentColor" stroke-opacity="0.25" stroke-width="1.5" stroke-dasharray="2 2"/></svg>` },
+  { id: 'none', label: '清爽无眉', svg: `<svg width="28" height="16" viewBox="0 0 28 16" fill="none"><line x1="8" y1="8" x2="20" y2="8" stroke="currentColor" stroke-opacity="0.25" stroke-width="1.5" /></svg>` },
   { id: 'soft', label: '温柔弯眉', svg: `<svg width="28" height="16" viewBox="0 0 28 16" fill="none"><path d="M5 10C7 7.5 10 7.5 12 9.5M16 9.5C18 7.5 21 7.5 23 10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>` },
   { id: 'thick', label: '浓密小粗眉', svg: `<svg width="28" height="16" viewBox="0 0 28 16" fill="none"><path d="M5 9.5C7.2 7.2 10 7.2 12 9M16 9C18 7.2 20.8 7.2 23 9.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>` },
   { id: 'angry', label: '凶萌斜眉', svg: `<svg width="28" height="16" viewBox="0 0 28 16" fill="none"><path d="M5 7L12 10.5M23 7L16 10.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>` },
@@ -215,7 +248,7 @@ const NOSES: Array<{ id: CatNoseShape; label: string; svg: string }> = [
 ];
 
 const HEAD_ACCESSORIES: Array<{ id: string | null; label: string; color?: string; accent?: string; reward?: 'crown'; svg: string }> = [
-  { id: null, label: '不戴帽子', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><circle cx="12" cy="10" r="6.5" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.5 2"/><path d="M8.5 13.5L15.5 6.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>` },
+  { id: null, label: '不戴帽子', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><circle cx="12" cy="10" r="6.5" stroke="currentColor" stroke-width="1.4"/><path d="M8.5 13.5L15.5 6.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>` },
   { id: 'beret', label: '奶油贝雷帽', color: '#c8524c', accent: '#f5d27a', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><path d="M4.5 13.5C5 8 8.5 5.5 13 5.5C17.2 5.5 19.8 8 19.5 13.5H4.5Z" fill="#C8524C" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12.5 5.5L13.2 3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4 13.8H20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>` },
   { id: 'sprout', label: '幸运小发芽', color: '#68be56', accent: '#b7e878', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><path d="M12 16V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12 10C12 6.5 9 4.5 5.5 5.5C6.2 8.8 9 10.5 12 10Z" fill="#68BE56" fill-opacity="0.26" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 10C12 6.5 15 4.5 18.5 5.5C17.8 8.8 15 10.5 12 10Z" fill="#68BE56" fill-opacity="0.26" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>` },
   { id: 'straw-hat', label: '海风草帽', color: '#e6c57a', accent: '#d9543e', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><path d="M7 12.5C7.3 8 9 5.5 12 5.5C15 5.5 16.7 8 17 12.5" fill="#E6C57A" fill-opacity="0.32" stroke="currentColor" stroke-width="1.5"/><path d="M3 13C6.5 14.2 17.5 14.2 21 13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M7.5 11.2H16.5" stroke="#D9543E" stroke-width="1.6"/></svg>` },
@@ -227,7 +260,7 @@ const HEAD_ACCESSORIES: Array<{ id: string | null; label: string; color?: string
 ];
 
 const FACE_ACCESSORIES: Array<{ id: string | null; label: string; reward?: 'sunglasses'; svg: string }> = [
-  { id: null, label: '清爽素颜', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><circle cx="12" cy="10" r="6.5" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.5 2"/></svg>` },
+  { id: null, label: '清爽素颜', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><circle cx="12" cy="10" r="6.5" stroke="currentColor" stroke-width="1.4"/></svg>` },
   { id: 'round-glasses', label: '金丝圆框镜', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><circle cx="7.8" cy="10.2" r="3.6" fill="#E6BE5A" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/><circle cx="16.2" cy="10.2" r="3.6" fill="#E6BE5A" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/><path d="M11.4 10.2H12.6" stroke="currentColor" stroke-width="1.5"/></svg>` },
   { id: 'pixel-shades', label: '像素黑墨镜', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><rect x="3.5" y="7.2" width="7.2" height="5.2" rx="1" fill="currentColor" fill-opacity="0.82"/><rect x="13.3" y="7.2" width="7.2" height="5.2" rx="1" fill="currentColor" fill-opacity="0.82"/><path d="M10.7 8.8H13.3" stroke="currentColor" stroke-width="1.6"/></svg>` },
   { id: 'heart-blush', label: '星光腮红贴', svg: `<svg width="24" height="20" viewBox="0 0 24 20" fill="none"><path d="M8.5 13C6 11.2 4.5 9.8 4.5 8.2C4.5 7 5.4 6.2 6.5 6.2C7.4 6.2 8 6.7 8.5 7.4C9 6.7 9.6 6.2 10.5 6.2C11.6 6.2 12.5 7 12.5 8.2C12.5 9.8 11 11.2 8.5 13Z" fill="#EC7298" fill-opacity="0.34" stroke="currentColor" stroke-width="1.35"/><path d="M17 6.8L17.9 9.1L20.2 10L17.9 10.9L17 13.2L16.1 10.9L13.8 10L16.1 9.1L17 6.8Z" fill="#F0B443" stroke="currentColor" stroke-width="1.1"/></svg>` },
@@ -235,7 +268,7 @@ const FACE_ACCESSORIES: Array<{ id: string | null; label: string; reward?: 'sung
 ];
 
 const NECK_OPTIONS: Array<{ id: string; kind: 'none' | 'bowtie' | 'collar'; label: string; color?: string; accent?: string; svg: string }> = [
-  { id: 'none', kind: 'none', label: '不佩戴', svg: `<svg width="22" height="18" viewBox="0 0 22 18" fill="none"><circle cx="11" cy="9" r="5.5" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.2 2"/></svg>` },
+  { id: 'none', kind: 'none', label: '不佩戴', svg: `<svg width="22" height="18" viewBox="0 0 22 18" fill="none"><circle cx="11" cy="9" r="5.5" stroke="currentColor" stroke-width="1.4"/></svg>` },
   { id: 'red-bowtie', kind: 'bowtie', label: '丝绒蝴蝶结', color: '#cf4844', accent: '#f2ca68', svg: `<svg width="22" height="18" viewBox="0 0 22 18" fill="none"><path d="M4 5.5L10.2 9L4 12.5V5.5ZM18 5.5L11.8 9L18 12.5V5.5Z" fill="#CF4844" fill-opacity="0.3" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="11" cy="9" r="2" fill="#F2CA68" stroke="currentColor" stroke-width="1.3"/></svg>` },
   { id: 'red', kind: 'collar', label: '落日橘铃铛', color: '#e46835', svg: `<svg width="22" height="18" viewBox="0 0 22 18" fill="none"><path d="M4.5 7.5C7 10.2 15 10.2 17.5 7.5" stroke="#E46835" stroke-width="2.4" stroke-linecap="round"/><circle cx="11" cy="11.5" r="2.8" fill="#F0B443" stroke="currentColor" stroke-width="1.3"/></svg>` },
   { id: 'blue', kind: 'collar', label: '海盐蓝铃铛', color: '#4d92dc', svg: `<svg width="22" height="18" viewBox="0 0 22 18" fill="none"><path d="M4.5 7.5C7 10.2 15 10.2 17.5 7.5" stroke="#4D92DC" stroke-width="2.4" stroke-linecap="round"/><circle cx="11" cy="11.5" r="2.8" fill="#F0B443" stroke="currentColor" stroke-width="1.3"/></svg>` },
@@ -310,7 +343,7 @@ const stageHint = document.getElementById('st-stage-hint') as HTMLElement;
 const recipeBox = document.getElementById('st-recipe-box') as HTMLElement;
 const recipeInput = document.getElementById('st-recipe-input') as HTMLInputElement;
 const liveCanvas = document.getElementById('st-live-canvas') as HTMLCanvasElement;
-const diceIconEl = document.getElementById('st-ic-dice') as HTMLElement;
+const recipeBtn = document.getElementById('st-btn-recipe') as HTMLButtonElement;
 const exportCardBtn = document.getElementById('st-btn-export-card') as HTMLButtonElement;
 const photoBtn = document.getElementById('st-btn-photo') as HTMLButtonElement | null;
 const photoBox = document.getElementById('st-photo-box') as HTMLElement | null;
@@ -403,8 +436,9 @@ function getLockedTryonMessages(): string[] {
 
 function updateSummaryAndTryon(): void {
   const locked = getLockedTryonMessages();
+  stageHint.classList.toggle('hidden', locked.length > 0);
   if (locked.length > 0) {
-    tryonBanner.textContent = `试戴预览中 · ${locked[0]}`;
+    tryonBanner.textContent = `试戴 · ${locked[0]}`;
     tryonBanner.classList.remove('hidden');
   } else {
     tryonBanner.classList.add('hidden');
@@ -422,7 +456,7 @@ function updateSummaryAndTryon(): void {
   const hat = HEAD_ACCESSORIES.find((h) => h.id === draft.accessories.headTop);
   if (hat && hat.id) parts.push(hat.label);
   else if (draft.tryCrown) parts.push('摸鱼金皇冠');
-  summaryEl.textContent = `当前方案：${parts.join(' · ')}`;
+  summaryEl.textContent = parts.join(' · ');
 }
 
 function encodeCatRecipe(d: StudioDraft): string {
@@ -568,7 +602,7 @@ function applyCoatColor(hex: string): void {
     draft.skin.blushColor = hex;
   }
   applyDraftToStage();
-  renderPicker();
+  syncSwatchSelection(hex);
 }
 
 function getCurrentEyeColor(): string {
@@ -597,7 +631,7 @@ function applyEyeColor(hex: string): void {
     draft.skin.rightEyeColorBottom = bottom;
   }
   applyDraftToStage();
-  renderPicker();
+  syncSwatchSelection(hex);
 }
 
 function getChubbyKey(): 'slim' | 'standard' | 'round' | 'chonk' {
@@ -633,7 +667,67 @@ function getBlushKey(): 'subtle' | 'always' | 'sweet' {
   return (draft.skin.blushScale ?? 1) >= 1.2 ? 'sweet' : 'always';
 }
 
+function colorSample(hex: string): string {
+  return `<svg aria-hidden="true" viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="${hex}" stroke="var(--cp-border-strong)"/></svg>`;
+}
+
+function swatchGrid(kind: 'coat' | 'eye', colors: { name: string; hex: string }[]): string {
+  return `<div class="st-swatches">
+    ${colors.map(({ name, hex }) => `<button type="button" class="st-swatch" data-${kind}-hex="${hex}" aria-label="${name}" title="${name}">
+      ${colorSample(hex)}<span class="st-swatch-mark">${icon('check', 10)}</span>
+    </button>`).join('')}
+    <label class="st-swatch-custom" title="自选颜色">
+      <span class="st-custom-sample"></span>
+      <input type="color" aria-label="自选颜色" id="st-${kind}-custom-color" />
+    </label>
+  </div>`;
+}
+
+// Keep the native color input mounted during continuous changes in the color panel.
+function syncSwatchSelection(raw: string): void {
+  const hex = /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : '#faf5ec';
+  const custom = pickerBody.querySelector<HTMLElement>('.st-swatch-custom');
+  if (!custom) return;
+  let found = false;
+  pickerBody.querySelectorAll<HTMLButtonElement>('.st-swatch').forEach((button) => {
+    const selected = hex === (button.dataset.coatHex || button.dataset.eyeHex);
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+    if (selected) found = true;
+  });
+  const input = custom.querySelector('input')!;
+  if (input.value !== hex) input.value = hex;
+  custom.classList.toggle('active', !found);
+  custom.title = found ? '自选颜色' : '当前使用自选颜色，点击调整';
+  input.setAttribute('aria-label', custom.title);
+  custom.querySelector('.st-custom-sample')!.innerHTML = found ? icon('plus', 16)
+    : colorSample(hex) + `<span class="st-swatch-mark">${icon('pencil', 10)}</span>`;
+}
+
 function renderPicker(): void {
+  const changed = tabsNav.dataset.part !== activePart;
+  const scroll = changed ? 0 : pickerBody.scrollTop;
+  const focused = document.activeElement as HTMLElement | null;
+  const keepFocus = !changed && focused && pickerBody.contains(focused);
+  const data = keepFocus ? Object.entries(focused.dataset)[0] : undefined;
+  tabsNav.dataset.part = activePart;
+  renderPickerControls();
+  pickerBody.scrollTop = scroll;
+  pickerBody.querySelectorAll<HTMLButtonElement>('.st-tile, .st-pill, .st-gift-card').forEach((choice) => {
+    choice.setAttribute('aria-pressed', String(choice.classList.contains('active')));
+  });
+  if (keepFocus) {
+    const next = focused.id ? document.getElementById(focused.id) : data ?
+      Array.from(pickerBody.querySelectorAll('button')).find((button) => button.dataset[data[0]] === data[1]) : null;
+    next?.focus({ preventScroll: true });
+  }
+  if (changed && typeof pickerBody.animate === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    pickerBody.animate([{ opacity: .55, transform: 'translateY(4px)' }, { opacity: 1, transform: 'translateY(0)' }],
+      { duration: 165, easing: 'ease-out' });
+  }
+}
+
+function renderPickerControls(): void {
   tabsNav.querySelectorAll<HTMLButtonElement>('.st-tab').forEach((btn) => {
     const isAct = btn.dataset.part === activePart;
     btn.classList.toggle('active', isAct);
@@ -646,8 +740,7 @@ function renderPicker(): void {
     pickerBody.innerHTML = `
       <div class="st-group">
         <div class="st-group-head">
-          <strong>毛色花纹</strong>
-          <small>点击轮廓卡切换猫咪花纹</small>
+          <strong>花纹</strong>
         </div>
         <div class="st-card-grid-4">
           ${PATTERNS.map(
@@ -662,26 +755,18 @@ function renderPicker(): void {
 
       <div class="st-group">
         <div class="st-group-head">
-          <strong>奶油绘本色板</strong>
-          <small>莫兰迪暖调 · 怎么搭都顺眼</small>
+          <strong>配色</strong>
         </div>
         <div class="st-seg-row">
           <button type="button" class="st-pill ${coatColorTarget === 'main' ? 'active' : ''}" data-coat-target="main">主毛色</button>
-          <button type="button" class="st-pill ${coatColorTarget === 'secondary' ? 'active' : ''}" data-coat-target="secondary">花纹 / 重点色</button>
-          <button type="button" class="st-pill ${coatColorTarget === 'earInner' ? 'active' : ''}" data-coat-target="earInner">耳内 / 肉垫</button>
+          <button type="button" class="st-pill ${coatColorTarget === 'secondary' ? 'active' : ''}" data-coat-target="secondary">花纹色</button>
+          <button type="button" class="st-pill ${coatColorTarget === 'earInner' ? 'active' : ''}" data-coat-target="earInner">耳朵与肉垫</button>
         </div>
-        <div class="st-swatches">
-          ${MORANDI_FUR_SWATCHES.map(
-            (sw) => `
-            <button type="button" class="st-swatch ${curColor === sw.hex.toLowerCase() ? 'active' : ''}" data-coat-hex="${sw.hex}" style="background:${sw.hex}" title="${sw.name}"></button>`,
-          ).join('')}
-          <label class="st-swatch-custom" title="自由微调颜色">+
-            <input type="color" id="st-coat-custom-color" value="${curColor.startsWith('#') && curColor.length === 7 ? curColor : '#faf5ec'}" />
-          </label>
-        </div>
+        ${swatchGrid('coat', MORANDI_FUR_SWATCHES)}
       </div>
     `;
 
+    syncSwatchSelection(curColor);
     pickerBody.querySelectorAll<HTMLButtonElement>('[data-pattern]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const pat = btn.dataset.pattern as CatPattern;
@@ -726,8 +811,7 @@ function renderPicker(): void {
     pickerBody.innerHTML = `
       <div class="st-group">
         <div class="st-group-head">
-          <strong>小猫脸型</strong>
-          <small>6 款轮廓线稿</small>
+          <strong>脸型</strong>
         </div>
         <div class="st-card-grid-3">
           ${FACE_SHAPES.map(
@@ -742,8 +826,7 @@ function renderPicker(): void {
 
       <div class="st-group">
         <div class="st-group-head">
-          <strong>耳朵形状</strong>
-          <small>立耳 / 圆耳 / 折耳 / 垂耳</small>
+          <strong>耳形</strong>
         </div>
         <div class="st-card-grid-4">
           ${EAR_SHAPES.map(
@@ -759,7 +842,6 @@ function renderPicker(): void {
       <div class="st-group">
         <div class="st-group-head">
           <strong>身材与尾巴</strong>
-          <small>一键切圆润度与尾毛</small>
         </div>
         <div class="st-seg-row">
           ${(
@@ -845,10 +927,10 @@ function renderPicker(): void {
       <div class="st-group">
         <div class="st-toggle-row">
           <div>
-            <strong style="font-size:12px;">同步双眼瞳色</strong>
-            <div style="font-size:10.5px;color:var(--st-ink-2);">关闭即可分别挑左右眼，配出仙气异瞳</div>
+            <strong>同步双眼瞳色</strong>
+            <small>关闭后可分别设置左右眼</small>
           </div>
-          <button type="button" class="st-switch ${syncBothEyes ? 'on' : ''}" id="st-sw-sync-eyes"></button>
+          <button type="button" class="st-switch ${syncBothEyes ? 'on' : ''}" id="st-sw-sync-eyes" role="switch" aria-label="同步双眼瞳色" aria-checked="${syncBothEyes}"></button>
         </div>
         ${
           !syncBothEyes
@@ -858,21 +940,12 @@ function renderPicker(): void {
                </div>`
             : ''
         }
-        <div class="st-swatches">
-          ${GEM_EYE_SWATCHES.map(
-            (sw) => `
-            <button type="button" class="st-swatch ${curEyeHex === sw.hex.toLowerCase() ? 'active' : ''}" data-eye-hex="${sw.hex}" style="background:${sw.hex}" title="${sw.name}"></button>`,
-          ).join('')}
-          <label class="st-swatch-custom" title="自由挑眼色">+
-            <input type="color" id="st-eye-custom-color" value="${curEyeHex.startsWith('#') && curEyeHex.length === 7 ? curEyeHex : '#4999f0'}" />
-          </label>
-        </div>
+        ${swatchGrid('eye', GEM_EYE_SWATCHES)}
       </div>
 
       <div class="st-group">
         <div class="st-group-head">
-          <strong>瞳孔形状</strong>
-          <small>眼神气质灵魂</small>
+          <strong>瞳孔</strong>
         </div>
         <div class="st-card-grid-5">
           ${PUPIL_SHAPES.map(
@@ -887,8 +960,7 @@ function renderPicker(): void {
 
       <div class="st-group">
         <div class="st-group-head">
-          <strong>眼神高光与眼线</strong>
-          <small>点亮水润活眼</small>
+          <strong>眼神高光</strong>
         </div>
         <div class="st-card-grid-4">
           ${CATCHLIGHTS.map(
@@ -899,7 +971,7 @@ function renderPicker(): void {
             </button>`,
           ).join('')}
         </div>
-        <div class="st-toggle-row" style="margin-top:2px;">
+        <div class="st-toggle-row">
           <div class="st-seg-row">
             ${(
               [
@@ -914,14 +986,15 @@ function renderPicker(): void {
               )
               .join('')}
           </div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span style="font-size:11.5px;color:var(--st-ink-2);">眼线</span>
-            <button type="button" class="st-switch ${draft.skin.eyeEyeliner !== false ? 'on' : ''}" id="st-sw-eyeliner"></button>
+          <div class="st-switch-pair">
+            <span>眼线</span>
+            <button type="button" class="st-switch ${draft.skin.eyeEyeliner !== false ? 'on' : ''}" id="st-sw-eyeliner" role="switch" aria-label="眼线" aria-checked="${draft.skin.eyeEyeliner !== false}"></button>
           </div>
         </div>
       </div>
     `;
 
+    syncSwatchSelection(curEyeHex);
     document.getElementById('st-sw-sync-eyes')?.addEventListener('click', () => {
       syncBothEyes = !syncBothEyes;
       if (syncBothEyes) {
@@ -987,8 +1060,7 @@ function renderPicker(): void {
     pickerBody.innerHTML = `
       <div class="st-group">
         <div class="st-group-head">
-          <strong>嘴巴表情</strong>
-          <small>吐舌 / 甜甜笑 / 经典猫嘴</small>
+          <strong>嘴型</strong>
         </div>
         <div class="st-card-grid-5">
           ${MOUTHS.map(
@@ -1003,8 +1075,7 @@ function renderPicker(): void {
 
       <div class="st-group">
         <div class="st-group-head">
-          <strong>眉毛气质</strong>
-          <small>秒换奶凶或委屈小表情</small>
+          <strong>眉毛</strong>
         </div>
         <div class="st-card-grid-5">
           ${EYEBROWS.map(
@@ -1020,7 +1091,6 @@ function renderPicker(): void {
       <div class="st-group">
         <div class="st-group-head">
           <strong>鼻型、胡须与腮红</strong>
-          <small>点选档位免折腾</small>
         </div>
         <div class="st-card-grid-4">
           ${NOSES.map(
@@ -1108,7 +1178,7 @@ function renderPicker(): void {
   const hasSunglasses = isRewardUnlocked(prog, 'sunglasses');
   const hasHeadphones = isRewardUnlocked(prog, 'headphones');
   const seasonalGifts = (opsMoodPack?.seasonalAccessories || DEFAULT_OPS_MOOD_PACK.seasonalAccessories)
-    .filter((item) => item.enabled)
+    .filter((item) => item.enabled && /^[A-Za-z0-9_-]+$/.test(item.id))
     .slice(0, 4);
 
   const isGiftActive = (item: SeasonalAccessoryItem): boolean => {
@@ -1119,6 +1189,7 @@ function renderPicker(): void {
     return false;
   };
 
+  const giftLabel = (name: string) => name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const renderGiftThumb = (item: SeasonalAccessoryItem): string => {
     const pseudo: AccessoryCatalogItem = {
       id: item.id,
@@ -1126,8 +1197,8 @@ function renderPicker(): void {
       name: item.name,
       author: '摸摸鱼',
       description: '',
-      defaultColor: item.defaultColor || '#d94f38',
-      defaultAccent: item.defaultAccent || '#faf0dc',
+      defaultColor: item.defaultColor && /^#[0-9a-f]{6}$/i.test(item.defaultColor) ? item.defaultColor : '#d94f38',
+      defaultAccent: item.defaultAccent && /^#[0-9a-f]{6}$/i.test(item.defaultAccent) ? item.defaultAccent : '#faf0dc',
       recolorable: false,
       tags: [],
       adopts: 0,
@@ -1139,17 +1210,9 @@ function renderPicker(): void {
   pickerBody.innerHTML = `
     <div class="st-group is-seasonal-gift" id="st-seasonal-gift-box">
       <div class="st-group-head">
-        <strong class="st-gift-title">
-          <svg class="st-gift-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="8" width="18" height="4" rx="1"></rect>
-            <path d="M12 8v13"></path>
-            <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"></path>
-            <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"></path>
-          </svg>
-          当季小礼盒
-        </strong>
-        <small>免费试戴 · 不改原装扮</small>
-        <span class="st-gift-count">${seasonalGifts.length} 件限时</span>
+        <strong class="st-gift-title">${icon('gift', 16)} 当季小礼盒</strong>
+
+        <span class="st-gift-count">免费试戴</span>
       </div>
       <div class="st-gift-grid-4">
         ${seasonalGifts
@@ -1157,9 +1220,9 @@ function renderPicker(): void {
             const active = isGiftActive(item);
             return `
               <button type="button" class="st-gift-card ${active ? 'active' : ''}" data-seasonal-gift="${item.id}" data-seasonal-slot="${item.slot}">
-                <span class="st-gift-badge ${active ? 'is-worn' : ''}">${active ? '✓' : item.badge || '免费'}</span>
+                ${active ? `<span class="st-gift-badge">${icon('check', 14)}</span>` : ''}
                 <span class="st-gift-thumb">${renderGiftThumb(item)}</span>
-                <span class="st-gift-name">${item.name}</span>
+                <span class="st-gift-name">${giftLabel(item.name)}</span>
               </button>`;
           })
           .join('')}
@@ -1167,7 +1230,7 @@ function renderPicker(): void {
       ${
         tryingGiftItem
           ? `<div class="st-gift-trybar" id="st-gift-trybar">
-              <span>正在试戴「${tryingGiftItem.name}」</span>
+              <span>正在试戴「${giftLabel(tryingGiftItem.name)}」</span>
               <button type="button" class="st-gift-restore-btn" id="btn-gift-restore">还原原搭配</button>
             </div>`
           : ''
@@ -1176,8 +1239,7 @@ function renderPicker(): void {
 
     <div class="st-group">
       <div class="st-group-head">
-        <strong>头顶帽饰</strong>
-        <small>带小锁的成长奖励支持点击试戴预览</small>
+        <strong>帽子与发饰</strong>
       </div>
       <div class="st-card-grid-3">
         ${HEAD_ACCESSORIES.map((item) => {
@@ -1185,11 +1247,10 @@ function renderPicker(): void {
           const locked = isCrownItem && !hasCrown;
           const active = isCrownItem ? draft.tryCrown : !draft.tryCrown && draft.accessories.headTop === item.id;
           return `
-            <button type="button" class="st-tile ${active ? 'active' : ''} ${locked ? 'locked' : ''}" data-wear-head="${item.id ?? ''}">
-              ${locked ? `<span class="st-lock-tag">${ATELIER_ICONS.lock}</span>` : ''}
+            <button type="button" class="st-tile ${active ? 'active' : ''} ${locked ? 'locked' : ''}" data-wear-head="${item.id ?? ''}" ${locked ? 'title="邀 5 位搭子解锁，可试戴"' : ''}>
+              ${locked ? `<span class="st-lock-tag">${icon('lock', 13)}</span>` : ''}
               ${item.svg}
               <span class="st-tile-label">${item.label}</span>
-              ${locked ? `<small class="st-tile-sub">邀 5 人解锁 · 可试戴</small>` : ''}
             </button>`;
         }).join('')}
       </div>
@@ -1197,8 +1258,7 @@ function renderPicker(): void {
 
     <div class="st-group">
       <div class="st-group-head">
-        <strong>面部眼镜与贴纸</strong>
-        <small>知性 / 酷哥 / 甜妹</small>
+        <strong>眼镜与贴纸</strong>
       </div>
       <div class="st-card-grid-3">
         ${FACE_ACCESSORIES.map((item) => {
@@ -1208,11 +1268,10 @@ function renderPicker(): void {
             ? draft.trySunglasses
             : !draft.trySunglasses && draft.accessories.face === item.id;
           return `
-            <button type="button" class="st-tile ${active ? 'active' : ''} ${locked ? 'locked' : ''}" data-wear-face="${item.id ?? ''}">
-              ${locked ? `<span class="st-lock-tag">${ATELIER_ICONS.lock}</span>` : ''}
+            <button type="button" class="st-tile ${active ? 'active' : ''} ${locked ? 'locked' : ''}" data-wear-face="${item.id ?? ''}" ${locked ? 'title="互动值满 30 分解锁，可试戴"' : ''}>
+              ${locked ? `<span class="st-lock-tag">${icon('lock', 13)}</span>` : ''}
               ${item.svg}
               <span class="st-tile-label">${item.label}</span>
-              ${locked ? `<small class="st-tile-sub">30 分解锁 · 可试戴</small>` : ''}
             </button>`;
         }).join('')}
       </div>
@@ -1220,8 +1279,7 @@ function renderPicker(): void {
 
     <div class="st-group">
       <div class="st-group-head">
-        <strong>颈部项圈与工位耳机</strong>
-        <small>轻配饰点睛</small>
+        <strong>项圈与耳机</strong>
       </div>
       <div class="st-card-grid-3">
         ${NECK_OPTIONS.map((item) => {
@@ -1238,11 +1296,11 @@ function renderPicker(): void {
             </button>`;
         }).join('')}
       </div>
-      <div class="st-toggle-row" style="margin-top:2px;">
+      <div class="st-toggle-row">
         <div>
-          <strong style="font-size:12px;">工位降噪头戴耳机 ${hasHeadphones ? '' : '（邀 1 人解锁 · 支持试戴）'}</strong>
+          <strong>降噪耳机</strong>${hasHeadphones ? '' : '<small>邀 1 人解锁，可以试戴</small>'}
         </div>
-        <button type="button" class="st-switch ${draft.tryHeadphones ? 'on' : ''}" id="st-sw-headphones"></button>
+        <button type="button" class="st-switch ${draft.tryHeadphones ? 'on' : ''}" id="st-sw-headphones" role="switch" aria-label="降噪耳机" aria-checked="${draft.tryHeadphones}"></button>
       </div>
     </div>
   `;
@@ -1451,13 +1509,20 @@ function drawPhotoCropPreview(): void {
 function syncExportButtonLabel(): void {
   if (!exportCardBtn) return;
   if (photoSourceImg) {
-    exportCardBtn.textContent = '存打工工牌';
-    exportCardBtn.title = '保存 3:4 真猫对照主子上桌打工工牌 PNG';
-    exportCardBtn.classList.add('is-badge-ready');
+    exportCardBtn.innerHTML = icon('stamp', 16) + '存工牌';
+    exportCardBtn.title = '保存真猫对照工牌';
   } else {
-    exportCardBtn.textContent = '存形象卡';
+    exportCardBtn.innerHTML = icon('stamp', 16) + '存形象卡';
     exportCardBtn.title = '保存高清暖纸晒图形象卡 PNG';
-    exportCardBtn.classList.remove('is-badge-ready');
+  }
+}
+
+function setRecipeOpen(open: boolean): void {
+  recipeBox.classList.toggle('hidden', !open);
+  recipeBtn.setAttribute('aria-expanded', String(open));
+  if (open) {
+    setPhotoDrawerOpen(false);
+    recipeInput.focus();
   }
 }
 
@@ -1465,9 +1530,11 @@ function setPhotoDrawerOpen(open: boolean): void {
   if (!photoBox) return;
   const effectiveOpen = Boolean(open) && isFeatureRolledOut('photo_studio');
   photoBox.classList.toggle('hidden', !effectiveOpen);
-  photoBtn?.classList.toggle('is-open', effectiveOpen);
+  photoBtn?.setAttribute('aria-expanded', String(effectiveOpen));
+  tabsNav.classList.toggle('st-covered', effectiveOpen);
+  pickerBody.classList.toggle('st-covered', effectiveOpen);
   if (effectiveOpen) {
-    recipeBox.classList.add('hidden');
+    setRecipeOpen(false);
   }
 }
 
@@ -1486,6 +1553,12 @@ function updatePhotoDrawerUi(): void {
   photoEmptyEl?.classList.toggle('hidden', hasPhoto);
   photoPreviewRow?.classList.toggle('hidden', !hasPhoto);
   photoControlsEl?.classList.toggle('hidden', !hasPhoto);
+  document.getElementById('st-photo-export-badge')?.classList.toggle('hidden', hasPhoto);
+  if (photoDropzone) {
+    photoDropzone.tabIndex = hasPhoto ? -1 : 0;
+    if (hasPhoto) photoDropzone.removeAttribute('role');
+    else photoDropzone.setAttribute('role', 'button');
+  }
   syncExportButtonLabel();
 
   document.querySelectorAll<HTMLButtonElement>('[data-demo-cat]').forEach((btn) => {
@@ -1503,7 +1576,7 @@ function updatePhotoDrawerUi(): void {
   if (photoNoteEl) photoNoteEl.textContent = photoAnalysis.confidenceNote;
   if (photoSwatchesEl) {
     photoSwatchesEl.innerHTML = photoAnalysis.palettePreview
-      .map((hex) => `<span class="st-photo-swatch-dot" style="background:${hex}" title="${hex}"></span>`)
+      .map((hex) => `<span class="st-photo-swatch-dot" title="${hex}">${colorSample(hex)}</span>`)
       .join('');
   }
 }
@@ -1588,9 +1661,7 @@ function loadPhotoFromSrc(
       pattern: photoAnalysis?.pattern || 'solid',
       heterochromia: Boolean(photoAnalysis?.heterochromia),
     });
-    showToast(
-      `已离线识别「${photoAnalysis?.coatLabel || '自家主子'}」！可微调或一键上桌打字`,
-    );
+
   };
   img.onerror = () => {
     if (opts.objectUrl) {
@@ -1981,7 +2052,7 @@ async function exportIdentityCard(options?: { forceWorkBadge?: boolean }): Promi
     ctx.textAlign = 'right';
     ctx.fillStyle = '#B84417';
     ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.fillText('lingjidan.cn', w - 72, 1114);
+    ctx.fillText('momoyu.dianmm.site', w - 72, 1114);
 
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!blob) return;
@@ -1990,12 +2061,6 @@ async function exportIdentityCard(options?: { forceWorkBadge?: boolean }): Promi
     playWarmAtelierSound('bell', soundMuted);
     trackEvent('studio_export_card', { mode, workBadge: isWorkBadge });
 
-    // Pulse recipe button so user can grab text recipe for Xiaohongshu comments in 1 click
-    const recipeBtn = document.getElementById('st-btn-recipe');
-    if (recipeBtn) {
-      recipeBtn.classList.add('primary-soft');
-      window.setTimeout(() => recipeBtn.classList.remove('primary-soft'), 3200);
-    }
     showToast(
       isWorkBadge
         ? mode === 'copied'
@@ -2079,13 +2144,15 @@ function rollCuratedCat(): void {
   engine?.triggerHappyDemo(1800);
   renderPicker();
   trackEvent('studio_random', { pattern: combo.pattern, heterochromia: !syncBothEyes });
-  showToast(`手气摇出「${combo.title}」！不满意可以继续摇～`);
+  showToast(`随机搭配 · ${combo.title}`);
 }
 
 async function saveAndApplyToDesktop(): Promise<void> {
   const saveBtn = document.getElementById('st-btn-save') as HTMLButtonElement;
+  if (saveBtn.disabled) return;
   saveBtn.disabled = true;
-  saveBtn.textContent = '正在换上桌面…';
+  saveBtn.textContent = nativeStudio ? '正在换上桌面…' : '正在保存预览…';
+  const prevTry = { c: draft.tryCrown, s: draft.trySunglasses, h: draft.tryHeadphones };
   try {
     const cleanName = (nameInput.value || '').trim().slice(0, 12) || '我的专属小猫';
     draft.name = cleanName;
@@ -2101,14 +2168,7 @@ async function saveAndApplyToDesktop(): Promise<void> {
     if (draft.trySunglasses && !allowGlasses) lockedSkipped.push('琥珀小墨镜');
     if (draft.tryHeadphones && !allowHeadphones) lockedSkipped.push('工位降噪耳机');
 
-    // Sync unlocked growth wearables to progression state
-    prog.equipped.crown = allowCrown;
-    prog.equipped.sunglasses = allowGlasses;
-    prog.equipped.headphones = allowHeadphones;
-    saveProgression(prog);
-
     // Temporarily reflect actual saved wearables before snapping thumbnail
-    const prevTry = { c: draft.tryCrown, s: draft.trySunglasses, h: draft.tryHeadphones };
     draft.tryCrown = allowCrown;
     draft.trySunglasses = allowGlasses;
     draft.tryHeadphones = allowHeadphones;
@@ -2116,11 +2176,6 @@ async function saveAndApplyToDesktop(): Promise<void> {
     await new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
 
     const thumb = captureCatSquareThumbnail();
-    try {
-      if (thumb) localStorage.setItem(CUSTOM_CAT_THUMB_STORAGE_KEY, thumb);
-      localStorage.setItem(CUSTOM_CAT_NAME_STORAGE_KEY, cleanName);
-    } catch {}
-
     const payload = {
       id: 'momoyu-custom-cat',
       title: cleanName,
@@ -2130,7 +2185,26 @@ async function saveAndApplyToDesktop(): Promise<void> {
       accessories: draft.accessories,
     };
 
-    await invoke('import_wardrobe_skin', { payload });
+    if (nativeStudio) await invoke('import_wardrobe_skin', { payload });
+    else savePreviewWardrobe(draft);
+    prog.equipped.crown = allowCrown;
+    prog.equipped.sunglasses = allowGlasses;
+    prog.equipped.headphones = allowHeadphones;
+    saveProgression(prog);
+    try {
+      if (thumb) localStorage.setItem(CUSTOM_CAT_THUMB_STORAGE_KEY, thumb);
+      localStorage.setItem(CUSTOM_CAT_NAME_STORAGE_KEY, cleanName);
+    } catch {}
+
+    if (!nativeStudio) {
+      initialDraft = cloneDraft(draft);
+      snapshotBeforeGift = cloneWardrobeData(draft.accessories);
+      tryingGiftItem = null;
+      renderPicker();
+      showToast(lockedSkipped.length ? '预览已保存，未解锁的配饰已收起' : '已保存到本地预览，未改动桌面猫');
+      return;
+    }
+
     // Update collar color & broadcast progression + social nickname
     try {
       const curSettings = await invoke<Record<string, unknown>>('get_settings');
@@ -2170,14 +2244,23 @@ async function saveAndApplyToDesktop(): Promise<void> {
       window.setTimeout(() => void closeStudioWindow(), 680);
     }
   } catch (err) {
+    draft.tryCrown = prevTry.c;
+    draft.trySunglasses = prevTry.s;
+    draft.tryHeadphones = prevTry.h;
+    applyDraftToStage();
     showToast(`保存失败：${String(err)}`);
   } finally {
     saveBtn.disabled = false;
-    saveBtn.textContent = '保存并换上桌面';
+    saveBtn.textContent = nativeStudio ? '保存并换上' : '保存本地预览';
   }
 }
 
 async function closeStudioWindow(): Promise<void> {
+  if (!nativeStudio) {
+    if (window.opener && !window.opener.closed) window.close();
+    else window.location.assign('./menu.html?tab=cats');
+    return;
+  }
   try {
     await invoke('close_cat_studio_window');
   } catch {
@@ -2189,6 +2272,36 @@ async function closeStudioWindow(): Promise<void> {
 
 async function boot(): Promise<void> {
   initAppleTheme();
+  const studioParams = new URLSearchParams(window.location.search);
+  const requestedTab = nativeStudio ? consumeStudioTab() : null;
+  const qTabRaw = studioParams.get('tab') || requestedTab;
+  if (qTabRaw && ['coat', 'contour', 'eyes', 'face', 'wear'].includes(qTabRaw)) {
+    activePart = qTabRaw as StudioPart;
+  }
+  let shouldOpenPhotoDrawer = qTabRaw === 'photo';
+  // A second open can arrive while loading the initial settings. Never reinitialize the draft.
+  const switchEntryTab = (tab: unknown) => {
+    if (tab !== 'coat' && tab !== 'wear') return;
+    activePart = tab;
+    shouldOpenPhotoDrawer = false;
+    if (!engine) return;
+    setRecipeOpen(false);
+    setPhotoDrawerOpen(false);
+    pickerBody.scrollTop = 0;
+    renderPicker();
+  };
+  if (nativeStudio) {
+    void listen(STUDIO_OPEN_EVENT, (ev) => {
+      const requested = consumeStudioTab();
+      switchEntryTab(ev.payload ?? requested);
+    })
+      .catch(() => showToast('未能连接面板，请在工坊内切换页签'));
+  } else {
+    document.getElementById('st-btn-save')!.textContent = '保存本地预览';
+    window.addEventListener('message', (ev) => {
+      if (ev.origin === location.origin && ev.data?.type === STUDIO_OPEN_EVENT) switchEntryTab(ev.data.tab);
+    });
+  }
   syncPhotoStudioRolloutUi();
   subscribeRollout(() => {
     syncPhotoStudioRolloutUi();
@@ -2201,34 +2314,51 @@ async function boot(): Promise<void> {
   window.addEventListener('blur', () => {
     applySubwindowAlwaysOnTop(false);
   });
-  diceIconEl.innerHTML = ATELIER_ICONS.dice;
+  document.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => {
+    el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon as IconName, 16));
+  });
   prog = loadProgression();
 
   // Load current settings, cats, and wardrobe from Rust backend
   let curBreed = 'ragdoll';
   let curCollar = 'none';
   let cats: CatSkinConfig[] = DEFAULT_BUILTIN_CATS;
-  let wardrobe: WardrobeState | null = null;
+  let wardrobe: Partial<WardrobeState> | null = null;
   let profileName = '';
 
-  try {
-    const s = await invoke<Record<string, unknown>>('get_settings');
-    if (typeof s?.catBreed === 'string') curBreed = s.catBreed;
-    if (typeof s?.collarColor === 'string') curCollar = s.collarColor;
-    soundMuted = Boolean(s?.soundMuted);
-  } catch {}
-  try {
-    const loadedCats = await invoke<CatSkinConfig[]>('get_cats');
-    if (Array.isArray(loadedCats) && loadedCats.length > 0) cats = loadedCats;
-  } catch {}
-  try {
-    wardrobe = await invoke<WardrobeState>('get_wardrobe_state');
-  } catch {}
-  try {
-    const sum = await invoke<{ petId?: string; petName?: string }>('social_status');
-    if (sum?.petName) profileName = sum.petName;
-    if (sum?.petId) syncRolloutPetId(sum.petId);
-  } catch {}
+  if (nativeStudio) {
+    try {
+      const s = await invoke<Record<string, unknown>>('get_settings');
+      if (typeof s?.catBreed === 'string') curBreed = s.catBreed;
+      if (typeof s?.collarColor === 'string') curCollar = s.collarColor;
+      soundMuted = Boolean(s?.soundMuted);
+    } catch {}
+    try {
+      const loadedCats = await invoke<CatSkinConfig[]>('get_cats');
+      if (Array.isArray(loadedCats) && loadedCats.length > 0) cats = loadedCats;
+    } catch {}
+    try {
+      wardrobe = await invoke<WardrobeState>('get_wardrobe_state');
+    } catch {}
+    try {
+      const sum = await invoke<{ petId?: string; petName?: string }>('social_status');
+      if (sum?.petName) profileName = sum.petName;
+      if (sum?.petId) syncRolloutPetId(sum.petId);
+    } catch {}
+  } else {
+    try {
+      const preview = readPreviewWardrobe();
+      const extra = [...(preview.skins || []), ...(preview.importedSkins || []).map((item) => item.skin)];
+      cats = [...cats, ...extra.filter((s) => s?.id && s.furColor && s.eyeColorTop)];
+      wardrobe = preview;
+      curBreed = preview.activeAssetSkinId || curBreed;
+      curCollar = preview.collarColor || curCollar;
+    } catch {
+      showToast('无法读取本地预览，先使用默认猫咪');
+    }
+  }
+  const requestedBreed = studioParams.get('breed');
+  if (requestedBreed && cats.some((c) => c.id === requestedBreed)) curBreed = requestedBreed;
 
   const baseCat =
     cats.find((c) => c.id === curBreed) ||
@@ -2271,7 +2401,7 @@ async function boot(): Promise<void> {
     skin: baseSkin,
     accessories: {
       ...createEmptyLoadout(),
-      ...(wardrobe?.activeAccessories || {}),
+      ...(wardrobe?.skinAccessories?.[curBreed] ?? wardrobe?.activeAccessories ?? {}),
     },
     collarColor: curCollar,
     tryCrown: Boolean(prog.equipped.crown),
@@ -2287,21 +2417,7 @@ async function boot(): Promise<void> {
   });
 
   // Optional preview query params for QA verification (?tab=photo&demo=calico-lady / ?tab=wear&breed=ragdoll&gift=winter-scarf)
-  const studioParams = new URLSearchParams(window.location.search);
-  const qTabRaw = studioParams.get('tab');
-  const qTab = qTabRaw as StudioPart | null;
-  if (qTab && ['coat', 'contour', 'eyes', 'face', 'wear'].includes(qTab)) {
-    activePart = qTab;
-  }
-  const shouldOpenPhotoDrawer = qTabRaw === 'photo';
   const qDemo = studioParams.get('demo') as DemoCatPresetId | null;
-  const qBreed = studioParams.get('breed');
-  if (qBreed) {
-    const matchedCat = DEFAULT_BUILTIN_CATS.find((c) => c.id === qBreed);
-    if (matchedCat) {
-      draft.skin = cloneWardrobeData(matchedCat);
-    }
-  }
   const qGift = studioParams.get('gift');
   if (qGift) {
     const giftItem = opsMoodPack.seasonalAccessories.find((g) => g.id === qGift);
@@ -2350,6 +2466,12 @@ async function boot(): Promise<void> {
   trackEvent('studio_open', { fromBreed: curBreed });
 
   // Interactive pet/boop directly on the live cat stage
+  liveCanvas.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      liveCanvas.click();
+    }
+  });
   liveCanvas.addEventListener('click', () => {
     if (!engine) return;
     tapToggle = (tapToggle + 1) % 3;
@@ -2397,7 +2519,7 @@ async function boot(): Promise<void> {
     photoFileInput?.click();
   });
   photoDropzone?.addEventListener('keydown', (e) => {
-    if (!isFeatureRolledOut('photo_studio')) return;
+    if (!isFeatureRolledOut('photo_studio') || e.target !== photoDropzone) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       photoFileInput?.click();
@@ -2479,9 +2601,6 @@ async function boot(): Promise<void> {
     photoCropOffsetY = Number.isFinite(val) ? val : 0;
     schedulePhotoReanalyze();
   });
-  document.getElementById('st-photo-apply-desktop')?.addEventListener('click', () => {
-    void saveAndApplyToDesktop();
-  });
   document.getElementById('st-photo-export-badge')?.addEventListener('click', () => {
     void exportIdentityCard({ forceWorkBadge: true });
   });
@@ -2507,25 +2626,21 @@ async function boot(): Promise<void> {
     updatePhotoDrawerUi();
     applyDraftToStage();
     renderPicker();
-    showToast('已还原到刚打开工坊时的样子');
+    showToast(nativeStudio ? '已还原打开时的样子' : '已还原预览');
   });
   document.getElementById('st-btn-export-card')?.addEventListener('click', () => void exportIdentityCard());
 
   // Recipe code drawer
-  document.getElementById('st-btn-recipe')?.addEventListener('click', () => {
-    const willOpen = recipeBox.classList.contains('hidden');
-    recipeBox.classList.toggle('hidden', !willOpen);
-    if (willOpen) setPhotoDrawerOpen(false);
-  });
+  recipeBtn.addEventListener('click', () => setRecipeOpen(recipeBox.classList.contains('hidden')));
   document.getElementById('st-recipe-close')?.addEventListener('click', () => {
-    recipeBox.classList.add('hidden');
+    setRecipeOpen(false);
   });
   document.getElementById('st-recipe-copy')?.addEventListener('click', async () => {
     const code = encodeCatRecipe(draft);
     try {
       await navigator.clipboard.writeText(code);
       playWarmAtelierSound('bell', soundMuted);
-      showToast('猫猫配方码已复制！发给搭子粘贴即可套用同款');
+      showToast('配方码已复制，发给搭子就能用同款');
     } catch {
       recipeInput.value = code;
       recipeInput.select();
@@ -2545,7 +2660,7 @@ async function boot(): Promise<void> {
       !draft.skin.rightEyeColorTop ||
       draft.skin.rightEyeColorTop.toLowerCase() === draft.skin.eyeColorTop.toLowerCase();
     recipeInput.value = '';
-    recipeBox.classList.add('hidden');
+    setRecipeOpen(false);
     playWarmAtelierSound('unlock', soundMuted);
     applyDraftToStage();
     engine?.triggerHappyDemo(2000);
@@ -2561,10 +2676,12 @@ async function boot(): Promise<void> {
     if (e.key === 'Escape') {
       if (photoBox && !photoBox.classList.contains('hidden')) {
         setPhotoDrawerOpen(false);
+        photoBtn?.focus();
         return;
       }
       if (!recipeBox.classList.contains('hidden')) {
-        recipeBox.classList.add('hidden');
+        setRecipeOpen(false);
+        recipeBtn.focus();
         return;
       }
       void closeStudioWindow();

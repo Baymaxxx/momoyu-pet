@@ -129,7 +129,7 @@ function drawScannableQr(
   size: number,
   url: string,
 ): void {
-  const qr = encodeQrMatrix(url || 'https://lingjidan.cn/');
+  const qr = encodeQrMatrix(url || 'https://momoyu.dianmm.site/');
   const quiet = 4;
   const totalMods = qr.size + quiet * 2;
   const cell = size / totalMods;
@@ -466,7 +466,7 @@ async function drawLicenseStyle(
 
   ctx.fillStyle = '#d44e28';
   ctx.font = '800 20px -apple-system, "PingFang SC", sans-serif';
-  ctx.fillText('lingjidan.cn  ·  Mac 8.3MB / Win 4.5MB', 96, 1100);
+  ctx.fillText('momoyu.dianmm.site  ·  Mac 8.3MB / Win 4.5MB', 96, 1100);
 
   drawScannableQr(ctx, w - 270, 916, 184, payload.siteUrl);
 }
@@ -605,7 +605,7 @@ async function drawReceiptStyle(
 
   ctx.fillStyle = '#d44e28';
   ctx.font = '800 20px -apple-system, "PingFang SC", sans-serif';
-  ctx.fillText('https://lingjidan.cn/', rx + 50, 1068);
+  ctx.fillText('https://momoyu.dianmm.site/', rx + 50, 1068);
 
   drawScannableQr(ctx, rx + rw - 226, 904, 178, payload.siteUrl);
 }

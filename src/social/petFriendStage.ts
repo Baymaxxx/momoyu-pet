@@ -1,3 +1,4 @@
+import { icon } from '../ui/icons';
 import { newClientId } from './clientId';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -14,11 +15,6 @@ import {
   recordReceivedPartnerGift,
   type ReceivedPartnerGiftRecord,
 } from './partnerGiftBox';
-import {
-  buildBlindBoxVisitPayload,
-  type BlindBoxCatVisitor,
-  type BlindBoxVisitMode,
-} from './blindBoxVisit';
 import { createEmptyLoadout, type AccessoryLoadout, type WardrobeState } from '../wardrobeTypes';
 import type { FxAssetCache, FxAtlasPlayer } from '../fxAtlas';
 import { renderCatPortraitSvg } from './catIcons';
@@ -39,7 +35,6 @@ import {
   type StickerMorphTriggerPayload,
 } from '../stickers/stickerMorphStage';
 import { shouldSuppressStickerMorph } from '../stickers/stickerMorphLogic';
-
 export interface FriendInteractionEvent {
   kind:
     | 'wave'
@@ -78,6 +73,7 @@ export interface FriendStageOptions {
     hasFaceAccessory: boolean;
   };
   onStickerOverlayLayoutChange?: () => void;
+  onOpenCompanion?: (peerId: string | null) => void;
   onAudioFeedback?: (kind: string) => void;
   onCustomPlay?: (kind: string) => boolean;
   onGuestKeySlap?: (vk: number) => void;
@@ -136,7 +132,6 @@ export interface OutgoingInteractionEvent {
 export interface FriendStageController {
   triggerVisit: (payload: FriendInteractionEvent) => void;
   triggerOutgoing: (payload: OutgoingInteractionEvent) => void;
-  triggerBlindBoxVisit: (visitor: BlindBoxCatVisitor, mode?: BlindBoxVisitMode) => void;
   triggerStickerMorph: (payload: StickerMorphTriggerPayload) => boolean;
   cancelStickerMorph: () => void;
   isStickerMorphActive: () => boolean;
@@ -246,6 +241,14 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     : null;
 
   const bubbleAvatarScope = new LiveCatAvatarScope();
+  const openConversation = (peerId: string | null) => {
+    if (opts.onOpenCompanion) return opts.onOpenCompanion(peerId);
+    void invoke('open_companion_panel', {
+      tab: peerId ? 'room' : 'friends',
+      peerId,
+      pinned: false,
+    }).catch(() => {});
+  };
 
   const hideBubble = () => {
     bubbleAvatarScope.disposeAll();
@@ -278,11 +281,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     bubble.addEventListener('click', () => {
       const peerId = lastSenderId;
       hideBubble();
-      void invoke('open_companion_panel', {
-        tab: peerId ? 'room' : 'friends',
-        peerId,
-        pinned: false,
-      }).catch(() => {});
+      openConversation(peerId);
     });
   }
 
@@ -321,11 +320,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
         } catch {}
       }
       trackEvent('unread_badge_click', { hasPeer: Boolean(targetPeerId) });
-      void invoke('open_companion_panel', {
-        tab: targetPeerId ? 'room' : 'friends',
-        peerId: targetPeerId,
-        pinned: false,
-      }).catch(() => {});
+      openConversation(targetPeerId);
     });
   }
 
@@ -374,10 +369,9 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     if (bubble) {
       bubble.classList.remove('hidden');
     }
-    iconEl.innerHTML = renderCatPortraitSvg(breedId, 18, 'none');
+    iconEl.innerHTML = renderCatPortraitSvg(breedId, 26, 'none');
     bubbleAvatarScope.hydrate(iconEl, () => ({ interactive: false, framing: 'head' }));
     textEl.textContent = text;
-    opts.onStickerOverlayLayoutChange?.();
     if (actionsEl) {
       actionsEl.innerHTML = '';
       if (actions.length > 0) {
@@ -386,6 +380,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
           btn.type = 'button';
           btn.className = act.secondary ? 'friend-bubble-act-btn secondary' : 'friend-bubble-act-btn';
           btn.textContent = act.label;
+          if (act.label === '合影') btn.insertAdjacentHTML?.('afterbegin', icon('camera', 14));
           btn.addEventListener('click', (ev) => {
             ev.stopPropagation();
             act.onClick();
@@ -400,6 +395,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     bubble.classList.remove('pop-in');
     void bubble.offsetWidth;
     bubble.classList.add('pop-in');
+    opts.onStickerOverlayLayoutChange?.();
     if (hideTimer !== null) window.clearTimeout(hideTimer);
     hideTimer = window.setTimeout(hideBubble, durationMs);
   };
@@ -446,7 +442,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       await opts.onTryEquipPartnerGift(gift);
       renderBubble(gift.senderBreed || lastSenderBreed, `已试戴「${gift.itemName}」啦！`, 3600, [
         {
-          label: '📷 合影',
+          label: '合影',
           secondary: true,
           onClick: () =>
             emitCaptureDualPolaroid({
@@ -469,11 +465,11 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     else if (gift.slot === 'face') nextLoadout.face = gift.itemId;
     else if (gift.slot === 'neck') nextLoadout.neck = gift.itemId;
     try {
-      await invoke('set_wardrobe_accessories', { loadout: nextLoadout });
+      await invoke('set_active_wardrobe_accessories', { accessories: nextLoadout });
     } catch {}
     renderBubble(gift.senderBreed || lastSenderBreed, `已试戴「${gift.itemName}」啦！`, 3600, [
       {
-        label: '📷 合影',
+        label: '合影',
         secondary: true,
         onClick: () =>
           emitCaptureDualPolaroid({
@@ -538,7 +534,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
 
     if (opts.isPrivacyActive()) return;
 
-    // Away (>=60s idle) or DND: store into Unread Fish Badge so user NEVER misses a visit!
+    // Cache visits only when away or explicitly in Do Not Disturb.
     const isAway = Date.now() - lastUserActiveAt >= 60_000;
     if (!payload.preview && !payload.replayed && (localDnd || isAway)) {
       if (socialCoopEnabled && decodedCoop && decodedCoop.t === 'gift_box') {
@@ -585,12 +581,12 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
         playWarmAtelierSound('bell', opts.isMuted?.());
         const stackActions: CounterActionDef[] = [
           {
-            label: '📷 合影',
+            label: '合影',
             onClick: () =>
               emitCaptureDualPolaroid({ guestName: sender, guestBreed: breed, isStacked: true }),
           },
         ];
-        if (senderId && !payload.preview && !senderId.startsWith('blindbox:')) {
+        if (senderId && !payload.preview) {
           stackActions.push({
             label: '回礼贴贴',
             secondary: true,
@@ -631,7 +627,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
             },
           },
         ];
-        if (senderId && !payload.preview && !senderId.startsWith('blindbox:')) {
+        if (senderId && !payload.preview) {
           giftActions.push({
             label: '回礼贴贴',
             secondary: true,
@@ -639,7 +635,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
           });
         }
         giftActions.push({
-          label: '📷 合影',
+          label: '合影',
           secondary: true,
           onClick: () =>
             emitCaptureDualPolaroid({ guestName: sender, guestBreed: breed, isStacked: false }),
@@ -668,7 +664,6 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     lastSenderBreed = breed;
 
     const isTravelMail = effectiveVisitKind === 'travel_postcard' || effectiveVisitKind === 'travel_reply';
-    const isBlindBoxPeer = Boolean(senderId && senderId.startsWith('blindbox:'));
 
     // Strict mutual exclusion with #sticker-morph-stage: cancel active sticker before visit stage
     if (!isTravelMail && stickerMorphStage.isActive()) {
@@ -731,7 +726,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     }
 
     const actions: CounterActionDef[] = [];
-    if (senderId && !payload.preview && !isBlindBoxPeer) {
+    if (senderId && !payload.preview) {
       if (isTravelMail) {
         actions.push({
           label: '去拆明信片',
@@ -800,10 +795,10 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       }
     }
 
-    // 双猫同框期间提供轻巧的「📷 合影」入口，供上层一键拍双猫 3:4 拍立得
+    // 双猫同框期间提供轻巧的「合影」入口，供上层一键拍双猫 3:4 拍立得
     if (socialCoopEnabled && !isTravelMail && guestStage && actions.length < 3) {
       actions.push({
-        label: '📷 合影',
+        label: '合影',
         secondary: actions.length > 0,
         onClick: () =>
           emitCaptureDualPolaroid({
@@ -950,7 +945,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       socialCoopEnabled && guestStage && effectiveKind !== 'travel_postcard' && effectiveKind !== 'travel_reply'
         ? [
             {
-              label: '📷 合影',
+              label: '合影',
               secondary: true,
               onClick: () =>
                 emitCaptureDualPolaroid({
@@ -1076,7 +1071,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     if (hit.kind === 'cat_stack') {
       renderBubble(peerBreed, `差一点滑下去！${peerName} 嗖地抱稳了小猫头顶～`, 4200, [
         {
-          label: '📷 合影',
+          label: '合影',
           secondary: true,
           onClick: () =>
             emitCaptureDualPolaroid({
@@ -1089,7 +1084,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       return true;
     }
     const counterKind = resolveCounterKindForVisit(hit.kind || 'wave');
-    if (peerId && !peerId.startsWith('blindbox:')) {
+    if (peerId) {
       sendCounterMove(peerId, peerName, peerBreed, counterKind);
     }
     const line =
@@ -1126,23 +1121,9 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     return false;
   };
 
-  const triggerBlindBoxVisit = (visitor: BlindBoxCatVisitor, mode: BlindBoxVisitMode = 'cat_stack') => {
-    if (!isFeatureRolledOut('social_coop_v1')) return;
-    const visit = buildBlindBoxVisitPayload(visitor, mode);
-    triggerVisit({
-      kind: visit.kind,
-      sender: visit.sender,
-      senderId: visit.senderId,
-      breed: visit.breed,
-      durationMs: visit.durationMs,
-      preview: true,
-    });
-  };
-
   return {
     triggerVisit,
     triggerOutgoing,
-    triggerBlindBoxVisit,
     triggerStickerMorph: (payload) => {
       guestStage?.clear();
       hideBubble();
@@ -1154,7 +1135,9 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
     notifyHostKeyTap: () => {
       guestStage?.notifyHostKeyTap();
     },
-    showNotice: (breed, text, actions = [], durationMs = 4800) => renderBubble(breed, text, durationMs, actions),
+    showNotice: (breed, text, actions = [], durationMs = 4800) => {
+      renderBubble(breed, text, durationMs, actions);
+    },
     onPointerMove: (clientX: number, clientY: number) => {
       lastUserActiveAt = Date.now();
       guestStage?.onPointerClientMove(clientX, clientY);

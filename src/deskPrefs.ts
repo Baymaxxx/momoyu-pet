@@ -9,7 +9,6 @@ export interface MomoyuDeskPrefs {
   holidayHeadwearEnabled: boolean;
   softHoverFadeEnabled: boolean;
   hydrateReminderMinutes: HydrateReminderMinutes;
-  emotionDramasEnabled: boolean;
 }
 
 export const DESK_PREFS_STORAGE_KEY = 'momoyu_desk_prefs_v1';
@@ -21,7 +20,6 @@ export const DEFAULT_DESK_PREFS: Readonly<MomoyuDeskPrefs> = Object.freeze({
   holidayHeadwearEnabled: true,
   softHoverFadeEnabled: false,
   hydrateReminderMinutes: 0,
-  emotionDramasEnabled: true,
 });
 
 function isKeyboardRgbMode(v: unknown): v is KeyboardRgbMode {
@@ -81,10 +79,6 @@ export function normalizeDeskPrefs(
       src && isHydrateReminderMinutes(src.hydrateReminderMinutes)
         ? src.hydrateReminderMinutes
         : fallback.hydrateReminderMinutes,
-    emotionDramasEnabled:
-      src && typeof src.emotionDramasEnabled === 'boolean'
-        ? src.emotionDramasEnabled
-        : fallback.emotionDramasEnabled,
   };
 }
 

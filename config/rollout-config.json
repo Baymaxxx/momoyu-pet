@@ -41,7 +41,7 @@
       "denyPetIds": []
     },
     "social_coop_v1": {
-      "label": "双猫社交破冰（盲盒请猫/叠叠乐/拍立得/千击礼盒）",
+      "label": "双猫社交破冰（叠叠乐/拍立得/千击礼盒）",
       "enabled": true,
       "killSwitch": false,
       "percent": 0,
@@ -54,18 +54,6 @@
     },
     "desk_fx_v1": {
       "label": "桌搭氛围（RGB流光/连击星/节日头饰/喝水提醒/柔化透明）",
-      "enabled": true,
-      "killSwitch": false,
-      "percent": 0,
-      "salt": "2026-12-19",
-      "allowPetIds": [
-        "42123CA90150"
-      ],
-      "allowAnonIds": [],
-      "denyPetIds": []
-    },
-    "emotion_dramas_v1": {
-      "label": "3 套活猫陪伴小剧场（贴屏/下班深夜/偷吃抓包）",
       "enabled": true,
       "killSwitch": false,
       "percent": 0,

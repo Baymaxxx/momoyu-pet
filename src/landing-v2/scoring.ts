@@ -1,4 +1,4 @@
-export const home = 'https://lingjidan.cn/';
+export const home = 'https://momoyu.dianmm.site/';
 
 export const seconds = 5;
 export type RecordCard = {

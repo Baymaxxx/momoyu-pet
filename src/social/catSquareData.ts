@@ -331,6 +331,97 @@ export function summarizeSquareAccessories(recipe: SquareRecipe | undefined): st
   return `戴着：${names.slice(0, 2).join(' + ')}`;
 }
 
+const SQUARE_EAR_TAG_LABELS: Readonly<Record<string, string>> = {
+  folded: '折耳',
+  floppy: '垂耳',
+  round: '圆耳',
+  tall: '高尖耳',
+  wide: '宽猫耳',
+  small: '小巧耳',
+};
+
+const SQUARE_FACE_TAG_LABELS: Readonly<Record<string, string>> = {
+  round: '圆脸',
+  wide: '大圆脸',
+  fox: '狐狸脸',
+  square: '方腮脸',
+  oval: '鹅蛋脸',
+  yuumi: '奶萌脸',
+};
+
+const SQUARE_PATTERN_TAG_LABELS: Readonly<Record<string, string>> = {
+  tabby: '虎斑',
+  tuxedo: '奶牛纹',
+  siamese: '暹罗纹',
+  shaded: '渐层',
+  bicolor: '双色毛',
+};
+
+function hasHeterochromia(skin: SquareRecipeSkin | undefined): boolean {
+  if (!skin) return false;
+  const leftTop = (skin.eyeColorTop || '').trim().toLowerCase();
+  const rightTop = (skin.rightEyeColorTop || '').trim().toLowerCase();
+  if (rightTop && rightTop !== leftTop) return true;
+  const leftBot = (skin.eyeColorBottom || '').trim().toLowerCase();
+  const rightBot = (skin.rightEyeColorBottom || '').trim().toLowerCase();
+  if (rightBot && rightBot !== leftBot) return true;
+  return false;
+}
+
+/**
+ * Extracts up to `maxTags` (default 3) concise Chinese visual look highlight pills
+ * from a square cat card (accessories, ear/face shape, heterochromia, blush, etc.)
+ * so users immediately see what wearable traits they get when clicking "穿同款".
+ */
+export function extractSquareLookTags(
+  card: Pick<SquareCatCard, 'breed' | 'recipe'>,
+  maxTags = 3,
+): string[] {
+  const limit = Math.max(1, Math.min(6, Math.floor(maxTags)));
+  const tags: string[] = [];
+  const pushTag = (label: string | undefined) => {
+    const clean = typeof label === 'string' ? label.trim() : '';
+    if (!clean) return;
+    if (tags.indexOf(clean) >= 0) return;
+    if (tags.length < limit) tags.push(clean);
+  };
+
+  const acc = card?.recipe?.accessories;
+  const skin = card?.recipe?.skin;
+
+  if (acc) {
+    if (acc.headTop && SQUARE_ACCESSORY_LABELS[acc.headTop]) pushTag(SQUARE_ACCESSORY_LABELS[acc.headTop]);
+    if (acc.face && SQUARE_ACCESSORY_LABELS[acc.face]) pushTag(SQUARE_ACCESSORY_LABELS[acc.face]);
+    if (acc.neck && SQUARE_ACCESSORY_LABELS[acc.neck]) pushTag(SQUARE_ACCESSORY_LABELS[acc.neck]);
+    if (acc.deskProp && SQUARE_ACCESSORY_LABELS[acc.deskProp]) pushTag(SQUARE_ACCESSORY_LABELS[acc.deskProp]);
+    if (acc.headset) pushTag('工位降噪耳机');
+  }
+
+  if (skin) {
+    if (hasHeterochromia(skin)) pushTag('异瞳');
+    if (skin.earShape && SQUARE_EAR_TAG_LABELS[skin.earShape]) pushTag(SQUARE_EAR_TAG_LABELS[skin.earShape]);
+    if (skin.faceShape && SQUARE_FACE_TAG_LABELS[skin.faceShape]) pushTag(SQUARE_FACE_TAG_LABELS[skin.faceShape]);
+    if (skin.blushAlways) pushTag('腮红');
+    if (skin.pupilShape === 'star') pushTag('星星瞳');
+    else if (skin.pupilShape === 'slit') pushTag('竖瞳');
+    else if (skin.pupilShape === 'round') pushTag('圆瞳');
+    if (skin.eyeCatchlightStyle === 'star') pushTag('星光眼');
+    else if (skin.eyeCatchlightStyle === 'double') pushTag('双高光眼');
+    if (skin.mouthShape === 'blep') pushTag('吐舌');
+    else if (skin.mouthShape === 'smile') pushTag('微笑嘴');
+    if (skin.pattern && SQUARE_PATTERN_TAG_LABELS[skin.pattern]) {
+      pushTag(SQUARE_PATTERN_TAG_LABELS[skin.pattern]);
+    }
+  }
+
+  if (tags.length === 0) {
+    const breedLabel = card?.breed && SQUARE_BREED_LABELS[card.breed] ? SQUARE_BREED_LABELS[card.breed] : '小猫';
+    pushTag(`${breedLabel}素颜`);
+  }
+
+  return tags;
+}
+
 /**
  * 12 Official Showcase Cats (4 ragdoll + 4 calico + 4 black), strictly alternating
  * ragdoll -> calico -> black x 4 rounds, covering all 12 whitelisted moods.

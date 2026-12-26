@@ -6,9 +6,7 @@ import type {
 import type { StorageLike } from './fxPreferences';
 
 export const DEFAULT_FX_CDN_BASES = [
-  'https://www.dianmm.site/momoyu/fx-packs/v1/',
   'https://momoyu.dianmm.site/fx-packs/v1/',
-  'https://lingjidan.cn/fx-packs/v1/',
 ] as const;
 export const DEFAULT_FX_CDN_BASE = DEFAULT_FX_CDN_BASES[0];
 export const FX_LEGACY_CACHE_STORAGE_NAMES = [

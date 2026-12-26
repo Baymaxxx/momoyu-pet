@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setStageControl } from './desktopControl';
 import type { CafeDrinkSpec, CafeLatteArtStyle } from './catCafeTypes';
 
 /**
@@ -352,14 +353,14 @@ export class LatteArtStudioOverlay {
     head.className = 'kc-latte-head';
     const title = document.createElement('span');
     title.className = 'kc-latte-title';
-    title.textContent = '🎨 放大拉花台';
+    setStageControl(title, 'palette', '拉花台');
     this.titleEl = title;
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'kc-latte-close';
     closeBtn.title = '返回吧台';
-    closeBtn.textContent = '✕';
+    setStageControl(closeBtn, 'close');
     closeBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       this.close(false);
@@ -402,7 +403,7 @@ export class LatteArtStudioOverlay {
     const foamBtn = document.createElement('button');
     foamBtn.type = 'button';
     foamBtn.className = 'kc-latte-tool-btn active';
-    foamBtn.textContent = '🥛 奶泡';
+    setStageControl(foamBtn, 'drop', '奶泡');
     foamBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       this.setBrush('foam');
@@ -412,7 +413,7 @@ export class LatteArtStudioOverlay {
     const cocoaBtn = document.createElement('button');
     cocoaBtn.type = 'button';
     cocoaBtn.className = 'kc-latte-tool-btn';
-    cocoaBtn.textContent = '🍫 雕花';
+    setStageControl(cocoaBtn, 'pencil', '雕花');
     cocoaBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       this.setBrush('cocoa');
@@ -422,7 +423,7 @@ export class LatteArtStudioOverlay {
     const autoBtn = document.createElement('button');
     autoBtn.type = 'button';
     autoBtn.className = 'kc-latte-tool-btn';
-    autoBtn.textContent = '✨ 帮我拉';
+    setStageControl(autoBtn, 'spark', '帮我拉');
     autoBtn.title = '由小猫示范拉出招牌图案';
     autoBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -432,7 +433,7 @@ export class LatteArtStudioOverlay {
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
     clearBtn.className = 'kc-latte-tool-btn';
-    clearBtn.textContent = '🧹 重来';
+    setStageControl(clearBtn, 'replay', '重来');
     clearBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       this.userCtx.clearRect(0, 0, this.canvasSize, this.canvasSize);
@@ -443,7 +444,7 @@ export class LatteArtStudioOverlay {
     const doneBtn = document.createElement('button');
     doneBtn.type = 'button';
     doneBtn.className = 'kc-latte-done-btn';
-    doneBtn.textContent = '✅ 出杯';
+    setStageControl(doneBtn, 'check', '出杯');
     doneBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       this.finishAndEmit();
@@ -513,7 +514,7 @@ export class LatteArtStudioOverlay {
     this.setBrush('foam');
     this.userCtx.clearRect(0, 0, this.canvasSize, this.canvasSize);
 
-    this.titleEl.textContent = `🎨 ${drink.emoji} ${drink.zhName} · ${drink.latteArtZh || '自由拉花'}`;
+    setStageControl(this.titleEl, 'palette', `${drink.zhName} · ${drink.latteArtZh || '自由拉花'}`);
     this.hintEl.textContent = '按住杯面画奶泡 / 雕花，画完点「出杯」直接印到 3D 杯子上！';
 
     this.redrawComposite(true);

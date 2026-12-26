@@ -20,8 +20,7 @@ pub(super) fn manifest_urls(
     Ok(match override_url {
         Some(url) => vec![url],
         None => vec![
-            format!("https://lingjidan.cn/hot-update/{name}"),
-            format!("https://www.dianmm.site/momoyu/hot-update/{name}"),
+            format!("https://momoyu.dianmm.site/hot-update/{name}"),
         ],
     })
 }
@@ -55,13 +54,28 @@ pub(super) fn manifest(on_failure: impl Fn(&str, &str)) -> Result<WebBundleManif
     )
 }
 
+// Route known legacy mirrors only after verifying the signed catalog.
+// The archive still has to pass the original size, digest and signature checks.
+pub(super) fn archive_urls(primary: &str, fallbacks: &[String]) -> Vec<String> {
+    let mut result = Vec::new();
+    for url in std::iter::once(primary).chain(fallbacks.iter().map(String::as_str)) {
+        let normalized = url.strip_prefix("https://lingjidan.cn/hot-update/")
+            .or_else(|| url.strip_prefix("https://www.dianmm.site/momoyu/hot-update/"))
+            .map(|file| format!("https://momoyu.dianmm.site/hot-update/{file}"))
+            .unwrap_or_else(|| url.to_owned());
+        if !result.contains(&normalized) {
+            result.push(normalized);
+        }
+    }
+    result
+}
+
 pub(super) fn archive(
     manifest: &WebBundleManifest,
     key: &str,
     on_failure: impl Fn(&str, &str),
 ) -> Result<Vec<u8>, String> {
-    let mut urls = vec![manifest.tar_gz_url.clone()];
-    urls.extend(manifest.fallback_urls.clone());
+    let urls = archive_urls(&manifest.tar_gz_url, &manifest.fallback_urls);
     let sha = manifest.sha256.trim().to_ascii_lowercase();
     let signature = manifest.signature_hex.clone();
     let key = key.to_owned();

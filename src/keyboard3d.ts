@@ -3,12 +3,14 @@ import { macbookFinishes } from './macbookFinish';
 import { paintMacBookLegend } from './macbookLegend';
 import {
   drawClickMark,
+  getTrackpadPalette,
   PAD_DEPTH_RATIO,
   PAD_USABLE,
   padCenterDepth,
   padPosition,
   Trackpad,
   type PadPoint,
+  type TrackpadTheme,
 } from './trackpad';
 import {
   getKeyboardLayout,
@@ -805,10 +807,14 @@ export class KeyboardAndMouse3D {
   private readonly padWidth = 0.75;
   private readonly padDepth = this.padWidth * PAD_DEPTH_RATIO;
   private readonly padHome = new THREE.Vector3();
+  private readonly padBaseMat: THREE.MeshBasicMaterial;
+  private readonly padGlassGeo: THREE.BufferGeometry;
+  private readonly padMarkerCtx: CanvasRenderingContext2D;
+  private readonly padMarkerTex: THREE.CanvasTexture;
   private readonly clickMarker: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly padDots = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.023, 0.023, 0.003, 24),
-    new THREE.MeshBasicMaterial({ color: '#217982' }),
+    new THREE.MeshBasicMaterial({ color: getTrackpadPalette('white').touchDot }),
     16,
   );
   private readonly dotMatrix = new THREE.Matrix4();
@@ -1390,27 +1396,19 @@ export class KeyboardAndMouse3D {
       }
     }
     const padGlass = makeRoundedSlabGeo(padW - 0.012, padD - 0.012, 0.006, 0.051, 0.036);
+    this.padGlassGeo = padGlass;
     const padPos = padGlass.getAttribute('position');
-    const padGlassColors = new Float32Array(padPos.count * 3);
-    const padPale = new THREE.Color('#fdfdfb');
-    const padCool = new THREE.Color('#e5e9ec');
-    const padShade = new THREE.Color();
-    for (let i = 0; i < padPos.count; i++) {
-      const t = 0.5 + 0.28 * (padPos.getZ(i) / padD) + 0.55 * (padPos.getX(i) / padW);
-      padShade.copy(padPale).lerp(padCool, t).toArray(padGlassColors, i * 3);
-    }
-    padGlass.setAttribute('color', new THREE.BufferAttribute(padGlassColors, 3));
+    padGlass.setAttribute('color', new THREE.BufferAttribute(new Float32Array(padPos.count * 3), 3));
     const markerCanvas = document.createElement('canvas');
     markerCanvas.width = markerCanvas.height = 96;
-    const markerCtx = markerCanvas.getContext('2d')!;
-    markerCtx.translate(48, 48);
-    drawClickMark(markerCtx, 46);
-    const markerTex = new THREE.CanvasTexture(markerCanvas);
-    markerTex.colorSpace = THREE.SRGBColorSpace;
+    this.padMarkerCtx = markerCanvas.getContext('2d')!;
+    this.padMarkerTex = new THREE.CanvasTexture(markerCanvas);
+    this.padMarkerTex.colorSpace = THREE.SRGBColorSpace;
+    this.padBaseMat = new THREE.MeshBasicMaterial({ color: getTrackpadPalette('white').metal[1] });
     this.clickMarker = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
       new THREE.MeshBasicMaterial({
-        map: markerTex,
+        map: this.padMarkerTex,
         transparent: true,
         depthTest: false,
         depthWrite: false,
@@ -1419,8 +1417,9 @@ export class KeyboardAndMouse3D {
     this.clickMarker.rotation.x = -Math.PI / 2;
     this.clickMarker.visible = false;
     this.clickMarker.renderOrder = 150;
+    this.applyTrackpadTheme('white');
     this.padGroup.add(
-      new THREE.Mesh(padBase, new THREE.MeshBasicMaterial({ color: '#aeb5bb' })),
+      new THREE.Mesh(padBase, this.padBaseMat),
       new THREE.Mesh(padGlass, new THREE.MeshBasicMaterial({ vertexColors: true })),
       this.padDots,
       this.clickMarker,
@@ -2215,6 +2214,29 @@ export class KeyboardAndMouse3D {
     );
   }
 
+  private applyTrackpadTheme(theme: TrackpadTheme): void {
+    const palette = getTrackpadPalette(theme);
+    this.padBaseMat.color.set(palette.metal[1]);
+    (this.padDots.material as THREE.MeshBasicMaterial).color.set(palette.touchDot);
+    const padPos = this.padGlassGeo.getAttribute('position');
+    const padColor = this.padGlassGeo.getAttribute('color') as THREE.BufferAttribute;
+    const padPale = new THREE.Color(palette.glassTop);
+    const padCool = new THREE.Color(palette.glassBottom);
+    const padShade = new THREE.Color();
+    for (let i = 0; i < padPos.count; i++) {
+      const t = 0.5 + 0.28 * (padPos.getZ(i) / this.padDepth) + 0.55 * (padPos.getX(i) / this.padWidth);
+      padShade.copy(padPale).lerp(padCool, t);
+      padColor.setXYZ(i, padShade.r, padShade.g, padShade.b);
+    }
+    padColor.needsUpdate = true;
+    const ctx = this.padMarkerCtx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, 96, 96);
+    ctx.translate(48, 48);
+    drawClickMark(ctx, 46, palette);
+    this.padMarkerTex.needsUpdate = true;
+  }
+
   public setTrackpad(enabled: boolean): void {
     this.pad.setEnabled(enabled);
     this.padGroup.visible = enabled;
@@ -2249,6 +2271,7 @@ export class KeyboardAndMouse3D {
     this.whiteKeyboard = white;
     const finish = macbookFinishes[white ? 'white' : 'black'];
     this.macSideColor.set(white ? finish.side : '#18191c');
+    this.applyTrackpadTheme(white ? 'white' : 'black');
     this.layoutId = layoutId;
     this.orientation = orientation;
     if (orientationChanged) {

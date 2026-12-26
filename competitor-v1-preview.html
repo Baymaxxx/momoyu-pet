@@ -233,6 +233,31 @@
       overflow: hidden;
       user-select: none;
       touch-action: none;
+      transition: background 220ms ease, border-color 220ms ease;
+    }
+
+    .sc-stage-box[data-stage-backdrop="warm"] {
+      background: radial-gradient(circle at 50% 42%, #fffcf6 0%, #f5ebd9 70%, #eadbc3 100%);
+    }
+
+    .sc-stage-box[data-stage-backdrop="jungle"] {
+      background:
+        radial-gradient(ellipse at 24% 18%, rgba(44, 114, 78, 0.34) 0%, transparent 56%),
+        radial-gradient(ellipse at 78% 76%, rgba(22, 68, 48, 0.42) 0%, transparent 60%),
+        linear-gradient(155deg, #0d2119 0%, #081510 54%, #040b08 100%);
+      border-color: #1e3b2e;
+    }
+
+    .sc-stage-box[data-stage-backdrop="midnight"] {
+      background:
+        radial-gradient(circle at 30% 22%, rgba(76, 110, 198, 0.24) 0%, transparent 55%),
+        radial-gradient(circle at 75% 82%, rgba(114, 72, 168, 0.2) 0%, transparent 58%),
+        linear-gradient(160deg, #131a2c 0%, #0b101d 58%, #070a12 100%);
+      border-color: #26314c;
+    }
+
+    .sc-stage-box[data-stage-backdrop="seaside"] {
+      background: linear-gradient(180deg, #cfefff 0%, #eef9ff 58%, #fff6dd 100%);
     }
 
     .sc-stage-box canvas {
@@ -241,6 +266,11 @@
       width: 100%;
       height: 100%;
       display: block;
+    }
+
+    #showcase-backdrop-canvas {
+      z-index: 1;
+      pointer-events: none;
     }
 
     #showcase-pet-canvas {
@@ -553,9 +583,11 @@
           <button type="button" data-cat-btn="ragdoll">奶盖</button>
         </div>
 
-        <div class="sc-seg" role="group" aria-label="主题切换">
-          <button type="button" class="is-active" data-theme-btn="warm">奶油暖纸</button>
-          <button type="button" data-theme-btn="seaside">海边工位</button>
+        <div class="sc-seg" role="group" aria-label="桌面壁纸背景切换">
+          <button type="button" class="is-active" data-backdrop-btn="warm">奶油暖纸</button>
+          <button type="button" data-backdrop-btn="jungle">深色丛林</button>
+          <button type="button" data-backdrop-btn="midnight">暗夜桌面</button>
+          <button type="button" data-backdrop-btn="seaside">海边工位</button>
         </div>
 
         <button type="button" class="sc-pill-btn" id="btn-sound-toggle" aria-pressed="false">🔇 声音关</button>
@@ -570,7 +602,8 @@
           <span class="sc-stage-tip" id="stage-tip">直接敲键、晃鼠标或按住小猫左右狂甩试试看</span>
         </div>
 
-        <div class="sc-stage-box" id="showcase-stage-box">
+        <div class="sc-stage-box" id="showcase-stage-box" data-stage-backdrop="warm">
+          <canvas id="showcase-backdrop-canvas" aria-hidden="true"></canvas>
           <canvas id="showcase-pet-canvas" aria-label="摸摸鱼桌面活猫舞台"></canvas>
           <canvas id="showcase-guest-canvas" aria-label="双猫串门与叠叠乐舞台"></canvas>
           <div class="sc-bubble is-hidden" id="showcase-bubble" role="status" aria-live="polite">
@@ -636,20 +669,6 @@
             <div class="sc-btn-grid">
               <button type="button" class="sc-btn" id="act-hydrate-show">💧 触发拍玻璃喝水</button>
               <button type="button" class="sc-btn" id="act-hydrate-ack">喝过啦 · 立刻收起</button>
-            </div>
-          </div>
-
-          <div class="sc-group">
-            <div class="sc-group-head">
-              <h3>活猫陪伴小剧场（3 套 4 幕）</h3>
-              <span>点屏幕或敲键与剧场互动</span>
-            </div>
-            <div class="sc-btn-grid">
-              <button type="button" class="sc-btn" data-drama="screen_boop">贴屏求摸头</button>
-              <button type="button" class="sc-btn" data-drama="offwork_banner">下班催走横幅</button>
-              <button type="button" class="sc-btn" data-drama="night_lamp">深夜暖灯陪护</button>
-              <button type="button" class="sc-btn" data-drama="fish_sneak">偷吃小鱼干抓包</button>
-              <button type="button" class="sc-btn" id="act-drama-cancel">结束剧场</button>
             </div>
           </div>
         </div>
@@ -761,16 +780,20 @@
         <div class="sc-pane" data-tab-pane="social">
           <div class="sc-group">
             <div class="sc-group-head">
-              <h3>🎲 盲盒请一只加班猫 &amp; 双猫叠叠乐</h3>
+              <h3>🐱 精选搭子猫串门 &amp; 双猫叠叠乐</h3>
               <span>点叠在头顶的客猫会晃动抱稳</span>
             </div>
             <div class="sc-btn-grid">
-              <button type="button" class="sc-btn is-primary" id="act-blindbox-draw">🎲 盲盒摇一只猫</button>
-              <button type="button" class="sc-btn" id="act-social-stack">🐱 双猫叠叠乐</button>
+              <button type="button" class="sc-btn is-active" data-demo-buddy="0">海盐布偶</button>
+              <button type="button" class="sc-btn" data-demo-buddy="1">奶糖三花</button>
+              <button type="button" class="sc-btn" data-demo-buddy="2">煤球工友</button>
+            </div>
+            <div class="sc-btn-grid">
+              <button type="button" class="sc-btn is-primary" id="act-social-stack">🐱 双猫叠叠乐</button>
               <button type="button" class="sc-btn" id="act-social-sync">⌨️ 60s 同频串门</button>
             </div>
             <div class="sc-visitor-box" id="social-visitor-box">
-              还没摇盲盒，点击上方按钮马上请一只加班猫来工位串门～
+              已选定示范搭子猫，点击上方按钮邀请它来桌面叠叠乐或同频串门～
             </div>
           </div>
 
@@ -816,16 +839,24 @@
 
               <a class="sc-link-card" href="./menu.html?mockTauri=1&tab=friends" target="_blank" rel="noopener">
                 <div>
-                  <strong>🐾 伴侣面板 · 工位搭子 &amp; 盲盒请猫</strong>
-                  <small>查看真实伴侣面板工位搭子页，摇盲盒猫、进聊天室点叠叠乐/合影/拆礼盒</small>
+                  <strong>🐾 伴侣面板 · 工位搭子（3 Tab 极简版）</strong>
+                  <small>查看真实伴侣面板工位搭子页，进好友聊天室体验叠叠乐 / 拍立得 / 千击礼盒</small>
                 </div>
                 <span class="sc-link-go">打开 ›</span>
               </a>
 
               <a class="sc-link-card" href="./menu.html?mockTauri=1&tab=toolbox" target="_blank" rel="noopener">
                 <div>
-                  <strong>🧰 伴侣面板 · 摸鱼百宝箱（含演奏台道具）</strong>
-                  <small>浏览摸鱼百宝箱，查看新增的「摸鱼演奏台」黑胶音符图标与按需领用卡片</small>
+                  <strong>🧰 伴侣面板 · 摸鱼百宝箱（置顶猫猫广场 + 演奏台）</strong>
+                  <small>体验百宝箱置顶「猫猫广场 · 逛同款」入口卡与摸鱼演奏台按需道具</small>
+                </div>
+                <span class="sc-link-go">打开 ›</span>
+              </a>
+
+              <a class="sc-link-card" href="./menu.html?mockTauri=1&tab=square" target="_blank" rel="noopener">
+                <div>
+                  <strong>🛍️ 伴侣面板 · 猫猫广场（逛同款 &amp; 一键还原）</strong>
+                  <small>直达 96×96 大活猫广场子页，体验整套毛色/配饰一键穿同款与常驻还原条</small>
                 </div>
                 <span class="sc-link-go">打开 ›</span>
               </a>
@@ -833,15 +864,7 @@
               <a class="sc-link-card" href="./menu.html?mockTauri=1&tab=settings" target="_blank" rel="noopener">
                 <div>
                   <strong>⚙️ 伴侣面板 · 常用设置与互动折叠组</strong>
-                  <small>展开「桌面互动与提醒」抽屉，检查情绪小剧场、喝水提醒、节假日头饰与悬停柔化</small>
-                </div>
-                <span class="sc-link-go">打开 ›</span>
-              </a>
-
-              <a class="sc-link-card" href="./emotion-preview.html" target="_blank" rel="noopener">
-                <div>
-                  <strong>🎭 活猫陪伴小剧场专场预览台</strong>
-                  <small>细看 3 套情绪小剧场逐幕节奏、透明桌面贴底构图与配饰兼容</small>
+                  <small>展开「桌面互动与提醒」抽屉，检查喝水提醒、节假日头饰与悬停柔化</small>
                 </div>
                 <span class="sc-link-go">打开 ›</span>
               </a>

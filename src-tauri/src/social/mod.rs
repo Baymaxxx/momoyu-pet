@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
 pub const DEFAULT_SOCIAL_URL: &str = "https://www.dianmm.site/black-cat";
-pub const DEFAULT_INVITE_URL: &str = "https://lingjidan.cn/invite/";
+pub const DEFAULT_INVITE_URL: &str = "https://momoyu.dianmm.site/invite/";
 #[cfg(target_os = "macos")]
 const KEYCHAIN_SERVICE: &str = "site.dianmm.momoyu.social";
 #[cfg(target_os = "macos")]
@@ -260,6 +260,7 @@ pub fn parse_invite_token_strict_url(raw: &str) -> Option<String> {
         let lower = candidate.to_ascii_lowercase();
         let is_momoyu_url = lower.starts_with("momoyu://invite")
             || lower.starts_with("blackcatpet://invite")
+            || lower.starts_with(DEFAULT_INVITE_URL)
             || lower.starts_with("https://lingjidan.cn/invite")
             || lower.starts_with("https://pet.lingjidan.cn/invite")
             || lower.starts_with("https://www.dianmm.site/momoyu/invite")
@@ -1524,7 +1525,8 @@ mod tests {
             let inv = mgr_a.rpc_public("invite", json!({})).expect("create invite");
             let link = inv["link"].as_str().expect("invite link");
             assert!(
-                link.starts_with("https://www.dianmm.site/momoyu/invite/#")
+                link.starts_with(&format!("{DEFAULT_INVITE_URL}#"))
+                    || link.starts_with("https://www.dianmm.site/momoyu/invite/#")
                     || link.starts_with("https://www.dianmm.site/black-cat/invite/#")
             );
             assert!(parse_invite_token(link).is_some());
@@ -1654,6 +1656,8 @@ mod tests {
         let tok = "a".repeat(64);
         // Bare 64-hex hash (e.g. git/sha256) MUST NOT trigger clipboard invite prompt
         assert!(parse_invite_token_strict_url(&tok).is_none());
+        let new_url = format!("{DEFAULT_INVITE_URL}?b=calico&n=cat#{tok}");
+        assert_eq!(parse_invite_token_strict_url(&new_url).as_deref(), Some(tok.as_str()));
         // Explicit lingjidan.cn / momoyu:// invite URL MUST match
         let url = format!("https://lingjidan.cn/invite/#{}", tok);
         assert_eq!(parse_invite_token_strict_url(&url).as_deref(), Some(tok.as_str()));

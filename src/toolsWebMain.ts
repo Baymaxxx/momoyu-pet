@@ -1,5 +1,5 @@
 /**
- * 摸摸鱼官网免安装网页版工具漏斗（lingjidan.cn/tools/）
+ * 摸摸鱼官网免安装网页版工具漏斗（momoyu.dianmm.site/tools/）
  * 严格对齐 growth-retention-design-spec.md 第 1 节：
  * - 100% 复用 plugins-src/toolbox-p0 纯前端核心引擎（猫爪压图 / 暖纸 PDF），零上传、断网可用
  * - 右下角活猫试玩陪伴（>=1024px）/ 标题旁 44px 水彩头像（<1024px）
@@ -407,9 +407,9 @@ nudgeCtaEl?.addEventListener('click', (event) => {
   if (mobileCopy && nudgeCtaEl) {
     event.preventDefault();
     trackWebEvent('web_mobile_copy_link', { placement: 'tool_nudge', toolId: state.workshop });
-    void navigator.clipboard.writeText('https://lingjidan.cn/').then(
+    void navigator.clipboard.writeText('https://momoyu.dianmm.site/').then(
       () => { nudgeCtaEl.textContent = '已复制官网链接'; },
-      () => { window.prompt('复制官网链接', 'https://lingjidan.cn/'); },
+      () => { window.prompt('复制官网链接', 'https://momoyu.dianmm.site/'); },
     );
     return;
   }

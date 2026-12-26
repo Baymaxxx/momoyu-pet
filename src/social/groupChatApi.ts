@@ -169,7 +169,7 @@ export function formatInviteCodeDisplay(code: string): string {
 export function formatGroupInviteCopyText(groupName: string, code: string): string {
   const safeName = String(groupName || '工位摸鱼小分队').trim();
   const cleanCode = String(code || '').toUpperCase().trim();
-  return `来「${safeName}」一起摸鱼吧！打开摸摸鱼 → 搭子 →「+ 建猫群」→「输暗号进群」，输入 6 位群暗号：${cleanCode}（24 小时内有效）`;
+  return `来「${safeName}」一起摸鱼吧！打开摸摸鱼 → 搭子 →「建群 / 加群」→「输暗号进群」，输入 6 位群暗号：${cleanCode}（24 小时内有效）`;
 }
 
 export interface GroupChatApiClientOptions {

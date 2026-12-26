@@ -12,7 +12,6 @@ const ROLLOUT_FEATURE_KEYS = [
   'photo_studio',
   'social_coop_v1',
   'desk_fx_v1',
-  'emotion_dramas_v1',
 ];
 
 const FEATURE_META = {
@@ -39,11 +38,6 @@ const FEATURE_META = {
   desk_fx_v1: {
     label: '桌搭氛围（RGB流光/连击星/节日头饰/喝水提醒/柔化透明）',
     shortLabel: '桌搭氛围',
-    scope: '桌面主猫与设置页',
-  },
-  emotion_dramas_v1: {
-    label: '3 套活猫陪伴小剧场（贴屏/下班深夜/偷吃抓包）',
-    shortLabel: '活猫陪伴小剧场',
     scope: '桌面主猫与设置页',
   },
 };
@@ -919,7 +913,6 @@ function renderDirectoryTable() {
           photo_studio: '照相',
           social_coop_v1: '社交',
           desk_fx_v1: '桌搭',
-          emotion_dramas_v1: '剧场',
         };
         const featureToggleBtns = cfg
           ? ROLLOUT_FEATURE_KEYS.map((k) => {

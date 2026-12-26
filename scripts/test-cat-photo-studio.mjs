@@ -319,7 +319,7 @@ test('recipe spots packing & backward-compatible MOMOYU-CAT round-trip', () => {
   assert.deepEqual(unpackRecipeSpots(decodedLegacy.s.spots), []);
 });
 
-test('static audit: Safari 13-15 compatibility, CSS seaside scoping, stageDeltaH=0, and zero geek jargon', () => {
+test('工坊保留 Safari 13–15 兼容性、独立照片浮层与共享海边主题', () => {
   const analyzerSrc = fs.readFileSync(path.join(repoRoot, 'src/catPhotoAnalyzer.ts'), 'utf8');
   const studioTsSrc = fs.readFileSync(path.join(repoRoot, 'src/catStudioMain.ts'), 'utf8');
   const studioHtmlSrc = fs.readFileSync(path.join(repoRoot, 'cat-studio.html'), 'utf8');
@@ -382,37 +382,23 @@ test('static audit: Safari 13-15 compatibility, CSS seaside scoping, stageDeltaH
     );
   }
 
-  // 4) catStudio.css: floating .st-photo-box (stageDeltaH = 0) & strict seaside scoping + no #ffcf45 with white text
+  // 浮层始终定位在右栏。照相馆与编辑器共用一个保存入口。
   assert.match(studioCssSrc, /\.st-photo-box\s*\{[^}]*position:\s*absolute;/);
+  assert.match(studioCssSrc, /\.st-stage-col,\s*\.st-picker-col\s*\{[^}]*position:\s*relative/);
+  assert.equal((studioHtmlSrc.match(/class="[^"]*\bprimary\b[^"]*"/g) || []).length, 1);
+  assert.match(studioHtmlSrc, /id="st-btn-save"/);
+  assert.doesNotMatch(studioHtmlSrc + studioTsSrc, /\sstyle\s*=\s*["']/);
 
-  const marker = 'Momoyu Official Website Theme: "海边工位" (seaside)';
-  const idx = studioCssSrc.indexOf(marker);
-  assert.ok(idx > 0);
-  const beforeSeaside = studioCssSrc.slice(0, idx);
-  assert.match(beforeSeaside, /\.st-photo-cta\s*\{/);
-  assert.match(beforeSeaside, /\.st-photo-box\s*\{/);
-
-  const commentEnd = studioCssSrc.indexOf('*/', idx);
-  const seasideSection = studioCssSrc.slice(commentEnd + 2).replace(/\/\*[\s\S]*?\*\//g, '');
-  const ruleRegex = /([^{}@]+)\{([^{}]+)\}/g;
-  let m;
-  while ((m = ruleRegex.exec(seasideSection)) !== null) {
-    const selector = m[1].trim();
-    const body = m[2];
-    if (/^(from|to|\d+%)$/.test(selector)) continue;
-    const selectors = selector.split(',').map((s) => s.trim()).filter(Boolean);
-    for (const s of selectors) {
-      assert.ok(
-        s.startsWith(':root[data-momoyu-theme="seaside"]'),
-        `catStudio.css seaside rule must start with :root[data-momoyu-theme="seaside"], got "${s}"`,
-      );
-    }
-    if (/background(?:-color)?:\s*(?:#ffcf45|var\(--sea-gold\))/i.test(body)) {
-      assert.equal(
-        /(?:^|;)\s*color:\s*(?:#fff(?:fff)?|white)\b/i.test(body),
-        false,
-        `catStudio.css seaside gold rule "${selector}" must never use white text`,
-      );
-    }
+  // 海边工位与深色复用同一套语义色，窗口不能局部重定义另一份调色板。
+  const tokens = fs.readFileSync(path.join(repoRoot, 'src/ui/tokens.css'), 'utf8');
+  const seaside = tokens.match(/:root\[data-momoyu-theme="seaside"\]\s*\{([^}]+)\}/)?.[1];
+  assert.ok(seaside, '缺少共享海边主题');
+  for (const slot of ['paper', 'card', 'ink', 'accent']) {
+    assert.ok(seaside.includes('--cp-' + slot + ':'));
+    assert.ok(studioCssSrc.includes('var(--cp-' + slot + ')'));
   }
+  assert.match(studioCssSrc, /@import\s+["']\.\/ui\/tokens\.css["']/);
+  assert.doesNotMatch(studioCssSrc, /--cp-(?:paper|card|ink|accent)\s*:|#ffcf45|var\(--sea-gold\)/i);
+  assert.doesNotMatch(seaside, /--cp-accent:\s*#ffcf45/i);
+  assert.match(studioCssSrc, /\.st-btn\.primary\s*\{[^}]*background:\s*var\(--cp-accent\);[^}]*color:\s*var\(--cp-accent-fg\)/);
 });

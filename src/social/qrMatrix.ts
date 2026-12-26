@@ -1,6 +1,6 @@
 /**
  * Zero-dependency ISO/IEC 18004 QR Code encoder (Byte mode, ECC Level M, Versions 1..10).
- * Supports UTF-8 URLs up to 213 bytes (covers lingjidan.cn + 64-char invite tokens effortlessly).
+ * Supports UTF-8 URLs up to 213 bytes (covers momoyu.dianmm.site + 64-char invite tokens effortlessly).
  * Verified end-to-end against Apple Vision VNDetectBarcodesRequest.
  */
 
@@ -327,7 +327,7 @@ function evaluatePenalty(m: boolean[][]): number {
 }
 
 export function encodeQrMatrix(text: string): QrMatrix {
-  const utf8 = new TextEncoder().encode(text || 'https://lingjidan.cn/');
+  const utf8 = new TextEncoder().encode(text || 'https://momoyu.dianmm.site/');
   const spec = chooseVersion(utf8.length);
   const size = 17 + spec.version * 4;
   const codewords = buildCodewords(utf8, spec);

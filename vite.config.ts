@@ -82,6 +82,13 @@ export default defineConfig({
         obs: path.resolve(__dirname, 'obs.html'),
         skillHost: path.resolve(__dirname, 'skill-host.html'),
       },
+      output: {
+        manualChunks(id) {
+          if (normalizePath(id) === normalizePath(path.resolve(__dirname, 'src/plugins/dropzoneHost.ts'))) {
+            return 'dropzoneHost';
+          }
+        },
+      },
     },
   },
   server: {

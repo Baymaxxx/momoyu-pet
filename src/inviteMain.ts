@@ -1,3 +1,4 @@
+import { INVITE_PAGE } from './social/inviteLink';
 import { ATELIER_STAMP_ART, getBreedMeta } from './social/catIcons';
 import { initWebAnalytics, trackDownloadClick, trackWebEvent } from './analytics/webAnalytics';
 
@@ -14,18 +15,20 @@ function sanitizeSrc(raw: string | null | undefined): string {
 export function buildInviteShareLink(opts: {
   token?: string;
   breedId?: string;
+  forceBreed?: boolean;
   fromName?: string;
   src?: string;
 }): string {
   const qp = new URLSearchParams();
-  if (opts.breedId && opts.breedId !== 'calico') qp.set('b', opts.breedId);
+  if (opts.breedId && (opts.forceBreed || opts.breedId !== 'calico')) qp.set('b', opts.breedId);
   if (opts.fromName) qp.set('n', opts.fromName);
   const cleanSrc = sanitizeSrc(opts.src);
   if (cleanSrc) qp.set('src', cleanSrc);
   const qs = qp.toString();
   const cleanTok = (opts.token || '').trim().toLowerCase();
   const hash = /^[a-f0-9]{64}$/.test(cleanTok) ? `#${cleanTok}` : '';
-  return `https://momoyu.dianmm.site/invite/${qs ? `?${qs}` : ''}${hash}`;
+  const base = INVITE_PAGE || 'https://momoyu.dianmm.site/invite/';
+  return `${base}${qs ? `?${qs}` : ''}${hash}`;
 }
 
 export function buildCatPassCardCopy(opts: {
@@ -76,6 +79,7 @@ async function copyTextWithFallback(text: string): Promise<boolean> {
   const valid = /^[a-f0-9]{64}$/i.test(tok);
   const cleanTok = valid ? tok.toLowerCase() : '';
 
+  const hasBreedParam = params.has('b') || params.has('breed');
   const rawBreed = (params.get('b') || params.get('breed') || 'calico').trim().toLowerCase();
   const rawName = (params.get('n') || params.get('from') || '').trim().slice(0, 14);
   const inboundSrc = sanitizeSrc(params.get('src'));
@@ -130,6 +134,7 @@ async function copyTextWithFallback(text: string): Promise<boolean> {
   const canonicalInviteLink = buildInviteShareLink({
     token: cleanTok,
     breedId: breedMeta.id,
+    forceBreed: hasBreedParam,
     fromName: rawName,
     src: inboundSrc,
   });
@@ -204,8 +209,17 @@ async function copyTextWithFallback(text: string): Promise<boolean> {
   if (valid && box && openBtn && copyBtn) {
     box.textContent = `专属邀请凭证：${cleanTok.slice(0, 12)}…${cleanTok.slice(-8)}（装好自动识别免填码）`;
     openBtn.href = `momoyu://invite?token=${cleanTok}`;
+    const appHandoffUri = `momoyu://invite?token=${cleanTok}`;
     if (!isMobile) {
-      openBtn.addEventListener('click', () => trackDownloadClick('open_app', 'invite', downloadExtra));
+      openBtn.addEventListener('click', () => {
+        trackDownloadClick('open_app', 'invite', downloadExtra);
+        void copyTextWithFallback(appHandoffUri);
+        window.setTimeout(() => {
+          if (document.visibilityState === 'visible' && document.hasFocus() && status && !status.textContent) {
+            status.textContent = '若尚未安装摸摸鱼，请点下方下载 macOS / Windows 版，装好 3 秒自动牵手 ✓';
+          }
+        }, 1600);
+      });
     }
 
     if (isMobile) {
@@ -236,7 +250,8 @@ async function copyTextWithFallback(text: string): Promise<boolean> {
     };
 
     const onDownloadWithHandoff = () => {
-      void copyTextWithFallback(canonicalInviteLink).then(() => {
+      // Use momoyu:// scheme for desktop installer/app clipboard handoff so v0.6.5 native Rust strict parser always recognizes it on first launch.
+      void copyTextWithFallback(appHandoffUri).then(() => {
         if (status) {
           status.textContent = '下载已开始并自动收好邀请函！装好打开摸摸鱼 3 秒自动牵手 ✓';
         }

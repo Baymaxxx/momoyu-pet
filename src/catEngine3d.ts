@@ -5046,28 +5046,6 @@ export class KuroCatEngine3D {
     this.resetHandoverDuelRootTransform();
   }
 
-  /** 3D 模式安全降级：复用轻表情演出，不阻断桌面主循环 */
-  public triggerEmotionDrama(dramaId: string): boolean {
-    if (this.handoverDuelRunner.isActive() || this.stickerPerf) return false;
-    this.lastInput = this.elapsed;
-    if (dramaId === 'screen_boop') {
-      this.triggerBoopDemo();
-    } else if (dramaId === 'offwork_banner' || dramaId === 'night_lamp') {
-      this.triggerHappyDemo(2.6);
-    } else if (dramaId === 'fish_sneak') {
-      this.triggerDizzyDemo(2.4);
-    }
-    return true;
-  }
-
-  public cancelEmotionDrama(): void {
-    // 3D mode degrades to transient micro-expressions; no persistent overlay to clear.
-  }
-
-  public isEmotionDramaActive(): boolean {
-    return false;
-  }
-
   public cancelHandover(): void {
     const pendingTarget = this.pendingHandoverTarget;
     this.clearPendingHandoverCoalesce(true);
@@ -6781,6 +6759,13 @@ export class KuroCatEngine3D {
     } else if (!overCat) {
       this.resetPetRub();
     }
+  }
+
+  public releaseDesktopMouse(): void {
+    this.leftMouseDown = this.rightMouseDown = false;
+    this.lastMouse = -100;
+    if (!this.paws.L.down) this.paws.L.lastActive = -100;
+    this.wakeRendering();
   }
 
   public onMouseDown(btn: string, point?: PadPoint): void {

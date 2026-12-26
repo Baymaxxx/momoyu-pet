@@ -3,7 +3,7 @@ import { createEmptyLoadout, type AccessoryLoadout } from '../wardrobeTypes';
 import { mountSquareCatStage, type SquareCatStageHandle } from './squareCatCanvas';
 import type { SquareBreedId } from './catSquareData';
 
-export type LiveCatFraming = 'head' | 'bust' | 'none';
+export type LiveCatFraming = 'head' | 'bust' | 'none' | 'portrait';
 
 export interface LiveCatAvatarOptions {
   breedId?: string;
@@ -241,7 +241,7 @@ export class LiveCatAvatarScope {
         framing,
         element: el,
       });
-      const interactTarget = el.closest<HTMLElement>('button, .cp-friend-card, .cp-profile-card, .cp-header-brand') || el;
+      const interactTarget = el.closest<HTMLElement>('button, .cp-friend-card, .cp-profile, .cp-header-brand') || el;
       const handle = this.mount(el, {
         breedId,
         sizeCss,

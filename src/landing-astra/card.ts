@@ -1,7 +1,7 @@
 import { encodeQrMatrix } from '../social/qrMatrix';
 import { seaside } from './scene';
 
-export const home = 'https://lingjidan.cn/';
+export const home = 'https://momoyu.dianmm.site/';
 const qr = encodeQrMatrix(home);
 
 export type RecordCard = { score: number; timed: boolean; breed: string; portrait: HTMLImageElement };
@@ -81,7 +81,7 @@ export function makeCard(game: RecordCard, name: string) {
   line(game.timed ? (game.score / 10).toFixed(1) + ' 爪/秒' : '随心拍', 650, 896, 34, 700, '#197672');
   for (let i = 0; i < 32; i++) block(55 + 25 * i, 950, 14, 3, ink);
   line('轮到你了，敢来接爪吗？', 54, 1048, 47, 900);
-  line('扫码即玩   /   lingjidan.cn', 55, 1114, 32, 600);
+  line('扫码即玩   /   momoyu.dianmm.site', 55, 1114, 32, 600);
   const module = Math.floor(208 / (qr.size + 8));
   const edge = module * (qr.size + 8);
   block(748 - edge / 2, 1064 - edge / 2, edge, edge, '#fff');

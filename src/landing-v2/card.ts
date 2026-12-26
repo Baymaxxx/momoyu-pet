@@ -79,7 +79,7 @@ export function makeCard(game: RecordCard, name: string, quote: string) {
   for (let i = 0; i < 32; i++) block(55 + 25 * i, 923, 14, 3, ink);
   line(quote, 53, 1004, 43, 900, '#b83e21', 560);
   line('轮到你了，敢来接爪吗？', 54, 1074, 42, 900);
-  line('扫码即玩   /   lingjidan.cn', 55, 1135, 30, 600);
+  line('扫码即玩   /   momoyu.dianmm.site', 55, 1135, 30, 600);
   const module = Math.floor(220 / (qr.size + 8));
   const edge = module * (qr.size + 8);
   block(748 - edge / 2, 1050 - edge / 2, edge, edge, '#fff');

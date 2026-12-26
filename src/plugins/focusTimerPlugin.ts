@@ -1,3 +1,4 @@
+import { icon } from '../ui/icons';
 import focusTimerArtUrl from '../assets/atelier/items/focus-timer.webp';
 import type { MomoyuPluginHost, MomoyuPluginModule } from './types';
 
@@ -11,8 +12,23 @@ interface FocusTimerState {
   completedPomodoros: number;
 }
 
-const TIMER_SVG = `<svg width="13" height="13" viewBox="0 0 20 20" fill="none" style="flex-shrink:0;"><circle cx="10" cy="11" r="6" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.5"/><path d="M10 8V11L12.2 12.4M8 3.2H12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
-const DROP_SVG = `<svg width="12" height="12" viewBox="0 0 20 20" fill="none" style="flex-shrink:0;"><path d="M10 2.6C10 2.6 4.5 9.1 4.5 12.6A5.5 5.5 0 0 0 15.5 12.6C15.5 9.1 10 2.6 10 2.6Z" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/></svg>`;
+// The view owns these styles so replacing the workspace also removes them.
+const FOCUS_STYLES = `
+  .focus-tool { display: grid; gap: 18px; }
+  .focus-tool .focus-countdown { text-align: center; align-items: center; padding: 20px 14px 14px; }
+  .focus-tool .focus-countdown img { object-fit: contain; }
+  .focus-tool .focus-clock { font-size: var(--ui-title); font-variant-numeric: tabular-nums; }
+  .focus-tool .focus-clock.is-running { color: var(--cp-accent-text); }
+  .focus-tool .focus-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .focus-tool .focus-actions button { min-height: 38px; padding: 6px; }
+  .focus-tool .focus-actions button:only-child { grid-column: 1 / -1; }
+  .focus-tool .focus-water { display: grid; gap: 10px; }
+  .focus-tool .focus-cups { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+  .focus-tool .focus-cups span { display: grid; place-items: center; height: 32px; border-radius: var(--ui-control); color: var(--cp-ink-2); background: var(--cp-soft); }
+  .focus-tool .focus-cups .is-full { color: var(--cp-accent-text); background: var(--cp-accent-soft); }
+  .focus-tool .focus-cups .is-full svg { fill: currentColor; }
+  .focus-tool small { color: var(--cp-ink-2); }
+`;
 
 function todayKey(): string {
   const d = new Date();
@@ -116,8 +132,8 @@ async function finishTimer(host: MomoyuPluginHost): Promise<void> {
   host.pet.playSound('unlock');
   const msg =
     finishedMode === 'focus'
-      ? '🍅 25 分钟番茄专注达成！活动一下肩颈歇 5 分钟吧～'
-      : '💧 久坐喝水时间到！起来接杯温水顺便远眺 20 秒～';
+      ? '已专注 25 分钟，活动一下肩颈吧。'
+      : '喝水时间到了，起身倒杯水，远眺 20 秒。';
   host.pet.showToast(msg);
   void host.pet.showDesktopNotice(msg, 4800);
   host.ui.requestRerender();
@@ -131,15 +147,15 @@ const focusTimerPlugin: MomoyuPluginModule = {
     void ensureLoaded(host);
     const rem = remainingSec();
     if (state.mode === 'idle' || rem <= 0) return null;
-    const label = state.mode === 'focus' ? `${TIMER_SVG}<span>番茄专注</span>` : `${DROP_SVG}<span>喝水提醒</span>`;
+    const focusing = state.mode === 'focus';
     return `
-      <div class="cp-plugin-strip" data-open-plugin="focus-timer">
-        <div class="cp-plugin-strip-main">
-          <span class="cp-plugin-strip-badge" style="display:inline-flex;align-items:center;gap:4px;">${label}</span>
+      <button type="button" class="cp-plugin-strip" data-open-plugin="focus-timer">
+        <span class="cp-plugin-strip-main">
+          <span class="cp-plugin-strip-badge">${icon(focusing ? 'timer' : 'drop', 14)} ${focusing ? '番茄专注' : '喝水提醒'}</span>
           <span class="cp-plugin-strip-clock" id="cp-focus-strip-clock">${formatMMSS(rem)}</span>
-        </div>
-        <span class="cp-plugin-strip-cta">详情 ›</span>
-      </div>`;
+        </span>
+        <span class="cp-plugin-strip-cta">详情${icon('next', 14)}</span>
+      </button>`;
   },
 
   bindStatusStrip(container, host) {
@@ -168,7 +184,7 @@ const focusTimerPlugin: MomoyuPluginModule = {
 
   renderView(container, host) {
     if (!state.loaded) {
-      container.innerHTML = `<div class="cp-card" style="text-align:center;padding:24px 12px;color:var(--cp-ink-2);">正在唤醒番茄喝水钟…</div>`;
+      container.innerHTML = `<p class="cp-center-note" role="status">正在读取计时…</p>`;
       void ensureLoaded(host);
       return;
     }
@@ -177,43 +193,41 @@ const focusTimerPlugin: MomoyuPluginModule = {
     const cupTarget = 8;
 
     container.innerHTML = `
-      <div class="cp-room-bar">
-        <button type="button" class="cp-back-btn" id="btn-focus-back">‹ 百宝箱</button>
-        <span class="cp-stamp">今日番茄 ${state.completedPomodoros} · 喝水 ${state.waterCups}/${cupTarget}</span>
-      </div>
-
-      <div class="cp-card" style="align-items:center;text-align:center;gap:9px;padding:14px 14px 16px;">
-        <img src="${focusTimerArtUrl}" alt="" width="56" height="56" draggable="false" style="width:56px;height:56px;object-fit:contain;filter:drop-shadow(0 3px 6px rgba(68,46,24,0.16));" />
-        <span class="cp-breed-pill" style="${running ? 'background:var(--cp-accent-soft);color:var(--cp-accent);' : ''}">
-          ${running ? (state.mode === 'focus' ? '番茄专注进行中' : '久坐喝水倒计时') : '工位轻陪伴 · 随时开敲'}
-        </span>
-        <strong id="cp-focus-detail-clock" style="font-size:32px;letter-spacing:0.04em;font-variant-numeric:tabular-nums;color:var(--cp-ink);">
-          ${running ? formatMMSS(rem) : '25:00'}
-        </strong>
-        ${
-          running
-            ? `<button type="button" class="cp-btn" id="btn-focus-stop" style="width:100%;">结束当前计时</button>`
-            : `<div class="cp-quick-2" style="width:100%;">
-                 <button type="button" class="cp-btn primary" id="btn-focus-25">专注 25 分钟</button>
-                 <button type="button" class="cp-btn" id="btn-hydrate-45">喝水 45 分钟</button>
-               </div>`
-        }
-      </div>
-
-      <div class="cp-card" style="gap:8px;">
-        <div class="cp-sec-head" style="padding:0;">
-          <span>今日饮水计杯 (${state.waterCups} / ${cupTarget} 杯)</span>
-          <button type="button" class="cp-link-btn" id="btn-water-reset" style="font-size:10.5px;">清零</button>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          ${Array.from({ length: cupTarget }, (_, idx) => {
-            const filled = idx < state.waterCups;
-            return `<span class="cp-breed-pill" style="display:inline-flex;align-items:center;padding:3px 6px;${filled ? 'background:var(--cp-accent);color:#fff;' : 'opacity:0.42;'}">${DROP_SVG}</span>`;
-          }).join('')}
-        </div>
-        <button type="button" class="cp-btn" id="btn-water-add" style="width:100%;">+ 刚喝了一杯水</button>
-      </div>
-    `;
+      <style>${FOCUS_STYLES}</style>
+      <section class="focus-tool">
+        <header class="cp-page-head">
+          <h1>番茄喝水钟</h1>
+          <button type="button" class="cp-back-btn" id="btn-focus-back">${icon('back', 16)}百宝箱</button>
+        </header>
+        <section class="cp-card focus-countdown">
+          <img src="${focusTimerArtUrl}" alt="" width="64" height="64" draggable="false">
+          <strong class="focus-clock${running ? ' is-running' : ''}">
+            ${state.mode === 'hydrate' ? '喝水提醒' : '番茄专注'}
+            <span id="cp-focus-detail-clock" role="timer">${running ? formatMMSS(rem) : '25:00'}</span>
+          </strong>
+          <small>今天已完成 ${state.completedPomodoros} 次专注</small>
+          <div class="focus-actions">
+            ${running
+              ? '<button type="button" class="cp-btn primary" id="btn-focus-stop">结束计时</button>'
+              : `<button type="button" class="cp-btn primary" id="btn-focus-25">开始专注</button>
+                 <button type="button" class="cp-btn" id="btn-hydrate-45">45 分钟后喝水</button>`}
+          </div>
+        </section>
+        <section class="focus-water">
+          <div class="cp-page-head">
+            <h2>今日饮水　${state.waterCups} / ${cupTarget} 杯</h2>
+            <button type="button" class="cp-link-btn" id="btn-water-reset" ${state.waterCups ? '' : 'disabled'}>清零</button>
+          </div>
+          <div class="focus-cups" aria-hidden="true">
+            ${Array.from({ length: cupTarget }, (_, i) =>
+              `<span class="${i < state.waterCups ? 'is-full' : ''}">${icon('drop', 16)}</span>`,
+            ).join('')}
+          </div>
+          <button type="button" class="cp-btn" id="btn-water-add" ${state.waterCups >= 16 ? 'disabled' : ''}>
+            ${icon('plus', 16)}记一杯水
+          </button>
+        </section>
+      </section>`;
 
     container.querySelector('#btn-focus-back')?.addEventListener('click', () => host.ui.goBackToToolbox());
     container.querySelector('#btn-focus-25')?.addEventListener('click', () => void startMode(host, 'focus', 25));

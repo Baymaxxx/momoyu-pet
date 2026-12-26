@@ -420,7 +420,6 @@ test('runtime gating: Tauri fail-closed, non-Tauri preview exemption, ?rollout o
       assert.equal(rollout.isFeatureRolledOut('music_stage'), false);
       assert.equal(rollout.isFeatureRolledOut('social_coop_v1'), false);
       assert.equal(rollout.isFeatureRolledOut('desk_fx_v1'), false);
-      assert.equal(rollout.isFeatureRolledOut('emotion_dramas_v1'), false);
     } finally {
       envPartial.restore();
     }
@@ -466,7 +465,7 @@ test('runtime gating: Tauri fail-closed, non-Tauri preview exemption, ?rollout o
       assert.ok(env.storage.getItem(rollout.ROLLOUT_PACK_CACHE_KEY));
       assert.ok((env.storage.getItem('momoyu_analytics_anon_id_v1') || '').length >= 12);
 
-      // Whitelisted petId now hits all 6 flags & records exposure at most once per flag per session
+      // Whitelisted petId now hits all rollout flags & records exposure at most once per flag per session
       for (const flag of rollout.ROLLOUT_FEATURE_KEYS) {
         assert.equal(rollout.isFeatureRolledOut(flag), true);
         assert.equal(rollout.isFeatureRolledOut(flag), true);
@@ -478,7 +477,11 @@ test('runtime gating: Tauri fail-closed, non-Tauri preview exemption, ?rollout o
       const totalRecordedExposures =
         exposureEvents.length +
         batchCalls.reduce((sum, c) => sum + (c.args?.payload?.events || []).filter((e) => e.name === 'rollout_exposure').length, 0);
-      assert.equal(totalRecordedExposures, 6, 'each of the 6 flags must report rollout_exposure exactly once per session');
+      assert.equal(
+        totalRecordedExposures,
+        rollout.ROLLOUT_FEATURE_KEYS.length,
+        'each rollout flag must report rollout_exposure exactly once per session',
+      );
 
       // Live push killSwitch via momoyu-content-pack-updated flips comedy_v1 off immediately!
       const packListeners = Array.from(tauriStub.listeners.get('momoyu-content-pack-updated') || []);

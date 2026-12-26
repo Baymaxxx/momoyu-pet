@@ -5,6 +5,7 @@ import type { Character3DAdapter, Character3DFishingState } from './customCharac
 import { TaperTube3D, clamp, mix, smoothstep } from './keyboard3d';
 import { TREAT_FLAVORS } from './treatTypes';
 import { onLocaleChange, t } from './i18n';
+import { setStageControl } from './desktopControl';
 
 function traceRoundRectPath(
   ctx: CanvasRenderingContext2D,
@@ -161,7 +162,6 @@ interface FishSpec {
   id: FishingCatchId;
   nameKey: string;
   shortNameKey: string;
-  emoji: string;
   chance: number;
   luckyChance: number;
   chanceLabel: string;
@@ -181,7 +181,6 @@ const FISH_CATALOG: readonly FishSpec[] = [
     id: 'drumstick',
     nameKey: 'fishing.catch_drumstick_name',
     shortNameKey: 'fishing.catch_drumstick_short',
-    emoji: '🍗',
     chance: 0.5,
     luckyChance: 0.36,
     chanceLabel: '50%',
@@ -199,7 +198,6 @@ const FISH_CATALOG: readonly FishSpec[] = [
     id: 'salmon',
     nameKey: 'fishing.catch_salmon_name',
     shortNameKey: 'fishing.catch_salmon_short',
-    emoji: '🍣',
     chance: 0.35,
     luckyChance: 0.42,
     chanceLabel: '35%',
@@ -217,7 +215,6 @@ const FISH_CATALOG: readonly FishSpec[] = [
     id: 'lobster',
     nameKey: 'fishing.catch_lobster_name',
     shortNameKey: 'fishing.catch_lobster_short',
-    emoji: '🦞',
     chance: 0.14,
     luckyChance: 0.2,
     chanceLabel: '14%',
@@ -235,7 +232,6 @@ const FISH_CATALOG: readonly FishSpec[] = [
     id: 'crown',
     nameKey: 'fishing.catch_crown_name',
     shortNameKey: 'fishing.catch_crown_short',
-    emoji: '👑',
     chance: 0.01,
     luckyChance: 0.02,
     chanceLabel: '',
@@ -254,17 +250,16 @@ const FISH_CATALOG: readonly FishSpec[] = [
 interface TreasureLootItem {
   nameKey: string;
   flavorKey?: string;
-  icon: string;
   weight: number;
   treatFlavor?: FishingTreatFlavor;
   bonusCasts?: number;
 }
 
 const TREASURE_LOOT: readonly TreasureLootItem[] = [
-  { nameKey: 'fishing.loot_treat', flavorKey: 'menu.treat_flavor_chicken', icon: '🍗', weight: 0.3, treatFlavor: 'chicken' },
-  { nameKey: 'fishing.loot_treat', flavorKey: 'menu.treat_flavor_salmon', icon: '🍣', weight: 0.25, treatFlavor: 'salmon' },
-  { nameKey: 'fishing.loot_treat', flavorKey: 'menu.treat_flavor_lobster', icon: '🦞', weight: 0.15, treatFlavor: 'lobster' },
-  { nameKey: 'fishing.loot_ticket', icon: '🎟️', weight: 0.3, bonusCasts: 1 },
+  { nameKey: 'fishing.loot_treat', flavorKey: 'menu.treat_flavor_chicken', weight: 0.3, treatFlavor: 'chicken' },
+  { nameKey: 'fishing.loot_treat', flavorKey: 'menu.treat_flavor_salmon', weight: 0.25, treatFlavor: 'salmon' },
+  { nameKey: 'fishing.loot_treat', flavorKey: 'menu.treat_flavor_lobster', weight: 0.15, treatFlavor: 'lobster' },
+  { nameKey: 'fishing.loot_ticket', weight: 0.3, bonusCasts: 1 },
 ];
 
 function rollTreasureLoot(): TreasureLootItem {
@@ -2462,236 +2457,6 @@ class FishingWorld3D {
 }
 
 // =============================================================================
-// 6. FALLBACK SCOPED CSS FOR COMPACT TOP BAR & CROWN CHOICE BAR
-// =============================================================================
-
-const FISHING_STYLE_ID = 'kurocat-fishing-desktop-style';
-
-function ensureFishingOverlayStyles(): void {
-  if (typeof document === 'undefined' || document.getElementById(FISHING_STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = FISHING_STYLE_ID;
-  style.textContent = `
-.kc-fish-topbar-inner {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 6px;
-  border-radius: 999px;
-  background: rgba(15, 19, 30, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  color: #f3f4f6;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  pointer-events: auto;
-  white-space: nowrap;
-}
-.kc-fish-casts-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
-  border-radius: 999px;
-  background: rgba(212, 240, 68, 0.14);
-  border: 1px solid rgba(212, 240, 68, 0.34);
-  color: #e6ff70;
-  font-variant-numeric: tabular-nums;
-}
-.kc-fish-casts-pill.empty {
-  background: rgba(251, 113, 133, 0.16);
-  border-color: rgba(251, 113, 133, 0.42);
-  color: #fda4af;
-}
-.kc-fish-typing-prog {
-  color: #94a3b8;
-  font-size: 10px;
-  font-weight: 600;
-}
-.kc-fish-lucky-tag {
-  color: #fde047;
-  font-size: 10px;
-}
-.kc-fish-mode-toggle {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.10);
-}
-.kc-fish-mode-btn {
-  appearance: none;
-  border: none;
-  background: transparent;
-  color: #94a3b8;
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 3px 7px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease;
-}
-.kc-fish-mode-btn.active {
-  background: rgba(212, 240, 68, 0.22);
-  color: #d4f044;
-}
-.kc-fish-mode-btn:hover:not(.active) {
-  color: #e2e8f0;
-}
-.kc-fish-exit-btn {
-  appearance: none;
-  border: 1px solid rgba(251, 113, 133, 0.34);
-  background: rgba(251, 113, 133, 0.14);
-  color: #fecdd3;
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 4px 8px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-.kc-fish-exit-btn:hover {
-  background: rgba(244, 63, 94, 0.34);
-  border-color: rgba(251, 113, 133, 0.65);
-  color: #ffffff;
-}
-.kc-fish-test-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-.kc-fish-test-btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.08);
-  color: #e2e8f0;
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 4px 7px;
-  border-radius: 999px;
-  cursor: pointer;
-}
-.kc-fish-test-btn.locked {
-  border-color: rgba(250, 204, 21, 0.56);
-  background: rgba(250, 204, 21, 0.18);
-  color: #fef08a;
-}
-.kc-fish-test-bite-btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid rgba(212, 240, 68, 0.42);
-  background: rgba(212, 240, 68, 0.16);
-  color: #e6ff70;
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 4px 6px;
-  border-radius: 999px;
-  cursor: pointer;
-}
-.kc-fish-test-menu {
-  position: absolute;
-  bottom: calc(100% + 7px);
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 112px;
-  padding: 4px;
-  border-radius: 12px;
-  background: rgba(15, 19, 30, 0.96);
-  border: 1px solid rgba(212, 240, 68, 0.34);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.54);
-  z-index: 30;
-}
-.kc-fish-test-menu.hidden {
-  display: none !important;
-}
-.kc-fish-test-item {
-  appearance: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  color: #e2e8f0;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 5px 8px;
-  border-radius: 8px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.kc-fish-test-item:hover {
-  background: rgba(255, 255, 255, 0.10);
-  color: #ffffff;
-}
-.kc-fish-test-item.active {
-  background: rgba(212, 240, 68, 0.22);
-  color: #e6ff70;
-  font-weight: 700;
-}
-.kc-crown-choice-inner {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: rgba(30, 22, 10, 0.94);
-  border: 1px solid rgba(251, 191, 36, 0.68);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 16px rgba(251, 191, 36, 0.24);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  color: #fef08a;
-  font-size: 11px;
-  font-weight: 700;
-  pointer-events: auto;
-  white-space: nowrap;
-}
-.kc-crown-choice-btn {
-  appearance: none;
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: transform 0.12s ease, filter 0.12s ease;
-}
-.kc-crown-choice-btn:active {
-  transform: scale(0.96);
-}
-.kc-crown-choice-btn.wear {
-  border: 1px solid #fde047;
-  background: linear-gradient(135deg, #f59e0b, #fbbf24);
-  color: #1c1306;
-}
-.kc-crown-choice-btn.skip {
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.1);
-  color: #e2e8f0;
-}
-`;
-  // Prepend at top of <head> so pet.css overrides effortlessly if custom rules exist
-  if (document.head.firstChild) {
-    document.head.insertBefore(style, document.head.firstChild);
-  } else {
-    document.head.appendChild(style);
-  }
-}
-
-// =============================================================================
 // 7. CANVAS 2D HELPERS (WebKitGTK 2.28+ Safe — No Native ctx.roundRect!)
 // =============================================================================
 
@@ -3032,7 +2797,6 @@ export class DesktopFishingController {
     this.world3d.applySceneTheme(this.sceneId);
     this.world3d.setGoldRod(this.goldRodUnlocked && this.useGoldRod);
 
-    ensureFishingOverlayStyles();
     this.mountTopBarUI();
     this.mountCrownChoiceUI();
     this.topBarEl.classList.add('hidden');
@@ -3050,7 +2814,7 @@ export class DesktopFishingController {
       this.topCastsPillEl.title = this.getCastsPillTitle();
     }
     if (this.topExitBtn) {
-      this.topExitBtn.textContent = t('fishing.bar_exit');
+      setStageControl(this.topExitBtn, 'close', t('fishing.bar_exit'));
       this.topExitBtn.title = t('fishing.bar_exit_title');
     }
     if (this.testPickerBtnEl) {
@@ -3063,24 +2827,24 @@ export class DesktopFishingController {
           rawId === 'drumstick' || rawId === 'salmon' || rawId === 'lobster' || rawId === 'crown'
             ? rawId
             : null;
-        btn.textContent = getTestCatchLabel(id);
+        setStageControl(btn, id === 'crown' ? 'crown' : id ? 'fish' : 'dice', getTestCatchLabel(id));
       });
     }
     if (this.topTestBiteBtnEl) {
       this.topTestBiteBtnEl.title = t('fishing.test_bite_title');
     }
     if (this.crownChoiceLabelEl) {
-      this.crownChoiceLabelEl.textContent = this.crownChoicePending
+      setStageControl(this.crownChoiceLabelEl, 'crown', this.crownChoicePending
         ? this.crownChoiceFirstGoldRod
           ? t('fishing.crown_choice_first', { casts: CROWN_BONUS_CASTS })
           : t('fishing.crown_choice_repeat', { casts: CROWN_BONUS_CASTS })
-        : t('fishing.crown_choice_title');
+        : t('fishing.crown_choice_title'));
     }
     if (this.crownChoiceWearBtnEl) {
-      this.crownChoiceWearBtnEl.textContent = t('fishing.crown_wear_now');
+      setStageControl(this.crownChoiceWearBtnEl, 'check', t('fishing.crown_wear_now'));
     }
     if (this.crownChoiceSkipBtnEl) {
-      this.crownChoiceSkipBtnEl.textContent = t('fishing.crown_keep_bag');
+      setStageControl(this.crownChoiceSkipBtnEl, 'backpack', t('fishing.crown_keep_bag'));
     }
     this.lastDockKey = '';
     this.updateTopBarUI();
@@ -4811,9 +4575,9 @@ export class DesktopFishingController {
       this.crownChoiceFirstGoldRod = firstGoldRod;
       this.world3d.setGoldRod(true);
       if (this.crownChoiceLabelEl) {
-        this.crownChoiceLabelEl.textContent = firstGoldRod
+        setStageControl(this.crownChoiceLabelEl, 'crown', firstGoldRod
           ? t('fishing.crown_choice_first', { casts: CROWN_BONUS_CASTS })
-          : t('fishing.crown_choice_repeat', { casts: CROWN_BONUS_CASTS });
+          : t('fishing.crown_choice_repeat', { casts: CROWN_BONUS_CASTS }));
       }
       this.crownChoicePending = true;
       this.lastDockKey = '';
@@ -5866,7 +5630,7 @@ export class DesktopFishingController {
 
     const dragHandle = document.createElement('span');
     dragHandle.className = 'kc-fish-drag-handle';
-    dragHandle.textContent = '✥';
+    setStageControl(dragHandle, 'grip');
     dragHandle.title = t('fishing.bar_drag_title');
 
     const castsPill = document.createElement('span');
@@ -5883,7 +5647,7 @@ export class DesktopFishingController {
     const exitBtn = document.createElement('button');
     exitBtn.type = 'button';
     exitBtn.className = 'kc-fish-exit-btn';
-    exitBtn.textContent = t('fishing.bar_exit');
+    setStageControl(exitBtn, 'close', t('fishing.bar_exit'));
     exitBtn.title = t('fishing.bar_exit_title');
     exitBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -5933,7 +5697,7 @@ export class DesktopFishingController {
         item.type = 'button';
         item.className = 'kc-fish-test-item';
         item.dataset.catchId = id ?? '';
-        item.textContent = getTestCatchLabel(id);
+        setStageControl(item, id === 'crown' ? 'crown' : id ? 'fish' : 'dice', getTestCatchLabel(id));
         item.addEventListener('click', (e) => {
           e.stopPropagation();
           item.blur();
@@ -5953,7 +5717,7 @@ export class DesktopFishingController {
       const biteNowBtn = document.createElement('button');
       biteNowBtn.type = 'button';
       biteNowBtn.className = 'kc-fish-test-bite-btn';
-      biteNowBtn.textContent = '⚡';
+      setStageControl(biteNowBtn, 'bolt');
       biteNowBtn.title = t('fishing.test_bite_title');
       biteNowBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -6007,7 +5771,7 @@ export class DesktopFishingController {
       this.topCastsPillEl.title = this.getCastsPillTitle();
     }
     if (this.topCastsNumEl) {
-      this.topCastsNumEl.textContent = unlimited ? '🎣 ∞' : `🎣 ×${this.fishingCasts}`;
+      setStageControl(this.topCastsNumEl, 'fish', unlimited ? '∞' : `×${this.fishingCasts}`);
     }
     if (this.topTypingProgEl) {
       if (unlimited || !this.typingCountEnabled) {
@@ -6020,7 +5784,7 @@ export class DesktopFishingController {
     }
     if (this.testPickerBtnEl) {
       const cur = this.testTargetFishId;
-      this.testPickerBtnEl.textContent = `${cur ? getTestCatchLabel(cur) : t('fishing.test_random_btn')} ▾`;
+      setStageControl(this.testPickerBtnEl, 'down', cur ? getTestCatchLabel(cur) : t('fishing.test_random_btn'));
       this.testPickerBtnEl.classList.toggle('locked', cur !== null);
     }
     if (this.testPickerMenuEl) {
@@ -6030,8 +5794,7 @@ export class DesktopFishingController {
       });
     }
     if (this.topLuckyTagEl) {
-      this.topLuckyTagEl.textContent =
-        this.luckyCastsLeft > 0 ? `✨${this.luckyCastsLeft}` : '';
+      setStageControl(this.topLuckyTagEl, 'spark', String(this.luckyCastsLeft));
       this.topLuckyTagEl.style.display = this.luckyCastsLeft > 0 ? '' : 'none';
     }
     if (this.topModeBarBtn) {
@@ -6051,13 +5814,13 @@ export class DesktopFishingController {
     inner.className = 'kc-crown-choice-inner';
 
     const label = document.createElement('span');
-    label.textContent = t('fishing.crown_choice_title');
+    setStageControl(label, 'crown', t('fishing.crown_choice_title'));
     this.crownChoiceLabelEl = label;
 
     const wearBtn = document.createElement('button');
     wearBtn.type = 'button';
     wearBtn.className = 'kc-crown-choice-btn wear';
-    wearBtn.textContent = t('fishing.crown_wear_now');
+    setStageControl(wearBtn, 'check', t('fishing.crown_wear_now'));
     wearBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       wearBtn.blur();
@@ -6069,7 +5832,7 @@ export class DesktopFishingController {
     const skipBtn = document.createElement('button');
     skipBtn.type = 'button';
     skipBtn.className = 'kc-crown-choice-btn skip';
-    skipBtn.textContent = t('fishing.crown_keep_bag');
+    setStageControl(skipBtn, 'backpack', t('fishing.crown_keep_bag'));
     skipBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       skipBtn.blur();

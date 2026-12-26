@@ -8,6 +8,7 @@ import { isNonCatBreedId } from './catSkins';
 import { drawGoldenCrown2D } from './fishing2dCrown';
 import kurocatSailIconUrl from './assets/kurocat-sail-icon.webp';
 import { onLocaleChange, t } from './i18n';
+import { setStageControl } from './desktopControl';
 
 function traceRoundRectPath(
   ctx: CanvasRenderingContext2D,
@@ -117,7 +118,6 @@ type WheelFishState = 'calm' | 'warning' | 'rush';
 interface FishSpec {
   id: FishingCatchId;
   nameKey: string;
-  emoji: string;
   rarity: RarityId;
   rarityKey: string;
   chance: number;
@@ -138,7 +138,6 @@ const FISH_CATALOG: readonly FishSpec[] = [
   {
     id: 'drumstick',
     nameKey: 'fishing.catch_drumstick_name',
-    emoji: '🍗',
     rarity: 'common',
     rarityKey: 'fishing.rarity_common',
     chance: 0.50,
@@ -150,7 +149,6 @@ const FISH_CATALOG: readonly FishSpec[] = [
   {
     id: 'salmon',
     nameKey: 'fishing.catch_salmon_name',
-    emoji: '🍣',
     rarity: 'rare',
     rarityKey: 'fishing.rarity_rare',
     chance: 0.35,
@@ -162,7 +160,6 @@ const FISH_CATALOG: readonly FishSpec[] = [
   {
     id: 'lobster',
     nameKey: 'fishing.catch_lobster_name',
-    emoji: '🦞',
     rarity: 'epic',
     rarityKey: 'fishing.rarity_epic',
     chance: 0.14,
@@ -174,7 +171,6 @@ const FISH_CATALOG: readonly FishSpec[] = [
   {
     id: 'crown',
     nameKey: 'fishing.catch_crown_short',
-    emoji: '👑',
     rarity: 'legend',
     rarityKey: 'fishing.rarity_legendary',
     chance: 0.01,
@@ -1071,7 +1067,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
       this.topCastsPillEl.title = this.getCastsPillTitle();
     }
     if (this.topExitBtn) {
-      this.topExitBtn.textContent = t('fishing.bar_exit');
+      setStageControl(this.topExitBtn, 'close', t('fishing.bar_exit'));
       this.topExitBtn.title = t('fishing.bar_exit_title');
     }
     if (this.testPickerBtnEl) {
@@ -1084,24 +1080,24 @@ export class DesktopFishingController2D implements DesktopFishingLike {
           rawId === 'drumstick' || rawId === 'salmon' || rawId === 'lobster' || rawId === 'crown'
             ? rawId
             : null;
-        btn.textContent = getTestCatchLabel(id);
+        setStageControl(btn, id === 'crown' ? 'crown' : id ? 'fish' : 'dice', getTestCatchLabel(id));
       });
     }
     if (this.topTestBiteBtnEl) {
       this.topTestBiteBtnEl.title = t('fishing.test_bite_title');
     }
     if (this.crownChoiceLabelEl) {
-      this.crownChoiceLabelEl.textContent = this.crownChoicePending
+      setStageControl(this.crownChoiceLabelEl, 'crown', this.crownChoicePending
         ? this.crownChoiceFirstGoldRod
           ? t('fishing.crown_choice_first', { casts: CROWN_BONUS_CASTS })
           : t('fishing.crown_choice_repeat', { casts: CROWN_BONUS_CASTS })
-        : t('fishing.crown_choice_title');
+        : t('fishing.crown_choice_title'));
     }
     if (this.crownChoiceWearBtnEl) {
-      this.crownChoiceWearBtnEl.textContent = t('fishing.crown_wear_now');
+      setStageControl(this.crownChoiceWearBtnEl, 'check', t('fishing.crown_wear_now'));
     }
     if (this.crownChoiceSkipBtnEl) {
-      this.crownChoiceSkipBtnEl.textContent = t('fishing.crown_keep_bag');
+      setStageControl(this.crownChoiceSkipBtnEl, 'backpack', t('fishing.crown_keep_bag'));
     }
     this.lastDockKey = '';
     this.syncToolbarUI();
@@ -1841,9 +1837,9 @@ export class DesktopFishingController2D implements DesktopFishingLike {
       this.snap.fishingCasts += CROWN_BONUS_CASTS;
       this.crownChoiceFirstGoldRod = firstGoldRod;
       if (this.crownChoiceLabelEl) {
-        this.crownChoiceLabelEl.textContent = firstGoldRod
+        setStageControl(this.crownChoiceLabelEl, 'crown', firstGoldRod
           ? t('fishing.crown_choice_first', { casts: CROWN_BONUS_CASTS })
-          : t('fishing.crown_choice_repeat', { casts: CROWN_BONUS_CASTS });
+          : t('fishing.crown_choice_repeat', { casts: CROWN_BONUS_CASTS }));
       }
       this.lastDockKey = '';
     }
@@ -3648,7 +3644,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
     c.fillStyle = RARITY_COLORS[this.currentFish.rarity];
     c.font = 'bold 10px system-ui, sans-serif';
     c.fillText(
-      fitTextEllipsis(c, `${this.currentFish.emoji} ${t(this.currentFish.nameKey)}`, panelW - 16),
+      fitTextEllipsis(c, t(this.currentFish.nameKey), panelW - 16),
       cx,
       py + 163,
     );
@@ -3866,7 +3862,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
 
     const handle = document.createElement('span');
     handle.className = 'kc-fish-drag-handle';
-    handle.textContent = '✥';
+    setStageControl(handle, 'grip');
     handle.title = t('fishing.bar_drag_title');
 
     const pill = document.createElement('span');
@@ -3882,7 +3878,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
     const exitBtn = document.createElement('button');
     exitBtn.type = 'button';
     exitBtn.className = 'kc-fish-exit-btn';
-    exitBtn.textContent = t('fishing.bar_exit');
+    setStageControl(exitBtn, 'close', t('fishing.bar_exit'));
     exitBtn.title = t('fishing.bar_exit_title');
     exitBtn.onclick = (e) => {
       e.stopPropagation();
@@ -3915,7 +3911,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
         item.type = 'button';
         item.className = 'kc-fish-test-item';
         item.dataset.catchId = id ?? '';
-        item.textContent = getTestCatchLabel(id);
+        setStageControl(item, id === 'crown' ? 'crown' : id ? 'fish' : 'dice', getTestCatchLabel(id));
         item.onclick = (e) => {
           e.stopPropagation();
           item.blur();
@@ -3935,7 +3931,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
       const biteNowBtn = document.createElement('button');
       biteNowBtn.type = 'button';
       biteNowBtn.className = 'kc-fish-test-bite-btn';
-      biteNowBtn.textContent = '⚡';
+      setStageControl(biteNowBtn, 'bolt');
       biteNowBtn.title = t('fishing.test_bite_title');
       biteNowBtn.onclick = (e) => {
         e.stopPropagation();
@@ -3986,11 +3982,11 @@ export class DesktopFishingController2D implements DesktopFishingLike {
     const inner = document.createElement('div');
     inner.className = 'kc-crown-choice-inner';
     const label = document.createElement('span');
-    label.textContent = t('fishing.crown_choice_title');
+    setStageControl(label, 'crown', t('fishing.crown_choice_title'));
     this.crownChoiceLabelEl = label;
     const wear = document.createElement('button');
     wear.className = 'kc-crown-choice-btn wear';
-    wear.textContent = t('fishing.crown_wear_now');
+    setStageControl(wear, 'check', t('fishing.crown_wear_now'));
     wear.onclick = (e) => {
       e.stopPropagation();
       this.setWearCrown(true);
@@ -3998,7 +3994,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
     this.crownChoiceWearBtnEl = wear;
     const skip = document.createElement('button');
     skip.className = 'kc-crown-choice-btn skip';
-    skip.textContent = t('fishing.crown_keep_bag');
+    setStageControl(skip, 'backpack', t('fishing.crown_keep_bag'));
     skip.onclick = (e) => {
       e.stopPropagation();
       this.setWearCrown(false);
@@ -4019,7 +4015,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
       this.topCastsPillEl.title = this.getCastsPillTitle();
     }
     if (this.topCastsEl) {
-      this.topCastsEl.textContent = unlimited ? '🎣 ∞' : `🎣 ×${this.snap.fishingCasts}`;
+      setStageControl(this.topCastsEl, 'fish', unlimited ? '∞' : `×${this.snap.fishingCasts}`);
     }
     if (this.topProgEl) {
       if (unlimited || !this.snap.typingCountEnabled) {
@@ -4031,13 +4027,12 @@ export class DesktopFishingController2D implements DesktopFishingLike {
       }
     }
     if (this.topLuckyTagEl) {
-      this.topLuckyTagEl.textContent =
-        this.snap.luckyCastsLeft > 0 ? `✨${this.snap.luckyCastsLeft}` : '';
+      setStageControl(this.topLuckyTagEl, 'spark', String(this.snap.luckyCastsLeft));
       this.topLuckyTagEl.style.display = this.snap.luckyCastsLeft > 0 ? '' : 'none';
     }
     if (this.testPickerBtnEl) {
       const cur = this.testTargetFishId;
-      this.testPickerBtnEl.textContent = `${cur ? getTestCatchLabel(cur) : t('fishing.test_random_btn')} ▾`;
+      setStageControl(this.testPickerBtnEl, 'down', cur ? getTestCatchLabel(cur) : t('fishing.test_random_btn'));
       this.testPickerBtnEl.classList.toggle('locked', cur !== null);
     }
     if (this.testPickerMenuEl) {

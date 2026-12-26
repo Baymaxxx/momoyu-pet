@@ -6,6 +6,7 @@ mod cats;
 mod clipboard_image;
 mod companion_hooks;
 mod config;
+mod desktop_notice;
 mod dropzone;
 mod feature_flags;
 mod game_detect;
@@ -52,6 +53,7 @@ use config::{
     try_save_settings, AppSettings,
 };
 use serde::{Deserialize, Serialize};
+use desktop_notice::NoticeHit;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -1378,7 +1380,7 @@ pub struct AppState {
     pub mcp_enabled: Arc<AtomicBool>,
     pub update_banner_open: Arc<AtomicBool>,
     pub update_banner_height_log: Arc<AtomicU32>,
-    pub headroom_banner_open: Arc<AtomicBool>,
+    desktop_notice: Arc<Mutex<NoticeHit>>,
     pub treat_active: Arc<AtomicBool>,
     pub fishing_active: Arc<AtomicBool>,
     pub fishing_snapshot: Mutex<Option<serde_json::Value>>,
@@ -3090,8 +3092,18 @@ fn end_menu_manual_resize(app: AppHandle) {
     *app.state::<AppState>().menu_resize_anchor.lock().unwrap() = None;
 }
 
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum StudioEntryTab {
+    Coat,
+    Wear,
+}
+
 #[tauri::command]
-async fn open_cat_studio_window(app: AppHandle) -> Result<(), String> {
+async fn open_cat_studio_window(
+    app: AppHandle,
+    tab: Option<StudioEntryTab>,
+) -> Result<(), String> {
     // Keep the companion panel open so it never auto-closes unexpectedly; Cat Studio floats cleanly above it.
     #[cfg(target_os = "macos")]
     {
@@ -3108,7 +3120,9 @@ async fn open_cat_studio_window(app: AppHandle) -> Result<(), String> {
         let _ = existing.set_focus();
         #[cfg(target_os = "macos")]
         macos_window::present_normal_subwindow(&existing);
-        let _ = app.emit_to("cat-studio", "momoyu-cat-studio-opened", ());
+        // Reuse the webview so switching between dressing and editing keeps its draft.
+        app.emit_to("cat-studio", "momoyu-cat-studio-opened", tab)
+            .map_err(|e| e.to_string())?;
         return Ok(());
     }
 
@@ -3117,10 +3131,15 @@ async fn open_cat_studio_window(app: AppHandle) -> Result<(), String> {
     #[cfg(not(windows))]
     let use_transparent = true;
 
+    let page = match tab {
+        Some(StudioEntryTab::Wear) => "cat-studio.html?tab=wear",
+        Some(StudioEntryTab::Coat) => "cat-studio.html?tab=coat",
+        None => "cat-studio.html",
+    };
     let win = tauri::WebviewWindowBuilder::new(
         &app,
         "cat-studio",
-        tauri::WebviewUrl::App("cat-studio.html".into()),
+        tauri::WebviewUrl::App(page.into()),
     )
     .title("摸摸鱼 · 猫咪捏脸工坊")
     .inner_size(780.0, 560.0)
@@ -4157,7 +4176,7 @@ fn skills_storage_set(id: String, key: String, value: serde_json::Value) -> Resu
 
 #[tauri::command]
 fn skills_open_plaza_url() {
-    updater::open_url_in_browser("https://lingjidan.cn/");
+    updater::open_url_in_browser("https://momoyu.dianmm.site/");
 }
 
 #[tauri::command]
@@ -6354,8 +6373,15 @@ fn set_update_banner_open(state: State<'_, AppState>, open: bool, height_log: Op
 }
 
 #[tauri::command]
-fn set_headroom_banner_open(state: State<'_, AppState>, open: bool) {
-    state.headroom_banner_open.store(open, Ordering::Relaxed);
+fn set_headroom_banner_open(
+    state: State<'_, AppState>,
+    open: bool,
+    bounds: Option<[i32; 5]>,
+) -> bool {
+    // Replace visibility and bounds atomically. Returning true advertises support
+    // for head-relative surfaces to frontend bundles also used on older clients.
+    *state.desktop_notice.lock().unwrap() = NoticeHit::from_ipc(open, bounds);
+    true
 }
 
 #[tauri::command]
@@ -6382,7 +6408,7 @@ async fn install_update(app: AppHandle, info: updater::UpdateInfo) -> Result<(),
         .map_err(|e| format!("安装更新任务异常: {}", e))?
 }
 
-const DEFAULT_RELEASE_PAGE_URL: &str = "https://www.dianmm.site/momoyu/";
+const DEFAULT_RELEASE_PAGE_URL: &str = "https://momoyu.dianmm.site/";
 
 fn is_allowed_release_url(url: &str) -> bool {
     let u = url.trim();
@@ -9342,7 +9368,7 @@ fn start_hit_test_loop(
     let treat_active = app.state::<AppState>().treat_active.clone();
     let fishing_active = app.state::<AppState>().fishing_active.clone();
     let update_banner_height_log = app.state::<AppState>().update_banner_height_log.clone();
-    let headroom_banner_open = app.state::<AppState>().headroom_banner_open.clone();
+    let desktop_notice = app.state::<AppState>().desktop_notice.clone();
     let wardrobe_open = app.state::<AppState>().wardrobe_open.clone();
     std::thread::spawn(move || {
         #[cfg(not(target_os = "linux"))]
@@ -9626,6 +9652,7 @@ fn start_hit_test_loop(
                 }
             };
 
+            let notice = *desktop_notice.lock().unwrap();
             // On Linux (X11, XWayland/WSLg, and pure Wayland), apply a native static silhouette
             // `cairo::Region` input shape instead of toggling `set_ignore_cursor_events(true/false)`
             // per cursor tick. Running this before `get_cursor_pos` guarantees transparent margins
@@ -9681,7 +9708,6 @@ fn start_hit_test_loop(
                     let is_menu_l =
                         menu_open.load(Ordering::Relaxed) || wardrobe_open.load(Ordering::Relaxed);
                     let is_banner_l = update_banner_open.load(Ordering::Relaxed);
-                    let is_headroom_banner_l = headroom_banner_open.load(Ordering::Relaxed);
                     let is_treat_l = treat_active.load(Ordering::Relaxed);
                     let is_fishing_l = fishing_active.load(Ordering::Relaxed);
                     let picker_l = *tail_picker_bounds.lock().unwrap();
@@ -9775,7 +9801,7 @@ fn start_hit_test_loop(
                         banner_height_log: update_banner_height_log
                             .load(Ordering::Relaxed)
                             .clamp(54, 240) as u16,
-                        headroom_banner_open: is_headroom_banner_l,
+                        notice,
                         top_offset_log,
                         left_offset_log,
                         right_offset_log,
@@ -9804,7 +9830,7 @@ fn start_hit_test_loop(
                     || menu_open.load(Ordering::Relaxed)
                     || wardrobe_open.load(Ordering::Relaxed)
                     || update_banner_open.load(Ordering::Relaxed)
-                    || headroom_banner_open.load(Ordering::Relaxed)
+                    || notice != NoticeHit::Closed
                     || treat_active.load(Ordering::Relaxed)
                     || fishing_active.load(Ordering::Relaxed)
                     || input_hook::is_alt_pressed()
@@ -9922,7 +9948,6 @@ fn start_hit_test_loop(
             #[cfg(all(not(windows), not(target_os = "macos")))]
             let is_drag = dragging.load(Ordering::Relaxed);
             let is_banner = update_banner_open.load(Ordering::Relaxed);
-            let is_headroom_banner = headroom_banner_open.load(Ordering::Relaxed);
             let is_treat = treat_active.load(Ordering::Relaxed);
             let is_fishing = fishing_active.load(Ordering::Relaxed);
 
@@ -10239,16 +10264,22 @@ fn start_hit_test_loop(
             let pointer_press_armed = mac_press_start.is_some();
             #[cfg(all(not(windows), not(target_os = "macos")))]
             let pointer_press_armed = false;
-            let over_headroom_banner = is_headroom_banner
-                && cx >= win_x
-                && cx <= win_x + (full_win_w as i32)
-                && cy >= win_y
-                && (cy - win_y) as f64
-                    <= headroom_banner_hit_height_log(
-                        f64::from(ins.top) / sf.max(0.1),
-                        win_log_h,
-                        &cur_peek,
-                    ) * sf;
+            let over_headroom_banner = match notice {
+                NoticeHit::Closed => false,
+                NoticeHit::LegacyBand => {
+                    cx >= win_x && cx <= win_x + full_win_w as i32 && cy >= win_y
+                        && f64::from(cy - win_y) <= headroom_banner_hit_height_log(
+                            f64::from(ins.top) / sf.max(0.1),
+                            win_log_h,
+                            &cur_peek,
+                        ) * sf
+                }
+                NoticeHit::Surface { .. } => notice.contains_physical(
+                    f64::from(cx - win_x),
+                    f64::from(cy - win_y),
+                    sf,
+                ),
+            };
 
             let hover_fade_suppressed = is_drag
                 || pointer_press_armed
@@ -11668,7 +11699,7 @@ pub fn run() {
             mcp_enabled,
             update_banner_open,
             update_banner_height_log: Arc::new(AtomicU32::new(54)),
-            headroom_banner_open: Arc::new(AtomicBool::new(false)),
+            desktop_notice: Arc::new(Mutex::new(NoticeHit::Closed)),
             treat_active: Arc::new(AtomicBool::new(false)),
             fishing_active: Arc::new(AtomicBool::new(false)),
             fishing_snapshot: Mutex::new(progress::load_fishing_state()),
@@ -14388,11 +14419,11 @@ mod side_menu_layout_tests {
         );
         assert_eq!(
             super::resolve_safe_release_url(Some("https://evil.example.com/")),
-            "https://www.dianmm.site/momoyu/"
+            "https://momoyu.dianmm.site/"
         );
         assert_eq!(
             super::resolve_safe_release_url(None),
-            "https://www.dianmm.site/momoyu/"
+            "https://momoyu.dianmm.site/"
         );
     }
 }

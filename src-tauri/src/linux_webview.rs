@@ -347,7 +347,7 @@ pub(crate) struct LinuxInputRegionSpec {
     pub peek_edge: &'static str,
     pub banner_open: bool,
     pub banner_height_log: u16,
-    pub headroom_banner_open: bool,
+    pub notice: crate::NoticeHit,
     pub top_offset_log: i32,
     pub left_offset_log: i32,
     pub right_offset_log: i32,
@@ -467,7 +467,7 @@ pub(crate) fn build_linux_input_region_shape(
                 spec.win_log_h,
             );
         }
-        if spec.headroom_banner_open {
+        if spec.notice == crate::NoticeHit::LegacyBand {
             let top_h = (crate::headroom_banner_hit_height_log(
                 f64::from(top_off),
                 f64::from(stage_h),
@@ -477,6 +477,7 @@ pub(crate) fn build_linux_input_region_shape(
                 .clamp(1, spec.win_log_h);
             locked_rects.push((0, 0, spec.win_log_w, top_h));
         }
+        spec.notice.append_gtk_region(&mut locked_rects, spec.win_log_w, spec.win_log_h);
         return if locked_rects.is_empty() {
             LinuxInputRegionShape::Empty
         } else {
@@ -597,7 +598,7 @@ pub(crate) fn build_linux_input_region_shape(
         );
     }
 
-    if spec.headroom_banner_open {
+    if spec.notice == crate::NoticeHit::LegacyBand {
         let top_h = (crate::headroom_banner_hit_height_log(
             f64::from(top_off),
             f64::from(stage_h),
@@ -607,6 +608,7 @@ pub(crate) fn build_linux_input_region_shape(
             .clamp(1, win_h);
         rects.push((0, 0, win_w, top_h));
     }
+    spec.notice.append_gtk_region(&mut rects, win_w, win_h);
 
     if let Some(picker_rects) = spec.picker_rects {
         for &(x, y, w, h) in &picker_rects {
@@ -717,7 +719,7 @@ mod tests {
             peek_edge: "none",
             banner_open: false,
             banner_height_log: 54,
-            headroom_banner_open: false,
+            notice: crate::NoticeHit::Closed,
             top_offset_log: 0,
             left_offset_log: 0,
             right_offset_log: 0,
@@ -805,7 +807,7 @@ mod tests {
         let santa_headroom = build_linux_input_region_shape(&LinuxInputRegionSpec {
             win_log_h: 500,
             top_offset_log: 60,
-            headroom_banner_open: true,
+            notice: crate::NoticeHit::LegacyBand,
             ..base.clone()
         });
         assert!(point_in_shape(&santa_headroom, 200, 20)); // top headroom bubble clickable
@@ -816,11 +818,21 @@ mod tests {
             win_log_h: 500,
             top_offset_log: 60,
             locked: true,
-            headroom_banner_open: true,
+            notice: crate::NoticeHit::LegacyBand,
             ..base.clone()
         });
         assert!(point_in_shape(&santa_locked, 200, 20));
         assert!(!point_in_shape(&santa_locked, 200, 275));
+
+        let shortcuts = build_linux_input_region_shape(&LinuxInputRegionSpec {
+            locked: true,
+            notice: crate::NoticeHit::from_ipc(true, Some([30, 210, 374, 56, 16])),
+            ..base.clone()
+        });
+        assert!(point_in_shape(&shortcuts, 64, 228));
+        assert!(!point_in_shape(&shortcuts, 30, 210));
+        assert!(!point_in_shape(&shortcuts, 64, 24));
+        assert!(!point_in_shape(&shortcuts, 140, 290));
 
         // When a WM enforces a min floor wider than 20% pet (e.g. 160x160 > 84x88),
         // 3D centers across the full stage while 2D anchors bottom-right.

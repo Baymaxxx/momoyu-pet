@@ -1998,6 +1998,63 @@ class CatAudio {
   }
 
   /**
+   * Plays an external comedy/FX MP3 ArrayBuffer through the unified WebAudio handover channel
+   * (bypasses WKWebView HTMLAudioElement autoplay restrictions when the main pet window has no click focus).
+   */
+  public async playExternalSfxArrayBuffer(
+    rawBuffer: ArrayBuffer,
+    options: { volume?: number; forceAllowed?: boolean } = {},
+  ): Promise<boolean> {
+    const forceAllowed = Boolean(options.forceAllowed);
+    const requestedVol = Number.isFinite(options.volume) ? Math.max(0, Math.min(1, options.volume!)) : 0.68;
+    const effectiveGain = computeHandoverDuelGain(
+      this.masterVolume,
+      this.muted,
+      forceAllowed,
+      Math.max(0.1, requestedVol),
+    );
+    if (effectiveGain <= 0.0001) return false;
+    const ctx = this.getHandoverDuelContext(forceAllowed);
+    if (!ctx) return false;
+    try {
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => {});
+      }
+      const decoded = await ctx.decodeAudioData(rawBuffer.slice(0));
+      if (!decoded || decoded.duration <= 0) return false;
+      this.stopHandoverYowl();
+      const t0 = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = decoded;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(Math.max(0.0001, Math.min(1, effectiveGain)), t0);
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      this.yowlSource = src;
+      this.yowlGain = gain;
+      this.yowlForceChannel = true;
+      src.onended = () => {
+        if (this.yowlSource === src) {
+          this.yowlSource = null;
+          this.yowlGain = null;
+          this.yowlForceChannel = false;
+        }
+        this.scheduleRareBufferSweep();
+        try {
+          src.disconnect();
+          gain.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+      src.start(t0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Independent cat-handover duel audio channel.
    * Respects global mute / quiet / DND (caller passes `forceAllowed: false` when suppressed),
    * and when `forceAllowed: true` & not muted, bypasses `sound_enabled` (default false in v0.6.5)

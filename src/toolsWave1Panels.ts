@@ -1,5 +1,5 @@
 /**
- * 摸摸鱼官网免安装工具页（lingjidan.cn/tools/）第 1 波新增工坊面板：
+ * 摸摸鱼官网免安装工具页（momoyu.dianmm.site/tools/）第 1 波新增工坊面板：
  * - 暖纸创意小票机（/tools/receipt/ & ?tab=receipt）
  * - 暖纸知识卡片排版器（/tools/card/ & ?tab=card）
  *

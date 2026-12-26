@@ -21,7 +21,7 @@ export interface SquareCatStageOptions {
   mode?: 'animated' | 'compact';
   sizeCss?: number;
   /** 'head' for head close-up avatars (hides desk/keyboard); 'bust' for upper-body portrait; 'none' for full mini-desk stage */
-  framing?: 'none' | 'head' | 'bust';
+  framing?: 'none' | 'head' | 'bust' | 'portrait';
   renderScale?: number;
   skinOverride?: CatSkinConfig;
   loadoutOverride?: AccessoryLoadout;

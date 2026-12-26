@@ -2,23 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
+import esbuild from 'esbuild';
 
 const ROOT = process.cwd();
 
 async function loadTsModule(relPath) {
-  const abs = path.join(ROOT, relPath);
-  let src = fs.readFileSync(abs, 'utf8');
-  // Stub static asset imports for Node test execution
-  src = src.replace(/import\s+(\w+)\s+from\s+['"][^'"]+\.(?:webp|png|jpg|svg)['"];?/g, 'const $1 = "stub://asset";');
-  const transpiled = ts.transpileModule(src, {
-    compilerOptions: {
-      module: ts.ModuleKind.ESNext,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText;
-  const dataUrl = `data:text/javascript;base64,${Buffer.from(transpiled, 'utf8').toString('base64')}`;
-  return await import(dataUrl);
+  const res = await esbuild.build({
+    entryPoints: [path.join(ROOT, relPath)],
+    platform: 'node', bundle: true, format: 'esm', write: false,
+    loader: { '.webp': 'empty', '.png': 'empty', '.svg': 'empty', '.jpg': 'empty' },
+  });
+  return import(`data:text/javascript;base64,${Buffer.from(res.outputFiles[0].contents).toString('base64')}`);
 }
 
 test('catIcons removes ATELIER_CAT_ART and renders Track 0 live cat avatar slots', async () => {

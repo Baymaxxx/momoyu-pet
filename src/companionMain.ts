@@ -1,3 +1,10 @@
+import { rememberStudioTab } from './ui/studioEntry';
+import { canonicalInvite, INVITE_PAGE } from './social/inviteLink';
+import { icon, type IconName } from './ui/icons';
+import {
+  bindDesktopPreferences, desktopPreferencesChanged, renderDesktopPreferences, type DesktopPreferences,
+} from './ui/desktopPreferences';
+import { isNameTagMaterial, resolveCatNameTagEntry, type CatNameTagMap } from './catNameTag';
 import { newClientId } from './social/clientId';
 import { isStaleRequestOrInviteError, partitionFriendRequests } from './social/friendRequestsHelper';
 import {
@@ -24,19 +31,31 @@ import {
 } from './fxAtlas/fxPreferences';
 import { DEFAULT_PET_SCALE, scaleToSliderPct, sliderPctToScale } from './petScale';
 import { updateResult, watchErrors, workshopAction } from './analytics/clientSignals';
-import { CompanionSquareController } from './social/companionSquareView';
 import { CompanionCommunitySheet } from './social/companionCommunitySheet';
 import {
   GroupChatApiClient,
   type GroupAuthTicket,
   type GroupMemberProfileSnapshot,
 } from './social/groupChatApi';
-import { GroupChatController } from './social/groupChatUi';
 import {
-  buildLoadoutFromSquareCard,
+  GroupChatController,
+} from './social/groupChatUi';
+import {
+  sanitizeSquareRecipe,
   type SquareCatCard,
   type SquareRecipe,
 } from './social/catSquareData';
+import {
+  SQUARE_TRYON_DESKPROP_KEY,
+  SQUARE_TRYON_SKIN_ID,
+  SQUARE_TRYON_STATE_KEY,
+  applySquareTryOnDesktop,
+  clearTryOnIfExternalBreedChanged,
+  isSquareTryOnSkinId,
+  loadSquareTryOnDeskProp,
+  loadSquareTryOnState,
+  restoreSquareTryOnDesktop,
+} from './social/squareTryOn';
 import {
   dismissWeeklyFoldForCurrentWeek,
   formatWeekDateRange,
@@ -49,11 +68,6 @@ import {
   shouldRenderWeeklyFoldBar,
 } from './social/opsMoodPack';
 import {
-  getEmotionDramasEnabled,
-  setEmotionDramasEnabled,
-  type EmotionDramaId,
-} from './emotion2d';
-import {
   loadDeskPrefs,
   saveDeskPrefs,
   type HydrateReminderMinutes,
@@ -64,17 +78,11 @@ import {
   stripCoopWireMarker,
 } from './social/coopProtocol';
 import {
-  canAddBlindBoxFriend,
-  drawBlindBoxVisitor,
-  type BlindBoxCatVisitor,
-  type BlindBoxVisitMode,
-} from './social/blindBoxVisit';
-import {
   getPartnerGiftProgress,
   spendTicketAndRollGift,
 } from './social/partnerGiftBox';
 import { createEmptyLoadout, type AccessoryLoadout, type WardrobeState } from './wardrobeTypes';
-import type { CatSkinConfig } from './catSkins';
+import { isNonCatBreedId, type CatSkinConfig } from './catSkins';
 import {
   LiveCatAvatarScope,
   normalizeLiveLoadout,
@@ -84,6 +92,7 @@ import {
 watchErrors('menu');
 let scaleReport: number | undefined;
 import { invoke } from '@tauri-apps/api/core';
+import { LogicalSize } from '@tauri-apps/api/dpi';
 import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
@@ -91,12 +100,15 @@ import {
   scheduleSubwindowAlwaysOnTop,
 } from './windowZOrderFallback';
 import {
-  initAppleTheme,
-  loadAppleThemePreference,
-  MOMOYU_THEME_OPTIONS,
-  saveAndBroadcastAppleTheme,
-  type AppleThemePreference,
+  detectHostOsPlatform,
+  initAppleTheme, legacyChatStyle, loadAppleThemePreference,
+  MOMOYU_THEME_OPTIONS, saveAndBroadcastAppleTheme, type AppleThemePreference,
 } from './appleTheme';
+import {
+  chatDisplayName, isChatStyle, loadChatAppearance, saveChatAppearance,
+  type ChatAppearance,
+} from './imSkinMeta';
+import { ConversationList, type Conversation } from './imSkinShell';
 import {
   loadSavedAgilityTuning,
   saveAgilityTuning,
@@ -257,12 +269,16 @@ import type {
   MomoyuPluginHost,
 } from './plugins/types';
 
-interface AppSettings {
+interface AppSettings extends DesktopPreferences {
+  catNameTags?: CatNameTagMap;
   catBreed: string;
   alwaysOnTop: boolean;
-  soundMuted?: boolean;
+  clickThroughLocked?: boolean;
   typingSoundEnabled: boolean;
-  autoStart: boolean;
+  autostart: boolean;
+  autostartAdmin?: boolean;
+  mcpEnabled?: boolean;
+  renderMode?: '2d' | '3d';
   autoHideOnMeeting?: boolean;
   bossHotkey?: string;
   clipboardCompressHotkey?: string;
@@ -271,7 +287,6 @@ interface AppSettings {
   scale: number;
   collarColor?: string;
   whiteKeyboard?: boolean;
-  keyboardLayout?: string;
   [key: string]: unknown;
 }
 
@@ -370,7 +385,7 @@ let settings: AppSettings = {
   alwaysOnTop: false,
   soundMuted: false,
   typingSoundEnabled: false,
-  autoStart: false,
+  autostart: false,
   bossHotkey: 'Ctrl+Shift+H',
   clipboardCompressHotkey: '',
   scale: DEFAULT_PET_SCALE,
@@ -396,19 +411,31 @@ let activeView: CompanionViewId = (() => {
 })();
 let pendingAddFriendCode = '';
 let weeklyFoldExpanded = false;
-const squareCtrl = new CompanionSquareController();
+type CompanionSquareControllerType = import('./social/companionSquareView').CompanionSquareController;
+let squareCtrlInstance: CompanionSquareControllerType | null = null;
+let squareCtrlLoadPromise: Promise<CompanionSquareControllerType> | null = null;
+let squareRenderSeq = 0;
+
+function loadSquareController(): Promise<CompanionSquareControllerType> {
+  if (squareCtrlInstance) return Promise.resolve(squareCtrlInstance);
+  if (squareCtrlLoadPromise) return squareCtrlLoadPromise;
+  squareCtrlLoadPromise = import('./social/companionSquareView')
+    .then(({ CompanionSquareController }) => {
+      squareCtrlInstance = new CompanionSquareController();
+      return squareCtrlInstance;
+    })
+    .finally(() => {
+      squareCtrlLoadPromise = null;
+    });
+  return squareCtrlLoadPromise;
+}
+
 const communitySheet = new CompanionCommunitySheet({
   shellEl: document.getElementById('companion-shell') as HTMLElement,
   getAppVersion: () => appVersion,
   onNotify: (msg) => showToast(msg),
 });
-const SQUARE_TAB_ICON =
-  '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-  '<rect x="2" y="2" width="5" height="5" rx="1.2"/><rect x="9" y="2" width="5" height="5" rx="1.2"/>' +
-  '<rect x="2" y="9" width="5" height="5" rx="1.2"/><rect x="9" y="9" width="5" height="5" rx="1.2"/></svg>';
-const WEEKLY_ENV_ICON =
-  '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-  '<rect x="1.8" y="3.2" width="12.4" height="9.6" rx="2"/><path d="M2.2 4.4L8 8.8l5.8-4.4"/></svg>';
+const WEEKLY_ENV_ICON = icon('postcard');
 let lastShellBatchResults: OpenShellBoxResult[] = [];
 let lastSmeltBanner: { item: ShellLootItem; isDuplicate: boolean } | null = null;
 let cachedFactionBoard: FactionWeeklyBoard | null = null;
@@ -502,6 +529,7 @@ const groupChatCtrl = new GroupChatController({
   isQuietCatMode: () => getQuietCatMode(),
   isActiveGroupRoom: () => activeView === 'group-room',
   openGroupRoomView: () => {
+
     activeView = 'group-room';
     renderView();
   },
@@ -542,6 +570,7 @@ const groupChatCtrl = new GroupChatController({
   },
   showToast: (msg, isError) => showToast(msg, isError),
   getStickerController: () => getStickerController(),
+  getChatAppearance: () => chatAppearance,
 });
 
 function getStickerController(): CompanionStickerController {
@@ -589,7 +618,17 @@ async function replayStickerOnDesktop(
   const entry = getStickerById(stickerId);
   if (!entry) return;
   const displayName = resolveFriendDisplayName(prog, peer.id, peer.name);
-  const dndOn = Boolean(home?.profile.dnd ?? summary?.dnd ?? localDndFallback);
+  const authoritativeDnd = home?.profile.dnd ?? summary?.dnd;
+  if (typeof authoritativeDnd === 'boolean') {
+    localDndFallback = authoritativeDnd;
+    try {
+      const want = authoritativeDnd ? '1' : '0';
+      if (window.localStorage.getItem('momoyu_social_dnd') !== want) {
+        window.localStorage.setItem('momoyu_social_dnd', want);
+      }
+    } catch {}
+  }
+  const dndOn = Boolean(authoritativeDnd ?? localDndFallback);
   const quietOn = (() => {
     try {
       return window.localStorage.getItem('momoyu_quiet_mode') === '1';
@@ -661,7 +700,6 @@ let syncPulseId: number | null = null;
 const bodyEl = document.getElementById('cp-body') as HTMLElement;
 const tabsNav = document.getElementById('cp-tabs') as HTMLElement;
 const tabFriendsBtn = document.getElementById('tab-btn-friends') as HTMLButtonElement;
-const tabSquareBtn = document.getElementById('tab-btn-square') as HTMLButtonElement;
 const tabCatsBtn = document.getElementById('tab-btn-cats') as HTMLButtonElement;
 const tabToolboxBtn = document.getElementById('tab-btn-toolbox') as HTMLButtonElement;
 const toastEl = document.getElementById('cp-toast') as HTMLElement;
@@ -676,10 +714,7 @@ let companionPinned = false;
 function resolveEffectiveCompanionPinned(requested: boolean): boolean {
   return FEATURE_FLAGS.headerPinButton ? Boolean(requested) : false;
 }
-const HEADER_PIN_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`;
-const btnUpdate = document.getElementById('btn-check-update') as HTMLButtonElement;
-const btnQuit = document.getElementById('btn-quit-app') as HTMLButtonElement;
-const versionLabel = document.getElementById('cp-version-label') as HTMLElement;
+const HEADER_PIN_ICON = icon('pin');
 const autostartNudgeEl = document.getElementById('cp-autostart-nudge') as HTMLElement | null;
 const weeklyFoldEl = document.getElementById('cp-weekly-fold') as HTMLElement | null;
 const trustStripEl = document.getElementById('cp-trust-strip') as HTMLElement | null;
@@ -716,8 +751,8 @@ function renderAutostartNudge(): void {
     return;
   }
   const isMainTabView =
-    activeView === 'friends' || activeView === 'square' || activeView === 'toolbox' || activeView === 'cats';
-  const visible = isMainTabView && shouldShowAutostartNudge(Boolean(settings.autoStart));
+    activeView === 'friends' || activeView === 'toolbox' || activeView === 'cats';
+  const visible = isMainTabView && shouldShowAutostartNudge(Boolean(settings.autostart));
   document.body.classList.toggle('has-autostart-nudge', visible);
   if (!visible) {
     autostartNudgeEl.classList.add('hidden');
@@ -729,21 +764,17 @@ function renderAutostartNudge(): void {
   autostartNudgeEl.innerHTML = `
     <span class="cp-as-left">
       <span class="cp-as-ic" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 3v3M5.6 6.6l2.1 2.1M18.4 6.6l-2.1 2.1M4 15h16" />
-          <path d="M7 15a5 5 0 0 1 10 0" />
-          <path d="M8.5 19.5h7" />
-        </svg>
+        ${icon('sunrise', 16)}
       </span>
       <span>下次开机自动叫醒小猫？</span>
     </span>
     <span class="cp-as-right">
       <button type="button" class="cp-as-btn" id="btn-nudge-enable-autostart">开启</button>
-      <button type="button" class="cp-as-close" id="btn-nudge-dismiss-autostart" title="不再提醒" aria-label="不再提醒">×</button>
+      <button type="button" class="cp-as-close" id="btn-nudge-dismiss-autostart" title="不再提醒" aria-label="不再提醒">${icon('close', 16)}</button>
     </span>
   `;
   document.getElementById('btn-nudge-enable-autostart')?.addEventListener('click', () => {
-    void applySettingsPatch({ autoStart: true });
+    void applySettingsPatch({ autostart: true });
     dismissAutostartNudge();
     renderAutostartNudge();
     showToast('已开启开机自动叫醒小猫，随时可在设置里关闭');
@@ -800,7 +831,7 @@ function renderWeeklyFoldBar(autostartVisible = false): void {
     return;
   }
   const isMainTabView =
-    activeView === 'friends' || activeView === 'square' || activeView === 'toolbox' || activeView === 'cats';
+    activeView === 'friends' || activeView === 'toolbox' || activeView === 'cats';
   const now = resolvePanelNow();
   const visible =
     isMainTabView &&
@@ -833,7 +864,7 @@ function renderWeeklyFoldBar(autostartVisible = false): void {
         </span>
         <span class="cp-wf-right">
           <button type="button" class="cp-wf-expand-btn" id="btn-wf-expand">展开 ▾</button>
-          <button type="button" class="cp-wf-close-btn" id="btn-wf-dismiss" title="本周不再显示" aria-label="关闭本周周报">×</button>
+          <button type="button" class="cp-wf-close-btn" id="btn-wf-dismiss" title="本周不再显示" aria-label="关闭本周周报">${icon('close', 16)}</button>
         </span>
       </div>
     `;
@@ -862,7 +893,7 @@ function renderWeeklyFoldBar(autostartVisible = false): void {
           <span class="cp-wf-ic" aria-hidden="true">${WEEKLY_ENV_ICON}</span>
           <strong class="cp-wf-title">本周陪你上班暖纸周报</strong>
         </span>
-        <button type="button" class="cp-wf-close-btn" id="btn-wf-dismiss" title="本周不再显示" aria-label="关闭本周周报">×</button>
+        <button type="button" class="cp-wf-close-btn" id="btn-wf-dismiss" title="本周不再显示" aria-label="关闭本周周报">${icon('close', 16)}</button>
       </div>
       <div class="cp-wf-grid">
         <div class="cp-wf-stat"><span>本周敲键</span><strong>${Math.max(0, prog.weekly.keys).toLocaleString()} 次</strong></div>
@@ -995,14 +1026,30 @@ function getBodyPresetKey(): 'slim' | 'standard' | 'chubby' {
   return 'standard';
 }
 
-async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
+// Keep the current slider position responsive while serialising native full-object writes.
+let settingsWrite = Promise.resolve();
+let editSequence = 0;
+function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
   settings = { ...settings, ...patch };
-  try {
-    await invoke('update_settings', { patch: settings });
-  } catch {
-    // ignore in preview
+  if (!isTauriDesktopEnv()) {
+    renderChrome();
+    return Promise.resolve();
   }
-  renderChrome();
+  const sequence = ++editSequence;
+  settingsWrite = settingsWrite.then(async () => {
+    try {
+      const current = await invoke<AppSettings>('get_settings');
+      const saved = await invoke<AppSettings>('update_settings', { patch: { ...current, ...patch } });
+      if (sequence === editSequence) settings = saved;
+    } catch (error) {
+      if (sequence === editSequence) {
+        settings = await invoke<AppSettings>('get_settings').catch(() => settings);
+        renderView();
+      }
+      showToast(`未能保存设置 · ${String(error)}`, true);
+    }
+  });
+  return settingsWrite;
 }
 
 const headerAvatarScope = new LiveCatAvatarScope();
@@ -1088,42 +1135,41 @@ function getEffectiveCustomSkins(): readonly CatSkinConfig[] {
 function resolveCompanionAvatarOptions(ctx: HydrateAvatarContext): Partial<LiveCatAvatarOptions> {
   const groupOverride = groupChatCtrl.resolveAvatarOptions(ctx);
   if (groupOverride) {
-    return groupOverride;
+    return { ...groupOverride, framing: 'portrait' };
   }
   const customSkins = getEffectiveCustomSkins();
   if (ctx.syncMine) {
     return {
       customSkins,
       loadout: getEffectiveMyLoadout(),
-      framing: ctx.framing,
+      framing: 'portrait',
     };
   }
   return {
     customSkins: isCustomCatId(ctx.breedId) ? customSkins : undefined,
     loadout: createEmptyLoadout(),
-    framing: ctx.framing,
+    framing: 'portrait',
   };
 }
 
 function renderChrome(): void {
-  const b = getBreedMeta(settings.catBreed);
-  const myDisplayName = (home?.profile.name || summary?.petName || '').trim();
-  const officialNameMap: Record<string, string> = {
-    ragdoll: '奶盖',
-    calico: '花卷',
-    black: '黑米',
-  };
-  const safeBreedLabel =
-    officialNameMap[settings.catBreed] || (b.name && b.name !== '摸摸鱼' ? b.name : '奶盖');
   headerAvatarScope.disposeAll();
   headerSwatch.innerHTML = renderCatPortraitSvg(settings.catBreed, 30, settings.collarColor || 'none', {
     syncMine: true,
   });
   headerAvatarScope.hydrate(headerSwatch, resolveCompanionAvatarOptions);
-  headerTitle.textContent =
-    myDisplayName && myDisplayName !== '摸摸鱼' ? `摸摸鱼 · ${myDisplayName}` : `摸摸鱼 · ${safeBreedLabel}`;
-
-  const dndOn = Boolean(home?.profile.dnd ?? summary?.dnd ?? localDndFallback);
+  headerTitle.textContent = '摸摸鱼';
+  const authoritativeDnd = home?.profile.dnd ?? summary?.dnd;
+  if (typeof authoritativeDnd === 'boolean') {
+    localDndFallback = authoritativeDnd;
+    try {
+      const want = authoritativeDnd ? '1' : '0';
+      if (window.localStorage.getItem('momoyu_social_dnd') !== want) {
+        window.localStorage.setItem('momoyu_social_dnd', want);
+      }
+    } catch {}
+  }
+  const dndOn = Boolean(authoritativeDnd ?? localDndFallback);
   if (FEATURE_FLAGS.headerStatusLine) {
     headerStatus.classList.remove('hidden');
     if (dndOn) {
@@ -1167,35 +1213,31 @@ function renderChrome(): void {
     prog.missedVisits.length +
     groupChatCtrl.getUnreadBadgeCount();
   const unreadBadgeText = unreadBadgeCount > 99 ? '99+' : String(unreadBadgeCount);
-  tabFriendsBtn.innerHTML = `${ATELIER_ICONS.paw}<span>搭子</span>${unreadBadgeCount > 0 ? `<span class="cp-tab-dot">${unreadBadgeText}</span>` : ''}`;
-  // Q2 hard lock: Square tab permanently has 0 red dots, 0 badges, 0 NEW tags
-  tabSquareBtn.innerHTML = `${SQUARE_TAB_ICON}<span>广场</span>`;
+  tabFriendsBtn.innerHTML = `${icon('chat')}<span>搭子</span>${unreadBadgeCount > 0 ? `<span class="cp-tab-dot">${unreadBadgeText}</span>` : ''}`;
   tabToolboxBtn.innerHTML = `${ATELIER_ICONS.toolbox}<span>百宝箱</span>`;
   tabCatsBtn.innerHTML = `${ATELIER_ICONS.cat}<span>我的猫</span>`;
-  tabFriendsBtn.classList.toggle('active', activeView === 'friends');
-  tabSquareBtn.classList.toggle('active', activeView === 'square');
-  tabCatsBtn.classList.toggle('active', activeView === 'cats');
-  tabToolboxBtn.classList.toggle('active', activeView === 'toolbox');
-  tabFriendsBtn.setAttribute('aria-selected', String(activeView === 'friends'));
-  tabSquareBtn.setAttribute('aria-selected', String(activeView === 'square'));
-  tabCatsBtn.setAttribute('aria-selected', String(activeView === 'cats'));
-  tabToolboxBtn.setAttribute('aria-selected', String(activeView === 'toolbox'));
-
+  const domain = activeView === 'settings' ? 'settings'
+    : activeView === 'cats' || activeView === 'stamps' ? 'cats'
+    : activeView === 'toolbox' || activeView === 'square' || activeView === 'plugin' ? 'toolbox'
+    : 'friends';
+  tabsNav.dataset.active = domain;
+  bodyEl.dataset.view = activeView;
+  btnSettings.setAttribute('aria-pressed', String(activeView === 'settings'));
+  bodyEl.setAttribute('aria-labelledby', domain === 'settings' ? 'btn-header-settings' : 'tab-btn-' + domain);
+  for (const tab of [tabFriendsBtn, tabCatsBtn, tabToolboxBtn]) {
+    const selected = tab.dataset.tab === domain;
+    tab.classList.toggle('active', selected);
+    tab.setAttribute('aria-selected', String(selected));
+    tab.setAttribute('aria-controls', 'cp-body');
+    tab.tabIndex = selected || (domain === 'settings' && tab === tabFriendsBtn) ? 0 : -1;
+  }
   tabToolboxBtn.classList.toggle('hidden', !FEATURE_FLAGS.toolboxTab);
-  tabsNav.classList.toggle('cp-tabs-4', FEATURE_FLAGS.toolboxTab);
-  tabsNav.classList.toggle('cp-tabs-3', !FEATURE_FLAGS.toolboxTab);
-  const isTopTab =
-    activeView === 'friends' ||
-    activeView === 'square' ||
-    activeView === 'cats' ||
-    (FEATURE_FLAGS.toolboxTab && activeView === 'toolbox');
-  tabsNav.classList.toggle('hidden', !isTopTab);
+  tabsNav.classList.toggle('cp-tabs-2', !FEATURE_FLAGS.toolboxTab);
   bodyEl.classList.toggle('room-mode', activeView === 'room' || activeView === 'group-room');
   bodyEl.classList.toggle('square-mode', activeView === 'square');
   bodyEl.classList.toggle('toolbox-mode', activeView === 'toolbox');
   bodyEl.classList.toggle('cats-mode', activeView === 'cats');
 
-  const overview = buildVersionOverview(appVersion, hotStatus, hotContentPack, pendingUpdate);
   const ctrl = deriveUpdateControlState({
     busy: updateBusyMode,
     hotStatus,
@@ -1204,10 +1246,161 @@ function renderChrome(): void {
     feedback: updateFeedback,
     enabledPluginCount: getVisibleEnabledPluginIds(pluginSnapshot.enabled).length,
   });
-  versionLabel.textContent = overview.brandVersionLabel;
-  btnUpdate.textContent = ctrl.footerButtonLabel;
-  btnUpdate.disabled = ctrl.disabled;
-  btnUpdate.classList.toggle('has-update', ctrl.highlight);
+  btnSettings.classList.toggle('has-badge', ctrl.highlight);
+  btnSettings.title = ctrl.highlight ? '设置 · 有可用更新' : '设置';
+  syncConversationLayout();
+}
+
+const previewRoomMessagesByPeer = new Map<string, ChatMessage[]>();
+const roomDrafts = new Map<string, string>();
+const conversationList = new ConversationList(document.getElementById('cp-conversations')!);
+const workspace = document.getElementById('cp-workspace')!;
+const resetChat = document.getElementById('btn-chat-reset') as HTMLButtonElement;
+const sizeChat = document.getElementById('btn-chat-size') as HTMLButtonElement;
+const wideLayout = () => window.innerWidth >= 620;
+let chatAppearance = loadChatAppearance();
+let historySequence = 0;
+
+function isTauriDesktopEnv(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+function maskChatNames(): boolean {
+  return chatAppearance.style !== 'regular' && chatAppearance.maskNames;
+}
+
+function chatName(contact: ContactCard): string {
+  return chatDisplayName(contact.id, resolveFriendDisplayName(prog, contact.id, contact.name), 'dm', maskChatNames());
+}
+
+function switchThemePreference(theme: AppleThemePreference): void {
+  saveAndBroadcastAppleTheme(theme);
+  renderView();
+}
+
+function changeChatAppearance(patch: Partial<ChatAppearance>): void {
+  chatAppearance = { ...chatAppearance, ...patch };
+  saveChatAppearance(chatAppearance);
+  renderView();
+}
+
+resetChat.addEventListener('click', () => {
+  saveAndBroadcastAppleTheme('light');
+  changeChatAppearance({ style: 'regular' });
+});
+
+sizeChat.addEventListener('click', async () => {
+  if (!isTauriDesktopEnv()) return;
+  try {
+    const win = getCurrentWindow();
+    const target = wideLayout() ? new LogicalSize(344, 576)
+      : new LogicalSize(Math.min(screen.availWidth - 32, 860), Math.min(screen.availHeight - 32, 620));
+    await win.setSize(target);
+  } catch {
+    showToast('可拖动面板边缘调整宽度', true);
+  }
+});
+
+function syncConversationLayout(): void {
+  const room = activeView === 'room' || activeView === 'group-room';
+  const inChat = activeView === 'friends' || room;
+  if (inChat) workspace.dataset.chatStyle = chatAppearance.style;
+  else delete workspace.dataset.chatStyle;
+  workspace.classList.toggle('chat-room', room);
+  resetChat.hidden = !inChat || chatAppearance.style === 'regular';
+  sizeChat.hidden = !isTauriDesktopEnv() || !inChat;
+  if (!sizeChat.hidden) {
+    sizeChat.title = wideLayout() ? '收回紧凑窗口' : '展开双栏聊天';
+    sizeChat.setAttribute('aria-label', sizeChat.title);
+    sizeChat.innerHTML = icon(wideLayout() ? 'shrink' : 'expand');
+  }
+  if (!room || !wideLayout()) {
+    conversationList.hide();
+    return;
+  }
+  const contacts: Conversation[] = getAllFriends().map(c => {
+    const selected = activeView === 'room' && c.id === selectedPeerId;
+    const messages = selected ? roomMessages : previewRoomMessagesByPeer.get(c.id);
+    const last = messages?.[messages.length - 1];
+    const preview = last && (last.kind === 'text' || last.kind === 'whisper')
+      ? last.body : c.mood || (c.dnd ? '免打扰' : '点击聊天');
+    return {
+      id: c.id, breed: c.breed, title: chatName(c), selected, preview,
+      unread: c.muted ? 0 : (c.unread || 0) + getMissedVisitsForPeer(c.id).length,
+    };
+  });
+  for (const group of groupChatCtrl.getGroups()) {
+    contacts.push({
+      id: group.id, title: groupChatCtrl.getDisplayName(group),
+      selected: activeView === 'group-room' && group.id === groupChatCtrl.getActiveGroupId(),
+      preview: groupChatCtrl.getMessagePreview(group), group, unread: group.muted ? 0 : group.unreadCount,
+    });
+  }
+  conversationList.show(contacts, item => {
+    if (item.group) void groupChatCtrl.openGroupRoom(item.id);
+    else openFriendRoom(item.id);
+  });
+}
+
+const CANCEL_RENAME = `<button type="button" class="cp-remark-btn" id="btn-remark-cancel" title="取消修改" aria-label="取消修改">${icon('close')}</button>`;
+
+function cancelRename(): void {
+  editingAliasPeerId = null;
+  editingMyName = false;
+  renderView();
+}
+
+function openFriendRoom(peerId: string): void {
+  if (!peerId) return;
+  editingAliasPeerId = null;
+
+  if (selectedPeerId !== peerId) roomMessages = [];
+  selectedPeerId = peerId;
+  dismissedMissedPeerIds.delete(peerId);
+  activeView = 'room';
+  void loadRoomMessages(peerId);
+  renderView();
+}
+
+function togglePinAction(): void {
+  const next = !companionPinned;
+  companionPinned = next;
+  renderChrome();
+  void invoke('set_companion_pinned', { pinned: next }).catch(() => {});
+  applySubwindowAlwaysOnTop(next);
+  showToast(next ? '已置顶窗口' : '已取消置顶');
+}
+
+function toggleDndAction(): void {
+  const nextDnd = !Boolean(home?.profile.dnd ?? summary?.dnd ?? localDndFallback);
+  localDndFallback = nextDnd;
+  try {
+    localStorage.setItem('momoyu_social_dnd', nextDnd ? '1' : '0');
+  } catch {}
+  if (home) home.profile.dnd = nextDnd;
+  if (summary) summary.dnd = nextDnd;
+  trackEvent('dnd_toggle', { on: nextDnd });
+  void emit('momoyu-social-dnd-changed', { dnd: nextDnd }).catch(() => {});
+  void invoke('social_rpc', { operation: 'profile', payload: { dnd: nextDnd } }).catch(() => {});
+  renderChrome();
+  showToast(nextDnd ? '免打扰已开启，已暂停桌面来访弹窗' : '免打扰已关闭，恢复实时串门');
+}
+
+function closeCompanionWindowAction(): void {
+  if (!isTauriDesktopEnv()) {
+    if (window.opener && !window.opener.closed) window.close();
+    else {
+      const stage = new URL('./index.html', location.href);
+      stage.searchParams.set('cat', settings.catBreed || 'ragdoll');
+      stage.searchParams.set('mode', settings.renderMode === '3d' ? '3d' : '2d');
+      stage.searchParams.set('theme', document.documentElement.dataset.momoyuTheme || 'light');
+      window.location.assign(stage.href);
+    }
+    return;
+  }
+  void invoke('close_context_menu').catch(() => {
+    void getCurrentWindow().hide().catch(() => {});
+  });
 }
 
 function createPluginHost(pluginId: string): MomoyuPluginHost {
@@ -1440,51 +1633,13 @@ async function hydrateEnabledPlugins(): Promise<void> {
   }
 }
 
-function getToolIconSvg(iconKey: string): string {
-  if (iconKey === 'music-stage') {
-    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="7" y="9" width="34" height="30" rx="7" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.3"/><circle cx="20.5" cy="24" r="9.5" fill="var(--cp-soft-hover)" stroke="var(--cp-ink)" stroke-width="2.1"/><circle cx="20.5" cy="24" r="3.4" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.6"/><path d="M31.5 16v13.2a3 3 0 1 1-2-2.8V19l6.5-1.8v9.5a3 3 0 1 1-2-2.8V15l-2.5 1Z" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
-  }
-  if (iconKey === 'money-drawer') {
-    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="8" y="10" width="32" height="28" rx="6" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.3"/><path d="M8 21h32" stroke="var(--cp-ink-2)" stroke-width="2"/><path d="M19 15.5h10" stroke="var(--cp-accent)" stroke-width="2.5" stroke-linecap="round"/><circle cx="24" cy="29.5" r="6" fill="var(--cp-accent-soft)" stroke="var(--cp-accent)" stroke-width="2"/><path d="M21.5 27.5L24 30l2.5-2.5M24 30v3.2M21.5 31h5" stroke="var(--cp-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  }
-  if (iconKey === 'room-plan') {
-    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="9" y="9" width="30" height="30" rx="4" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.3"/><rect x="23" y="13" width="12" height="16" rx="2" fill="var(--cp-soft-hover)" stroke="var(--cp-ink-2)" stroke-width="1.8"/><path d="M9 39V28M9 28a11 11 0 0 1 11 11" stroke="var(--cp-accent)" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 2.5"/></svg>`;
-  }
-  if (iconKey === 'habit-rpg') {
-    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="10" y="7" width="28" height="34" rx="6" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.3"/><path d="M16 7v4M24 7v4M32 7v4" stroke="var(--cp-ink-2)" stroke-width="2.2" stroke-linecap="round"/><path d="M16 18.5h16" stroke="var(--cp-ink-2)" stroke-width="2" stroke-linecap="round"/><circle cx="24" cy="29.5" r="7.5" fill="var(--cp-accent-soft)" stroke="var(--cp-accent)" stroke-width="2" stroke-dasharray="3 2.2"/><ellipse cx="24" cy="31.2" rx="3.2" ry="2.4" fill="var(--cp-accent)"/><circle cx="21" cy="27.5" r="1.2" fill="var(--cp-accent)"/><circle cx="24" cy="26.3" r="1.2" fill="var(--cp-accent)"/><circle cx="27" cy="27.5" r="1.2" fill="var(--cp-accent)"/></svg>`;
-  }
-  if (iconKey === 'receipt-paper') {
-    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M12 9l3-2.5L18 9l3-2.5L24 9l3-2.5L30 9l3-2.5L36 9v30l-3 2.5-3-2.5-3 2.5-3-2.5-3 2.5-3-2.5-3 2.5-3-2.5V9Z" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.3" stroke-linejoin="round"/><path d="M17 16.5h14M17 22h10M17 27.5h14" stroke="var(--cp-ink-2)" stroke-width="2" stroke-linecap="round"/><rect x="23" y="31.5" width="9" height="4.5" rx="1.5" fill="var(--cp-accent)"/></svg>`;
-  }
-  if (iconKey === 'card-layout') {
-    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="13" y="8" width="24" height="32" rx="5" fill="var(--cp-soft-hover)" stroke="var(--cp-ink-2)" stroke-width="2"/><rect x="9" y="11" width="24" height="31" rx="5" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.3"/><path d="M14.5 19h13" stroke="var(--cp-accent)" stroke-width="2.8" stroke-linecap="round"/><path d="M14.5 25.5h12M14.5 31h9" stroke="var(--cp-ink-2)" stroke-width="2" stroke-linecap="round"/><rect x="14.5" y="34.5" width="10" height="3.5" rx="1.5" fill="var(--cp-accent-soft)"/></svg>`;
-  }
-  if (iconKey === 'paw-image') {
-    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="7" y="10" width="28" height="24" rx="5.5" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.4"/><path d="M11 28.5l6.5-6.8 5.2 5.2 4-3.8 5.3 5.4" stroke="var(--cp-ink-2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="15.5" cy="17.5" r="2.2" fill="var(--cp-gold)"/><ellipse cx="33" cy="33" rx="6.2" ry="5" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="2"/><circle cx="27.2" cy="25.8" r="2.2" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.8"/><circle cx="32.8" cy="23.8" r="2.3" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.8"/><circle cx="38.2" cy="26.2" r="2.1" fill="var(--cp-accent)" stroke="var(--cp-ink)" stroke-width="1.8"/></svg>`;
-  }
-  if (iconKey === 'paper-pdf') {
-    return `<svg width="30" height="30" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="13" y="8" width="24" height="31" rx="4.5" fill="var(--cp-soft-hover)" stroke="var(--cp-ink-2)" stroke-width="2.2"/><rect x="9" y="12" width="24" height="30" rx="4.5" fill="var(--cp-card)" stroke="var(--cp-ink)" stroke-width="2.4"/><path d="M14.5 21h13M14.5 26.5h10M14.5 32h7" stroke="var(--cp-ink-2)" stroke-width="2" stroke-linecap="round"/><path d="M27 7.5c0-1.8 1.5-3 3.2-3s3.2 1.2 3.2 3v7.5c0 1.4-1.1 2.4-2.4 2.4s-2.4-1-2.4-2.4V9.5" stroke="var(--cp-accent)" stroke-width="2.4" stroke-linecap="round"/><rect x="14" y="34" width="14" height="5.5" rx="2" fill="var(--cp-accent-soft)"/></svg>`;
-  }
-  if (iconKey === 'backpack') {
-    return `<img src="${ATELIER_TOOL_ART.backpack}" alt="" draggable="false" />`;
-  }
-  if (iconKey === 'timer') {
-    return `<img src="${ATELIER_TOOL_ART.timer}" alt="" draggable="false" />`;
-  }
-  if (iconKey === 'lamp') {
-    return `<img src="${ATELIER_TOOL_ART.lamp}" alt="" draggable="false" />`;
-  }
-  if (iconKey === 'calendar') {
-    return `<img src="${ATELIER_TOOL_ART.calendar}" alt="" draggable="false" />`;
-  }
-  if (iconKey === 'weather') {
-    return `<img src="${ATELIER_TOOL_ART.weather}" alt="" draggable="false" />`;
-  }
-  if (iconKey === 'lunch') {
-    return `<img src="${ATELIER_TOOL_ART.lunch}" alt="" draggable="false" />`;
-  }
-  return `<img src="${ATELIER_TOOL_ART.stampBox}" alt="" draggable="false" />`;
-}
+const toolIcons = new Map<string, IconName>([
+  ['music-stage', 'music'], ['money-drawer', 'wallet'], ['room-plan', 'home'],
+  ['habit-rpg', 'paw'], ['receipt-paper', 'stamp'], ['card-layout', 'grid'],
+  ['paw-image', 'camera'], ['paper-pdf', 'copy'], ['backpack', 'backpack'],
+  ['timer', 'timer'], ['lamp', 'timer'], ['calendar', 'calendar'],
+  ['weather', 'sunrise'], ['lunch', 'bowl'],
+]);
 
 function stopSyncSession(completed: boolean): void {
   if (syncTimerId !== null) window.clearInterval(syncTimerId);
@@ -1543,8 +1698,6 @@ function startSyncSession(peer: ContactCard): void {
 }
 
 const MOCK_PREVIEW_PEER_ID = '__mock_huajuan__';
-let activeBlindBoxVisitor: BlindBoxCatVisitor | null = null;
-let blindBoxDrawing = false;
 let deskPrefsDetailsOpen = false;
 
 function dispatchHostBridgeEvent(eventName: string, detail: unknown): void {
@@ -1593,16 +1746,6 @@ async function captureCompanionDualPolaroid(opts: {
   } catch {
     showToast('生成双猫拍立得失败，请稍后再试', true);
   }
-}
-
-function sendBlindBoxToDesktop(visitor: BlindBoxCatVisitor, mode: BlindBoxVisitMode): void {
-  dispatchHostBridgeEvent('momoyu-blindbox-visit', { visitor, mode });
-  playWarmAtelierSound('bell', Boolean(settings.soundMuted));
-  showToast(
-    mode === 'cat_stack'
-      ? `已请「${visitor.displayName}」跳上小猫头顶叠叠乐！`
-      : `已请「${visitor.displayName}」来桌面陪你敲 60 秒键盘！`,
-  );
 }
 
 async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<void> {
@@ -1709,16 +1852,22 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
     return;
   }
 
-  if (peer.id === MOCK_PREVIEW_PEER_ID) {
-    roomMessages.push({
-      id: `mock_${Date.now()}`,
+  if (peer.id === MOCK_PREVIEW_PEER_ID || !isTauriDesktopEnv()) {
+    const baseList = previewRoomMessagesByPeer.get(peer.id) ?? [...roomMessages];
+    const nextMsg: ChatMessage = {
+      id: `mock_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       mine: true,
       kind,
-      body: body || kind,
+      body,
       createdAt: '',
-    });
+    };
+    const nextList = [...baseList, nextMsg];
+    previewRoomMessagesByPeer.set(peer.id, nextList);
+    if (selectedPeerId === peer.id) {
+      roomMessages = nextList;
+    }
     renderView();
-    showToast('预览模式已发出互动 ✓');
+    if (kind !== 'whisper' && kind !== 'text') showToast('已在本地预览互动');
     return;
   }
 
@@ -1738,13 +1887,25 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
       await loadRoomMessages(peer.id);
     }
   } catch (err) {
+    // Restore a failed message without overwriting later edits or another conversation.
+    if (kind === 'whisper' && body && !roomDrafts.has(peer.id)) {
+      roomDrafts.set(peer.id, body);
+      const composer = document.querySelector<HTMLTextAreaElement>('#cp-whisper-input');
+      if (composer?.dataset.peer === peer.id && !composer.value) {
+        composer.value = body;
+        const send = document.querySelector<HTMLButtonElement>('#btn-room-send');
+        if (send) send.disabled = false;
+      }
+    }
     showToast(`发送失败：${String(err)}`, true);
   }
 }
 
 async function loadRoomMessages(peerId: string): Promise<void> {
-  if (peerId === COACH_PEER_ID) {
-    renderView();
+  const sequence = ++historySequence;
+  if (peerId === COACH_PEER_ID) return;
+  if (!isTauriDesktopEnv()) {
+    roomMessages = [...(previewRoomMessagesByPeer.get(peerId) ?? [])];
     return;
   }
   try {
@@ -1752,6 +1913,7 @@ async function loadRoomMessages(peerId: string): Promise<void> {
       operation: 'history',
       payload: { petId: peerId },
     });
+    if (sequence !== historySequence || selectedPeerId !== peerId || activeView !== 'room') return;
     roomMessages = Array.isArray(res?.messages) ? res.messages : [];
     const latest = roomMessages[roomMessages.length - 1];
     if (latest?.id) {
@@ -1851,6 +2013,8 @@ function renderFriendsHub(): void {
     : realFriends;
 
   const pendingTok = summary?.pendingInvite || '';
+
+  const masked = maskChatNames();
   if (pendingTok && pendingTok !== previewingInviteToken && pendingInvitePreview?.token !== pendingTok) {
     previewingInviteToken = pendingTok;
     void invoke<{ inviter?: { id?: string; name?: string; breed?: string }; name?: string; breed?: string; petId?: string }>(
@@ -1894,18 +2058,18 @@ function renderFriendsHub(): void {
     ${
       pendingTok
         ? `<div class="cp-card cp-invite-highlight-card">
-             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-               <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+             <div class="cp-row">
+               <div class="cp-inline">
                  ${renderCatPortraitSvg(pendingInvitePreview?.inviterBreed || 'calico', 34, 'red')}
-                 <div style="min-width:0;">
-                   <strong style="display:block;font-size:12.5px;color:var(--cp-accent);">收到工位搭子邀请明信片！</strong>
-                   <small style="display:block;font-size:11px;color:var(--cp-ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">「${esc(pendingInvitePreview?.inviterName || '工位搭子')}」喊你串门 · 牵手立解降噪耳机</small>
+                 <div class="cp-friend-copy">
+                   <strong>收到工位搭子邀请明信片！</strong>
+                   <small>「${esc(pendingInvitePreview?.inviterName || '工位搭子')}」喊你串门 · 牵手立解降噪耳机</small>
                  </div>
                </div>
              </div>
-             <div style="display:flex;gap:6px;">
-               <button type="button" class="cp-btn primary" id="btn-accept-pending-invite" style="flex:1;padding:6px 10px;font-size:11.5px;">一键牵手领耳机</button>
-               <button type="button" class="cp-btn" id="btn-dismiss-pending-invite" style="padding:6px 10px;font-size:11.5px;">忽略</button>
+             <div class="cp-inline">
+               <button type="button" class="cp-btn primary" id="btn-accept-pending-invite">一键牵手领耳机</button>
+               <button type="button" class="cp-btn" id="btn-dismiss-pending-invite">忽略</button>
              </div>
            </div>`
         : ''
@@ -1913,34 +2077,34 @@ function renderFriendsHub(): void {
 
     ${
       hotBanner
-        ? `<div class="cp-card" style="gap:5px;padding:10px 12px;border-style:dashed;border-color:var(--cp-accent);">
-             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-               <span style="font-size:10.5px;font-weight:750;color:var(--cp-accent);">${esc(hotBanner.badge || '小猫快讯')}</span>
-               <button type="button" class="cp-link-btn" id="btn-dismiss-hot-banner" style="font-size:10.5px;">知道了</button>
+        ? `<div class="cp-card">
+             <div class="cp-row">
+               <span>${esc(hotBanner.badge || '小猫快讯')}</span>
+               <button type="button" class="cp-link-btn" id="btn-dismiss-hot-banner">知道了</button>
              </div>
-             <strong style="font-size:12px;">${esc(hotBanner.title)}</strong>
-             <small style="font-size:11px;color:var(--cp-ink-2);line-height:1.45;">${esc(hotBanner.body)}</small>
+             <strong>${esc(hotBanner.title)}</strong>
+             <small>${esc(hotBanner.body)}</small>
            </div>`
         : ''
     }
 
     ${
       incomingRequests.length > 0
-        ? `<div class="cp-card" style="border-color:var(--cp-accent);gap:7px;">
-             <div class="cp-sec-head" style="color:var(--cp-accent);">
+        ? `<div class="cp-card">
+             <div class="cp-sec-head">
                <span>收到 ${incomingRequests.length} 条新搭子申请</span>
              </div>
              ${incomingRequests
                .map(
                  (r) => `
-               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                 <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+               <div class="cp-row">
+                 <div class="cp-inline">
                    ${renderCatPortraitSvg(r.breed, 30, 'none')}
-                   <strong style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.name)}</strong>
+                   <strong>${esc(r.name)}</strong>
                  </div>
-                 <div style="display:flex;gap:5px;">
-                   <button type="button" class="cp-btn primary" style="padding:4px 9px;font-size:11px;" data-accept="${esc(r.id)}">同意</button>
-                   <button type="button" class="cp-btn" style="padding:4px 8px;font-size:11px;" data-decline="${esc(r.id)}">忽略</button>
+                 <div class="cp-inline">
+                   <button type="button" class="cp-btn primary" data-accept="${esc(r.id)}">同意</button>
+                   <button type="button" class="cp-btn" data-decline="${esc(r.id)}">忽略</button>
                  </div>
                </div>`,
                )
@@ -1951,19 +2115,19 @@ function renderFriendsHub(): void {
 
     ${
       outgoingRequests.length > 0
-        ? `<div class="cp-card" style="gap:7px;">
-             <div class="cp-sec-head" style="color:var(--cp-ink-2);">
+        ? `<div class="cp-card">
+             <div class="cp-sec-head">
                <span>已发出 ${outgoingRequests.length} 条申请 · 等待对方确认</span>
              </div>
              ${outgoingRequests
                .map(
                  (r) => `
-               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                 <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+               <div class="cp-row">
+                 <div class="cp-inline">
                    ${renderCatPortraitSvg(r.breed, 28, 'none')}
-                   <strong style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.name)}</strong>
+                   <strong>${esc(r.name)}</strong>
                  </div>
-                 <button type="button" class="cp-btn" style="padding:4px 8px;font-size:11px;" data-cancel-req="${esc(r.id)}">撤回</button>
+                 <button type="button" class="cp-btn" data-cancel-req="${esc(r.id)}">撤回</button>
                </div>`,
                )
                .join('')}
@@ -1971,60 +2135,16 @@ function renderFriendsHub(): void {
         : ''
     }
 
-    ${groupChatCtrl.renderFriendsGroupsSectionHtml()}
-
-    ${
-      isFeatureRolledOut('social_coop_v1')
-        ? `<div class="cp-blindbox-card" id="cp-blindbox-card">
-      <div class="cp-blindbox-head">
-        <div class="cp-blindbox-copy">
-          <strong>🎲 盲盒请一只加班猫来串门</strong>
-          <small>不用先加好友，随时摇一只工位猫来桌面同频或叠叠乐</small>
-        </div>
-        <button type="button" class="cp-btn primary" id="btn-draw-blindbox" style="padding:5px 10px;font-size:11px;flex-shrink:0;" ${blindBoxDrawing ? 'disabled' : ''}>${blindBoxDrawing ? '抽取中…' : activeBlindBoxVisitor ? '换一只' : '摇一只'}</button>
-      </div>
-      ${
-        activeBlindBoxVisitor
-          ? `<div class="cp-blindbox-result" id="cp-blindbox-result">
-               <div class="cp-blindbox-visitor">
-                 ${renderCatPortraitSvg(activeBlindBoxVisitor.breed, 36, 'none')}
-                 <div class="cp-blindbox-meta">
-                   <div class="cp-blindbox-title-row">
-                     <strong>${esc(activeBlindBoxVisitor.displayName)}</strong>
-                     <span class="cp-blindbox-tag">${esc(activeBlindBoxVisitor.breedLabel)}</span>
-                   </div>
-                   <div class="cp-blindbox-mood">${esc(activeBlindBoxVisitor.moodLabel)}${activeBlindBoxVisitor.accessorySummary ? ` · ${esc(activeBlindBoxVisitor.accessorySummary)}` : ''}</div>
-                 </div>
-               </div>
-               <div class="cp-blindbox-acts">
-                 <button type="button" class="cp-coop-pill" id="btn-blindbox-visit">请上桌面</button>
-                 <button type="button" class="cp-coop-pill" id="btn-blindbox-stack">叠叠乐</button>
-                 <button type="button" class="cp-coop-pill" id="btn-blindbox-polaroid">📷 合影</button>
-                 ${canAddBlindBoxFriend(activeBlindBoxVisitor) ? `<button type="button" class="cp-coop-pill is-ready" id="btn-blindbox-add-friend">递名片加搭子</button>` : ''}
-               </div>
-             </div>`
-          : ''
-      }
-    </div>`
-        : ''
-    }
-
-    <div class="cp-sec-head">
-      <span>工位搭子 · ${
-        isInitialLoading
-          ? '同步中…'
-          : realFriends.length > 0
-            ? `${realFriends.length} 位`
-            : showCoach
-              ? '新手陪练中'
-              : '0 位'
-      }</span>
-      <span class="cp-sec-actions">
+    <div class="cp-page-head">
+      <h1>工位搭子</h1>
+      <div class="cp-sec-actions">
         ${groupChatCtrl.renderInlineCreateGroupButtonHtml()}
-        <button type="button" class="cp-link-btn" id="btn-open-add">${ATELIER_ICONS.postcard}<span>+ 邀搭子</span></button>
-      </span>
+        ${displayList.length || isInitialLoading || groupChatCtrl.getGroups().length
+          ? `<button type="button" class="cp-btn primary" id="btn-open-add">${icon('plus',16)}邀请搭子</button>` : ''}
+      </div>
     </div>
-
+    ${groupChatCtrl.renderFriendsGroupsSectionHtml()}
+    ${groupChatCtrl.getGroups().length && displayList.length ? `<h2 class="cp-section-title">好友</h2>` : ''}
     <div class="cp-friend-list">
       ${
         isInitialLoading
@@ -2049,20 +2169,23 @@ function renderFriendsHub(): void {
                </div>
              </div>`
           : displayList.length === 0
-            ? `<div class="cp-card" style="align-items:center;text-align:center;padding:18px 12px;">
-                 ${renderCatPortraitSvg('calico', 46, 'red')}
-                 <strong style="font-size:12.5px;">还没有工位搭子</strong>
-                 <small style="font-size:11px;color:var(--cp-ink-2);">发一张暖纸邀请明信片给同事，互加双方立解「工位降噪耳机」！</small>
-                 <button type="button" class="cp-btn primary" id="btn-empty-invite" style="width:100%;">生成邀请明信片 / 加好友</button>
+            ? groupChatCtrl.getGroups().length ? '' : `<section class="cp-invite-empty">
+                 <div class="cp-invite-art" aria-hidden="true">
+                   ${renderCatPortraitSvg('calico', 84, 'none', { framing: 'bust' })}
+                   <img src="${ATELIER_PROP_ART.envelope}" width="54" height="54" alt="">
+                 </div>
+                 <h2>给小猫找个搭子</h2>
+                 <p>邀请朋友，就能去对方的桌面串门。</p>
+                 <button type="button" class="cp-btn primary" id="btn-empty-invite">${icon('addFriend')}邀请搭子</button>
                  ${groupChatCtrl.renderEmptyJoinByCodeButtonHtml()}
-               </div>`
+               </section>`
             : displayList
                 .map((c) => {
                   const isCoach = c.id === COACH_PEER_ID;
-                  const displayName = resolveFriendDisplayName(prog, c.id, c.name);
-                  const breedMeta = getBreedMeta(c.breed);
-                  const isEditing = editingAliasPeerId === c.id;
-                  const hasAlias = !isCoach && Boolean(prog.aliases[c.id]);
+                  const displayName = chatName(c);
+
+                  const isEditing = !masked && editingAliasPeerId === c.id;
+                  const hasAlias = !masked && !isCoach && Boolean(prog.aliases[c.id]);
                   const missedCnt = getMissedVisitsForPeer(c.id).length;
                   const unreadTotal = (c.unread || 0) + missedCnt;
                   const subText = isCoach
@@ -2071,31 +2194,31 @@ function renderFriendsHub(): void {
                       ? `刚刚来串过门（点进聊天框重演）`
                       : `${hasAlias ? `原昵称「${c.name}」· ` : ''}${(c.mood || '在线摸鱼中').replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '')}`;
                   return `
-                    <div class="cp-card cp-friend-card" data-friend-card="${esc(c.id)}" data-enter-room="${esc(c.id)}">
+                    <div class="cp-friend-card${isEditing ? ' editing' : ''}" data-friend-card="${esc(c.id)}">
                       <div class="cp-friend-top">
                         <div class="cp-friend-left">
                           <div class="cp-avatar-wrap">
-                            ${renderCatPortraitSvg(c.breed, 38, 'red')}
+                            ${renderCatPortraitSvg(c.breed, 44, 'none', { framing: 'head' })}
                             <span class="cp-online-dot ${c.dnd ? 'dnd' : ''}"></span>
                           </div>
-                          <div style="min-width:0;flex:1;">
+                          <div class="cp-friend-copy">
                             ${
                               isEditing
-                                ? `<div class="cp-remark-inline" data-stop-click="1">
-                                     <input class="cp-remark-input" id="alias-input-${esc(c.id)}" value="${esc(displayName)}" maxlength="14" />
-                                     <button type="button" class="cp-remark-save" data-save-alias="${esc(c.id)}">保存</button>
+                                ? `<div class="cp-remark-inline">
+                                     <input class="cp-remark-input" id="alias-input-${esc(c.id)}" aria-label="搭子备注" value="${esc(displayName)}" maxlength="14" />
+                                     <button type="button" class="cp-remark-save" data-save-alias="${esc(c.id)}">保存</button>${CANCEL_RENAME}
                                    </div>`
                                 : `<div class="cp-friend-name-row">
                                      <span class="cp-friend-name">${esc(displayName)}</span>
-                                     ${!isCoach ? `<button type="button" class="cp-remark-btn" data-edit-alias="${esc(c.id)}" title="修改备注（仅自己可见）">${ATELIER_ICONS.pencil}</button>` : ''}
-                                     <span class="cp-breed-pill">${esc(breedMeta.name)}</span>
+                                     ${!masked && !isCoach ? `<button type="button" class="cp-remark-btn" data-edit-alias="${esc(c.id)}" title="修改备注（仅自己可见）" aria-label="修改搭子备注">${ATELIER_ICONS.pencil}</button>` : ''}
+
                                      ${unreadTotal > 0 ? `<span class="cp-tab-dot">${unreadTotal}</span>` : ''}
                                    </div>`
                             }
-                            <div class="cp-friend-sub" ${missedCnt > 0 ? 'style="color:var(--cp-accent);font-weight:600;"' : ''}>${esc(subText)}</div>
+                            <div class="cp-friend-sub ${missedCnt > 0 ? 'is-missed' : ''}">${esc(subText)}</div>
                           </div>
                         </div>
-                        <span class="cp-enter-pill">${isCoach ? '试玩 ›' : '串门 ›'}</span>
+                        ${isEditing ? '' : `<button type="button" class="cp-enter-pill" data-enter-room="${esc(c.id)}" aria-label="${isCoach ? '试玩' : '聊天'} · ${esc(displayName)}">${isCoach ? '试玩' : '聊天'}${icon('next', 14)}</button>`}
                       </div>
                     </div>`;
                 })
@@ -2111,7 +2234,7 @@ function renderFriendsHub(): void {
                <strong>身边没人养猫？来猫友群领一个搭子</strong>
                <small>发领养口令互牵，双猫串门还能解锁降噪耳机</small>
              </span>
-             <span class="cp-enter-pill">进群 ›</span>
+             <span class="cp-enter-pill">进群${icon('next',14)}</span>
            </button>`
         : ''
     }
@@ -2240,9 +2363,7 @@ function renderFriendsHub(): void {
     communitySheet.open('join');
   });
 
-  bodyEl.querySelectorAll<HTMLElement>('[data-stop-click]').forEach((el) => {
-    el.addEventListener('click', (e) => e.stopPropagation());
-  });
+  document.getElementById('btn-remark-cancel')?.addEventListener('click', cancelRename);
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-edit-alias]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2261,83 +2382,19 @@ function renderFriendsHub(): void {
       setFriendAlias(prog, pid, inp?.value || '');
       editingAliasPeerId = null;
       broadcastProgression();
-      showToast('已保存搭子备注（悬停胶囊与桌面名牌已同步）');
+      showToast('已保存搭子备注');
       renderView();
     });
   });
-  bodyEl.querySelectorAll<HTMLInputElement>('.cp-remark-input').forEach((inp) => {
-    inp.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        const pid = inp.id.replace('alias-input-', '');
-        setFriendAlias(prog, pid, inp.value);
-        editingAliasPeerId = null;
-        broadcastProgression();
-        showToast('已保存搭子备注');
-        renderView();
-      } else if (e.key === 'Escape') {
-        editingAliasPeerId = null;
-        renderView();
-      }
-    });
+  bodyEl.querySelector<HTMLInputElement>('.cp-remark-input')?.addEventListener('keydown', (event) => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Enter') bodyEl.querySelector<HTMLButtonElement>('[data-save-alias]')?.click();
+    else if (event.key === 'Escape') cancelRename();
   });
-
-  bodyEl.querySelectorAll<HTMLElement>('[data-enter-room]').forEach((el) => {
-    el.addEventListener('click', () => {
-      if (editingAliasPeerId) return;
-      selectedPeerId = el.dataset.enterRoom || null;
-      activeView = 'room';
-      void loadRoomMessages(selectedPeerId || '');
-      renderView();
-    });
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-enter-room]').forEach((btn) => {
+    btn.addEventListener('click', () => openFriendRoom(btn.dataset.enterRoom || ''));
   });
   groupChatCtrl.wireFriendsHubGroups(bodyEl);
-
-  document.getElementById('btn-draw-blindbox')?.addEventListener('click', async () => {
-    if (blindBoxDrawing) return;
-    blindBoxDrawing = true;
-    renderView();
-    try {
-      const drawn = await drawBlindBoxVisitor({
-        myCatId: home?.profile?.id || null,
-      });
-      activeBlindBoxVisitor = drawn.visitor;
-      playWarmAtelierSound('bell', Boolean(settings.soundMuted));
-      showToast(`盲盒抽中「${drawn.visitor.displayName}」（${drawn.visitor.breedLabel}）！`);
-    } catch {
-      showToast('盲盒开小差了，请再摇一次', true);
-    } finally {
-      blindBoxDrawing = false;
-      renderView();
-    }
-  });
-  document.getElementById('btn-blindbox-visit')?.addEventListener('click', () => {
-    if (!activeBlindBoxVisitor) return;
-    sendBlindBoxToDesktop(activeBlindBoxVisitor, 'sync_typing');
-  });
-  document.getElementById('btn-blindbox-stack')?.addEventListener('click', () => {
-    if (!activeBlindBoxVisitor) return;
-    sendBlindBoxToDesktop(activeBlindBoxVisitor, 'cat_stack');
-  });
-  document.getElementById('btn-blindbox-polaroid')?.addEventListener('click', () => {
-    if (!activeBlindBoxVisitor) return;
-    void captureCompanionDualPolaroid({
-      guestName: activeBlindBoxVisitor.displayName,
-      guestBreed: activeBlindBoxVisitor.breed,
-      pose: 'cat_stack',
-      moodLabel: activeBlindBoxVisitor.moodLabel,
-    });
-  });
-  document.getElementById('btn-blindbox-add-friend')?.addEventListener('click', async () => {
-    const code = activeBlindBoxVisitor?.friendCode;
-    if (!code) return;
-    try {
-      await invoke('social_rpc', { operation: 'request', payload: { code } });
-      showToast(`已向「${activeBlindBoxVisitor?.displayName || '新搭子'}」递出工位名片！`);
-      await refreshHome(true);
-    } catch (err) {
-      showToast(String(err || '递名片失败，请稍后重试'), true);
-    }
-  });
 }
 
 const REPLAYABLE_VISIT_KINDS = new Set([
@@ -2376,6 +2433,62 @@ async function replayVisitOnDesktop(
   renderView();
 }
 
+function triggerRoomCoopStack(peer: ContactCard, displayName: string): void {
+  const wire = encodeCoopMessage({ v: 1, t: 'cat_stack' });
+  void sendAction(peer, wire.kind, wire.body);
+  if (peer.id === COACH_PEER_ID || peer.id === MOCK_PREVIEW_PEER_ID) {
+    dispatchHostBridgeEvent('momoyu-preview-friend-visit', {
+      kind: wire.kind,
+      sender: displayName,
+      senderId: peer.id,
+      breed: peer.breed || 'calico',
+      body: wire.body,
+      preview: true,
+    });
+  }
+}
+
+function triggerRoomCoopPolaroid(peer: ContactCard, displayName: string): void {
+  dispatchHostBridgeEvent('momoyu-capture-dual-polaroid', {
+    guestName: displayName,
+    guestBreed: peer.breed || 'calico',
+    isStacked: false,
+  });
+  void captureCompanionDualPolaroid({
+    guestName: displayName,
+    guestBreed: peer.breed || 'calico',
+    pose: 'side_by_side',
+  });
+}
+
+function triggerRoomCoopGift(peer: ContactCard, displayName: string): void {
+  const soloNow = loadSoloRewards();
+  const res = spendTicketAndRollGift(soloNow.totalKeys, displayName, { targetId: peer.id });
+  if (!res.ok || !res.wireMessage || !res.gift) {
+    showToast(`再敲 ${res.progress.keysToNextTicket} 键就能拆下一份礼盒`);
+    return;
+  }
+  void sendAction(peer, res.wireMessage.kind, res.wireMessage.body);
+  playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
+  showToast(`给${chatName(peer)}拆出了「${res.gift.itemName}」`);
+  renderView();
+}
+
+function closeChatTools(): void {
+  for (const trigger of bodyEl.querySelectorAll<HTMLButtonElement>('.cp-chat-tools [aria-controls][aria-expanded="true"]')) {
+    const panel = document.getElementById(trigger.getAttribute('aria-controls')!);
+    if (panel) panel.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+  }
+}
+document.addEventListener('click', event => {
+  if (activeView !== 'room' || (event.target as HTMLElement).closest('.cp-chat-tools [aria-controls]')) return;
+  closeChatTools();
+});
+document.addEventListener('keydown', event => {
+  if (activeView === 'room' && event.key === 'Escape') closeChatTools();
+});
+
 function renderFriendRoom(): void {
   const peer = getSelectedContact();
   if (!peer) {
@@ -2384,9 +2497,8 @@ function renderFriendRoom(): void {
     return;
   }
   const isCoach = peer.id === COACH_PEER_ID;
-  const displayName = resolveFriendDisplayName(prog, peer.id, peer.name);
+  const displayName = chatName(peer);
   const bond = getBondLevel(prog.peerScores[peer.id] || 0);
-  const hasGoldStamp = isRewardUnlocked(prog, 'gold_stamp');
   const hasCoffee = isRewardUnlocked(prog, 'move_coffee');
   const hasFireworks = isRewardUnlocked(prog, 'move_fireworks');
   const msgs = isCoach ? coachMessages : roomMessages;
@@ -2396,73 +2508,67 @@ function renderFriendRoom(): void {
     : getMissedVisitsForPeer(peer.id);
   const latestMissed = missedForPeer.length > 0 ? missedForPeer[missedForPeer.length - 1] : null;
 
+  const coop = isFeatureRolledOut('social_coop_v1');
+  const gift = coop ? getPartnerGiftProgress(loadSoloRewards().totalKeys) : null;
+  const masked = maskChatNames();
+  const regular = chatAppearance.style === 'regular';
+  const quickReplies = ['喝杯咖啡？', '一起吃饭吗？', '摸会儿鱼', ...(hotContentPack?.extraQuickReplies || []).slice(0, 2)];
+  const roomDockHtml = `
+    <div class="cp-room-action-dock">
+      <div id="cp-sticker-popover-host" class="cp-sticker-popover-host hidden"></div>
+      <div class="cp-chat-tools" role="group" aria-label="聊天工具">
+        <button type="button" class="cp-chat-tool" id="btn-sticker-picker" title="发送表情" aria-label="表情包">${icon('sticker')}</button>
+        <button type="button" class="cp-chat-tool" data-room-act="peek" aria-label="串门" title="派猫串门，在对方屏边探头">${icon('visit')}<span>串门</span></button>
+        ${coop ? `<button type="button" class="cp-chat-tool" id="btn-room-coop-polaroid" title="双猫拍立得" aria-label="拍立得">${icon('camera')}<span>拍立得</span></button>` : ''}
+        <button type="button" class="cp-chat-tool" id="btn-room-actions" title="发小动作" aria-label="发小动作" aria-expanded="false" aria-controls="cp-moves">${icon('paw')}<span>动作</span></button>
+        <button type="button" class="cp-chat-tool" id="btn-quick-replies" title="快捷回复" aria-label="快捷回复" aria-expanded="false" aria-controls="cp-replies">${icon('bolt')}</button>
+      </div>
+      <div class="cp-moves" id="cp-moves" role="group" aria-label="小动作" hidden>
+        <button data-room-act="mischief">${icon('keyboard')}抢键捣蛋</button>
+        <button data-room-act="offer">${icon('fish')}投喂贴贴</button>
+        <button data-room-act="sync_typing">${icon('bolt')}同频打字</button>
+        ${hasCoffee ? `<button data-room-act="coffee">${icon('coffee')}送咖啡</button>` : ''}
+        ${hasFireworks ? `<button data-room-act="fireworks">${icon('spark')}放烟花</button>` : ''}
+        ${isToolboxPluginVisible('focus-timer') && pluginSnapshot.enabled.includes('focus-timer') ? `<button data-room-act="pomodoro">${icon('timer')}番茄专注</button>` : ''}
+        ${gift ? `<button id="btn-room-coop-stack">${icon('cat')}叠叠乐</button>
+          <button id="btn-room-coop-gift" title="每敲满 1000 键可拆一份礼盒">${icon('gift')}礼盒 ${gift.availableTickets ? '×' + gift.availableTickets : gift.inCycleKeys + '/1000'}</button>` : ''}
+      </div>
+      <div class="cp-moves cp-replies" id="cp-replies" role="group" aria-label="快捷回复" hidden>
+        ${quickReplies.map(q => `<button data-quick-msg="${esc(q)}">${esc(q)}</button>`).join('')}
+      </div>
+      <form class="cp-composer" id="cp-whisper-form">
+        <textarea class="cp-input" id="cp-whisper-input" data-peer="${esc(peer.id)}" rows="2" maxlength="160" aria-label="输入消息" placeholder="输入消息">${esc(roomDrafts.get(peer.id) || '')}</textarea>
+        <button type="submit" class="cp-send-btn" id="btn-room-send">发送</button>
+      </form>
+    </div>`;
+
   bodyEl.innerHTML = `
     <div class="cp-room-bar">
-      <div style="display:flex;align-items:center;gap:5px;min-width:0;">
-        <button type="button" class="cp-back-btn" id="btn-room-back">‹ 返回</button>
-        ${
-          isEditing
-            ? `<span class="cp-remark-inline">
-                 <input class="cp-remark-input" id="room-alias-input" value="${esc(displayName)}" maxlength="14" />
-                 <button type="button" class="cp-remark-save" id="btn-room-alias-save">存</button>
-               </span>`
-            : `<strong style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(displayName)}</strong>
-               ${!isCoach ? `<button type="button" class="cp-remark-btn" id="btn-room-alias-edit" title="改备注">${ATELIER_ICONS.pencil}</button>` : ''}`
-        }
+      <button type="button" class="cp-chat-tool" id="btn-room-back" title="返回搭子" aria-label="返回搭子">${icon('back')}</button>
+      ${renderCatPortraitSvg(peer.breed, 32, 'none')}
+      ${isEditing && !masked ? `<div class="cp-remark-inline">
+          <input class="cp-remark-input" id="room-alias-input" aria-label="搭子备注" value="${esc(displayName)}" maxlength="14">
+          <button type="button" class="cp-remark-save" id="btn-room-alias-save">保存</button>${CANCEL_RENAME}
+        </div>` : `<strong class="cp-room-name">${esc(displayName)}</strong>
+        ${!isCoach && !masked ? `<button type="button" class="cp-remark-btn" id="btn-room-alias-edit" title="修改备注" aria-label="修改备注">${icon('pencil')}</button>` : ''}`}
+      ${regular && !isEditing ? `<span class="cp-bond">${esc(bond.label)}</span>` : ''}
+    </div>
+    ${latestMissed ? `<div class="cp-missed-banner" id="cp-missed-banner">
+      <span>错过了 ${missedForPeer.length} 次串门</span>
+      <div class="cp-missed-acts">
+        <button type="button" class="cp-missed-replay-btn" id="btn-missed-replay">桌面重播</button>
+        <button type="button" class="cp-missed-dismiss" id="btn-missed-dismiss" aria-label="收起提示">${icon('close', 14)}</button>
       </div>
-      <span class="cp-stamp ${hasGoldStamp ? 'gold' : ''}">${ATELIER_ICONS.spark} ${esc(bond.label)}</span>
-    </div>
+    </div>` : ''}
+    ${syncActive ? `<div class="cp-sync-strip">
+        <span>同频打字 · <strong id="cp-sync-left">${syncLeft}s</strong> · 同步 <strong id="cp-sync-combo">${syncCombo}</strong></span>
+        <button type="button" class="cp-link-btn" id="btn-stop-sync">结算</button>
+      </div>` : ''}
 
-    ${
-      latestMissed
-        ? `<div class="cp-missed-banner" id="cp-missed-banner">
-             <span>TA 刚刚来串过门${missedForPeer.length > 1 ? `（${missedForPeer.length} 次）` : ''}</span>
-             <div class="cp-missed-acts">
-               <button type="button" class="cp-missed-replay-btn" id="btn-missed-replay">在桌面演一遍</button>
-               <button type="button" class="cp-missed-dismiss" id="btn-missed-dismiss" title="收起提示">×</button>
-             </div>
-           </div>`
-        : ''
-    }
-
-    <div class="cp-room-extra-moves">
-      <button type="button" class="cp-chip" data-room-act="mischief" title="钻去乱踩键盘 · 对方直点可反拍"><img src="${ATELIER_PROP_ART.paw}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>抢键捣蛋</span></button>
-      <button type="button" class="cp-chip" data-room-act="offer" title="叼小鱼干蹭脸留爪印"><img src="${ATELIER_PROP_ART.fish}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /><span>投喂贴贴</span></button>
-      <button type="button" class="cp-chip" data-room-act="peek" title="屏边偷瞄 · 被点炸毛">${ATELIER_ICONS.eye}<span>探头</span></button>
-      <button type="button" class="cp-chip" data-room-act="sync_typing" title="真双猫 60s 同步敲键">${ATELIER_ICONS.bolt}<span>同频</span></button>
-      ${hasCoffee ? `<button type="button" class="cp-chip" data-room-act="coffee"><img src="${ATELIER_PROP_ART.coffee}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>冰美式</span></button>` : ''}
-      ${hasFireworks ? `<button type="button" class="cp-chip" data-room-act="fireworks"><img src="${ATELIER_STAMP_ART.move_fireworks}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>烟花</span></button>` : ''}
-      ${isToolboxPluginVisible('focus-timer') && pluginSnapshot.enabled.includes('focus-timer') ? `<button type="button" class="cp-chip" data-room-act="pomodoro"><img src="${ATELIER_TOOL_ART.timer}" alt="" width="14" height="14" style="width:14px;height:14px;object-fit:contain;" /><span>番茄</span></button>` : ''}
-    </div>
-
-    ${(() => {
-      if (!isFeatureRolledOut('social_coop_v1')) return '';
-      const soloNow = loadSoloRewards();
-      const giftProg = getPartnerGiftProgress(soloNow.totalKeys);
-      const giftLabel =
-        giftProg.availableTickets > 0
-          ? `🎁 拆礼盒 ×${giftProg.availableTickets}`
-          : `🎁 拆礼盒 ${giftProg.inCycleKeys}/1000`;
-      return `<div class="cp-room-coop-bar" id="cp-room-coop-bar">
-        <button type="button" class="cp-coop-pill" id="btn-room-coop-stack" title="派小猫跳到搭子头顶一起敲键盘">叠叠乐</button>
-        <button type="button" class="cp-coop-pill" id="btn-room-coop-polaroid" title="拍一张 3:4 双猫拍立得合影">📷 合影</button>
-        <button type="button" class="cp-coop-pill ${giftProg.availableTickets > 0 ? 'is-ready' : ''}" id="btn-room-coop-gift" title="每敲满 1000 键可帮搭子拆 1 份装扮礼盒">${esc(giftLabel)}</button>
-      </div>`;
-    })()}
-
-    ${
-      syncActive
-        ? `<div class="cp-sync-strip">
-             <span>双猫同频狂打 · <strong id="cp-sync-left">${syncLeft}s</strong> · 合击 <strong id="cp-sync-combo">${syncCombo}</strong> 键</span>
-             <button type="button" class="cp-link-btn" id="btn-stop-sync">结算</button>
-           </div>`
-        : ''
-    }
-
-    <div class="cp-chat-box" id="cp-chat-box">
+    <div class="cp-chat-box" id="cp-chat-box" role="log" aria-label="聊天消息">
       ${
         msgs.length === 0
-          ? `<div class="cp-msg event">点上方招式派猫去串门，或发一句悄悄话吧</div>`
+          ? `<div class="cp-msg event">还没有消息，和搭子打个招呼吧</div>`
           : msgs
               .map((m, idx) => {
                 const decodedSticker = decodeStickerMessage(m.kind, m.body);
@@ -2494,16 +2600,16 @@ function renderFriendRoom(): void {
                 const cls = !isText ? 'event' : m.mine ? 'mine' : 'theirs';
                 let displayText = stripCoopWireMarker(getReadableStickerFallbackText(m.kind, m.body));
                 if (m.kind === 'travel_postcard' || m.kind === 'travel_reply') {
-                  try {
-                    const p = JSON.parse(m.body);
-                    if (m.kind === 'travel_reply') {
-                      displayText = `${m.mine ? '你' : displayName}寄出「${p.city || '采风'}」手信回礼 · ${p.souvenir || '暖心小礼'}`;
-                    } else {
-                      displayText = `${m.mine ? '你' : displayName}寄出「${p.city || '远方'}」联名明信片 · 手信「${p.souvenir || '小鱼干'}」`;
+                    try {
+                      const p = JSON.parse(m.body);
+                      if (m.kind === 'travel_reply') {
+                        displayText = `${m.mine ? '你' : displayName}寄出「${p.city || '采风'}」手信回礼 · ${p.souvenir || '暖心小礼'}`;
+                      } else {
+                        displayText = `${m.mine ? '你' : displayName}寄出「${p.city || '远方'}」联名明信片 · 手信「${p.souvenir || '小鱼干'}」`;
+                      }
+                    } catch {
+                      displayText = m.kind === 'travel_reply' ? '寄出一份暖心手信回礼' : '寄出一张采风联名明信片';
                     }
-                  } catch {
-                    displayText = m.kind === 'travel_reply' ? '寄出一份暖心手信回礼' : '寄出一张采风联名明信片';
-                  }
                 } else if (!displayText) {
                   const defaultLabel: Record<string, string> = {
                     peek: `${m.mine ? '你' : displayName}派小猫在屏边探头偷瞄了一下`,
@@ -2528,23 +2634,7 @@ function renderFriendRoom(): void {
       }
     </div>
 
-    <div class="cp-room-action-dock">
-      <div id="cp-sticker-popover-host" class="cp-sticker-popover-host hidden"></div>
-      <div class="cp-chips cp-chips-scroll" style="flex-shrink:0;">
-        <button type="button" class="cp-chip" data-quick-msg="喝杯冰拿铁歇五分钟？">喝咖啡?</button>
-        <button type="button" class="cp-chip" data-quick-msg="干饭时间到，楼下集合！">干饭了</button>
-        <button type="button" class="cp-chip" data-quick-msg="摸会儿鱼，保护发际线">摸会儿鱼</button>
-        ${(hotContentPack?.extraQuickReplies || [])
-          .slice(0, 2)
-          .map((q) => `<button type="button" class="cp-chip" data-quick-msg="${esc(q)}">${esc(q)}</button>`)
-          .join('')}
-      </div>
-      <form class="cp-composer" id="cp-whisper-form">
-        <button type="button" class="cp-sticker-trigger-btn" id="btn-sticker-picker" title="发送猫咪表情包（触发桌面变身）" aria-label="表情包" aria-expanded="false">${STICKER_ICONS.catFace}</button>
-        <input class="cp-input" id="cp-whisper-input" placeholder="发一句悄悄话（打字同步拍键）" maxlength="160" />
-        <button type="submit" class="cp-send-btn">发送</button>
-      </form>
-    </div>
+    ${roomDockHtml}
   `;
 
   document.getElementById('btn-room-back')?.addEventListener('click', () => {
@@ -2553,6 +2643,19 @@ function renderFriendRoom(): void {
     activeView = 'friends';
     renderView();
   });
+  for (const trigger of bodyEl.querySelectorAll<HTMLButtonElement>('.cp-chat-tools [aria-controls]')) {
+    trigger.addEventListener('click', () => {
+      const panel = document.getElementById(trigger.getAttribute('aria-controls')!)!;
+      const open = panel.hidden;
+      closeChatTools();
+      if (open) {
+        getStickerController().close();
+        panel.hidden = false;
+        trigger.setAttribute('aria-expanded', 'true');
+      }
+    });
+  }
+
   document.getElementById('btn-missed-replay')?.addEventListener('click', () => {
     if (!latestMissed) return;
     void replayVisitOnDesktop(peer, latestMissed.kind, latestMissed.body);
@@ -2585,16 +2688,15 @@ function renderFriendRoom(): void {
     setFriendAlias(prog, peer.id, inp?.value || '');
     editingAliasPeerId = null;
     broadcastProgression();
-    showToast('已保存搭子备注');
+    showToast('已保存备注');
     renderView();
   };
   document.getElementById('btn-room-alias-save')?.addEventListener('click', commitRoomAlias);
+  document.getElementById('btn-remark-cancel')?.addEventListener('click', cancelRename);
   document.getElementById('room-alias-input')?.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') commitRoomAlias();
-    if (e.key === 'Escape') {
-      editingAliasPeerId = null;
-      renderView();
-    }
+    else if (e.key === 'Escape') cancelRename();
   });
 
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-room-act]').forEach((btn) => {
@@ -2603,42 +2705,13 @@ function renderFriendRoom(): void {
     });
   });
   document.getElementById('btn-room-coop-stack')?.addEventListener('click', () => {
-    const wire = encodeCoopMessage({ v: 1, t: 'cat_stack' });
-    void sendAction(peer, wire.kind, wire.body);
-    if (isCoach || peer.id === MOCK_PREVIEW_PEER_ID) {
-      dispatchHostBridgeEvent('momoyu-preview-friend-visit', {
-        kind: wire.kind,
-        sender: displayName,
-        senderId: peer.id,
-        breed: peer.breed || 'calico',
-        body: wire.body,
-        preview: true,
-      });
-    }
+    triggerRoomCoopStack(peer, displayName);
   });
   document.getElementById('btn-room-coop-polaroid')?.addEventListener('click', () => {
-    dispatchHostBridgeEvent('momoyu-capture-dual-polaroid', {
-      guestName: displayName,
-      guestBreed: peer.breed || 'calico',
-      isStacked: false,
-    });
-    void captureCompanionDualPolaroid({
-      guestName: displayName,
-      guestBreed: peer.breed || 'calico',
-      pose: 'side_by_side',
-    });
+    triggerRoomCoopPolaroid(peer, displayName);
   });
   document.getElementById('btn-room-coop-gift')?.addEventListener('click', () => {
-    const soloNow = loadSoloRewards();
-    const res = spendTicketAndRollGift(soloNow.totalKeys, displayName, { targetId: peer.id });
-    if (!res.ok || !res.wireMessage || !res.gift) {
-      showToast(`还差 ${res.progress.keysToNextTicket} 键即可帮「${displayName}」拆下一份装扮礼盒～`);
-      return;
-    }
-    void sendAction(peer, res.wireMessage.kind, res.wireMessage.body);
-    playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
-    showToast(`已帮「${displayName}」拆出「${res.gift.itemName}」并派猫送去啦！`);
-    renderView();
+    triggerRoomCoopGift(peer, displayName);
   });
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-quick-msg]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2647,15 +2720,51 @@ function renderFriendRoom(): void {
   });
   document.getElementById('btn-stop-sync')?.addEventListener('click', () => stopSyncSession(true));
 
-  const inputEl = document.getElementById('cp-whisper-input') as HTMLInputElement | null;
+  const inputEl = document.getElementById('cp-whisper-input') as HTMLInputElement | HTMLTextAreaElement | null;
+  const roomSendBtn = document.getElementById('btn-room-send') as HTMLButtonElement | null;
+  const whisperForm = document.getElementById('cp-whisper-form') as HTMLFormElement | null;
+
+  const syncRoomComposerUi = () => {
+    const val = inputEl?.value || '';
+    if (val) roomDrafts.set(peer.id, val);
+    else roomDrafts.delete(peer.id);
+    if (roomSendBtn) roomSendBtn.disabled = !val.trim();
+  };
+  syncRoomComposerUi();
+
+  inputEl?.addEventListener('compositionstart', () => { inputEl.dataset.composing = '1'; });
+  inputEl?.addEventListener('compositionend', () => {
+    delete inputEl.dataset.composing;
+    syncRoomComposerUi();
+    if (inputEl.dataset.pendingRender) window.queueMicrotask(() => {
+      if (inputEl.isConnected) renderView();
+    });
+  });
   inputEl?.addEventListener('input', () => {
+    syncRoomComposerUi();
     void invoke('emit_friends_typing_tap').catch(() => {});
   });
-  document.getElementById('cp-whisper-form')?.addEventListener('submit', (e) => {
+  inputEl?.addEventListener('keydown', (e: Event) => {
+    const ke = e as KeyboardEvent;
+    if (
+      inputEl instanceof HTMLTextAreaElement &&
+      ke.key === 'Enter' &&
+      !ke.shiftKey &&
+      !ke.metaKey &&
+      !ke.ctrlKey &&
+      !ke.isComposing && !inputEl.dataset.composing
+    ) {
+      ke.preventDefault();
+      roomSendBtn?.click();
+    }
+  });
+  whisperForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     const val = (inputEl?.value || '').trim();
     if (!val) return;
     if (inputEl) inputEl.value = '';
+    syncRoomComposerUi();
+    inputEl?.focus();
     void sendAction(peer, 'whisper', val);
   });
 
@@ -2709,7 +2818,7 @@ function renderStampBook(): void {
 
   const renderRarityTag = (rarity: ShellLootItem['rarity']) => {
     const meta = SHELL_RARITY_META[rarity];
-    return `<span class="cp-rarity-pill r-${rarity}" style="background:${meta.softBg};color:${meta.color};border-color:${meta.border};">${meta.label}</span>`;
+    return `<span class="cp-rarity-pill r-${rarity}">${meta.label}</span>`;
   };
   const rarityRank: Record<ShellLootItem['rarity'], number> = {
     common: 1,
@@ -2732,17 +2841,17 @@ function renderStampBook(): void {
 
   bodyEl.innerHTML = `
     <div class="cp-room-bar">
-      <button type="button" class="cp-back-btn" id="btn-stamps-back">‹ 返回我的猫咪</button>
+      <button type="button" class="cp-back-btn" id="btn-stamps-back">${icon('back',16)}我的猫</button>
       <span class="cp-stamp">${ATELIER_ICONS.gift} 海边贝壳 · 三猫阵营</span>
     </div>
 
     <!-- 海边贝壳盲盒 + 3 合 1 熔炉 -->
-    <div class="cp-card cp-shell-card" style="gap:9px;">
-      <div class="cp-sec-head" style="padding:0;">
+    <div class="cp-card cp-shell-card">
+      <div class="cp-sec-head">
         <span>海边贝壳礼盒（${solo.unlockedIds.length}/${lootPool.length}）</span>
-        <span style="font-size:10.5px;color:var(--cp-ink-2);">${keyProg.inCycle}/${keyProg.target} 键</span>
+        <span>${keyProg.inCycle}/${keyProg.target} 键</span>
       </div>
-      <div class="cp-mile-bar"><div class="cp-mile-fill" style="width:${keyProg.pct}%"></div></div>
+      <div class="cp-mile-bar"><progress class="cp-mile-fill" value="${keyProg.pct}" max="100"></progress></div>
       <div class="cp-shell-pity-note">
         <span>桌面活猫静默记账 · 每 1,000 键 / 同频 60s / 每日摸头攒贝壳</span>
         <span>保底：${keyProg.toEpicPity} 抽史诗 · ${keyProg.toLegendaryPity} 抽传说</span>
@@ -2859,7 +2968,7 @@ function renderStampBook(): void {
                   <span>${has ? (equipped ? '佩戴中' : '已收藏') : '未获得'}</span>
                   ${
                     has
-                      ? `<button type="button" class="cp-link-btn" style="font-size:10px;" data-equip-shell="${esc(item.id)}">${equipped ? '已戴' : '佩戴'}</button>`
+                      ? `<button type="button" class="cp-link-btn" data-equip-shell="${esc(item.id)}">${equipped ? '已戴' : '佩戴'}</button>`
                       : ''
                   }
                 </div>
@@ -2870,10 +2979,10 @@ function renderStampBook(): void {
     </div>
 
     <!-- 三猫极轻周阵营赛 -->
-    <div class="cp-card cp-faction-card" style="gap:9px;">
-      <div class="cp-sec-head" style="padding:0;">
+    <div class="cp-card cp-faction-card">
+      <div class="cp-sec-head">
         <span>三猫周阵营赛 · ${esc(board.weekKey)}</span>
-        <button type="button" class="cp-link-btn" id="btn-faction-refresh" style="font-size:10.5px;">刷新榜</button>
+        <button type="button" class="cp-link-btn" id="btn-faction-refresh">刷新榜</button>
       </div>
       <div class="cp-faction-mine">
         <span>当前归属：<strong>${esc(myFactionMeta.catName)}（${esc(myFactionMeta.factionTitle)}）</strong></span>
@@ -2891,7 +3000,7 @@ function renderStampBook(): void {
                   <b>${row.sharePct}% · ${row.keys.toLocaleString('zh-CN')}</b>
                 </div>
                 <div class="cp-faction-track">
-                  <div class="cp-faction-fill" style="width:${Math.max(6, row.sharePct)}%;background:${meta.barColor};"></div>
+                  <progress class="cp-faction-fill" value="${Math.max(6, row.sharePct)}" max="100"></progress>
                 </div>
               </div>`;
           })
@@ -2900,13 +3009,13 @@ function renderStampBook(): void {
       ${
         champClaim.eligible && champClaim.weekKey
           ? `<div class="cp-solo-banner">
-               <span style="font-size:11px;font-weight:700;color:var(--cp-ink);">上周 ${esc(myFactionMeta.catName)} 派夺冠！免费领冠军海边限定贴纸</span>
+               <span>上周 ${esc(myFactionMeta.catName)} 派夺冠！免费领冠军海边限定贴纸</span>
                <button type="button" class="cp-as-btn" id="btn-claim-champ" data-week="${esc(champClaim.weekKey)}">免费领取</button>
              </div>`
           : ''
       }
       <div class="cp-faction-actions">
-        <button type="button" class="cp-shell-btn primary" id="btn-shell-export-poster" style="flex:1;">
+        <button type="button" class="cp-shell-btn primary" id="btn-shell-export-poster">
           导出 900×1200 战报晒图卡
         </button>
       </div>
@@ -2920,12 +3029,12 @@ function renderStampBook(): void {
       }
     </div>
 
-    <div class="cp-mini-seg" style="width:100%;display:grid;grid-template-columns:1fr 1fr;padding:3px;">
+    <div class="cp-mini-seg">
       <button type="button" class="${stampTrack === 'invite' ? 'active' : ''}" data-track="invite">邀搭子解锁 (4)</button>
       <button type="button" class="${stampTrack === 'score' ? 'active' : ''}" data-track="score">互动值解锁 (5)</button>
     </div>
 
-    <div style="font-size:10.5px;color:var(--cp-ink-2);padding:0 2px;">
+    <div>
       ${
         stampTrack === 'invite'
           ? `当前历史最高好友数：<strong>${prog.maxFriendsSeen}</strong> 位（互加真搭子立刻解锁稀缺装扮与招式）`
@@ -2948,13 +3057,13 @@ function renderStampBook(): void {
               </div>
               <strong class="cp-postage-title">${esc(m.title)}</strong>
               <small class="cp-postage-sub">${esc(m.subtitle)}</small>
-              <div class="cp-mile-bar" style="margin-top:4px;"><div class="cp-mile-fill" style="width:${pct}%"></div></div>
+              <div class="cp-mile-bar"><progress class="cp-mile-fill" value="${pct}" max="100"></progress></div>
               <div class="cp-postage-foot">
                 <span>${unlocked ? '已收入衣柜' : `${Math.min(cur, m.target)}/${m.target}`}</span>
                 ${
                   unlocked
-                    ? `<button type="button" class="cp-link-btn" style="font-size:10.5px;" data-equip-reward="${m.id}">去使用 ›</button>`
-                    : `<button type="button" class="cp-link-btn" style="font-size:10.5px;" data-go-unlock="${m.track}">${m.track === 'invite' ? '去邀请 ›' : '去串门 ›'}</button>`
+                    ? `<button type="button" class="cp-link-btn" data-equip-reward="${m.id}">去使用${icon('next',14)}</button>`
+                    : `<button type="button" class="cp-link-btn" data-go-unlock="${m.track}">${m.track === 'invite' ? '去邀请' : '去串门'}${icon('next',14)}</button>`
                 }
               </div>
             </div>`;
@@ -3117,8 +3226,13 @@ function renderStampBook(): void {
       else if (id === 'headphones') prog.equipped.headphones = true;
       else if (id === 'crown') prog.equipped.crown = true;
       else if (id === 'kb_matcha') prog.equipped.keyboardTheme = 'matcha';
-      else if (id === 'breed_golden_chinchilla') void applySettingsPatch({ catBreed: 'golden-chinchilla' });
-      else if (id === 'breed_sakura_mochi') void applySettingsPatch({ catBreed: 'sakura-mochi' });
+      else if (id === 'breed_golden_chinchilla') {
+        clearTryOnIfExternalBreedChanged('golden-chinchilla');
+        void applySettingsPatch({ catBreed: 'golden-chinchilla' });
+      } else if (id === 'breed_sakura_mochi') {
+        clearTryOnIfExternalBreedChanged('sakura-mochi');
+        void applySettingsPatch({ catBreed: 'sakura-mochi' });
+      }
       broadcastProgression();
       showToast('已生效！看看桌面小猫的新造型～');
       activeView = 'cats';
@@ -3145,6 +3259,8 @@ function collectCatCapabilities(): Array<{ label: string; accent?: boolean }> {
   return caps;
 }
 
+let deskOptionsOpen = false;
+
 function renderCatsGallery(): void {
   const breedMeta = getBreedMeta(settings.catBreed);
   const myName = (home?.profile.name || summary?.petName || breedMeta.name).trim();
@@ -3152,23 +3268,17 @@ function renderCatsGallery(): void {
   const lv = getCatLevelInfo(prog.score);
   const nextGoal = getNextMilestone(prog);
   const unlockedCount = getUnlockedCount(prog);
+  const fixedMode = settings.catBreed === 'naiwa' ? '3d' : settings.catBreed === 'dafeiyu' ? '2d' : null;
+  const tag = resolveCatNameTagEntry(settings.catBreed, settings.catNameTags, breedMeta.name, !isCustomCatId(settings.catBreed));
   const allCaps = collectCatCapabilities();
   const visibleCaps = allCaps.slice(0, 4);
   const extraCapCount = Math.max(0, allCaps.length - 4);
 
   const hasCustomThumb = Boolean(getCustomCatThumb());
-  const quickBreeds: Array<{ id: string; label: string }> = hasCustomThumb
-    ? [
-        { id: CUSTOM_CAT_ID, label: '专属猫' },
-        { id: 'ragdoll', label: '奶盖' },
-        { id: 'calico', label: '花卷' },
-        { id: 'black', label: '黑米' },
-      ]
-    : [
-        { id: 'ragdoll', label: '奶盖' },
-        { id: 'calico', label: '花卷' },
-        { id: 'black', label: '黑米' },
-      ];
+  const quickBreeds = [
+    ...(hasCustomThumb ? [{ id: CUSTOM_CAT_ID, label: '专属猫' }] : []),
+    ...['ragdoll', 'calico', 'black'].map(id => ({ id, label: getBreedMeta(id).name })),
+  ];
   const pendingBoxCount = loadSoloRewards().pendingBoxes.length;
 
   const kbTheme =
@@ -3185,91 +3295,56 @@ function renderCatsGallery(): void {
   const bodyKey = getBodyPresetKey();
 
   bodyEl.innerHTML = `
-    <!-- Section 1: Cat Identity Profile Card -->
-    <div class="cp-profile-card">
-      <div class="cp-profile-top">
-        <div class="cp-profile-avatar">
-          ${renderCatPortraitSvg(settings.catBreed, 44, settings.collarColor || 'none', { syncMine: true })}
-        </div>
-        <div class="cp-profile-meta">
-          ${
-            editingMyName
-              ? `<div class="cp-remark-inline">
-                   <input class="cp-remark-input" id="my-cat-name-input" value="${esc(myName)}" maxlength="12" placeholder="输入小猫昵称" />
-                   <button type="button" class="cp-remark-save" id="btn-save-my-name">保存</button>
-                 </div>`
-              : `<div class="cp-profile-name-row">
-                   <span class="cp-profile-name">${esc(myName)}</span>
-                   <button type="button" class="cp-remark-btn" id="btn-edit-my-name" title="修改小猫昵称（同步给好友）">${ATELIER_ICONS.pencil}</button>
-                   <span class="cp-lv-badge">Lv.${lv.level} ${esc(lv.title)}</span>
-                 </div>`
-          }
-          <div class="cp-profile-sub-row">
-            ${
-              myId
-                ? `<button type="button" class="cp-id-copy" id="btn-profile-copy-id" title="点此复制宠物 ID">ID ${esc(myId)} · 复制</button>`
-                : `<span class="cp-breed-pill">单机模式</span>`
-            }
-            <span class="cp-breed-pill">互动值 ${prog.score}</span>
-          </div>
-        </div>
+    <section class="cp-profile" aria-label="猫咪档案">
+      ${renderCatPortraitSvg(settings.catBreed, 72, settings.collarColor || 'none', { syncMine: true, framing: 'bust' })}
+      <div class="cp-profile-copy">
+        ${editingMyName ? `<div class="cp-remark-inline">
+          <input class="cp-remark-input" id="my-cat-name-input" value="${esc(myName)}" maxlength="12" aria-label="猫咪昵称" />
+          <button type="button" class="cp-remark-save" id="btn-save-my-name">保存</button>${CANCEL_RENAME}
+        </div>` : `<div class="cp-profile-name-row"><h1>${esc(myName)}</h1>
+          <button class="cp-remark-btn" id="btn-edit-my-name" title="修改昵称" aria-label="修改昵称">${icon('pencil')}</button>
+        </div>`}
+        <span>Lv.${lv.level} ${esc(lv.title)} · 互动值 ${prog.score}</span>
+        ${myId ? `<button class="cp-id-copy" id="btn-profile-copy-id" title="复制宠物 ID">ID ${esc(myId)} ${icon('copy', 13)}</button>` : ''}
       </div>
-
-      ${
-        FEATURE_FLAGS.catProfileCapabilities
-          ? `<div class="cp-cap-row">
-               ${visibleCaps
-                 .map((c) => `<span class="cp-cap-pill ${c.accent ? 'accent' : ''}">${esc(c.label)}</span>`)
-                 .join('')}
-               ${extraCapCount > 0 ? `<span class="cp-cap-pill">+${extraCapCount}</span>` : ''}
-             </div>`
-          : ''
-      }
+      <div class="cp-mini-seg cp-dimension" ${editingMyName ? 'hidden' : ''} role="group" aria-label="桌宠模式">
+        ${(['2d', '3d'] as const).map(mode => {
+          const active = (fixedMode ?? settings.renderMode ?? '2d') === mode;
+          const lock = fixedMode && !active ? `disabled title="当前角色仅支持 ${fixedMode.toUpperCase()}"` : '';
+          return `<button data-render-mode="${mode}" aria-pressed="${active}" class="${active ? 'active' : ''}" ${lock}>${mode.toUpperCase()}</button>`;
+        }).join('')}
+      </div>
+    </section>
+    ${FEATURE_FLAGS.catProfileCapabilities ? `<div class="cp-cap-row">${visibleCaps.map(c => `<span>${esc(c.label)}</span>`).join('')}${extraCapCount ? '+' + extraCapCount : ''}</div>` : ''}
+    <div class="cp-studio-links">
+      <button class="cp-btn" data-studio-tab="wear" id="btn-open-wear">${icon('shirt')}配饰穿搭</button>
+      <button class="cp-btn primary" data-studio-tab="coat" id="btn-open-cat-studio">${icon('palette')}捏脸工坊</button>
     </div>
-
-    <!-- Section 2: Quick Breed Switch + Independent Cat Studio Entry -->
-    <div class="cp-card" style="gap:9px;">
-      <div class="cp-sec-head" style="padding:0;">
-        <span>快捷换猫与定制</span>
-        <button type="button" class="cp-link-btn" id="btn-toggle-all-breeds" style="font-size:11px;">
-          ${showAllBreeds ? '收起装扮 ▴' : '更多品种与桌搭 ▾'}
+    <section class="cp-collection">
+      <div class="cp-page-head">
+        <h2>换猫图鉴</h2>
+        <button type="button" class="cp-link-btn" id="btn-toggle-all-breeds" aria-expanded="${showAllBreeds}">
+          ${showAllBreeds ? '收起' : '全部品种'}${icon(showAllBreeds ? 'up' : 'down', 14)}
         </button>
       </div>
-
-      <div class="cp-quick-breeds">
-        ${quickBreeds
-          .map((qb) => {
-            const sel = settings.catBreed === qb.id;
-            return `
-              <button type="button" class="cp-qbreed-btn ${sel ? 'selected' : ''}" data-pick-breed="${qb.id}">
-                ${renderCatPortraitSvg(qb.id, 34, sel ? settings.collarColor || 'none' : 'none', { syncMine: sel })}
-                <span>${esc(qb.label)}</span>
-              </button>`;
-          })
-          .join('')}
+      <div class="cp-breeds ${showAllBreeds ? 'is-expanded' : ''}">
+        ${(showAllBreeds
+            ? [...quickBreeds.filter(b => b.id === CUSTOM_CAT_ID), ...ATELIER_CAT_CATALOG.map(b => ({ id: b.id, label: b.name }))]
+            : quickBreeds).map(cat => {
+          const meta = getBreedMeta(cat.id);
+          const locked = !!meta.unlockRewardId && !isRewardUnlocked(prog, meta.unlockRewardId);
+          const selected = settings.catBreed === cat.id;
+          return `<button type="button" class="cp-breed" data-pick-breed="${cat.id}" aria-pressed="${selected}" title="${esc(meta.unlockHint || meta.vibe)}">
+            ${renderCatPortraitSvg(cat.id, 54, selected ? settings.collarColor || 'none' : 'none', { syncMine: selected, framing: 'bust' })}
+            <span>${esc(cat.label)}</span>
+            ${locked || selected ? `<i>${icon(locked ? 'lock' : 'check', 13)}</i>` : ''}
+          </button>`;
+        }).join('')}
       </div>
-
-      <button type="button" class="cp-studio-cta" id="btn-open-cat-studio">
-        ${ATELIER_ICONS.spark}<span>打开猫咪捏脸工坊 ›</span>
-      </button>
-
-      ${
-        showAllBreeds
-          ? `<div style="display:flex;flex-direction:column;gap:9px;padding-top:4px;border-top:1px dashed var(--cp-border);">
-               <div class="cp-cat-grid">
-                 ${ATELIER_CAT_CATALOG.map((c) => {
-                   const locked = Boolean(c.unlockRewardId && !isRewardUnlocked(prog, c.unlockRewardId));
-                   const selected = settings.catBreed === c.id;
-                   return `
-                     <button type="button" class="cp-cat-tile ${selected ? 'selected' : ''} ${locked ? 'locked' : ''}" data-pick-breed="${c.id}" title="${esc(c.unlockHint || c.vibe)}">
-                       ${locked ? `<span class="cp-lock-badge">${ATELIER_ICONS.lock}</span>` : ''}
-                       ${renderCatPortraitSvg(c.id, 40, selected ? settings.collarColor || 'none' : 'none', { syncMine: selected })}
-                       <strong>${esc(c.name.replace('猫', ''))}</strong>
-                       <small>${esc(c.vibe)}</small>
-                     </button>`;
-                 }).join('')}
-               </div>
-
+    </section>
+    <details class="cp-desk-options" ${deskOptionsOpen ? 'open' : ''}>
+      <summary>${icon('keyboard')}桌搭与项圈${icon('down',16)}</summary>
+      <div class="cp-options">
                ${
                  FEATURE_FLAGS.catBodyPresetSelector
                    ? `<div class="cp-ctrl-row">
@@ -3284,7 +3359,7 @@ function renderCatsGallery(): void {
                }
 
                <div class="cp-ctrl-row">
-                 <span>65 机械键盘</span>
+                 <span>键盘配色</span>
                  <div class="cp-mini-seg">
                    <button type="button" class="${kbTheme === 'white' ? 'active' : ''}" data-kb="white">奶油白</button>
                    <button type="button" class="${kbTheme === 'dark' ? 'active' : ''}" data-kb="dark">深空黑</button>
@@ -3317,50 +3392,49 @@ function renderCatsGallery(): void {
                  <div class="cp-dots">
                    ${(['none', 'red', 'blue', 'pink', 'green'] as const)
                      .map((col) => {
-                       const bg =
-                         col === 'none'
-                           ? 'linear-gradient(135deg,#fff 46%,#e46835 48%,#e46835 52%,#fff 54%)'
-                           : col === 'red'
-                             ? '#e46835'
-                             : col === 'blue'
-                               ? '#3b8df5'
-                               : col === 'pink'
-                                 ? '#ec6294'
-                                 : '#2c8f5d';
-                       return `<span class="cp-dot ${(settings.collarColor || 'none') === col ? 'active' : ''}" data-collar="${col}" style="background:${bg}"></span>`;
+                       const label = {none:'不戴',red:'红色',blue:'蓝色',pink:'粉色',green:'绿色'}[col];
+                       return `<button class="cp-dot ${(settings.collarColor || 'none') === col ? 'active' : ''}" data-collar="${col}" title="${label}" aria-label="${label}"></button>`;
                      })
                      .join('')}
                  </div>
                </div>
 
+               ${settings.collarColor && settings.collarColor !== 'none' && !isNonCatBreedId(settings.catBreed)
+                 ? `<label class="cp-ctrl-row"><span>小鱼名牌</span><span class="cp-native-choice">
+                      <select aria-label="小鱼名牌" id="cp-tag-material">
+                        ${Object.entries({hidden:'不显示',silver:'拉丝钛银',gold:'香槟雾金',rose:'玫瑰金',cobalt:'宝石蓝',obsidian:'黑钛',cream:'奶油滴胶',crimson:'朱砂红'}).map(([key,label]) =>
+                          `<option value="${key}" ${key === (tag.hidden ? 'hidden' : tag.material) ? 'selected' : ''}>${label}</option>`
+                        ).join('')}
+                      </select>${icon('down',14)}</span></label>` : ''}
                ${
                  hasEngrave && settings.collarColor && settings.collarColor !== 'none'
                    ? `<div class="cp-ctrl-row">
                         <span>项圈刻字</span>
                         <div class="cp-remark-inline">
-                          <input class="cp-remark-input" id="collar-engrave-input" value="${esc(prog.equipped.collarTagText)}" placeholder="准点下班" maxlength="4" style="width:88px;" />
+                          <input class="cp-remark-input" id="collar-engrave-input" value="${esc(prog.equipped.collarTagText)}" placeholder="准点下班" maxlength="4" />
                           <button type="button" class="cp-remark-save" id="btn-save-engrave">刻上</button>
                         </div>
                       </div>`
                    : ''
                }
 
-               <div class="cp-ctrl-row">
-                 <span>奖励穿戴</span>
-                 <div class="cp-acc-pills">
-                   <button type="button" class="cp-chip ${prog.equipped.sunglasses ? 'active' : ''}" data-acc="sunglasses"><img src="${ATELIER_STAMP_ART.sunglasses}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 墨镜${hasGlasses ? '' : ATELIER_ICONS.lock}</button>
-                   <button type="button" class="cp-chip ${prog.equipped.headphones ? 'active' : ''}" data-acc="headphones"><img src="${ATELIER_STAMP_ART.headphones}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 耳机${hasHeadset ? '' : ATELIER_ICONS.lock}</button>
-                   <button type="button" class="cp-chip ${prog.equipped.crown ? 'active' : ''}" data-acc="crown"><img src="${ATELIER_STAMP_ART.crown}" alt="" width="15" height="15" style="width:15px;height:15px;object-fit:contain;" /> 皇冠${hasCrown ? '' : ATELIER_ICONS.lock}</button>
-                 </div>
-               </div>
-
-               <button type="button" class="cp-btn" id="btn-feed-churu" style="width:100%;padding:7px;">
-                 <img src="${ATELIER_PROP_ART.fish}" alt="" width="18" height="18" style="width:18px;height:18px;object-fit:contain;" /><span>喂一根金枪鱼小鱼干猫条</span>
-               </button>
-             </div>`
-          : ''
-      }
-    </div>
+        <div class="cp-reward-set" role="group" aria-label="奖励穿戴">
+          <span>奖励穿戴</span>
+          <div class="cp-acc-pills">
+            ${([
+              ['sunglasses', 'glasses', '墨镜', hasGlasses],
+              ['headphones', 'headset', '耳机', hasHeadset],
+              ['crown', 'crown', '皇冠', hasCrown],
+            ] as const).map(([id, glyph, name, unlocked]) => `
+              <button type="button" data-acc="${id}" aria-pressed="${!!prog.equipped[id]}"
+                aria-label="${name}${unlocked ? '' : '，查看解锁条件'}">
+                ${icon(glyph, 16)}${name}${unlocked ? '' : icon('lock',13)}
+              </button>`).join('')}
+          </div>
+        </div>
+      </div>
+    </details>
+    <button type="button" class="cp-feed" id="btn-feed-churu">${icon('fish')}喂猫条${icon('next',16)}</button>
 
     ${
       FEATURE_FLAGS.catShellGrowthEntry
@@ -3375,13 +3449,13 @@ function renderCatsGallery(): void {
                      : '全套 9 项成长奖励已解锁！'
                  }</span>
                </div>
-               <span style="font-size:10.5px;color:var(--cp-ink-2);flex-shrink:0;">${
+               <span>${
                  nextGoal.milestone
                    ? `${Math.min(nextGoal.current, nextGoal.target)}/${nextGoal.target}`
                    : '已集齐'
                }</span>
              </div>
-             <div class="cp-mile-bar"><div class="cp-mile-fill" style="width:${nextGoal.pct}%"></div></div>
+             <div class="cp-mile-bar"><progress class="cp-mile-fill" value="${nextGoal.pct}" max="100"></progress></div>
              <button type="button" class="cp-growth-entry-btn" id="btn-open-growth">
                <span class="cp-growth-entry-left">
                  ${ATELIER_ICONS.gift}
@@ -3390,8 +3464,8 @@ function renderCatsGallery(): void {
                <span class="cp-growth-entry-right">
                  ${
                    pendingBoxCount > 0
-                     ? `<span class="cp-growth-box-pill">${pendingBoxCount} 枚贝壳待拆</span><span class="cp-growth-chevron">›</span>`
-                     : `<span class="cp-growth-more">查看图鉴 ›</span>`
+                     ? `<span class="cp-growth-box-pill">${pendingBoxCount} 枚贝壳待拆</span><span class="cp-growth-chevron">${icon('next',14)}</span>`
+                     : `<span class="cp-growth-more">查看图鉴${icon('next',14)}</span>`
                  }
                </span>
              </button>
@@ -3416,50 +3490,93 @@ function renderCatsGallery(): void {
       renderView();
       return;
     }
+    const custom = isCustomCatId(settings.catBreed);
+    let synced = false;
+    if (isTauriDesktopEnv()) {
+      try {
+        await invoke('social_rpc', { operation: 'profile', payload: { name: nextName } });
+        synced = true;
+      } catch {
+        if (!custom) {
+          editingMyName = true;
+          showToast('昵称未保存，请检查网络后重试', true);
+          return;
+        }
+      }
+    }
+    if (custom) {
+      try {
+        localStorage.setItem(CUSTOM_CAT_NAME_STORAGE_KEY, nextName);
+      } catch {
+        if (!synced) {
+          editingMyName = true;
+          showToast('无法保存昵称，请重试', true);
+          return;
+        }
+      }
+    }
     if (home?.profile) home.profile.name = nextName;
     if (summary) summary.petName = nextName;
-    try {
-      if (isCustomCatId(settings.catBreed)) {
-        localStorage.setItem(CUSTOM_CAT_NAME_STORAGE_KEY, nextName);
-      }
-    } catch {}
-    try {
-      await invoke('social_rpc', { operation: 'profile', payload: { name: nextName } });
-    } catch {}
-    if (groupApi.getAuthTicket()) {
+    if (synced && groupApi.getAuthTicket()) {
       void groupApi.syncProfile();
     }
     trackEvent('cat_rename', { len: nextName.length });
-    showToast(`小猫已改名为「${nextName}」并同步给搭子！`);
+    showToast(synced ? '昵称已保存' : isTauriDesktopEnv() ? '昵称仅保存在本机' : '预览昵称已更新');
     renderView();
   };
   document.getElementById('btn-save-my-name')?.addEventListener('click', () => void commitMyName());
+  document.getElementById('btn-remark-cancel')?.addEventListener('click', cancelRename);
   document.getElementById('my-cat-name-input')?.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') void commitMyName();
-    else if (e.key === 'Escape') {
-      editingMyName = false;
-      renderView();
-    }
+    else if (e.key === 'Escape') cancelRename();
   });
   document.getElementById('btn-profile-copy-id')?.addEventListener('click', async () => {
     if (!myId) return;
     try {
       await navigator.clipboard.writeText(myId);
-      showToast(`已复制宠物 ID：${myId}`);
-    } catch {}
+      showToast('宠物 ID 已复制');
+    } catch {
+      showToast('无法访问剪贴板，请手动复制宠物 ID', true);
+    }
   });
 
   // Wire Studio CTA & Expand toggle
-  document.getElementById('btn-open-cat-studio')?.addEventListener('click', async () => {
-    trackEvent('studio_open', { source: 'my_cat_tab' });
-    try {
-      companionPinned = false;
-      applySubwindowAlwaysOnTop(false);
-      await invoke('set_companion_pinned', { pinned: false }).catch(() => {});
-      await invoke('open_cat_studio_window');
-    } catch (err) {
-      showToast(`打开捏脸工坊失败：${String(err)}`, true);
-    }
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-studio-tab]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const tab = btn.dataset.studioTab === 'wear' ? 'wear' : 'coat';
+      trackEvent('studio_open', { source: 'my_cat_tab', tab });
+      if (!isTauriDesktopEnv()) {
+        const studio = window.open('', 'momoyu-cat-studio', 'width=780,height=560');
+        if (!studio) return showToast('请允许打开工坊窗口', true);
+        try {
+          if (studio.location.origin === location.origin && studio.location.pathname === '/cat-studio.html') {
+            studio.postMessage({ type: 'momoyu-cat-studio-opened', tab }, location.origin);
+            studio.focus();
+            return;
+          }
+        } catch { /* Reuse a named window only through the same-origin route. */ }
+        studio.location.href = `/cat-studio.html?tab=${tab}&breed=${encodeURIComponent(settings.catBreed)}`;
+        return;
+      }
+      try {
+        rememberStudioTab(tab);
+        applySubwindowAlwaysOnTop(false);
+        await invoke('open_cat_studio_window', { tab });
+      } catch (error) {
+        scheduleSubwindowAlwaysOnTop(() => companionPinned);
+        showToast(`未能打开工坊 · ${String(error)}`, true);
+      }
+    });
+  });
+  const options = bodyEl.querySelector<HTMLDetailsElement>('.cp-desk-options');
+  options?.addEventListener('toggle', () => { if (options.isConnected) deskOptionsOpen = options.open; });
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-render-mode]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const renderMode = btn.dataset.renderMode === '3d' ? '3d' : '2d';
+      await applySettingsPatch({ renderMode });
+      if (activeView === 'cats') renderView();
+    });
   });
   document.getElementById('btn-toggle-all-breeds')?.addEventListener('click', () => {
     showAllBreeds = !showAllBreeds;
@@ -3476,6 +3593,7 @@ function renderCatsGallery(): void {
     btn.addEventListener('click', () => {
       const id = btn.dataset.pickBreed || 'ragdoll';
       if (isCustomCatId(id)) {
+        clearTryOnIfExternalBreedChanged(id);
         playWarmAtelierSound('bell', Boolean(settings.soundMuted));
         void invoke('apply_wardrobe_skin', { id }).catch(() => {
           void applySettingsPatch({ catBreed: id });
@@ -3489,6 +3607,7 @@ function renderCatsGallery(): void {
         showToast(meta.unlockHint || '尚未解锁，请到「成长奖励」查看条件');
         return;
       }
+      clearTryOnIfExternalBreedChanged(id);
       playWarmAtelierSound('bell', Boolean(settings.soundMuted));
       void applySettingsPatch({ catBreed: id });
       void invoke('social_rpc', { operation: 'profile', payload: { breed: id } }).catch(() => {});
@@ -3518,7 +3637,7 @@ function renderCatsGallery(): void {
       }
       prog.equipped.keyboardTheme = k;
       broadcastProgression();
-      void applySettingsPatch({ whiteKeyboard: k !== 'dark', keyboardLayout: '65' });
+      void applySettingsPatch({ whiteKeyboard: k !== 'dark' });
       renderView();
     });
   });
@@ -3553,6 +3672,12 @@ function renderCatsGallery(): void {
     });
   });
 
+  bodyEl.querySelector<HTMLSelectElement>('#cp-tag-material')?.addEventListener('change', (event) => {
+    const material = (event.target as HTMLSelectElement).value;
+    if (material !== 'hidden' && !isNameTagMaterial(material)) return;
+    const entry = { ...tag, hidden: material === 'hidden', material: material === 'hidden' ? tag.material : material };
+    void applySettingsPatch({ catNameTags: { ...settings.catNameTags, [settings.catBreed]: entry } });
+  });
   document.getElementById('btn-save-engrave')?.addEventListener('click', () => {
     const inp = document.getElementById('collar-engrave-input') as HTMLInputElement | null;
     prog.equipped.collarTagText = (inp?.value || '').trim().slice(0, 4);
@@ -3594,7 +3719,8 @@ function renderCatsGallery(): void {
   });
 }
 
-function enrichInviteUrl(rawUrl: string): string {
+function enrichInviteUrl(raw: string): string {
+  const rawUrl = canonicalInvite(raw);
   const hashIdx = rawUrl.indexOf('#');
   const base = hashIdx >= 0 ? rawUrl.slice(0, hashIdx) : rawUrl;
   const hash = hashIdx >= 0 ? rawUrl.slice(hashIdx) : '';
@@ -3610,7 +3736,7 @@ function enrichInviteUrl(rawUrl: string): string {
 
 async function triggerInvitePostcardPoster(): Promise<void> {
   try {
-    let inviteUrl = 'https://lingjidan.cn/invite/';
+    let inviteUrl = INVITE_PAGE;
     try {
       const res = await invoke<{ link?: string }>('social_rpc', { operation: 'invite', payload: {} });
       if (res?.link) inviteUrl = enrichInviteUrl(res.link);
@@ -3640,32 +3766,27 @@ async function triggerInvitePostcardPoster(): Promise<void> {
 function renderAddFriendView(): void {
   const myId = home?.profile.id || summary?.petId || '正在生成…';
   bodyEl.innerHTML = `
-    <div class="cp-room-bar">
-      <button type="button" class="cp-back-btn" id="btn-add-back">‹ 返回搭子</button>
-      <span class="cp-stamp">双向送礼 · 互加领降噪耳机</span>
+    <div class="cp-page-head">
+      <h1>邀请搭子</h1>
+      <button type="button" class="cp-link-btn" id="btn-add-back">${icon('back', 16)}返回</button>
     </div>
-
-    <div class="cp-card">
-      <div class="cp-sec-head" style="padding:0;"><span>方式一：发高颜值暖纸邀请明信片（推荐）</span></div>
-      <div style="font-size:11px;color:var(--cp-ink-2);line-height:1.5;">
-        一键生成 900×1200 奶油暖纸手绘明信片 PNG，直接粘贴到微信群 / 大象 / 小红书；对方接受后，<strong>双方立刻解锁工位降噪头戴耳机</strong>。
-      </div>
+    <section class="cp-card cp-invitation">
+      <img src="${ATELIER_PROP_ART.envelope}" width="60" height="60" alt="">
+      <h2>寄一张邀请明信片</h2>
+      <p class="cp-note">成为搭子后，双方都能领到降噪耳机。</p>
       <div class="cp-quick-2">
-        <button type="button" class="cp-btn primary" id="btn-gen-postcard">${ATELIER_ICONS.postcard}<span>生成明信片</span></button>
+        <button type="button" class="cp-btn primary" id="btn-gen-postcard">${icon('postcard')}生成明信片</button>
         <button type="button" class="cp-btn" id="btn-copy-invite-link">复制邀请链接</button>
       </div>
-    </div>
-
-    <div class="cp-card">
-      <div class="cp-sec-head" style="padding:0;"><span>方式二：输入搭子宠物 ID 或邀请链接</span></div>
-      <form class="cp-composer" id="cp-add-form">
-        <input class="cp-input" id="cp-add-input" placeholder="粘贴好友 ID 或邀请链接…" value="${esc(pendingAddFriendCode)}" />
-        <button type="submit" class="cp-send-btn">添加</button>
-      </form>
-      <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--cp-ink-2);">
-        <span>我的 ID：<strong>${esc(myId)}</strong></span>
-        <button type="button" class="cp-link-btn" id="btn-copy-my-id">复制我的 ID</button>
-      </div>
+    </section>
+    <h2>已有邀请</h2>
+    <form id="cp-add-form">
+      <input class="cp-input" id="cp-add-input" placeholder="好友 ID 或邀请链接" aria-label="好友 ID 或邀请链接" value="${esc(pendingAddFriendCode)}" />
+      <button type="submit" class="cp-btn">添加</button>
+    </form>
+    <div class="cp-row">
+      <span class="cp-note">我的 ID　${esc(myId)}</span>
+      <button type="button" class="cp-link-btn" id="btn-copy-my-id">复制 ID</button>
     </div>
   `;
 
@@ -3677,7 +3798,7 @@ function renderAddFriendView(): void {
   document.getElementById('btn-copy-invite-link')?.addEventListener('click', async () => {
     try {
       const res = await invoke<{ link?: string }>('social_rpc', { operation: 'invite', payload: {} });
-      const url = res?.link ? enrichInviteUrl(res.link) : 'https://lingjidan.cn/invite/';
+      const url = res?.link ? enrichInviteUrl(res.link) : INVITE_PAGE;
       await navigator.clipboard.writeText(url);
       trackEvent('invite_copy', { via: 'link' });
       showToast('邀请链接已复制，发给搭子粘贴即可互加！');
@@ -3714,11 +3835,61 @@ function renderAddFriendView(): void {
   });
 }
 
-const SETTINGS_CHEVRON_ICON = `<svg class="cp-collapse-chevron-svg" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4.2 6.2 8 10l3.8-3.8" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const SETTINGS_CHEVRON_ICON = icon('down', 16);
+
+function renderChatAppearance(): void {
+  const root = document.getElementById('chat-appearance');
+  if (!root) return;
+  root.innerHTML = `<span>工位低调聊天外观</span>
+    <div class="cp-mini-seg" aria-label="聊天外观" role="group">
+      ${(['regular','blue','green'] as const).map((style, index) =>
+        `<button data-chat="${style}" title="${['跟随界面主题','清爽蓝白办公风','极简灰绿聊天风'][index]}" aria-pressed="${chatAppearance.style === style}" class="${chatAppearance.style === style ? 'active' : ''}">${['常规','蓝白','灰绿'][index]}</button>`).join('')}
+    </div>
+    ${chatAppearance.style === 'regular' ? '' : `<div class="cp-ctrl-row">
+      <span>昵称脱敏代号</span>
+      <button id="sw-im-mask-names" class="cp-switch ${chatAppearance.maskNames ? 'on' : ''}"></button>
+    </div>`}`;
+  for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-chat]')) {
+    btn.onclick = () => {
+      const style = btn.dataset.chat;
+      if (isChatStyle(style)) changeChatAppearance({ style });
+    };
+  }
+  root.querySelector('#sw-im-mask-names')?.addEventListener('click', () => {
+    changeChatAppearance({ maskNames: !chatAppearance.maskNames });
+  });
+}
+
+function revealExpandedContent(panel: HTMLElement): void {
+  if (!panel.isConnected) return;
+  const viewport = bodyEl.getBoundingClientRect();
+  const rect = panel.getBoundingClientRect();
+  const inset = 16;
+  if (rect.top >= viewport.top + inset && rect.bottom <= viewport.bottom - inset) return;
+  const offset = rect.height >= viewport.height - inset * 2 || rect.top < viewport.top + inset
+    ? rect.top - viewport.top - inset : rect.bottom - viewport.bottom + inset;
+  bodyEl.scrollBy({
+    top: offset,
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+  });
+}
+
+// Only a deliberate expansion should move the page. Rebuilding a previously open
+// section in response to a settings event must not move the user's scroll position.
+bodyEl.addEventListener('click', event => {
+  const node = (event.target as Element | null)?.closest('summary')?.parentElement;
+  if (!(node instanceof HTMLDetailsElement) || node.open || (activeView !== 'cats' && activeView !== 'settings')) return;
+  requestAnimationFrame(() => { if (node.open) revealExpandedContent(node); });
+});
 
 function renderSettingsView(): void {
   const prevScrollTop = bodyEl.scrollTop;
   const themeMode = loadAppleThemePreference();
+  const classicThemes = MOMOYU_THEME_OPTIONS;
+  const isWindows = detectHostOsPlatform() === 'win';
+  const advancedOpen = bodyEl.querySelector<HTMLDetailsElement>('#cp-advanced')?.open ?? false;
+  const themeOpen = bodyEl.querySelector<HTMLDetailsElement>('#cp-themes')?.open ?? false;
+  const selectedTheme = classicThemes.find(theme => themeMode === theme.id);
   const scalePct = scaleToSliderPct(settings.scale ?? DEFAULT_PET_SCALE);
   const passportMeta = buildSettingsCollapsibleMeta('passport');
   const obsMeta = buildSettingsCollapsibleMeta('obs', {
@@ -3729,41 +3900,31 @@ function renderSettingsView(): void {
   const obsOpen = Boolean(settingsSectionsExpanded.obs);
 
   bodyEl.innerHTML = `
-    <div class="cp-room-bar">
-      <button type="button" class="cp-back-btn" id="btn-set-back">‹ 返回</button>
-      <span class="cp-stamp">常用设置</span>
+    <div class="cp-page-head">
+      <h1>设置</h1>
+      <button type="button" class="cp-link-btn" id="btn-set-back">完成${icon('check', 16)}</button>
     </div>
-
-    <div class="cp-card" id="cp-settings-general-card" style="gap:9px;">
-      <div>
-        <div style="font-size:12px;font-weight:700;color:var(--cp-ink);">主题配色</div>
+    <section class="cp-settings-block" id="cp-settings-general-card">
+      <details id="cp-themes" ${themeOpen ? 'open' : ''}>
+        <summary>界面主题<span>${esc(selectedTheme?.label || '奶油暖纸')}${icon('down', 14)}</span></summary>
         <div class="cp-theme-grid">
-          ${MOMOYU_THEME_OPTIONS.map((opt) => {
-            const isSelected = themeMode === opt.id;
-            if (opt.featured) {
-              return `
-              <button type="button" class="cp-theme-pill is-featured ${isSelected ? 'active' : ''}" data-theme="${opt.id}">
-                <span class="cp-theme-dot is-seaside-dot" style="background:${opt.paper};--dot-accent:${opt.accent};" aria-hidden="true"></span>
-                <span class="cp-theme-featured-copy">
-                  <strong class="cp-theme-featured-title">${esc(opt.label)}</strong>
-                  ${opt.subtitle ? `<small class="cp-theme-featured-sub">${esc(opt.subtitle)}</small>` : ''}
-                </span>
-                <span class="cp-theme-featured-badge">${isSelected ? '使用中' : esc(opt.badge || '官网同款')}</span>
-              </button>`;
-            }
-            return `
-              <button type="button" class="cp-theme-pill ${isSelected ? 'active' : ''}" data-theme="${opt.id}">
-                <span class="cp-theme-dot" style="background:${opt.paper};--dot-accent:${opt.accent};" aria-hidden="true"></span>
-                <span>${esc(opt.label)}</span>
-              </button>`;
-          }).join('')}
+          ${classicThemes.map(opt => `<button type="button" class="cp-theme-pill" data-theme="${opt.id}" aria-pressed="${themeMode === opt.id}">
+             <i></i>${esc(opt.label)}${opt.featured ? `<small>${esc(opt.subtitle || '')}</small>` : ''}
+           </button>`).join('')}
         </div>
-      </div>
-
+      </details>
+      <div id="chat-appearance"></div>
+    </section>
+    <h2 class="cp-section-title">桌面与声音</h2>
+    <section class="cp-settings-block">
+      ${settings.clickThroughLocked ? `<div class="cp-ctrl-row">
+        <div class="cp-ctrl-copy"><strong>鼠标穿透中</strong><small>恢复后可以拖动和右键点猫</small></div>
+        <button class="cp-btn" id="btn-unlock-pet">${icon('pointer',16)}取消穿透</button>
+      </div>` : ''}
       <div class="cp-ctrl-row cp-quiet-mode-row" id="row-quiet-cat-mode">
         <div class="cp-ctrl-copy">
-          <strong style="font-size:12px;font-weight:700;color:var(--cp-ink);">安静养猫</strong>
-          <small style="font-size:10.5px;color:var(--cp-ink-3);display:block;margin-top:1px;">${FEATURE_FLAGS.weeklyFoldBar ? '关闭广场回馈、摸头纸条与周五周报' : '关闭广场回馈与摸头纸条'}</small>
+          <strong>安静养猫</strong>
+          <small>${FEATURE_FLAGS.weeklyFoldBar ? '关闭广场回馈、摸头纸条与周五周报' : '关闭广场回馈与摸头纸条'}</small>
         </div>
         <button type="button" class="cp-switch ${getQuietCatMode() ? 'on' : ''}" id="sw-quiet-cat" aria-pressed="${getQuietCatMode()}"></button>
       </div>
@@ -3779,30 +3940,30 @@ function renderSettingsView(): void {
       </div>
 
       <div class="cp-ctrl-row">
-        <span>敲键与提示音效</span>
-        <button type="button" class="cp-switch ${!settings.soundMuted && settings.typingSoundEnabled ? 'on' : ''}" id="sw-typing-sound"></button>
+        <span>敲键音效</span>
+        <button type="button" class="cp-switch ${settings.typingSoundEnabled ? 'on' : ''}" id="sw-typing-sound"></button>
       </div>
 
       <div class="cp-ctrl-row">
-        <span>桌宠总是在最前</span>
+        <span>桌宠置顶</span>
         <button type="button" class="cp-switch ${settings.alwaysOnTop ? 'on' : ''}" id="sw-top"></button>
       </div>
 
       <div class="cp-ctrl-row">
-        <span>开机静默自启</span>
-        <button type="button" class="cp-switch ${settings.autoStart ? 'on' : ''}" id="sw-autostart"></button>
+        <span>开机自启</span>
+        <button type="button" class="cp-switch ${settings.autostart ? 'on' : ''}" id="sw-autostart"></button>
       </div>
 
       <div class="cp-ctrl-row">
-        <span>全屏演示 / 共享屏幕时自动躲到桌底</span>
+        <span>全屏或共享屏幕时隐藏</span>
         <button type="button" class="cp-switch ${settings.autoHideOnMeeting !== false ? 'on' : ''}" id="sw-auto-hide-meeting"></button>
       </div>
 
       <div class="cp-ctrl-row">
-        <span>一键老板键（隐身/唤回）</span>
-        <div style="display:flex;align-items:center;gap:6px;">
+        <span>隐藏与唤回</span>
+        <div class="cp-inline">
           <span class="cp-hotkey-badge">${esc(formatShortcutDisplay(settings.bossHotkey, 'Ctrl+Shift+H'))}</span>
-          <button type="button" class="cp-link-btn" id="btn-test-boss-key" style="font-size:11px;">试躲</button>
+          <button type="button" class="cp-link-btn" id="btn-test-boss-key">试用</button>
         </div>
       </div>
 
@@ -3810,9 +3971,9 @@ function renderSettingsView(): void {
         FEATURE_FLAGS.settingsClipboardCompress
           ? `<div class="cp-ctrl-row">
                <span>剪贴板一键压图</span>
-               <div style="display:flex;align-items:center;gap:6px;">
+               <div class="cp-inline">
                  <span class="cp-hotkey-badge">${esc(formatShortcutDisplay(settings.clipboardCompressHotkey, ''))}</span>
-                 <button type="button" class="cp-link-btn" id="btn-run-clip-compress" style="font-size:11px;">立即压</button>
+                 <button type="button" class="cp-link-btn" id="btn-run-clip-compress">立即压</button>
                </div>
              </div>`
           : ''
@@ -3820,40 +3981,18 @@ function renderSettingsView(): void {
 
       <div class="cp-ctrl-row">
         <span id="lbl-scale-pct">桌宠缩放 (${scalePct}%)</span>
-        <input type="range" id="rng-scale" aria-labelledby="lbl-scale-pct" min="0" max="100" value="${scalePct}" style="width:136px;min-width:0;accent-color:var(--cp-accent);" />
+        <input type="range" id="rng-scale" aria-labelledby="lbl-scale-pct" min="0" max="100" value="${scalePct}" />
         <button type="button" class="cp-link-btn" id="btn-reset-scale" title="恢复默认缩放 60%">重置</button>
       </div>
 
       ${(() => {
         const deskFxOn = isFeatureRolledOut('desk_fx_v1');
-        const emotionDramaOn = isFeatureRolledOut('emotion_dramas_v1');
-        if (!deskFxOn && !emotionDramaOn) return '';
+        if (!deskFxOn) return '';
         const dp = loadDeskPrefs();
-        const emotionOn = getEmotionDramasEnabled();
         return `
       <details class="cp-version-details cp-desk-prefs-details" id="details-desk-prefs" ${deskPrefsDetailsOpen ? 'open' : ''}>
-        <summary class="cp-version-summary">桌面互动与提醒 ▾</summary>
+        <summary class="cp-version-summary">桌面互动与提醒<span>${icon('down',16)}</span></summary>
         <div class="cp-desk-prefs-body">
-          ${
-            emotionDramaOn
-              ? `<div class="cp-emotion-drama-row" id="row-emotion-dramas">
-            <div class="cp-emotion-drama-top">
-              <div class="cp-ctrl-copy">
-                <strong style="font-size:12px;font-weight:700;color:var(--cp-ink);">活猫陪伴小剧场</strong>
-                <small style="font-size:10.5px;color:var(--cp-ink-3);display:block;margin-top:1px;">贴屏求摸头、下班横幅/深夜暖灯、偷吃抓包</small>
-              </div>
-              <button type="button" class="cp-switch ${emotionOn ? 'on' : ''}" id="sw-emotion-dramas" aria-pressed="${emotionOn}"></button>
-            </div>
-            <div class="cp-emotion-demo-bar" role="group" aria-label="试演活猫陪伴小剧场">
-              <span class="cp-emotion-demo-label">试演</span>
-              <button type="button" class="cp-emotion-demo-btn" id="btn-demo-emotion-boop" data-emotion-demo="screen_boop">贴屏</button>
-              <button type="button" class="cp-emotion-demo-btn" id="btn-demo-emotion-work" data-emotion-demo="work_cycle">下班&amp;深夜</button>
-              <button type="button" class="cp-emotion-demo-btn" id="btn-demo-emotion-sneak" data-emotion-demo="fish_sneak">偷吃抓包</button>
-            </div>
-          </div>`
-              : ''
-          }
-
           ${
             deskFxOn
               ? `<div class="cp-ctrl-row">
@@ -3881,7 +4020,7 @@ function renderSettingsView(): void {
         </div>
       </details>`;
       })()}
-    </div>
+    </section>
 
     ${(() => {
       const overview = buildVersionOverview(appVersion, hotStatus, hotContentPack, pendingUpdate);
@@ -3897,7 +4036,7 @@ function renderSettingsView(): void {
     <div class="cp-card cp-version-card" id="cp-settings-version-card">
       <div class="cp-version-top">
         <div class="cp-version-title-row">
-          <strong class="cp-version-title" id="settings-version-title">${esc(overview.brandVersionLabel)}</strong>
+          <strong class="cp-version-title" id="settings-version-title">${esc(overview.experiencePatchLabel ? '摸摸鱼 v' + overview.experiencePatchLabel : overview.brandVersionLabel)}</strong>
           <span class="cp-version-badge tone-${overview.statusTone}" id="settings-version-badge">${esc(overview.statusBadge)}</span>
         </div>
         <button type="button" class="cp-version-btn ${ctrl.highlight ? 'has-update' : ''}" id="btn-settings-check-update" ${ctrl.disabled ? 'disabled' : ''}>${esc(ctrl.settingsButtonLabel)}</button>
@@ -3924,11 +4063,29 @@ function renderSettingsView(): void {
                <strong>猫友群 &amp; 小猫许愿箱</strong>
                <small>找工位搭子 · 许愿新帽子 · 报小毛病</small>
              </span>
-             <span class="cp-enter-pill">打开 ›</span>
+             <span class="cp-enter-pill">打开${icon('next',14)}</span>
            </button>`
         : ''
     }
 
+    <button type="button" class="cp-quit-row" id="btn-quit-app">${icon('logout')}退出摸摸鱼</button>
+    <details class="cp-advanced" id="cp-advanced" ${advancedOpen ? 'open' : ''}>
+      <summary>高级 / 开发者${icon('down',16)}</summary>
+      ${renderDesktopPreferences(settings, bodyEl, {
+        mac: /Mac/i.test(navigator.platform || navigator.userAgent), windows: isWindows, cat: !isNonCatBreedId(settings.catBreed),
+      })}
+      <div class="cp-settings-block">
+        ${isWindows ? `<div class="cp-ctrl-row"><span>管理员自启</span>
+          <button class="cp-switch ${settings.autostartAdmin ? 'on' : ''}" id="sw-start-admin"></button>
+        </div>` : ''}
+        <div class="cp-ctrl-row"><span>MCP 接入</span>
+          <button class="cp-switch ${settings.mcpEnabled ? 'on' : ''}" id="sw-mcp"></button>
+        </div>
+        <div class="cp-studio-links">
+          <button class="cp-btn" id="copy-mcp">复制 MCP 配置</button>
+          <button class="cp-btn" id="copy-hooks">复制 Hook 配置</button>
+        </div>
+      </div>
     <section class="cp-card cp-collapse-card ${passportOpen ? 'is-open' : ''}" id="${passportMeta.cardId}" data-settings-section="passport">
       <button
         type="button"
@@ -3938,14 +4095,8 @@ function renderSettingsView(): void {
         aria-expanded="${passportOpen ? 'true' : 'false'}"
         aria-controls="${passportMeta.panelId}"
       >
-        <span class="cp-collapse-head-text">
-          <span class="cp-collapse-title">${esc(passportMeta.title)}</span>
-          <span class="cp-collapse-hint">${esc(passportMeta.hint)}</span>
-        </span>
-        <span class="cp-collapse-head-right">
-          <span class="cp-collapse-pill tone-${passportMeta.badgeTone}">${esc(passportMeta.badgeText)}</span>
-          <span class="cp-collapse-chevron" aria-hidden="true">${SETTINGS_CHEVRON_ICON}</span>
-        </span>
+        <span class="cp-collapse-title">${esc(passportMeta.title)}</span>
+        ${SETTINGS_CHEVRON_ICON}
       </button>
       <div
         class="cp-collapse-panel"
@@ -3956,7 +4107,7 @@ function renderSettingsView(): void {
         <div class="cp-collapse-panel-inner">
           <div class="cp-collapse-content">
             <div class="cp-collapse-desc">${FEATURE_FLAGS.growthStampsPage ? '无需注册账号，导出/粘贴口令即可同步全部搭子备注、互动值与 9 项成长奖励。' : '无需注册账号，导出/粘贴口令即可同步全部搭子备注与互动值。'}</div>
-            <button type="button" class="cp-btn primary" id="btn-export-pass" style="width:100%;">一键复制我的小猫护照口令</button>
+            <button type="button" class="cp-btn primary" id="btn-export-pass">一键复制我的小猫护照口令</button>
             <form class="cp-composer" id="cp-import-pass-form">
               <input class="cp-input" id="cp-import-pass-input" placeholder="粘贴 MOMOYU-PASS-... 口令恢复" />
               <button type="submit" class="cp-send-btn">恢复</button>
@@ -3967,7 +4118,7 @@ function renderSettingsView(): void {
     </section>
 
     ${
-      FEATURE_FLAGS.settingsObsCard && FEATURE_FLAGS.obsWindow
+      FEATURE_FLAGS.settingsObsCard
         ? `<section class="cp-card cp-collapse-card ${obsOpen ? 'is-open' : ''}" id="${obsMeta.cardId}" data-settings-section="obs">
              <button
                type="button"
@@ -3977,14 +4128,9 @@ function renderSettingsView(): void {
                aria-expanded="${obsOpen ? 'true' : 'false'}"
                aria-controls="${obsMeta.panelId}"
              >
-               <span class="cp-collapse-head-text">
-                 <span class="cp-collapse-title">${esc(obsMeta.title)}</span>
-                 <span class="cp-collapse-hint">${esc(obsMeta.hint)}</span>
-               </span>
-               <span class="cp-collapse-head-right">
-                 <span class="cp-collapse-pill tone-${obsMeta.badgeTone}">${esc(obsMeta.badgeText)}</span>
-                 <span class="cp-collapse-chevron" aria-hidden="true">${SETTINGS_CHEVRON_ICON}</span>
-               </span>
+               <span class="cp-collapse-title">${esc(obsMeta.title)}</span>
+               ${settings.obsEnabled ? '<small>已开启</small>' : ''}
+               ${SETTINGS_CHEVRON_ICON}
              </button>
              <div
                class="cp-collapse-panel"
@@ -3994,6 +4140,10 @@ function renderSettingsView(): void {
              >
                <div class="cp-collapse-panel-inner">
                  <div class="cp-collapse-content">
+                   <div class="cp-ctrl-row">
+                     <span>OBS 直播源</span>
+                     <button type="button" class="cp-switch ${settings.obsEnabled ? 'on' : ''}" id="sw-obs"></button>
+                   </div>
                    <div class="cp-ctrl-row">
                      <span>直播画幅布局</span>
                      <div class="cp-mini-seg">
@@ -4005,7 +4155,7 @@ function renderSettingsView(): void {
                      <span>极淡角标「摸摸鱼 Momoyu」</span>
                      <button type="button" class="cp-switch ${obsWatermarkPref ? 'on' : ''}" id="sw-obs-watermark"></button>
                    </div>
-                   <button type="button" class="cp-btn primary" id="btn-copy-obs-url" style="width:100%;">一键复制 OBS 透明源链接</button>
+                   <button type="button" class="cp-btn primary" id="btn-copy-obs-url">${settings.obsEnabled ? '复制 OBS 透明源链接' : '开启并复制 OBS 透明源链接'}</button>
                    <ol class="cp-obs-steps">
                      <li>打开 OBS → 来源点「+」选择「浏览器」</li>
                      <li>粘贴链接并设尺寸（横屏 640×360 / 竖屏 420×740）</li>
@@ -4017,7 +4167,68 @@ function renderSettingsView(): void {
            </section>`
         : ''
     }
+    </details>
   `;
+
+  renderChatAppearance();
+  for (const toggle of bodyEl.querySelectorAll<HTMLButtonElement>('.cp-switch')) {
+    toggle.removeAttribute('aria-pressed');
+    toggle.setAttribute('role', 'switch');
+    toggle.setAttribute('aria-checked', String(toggle.classList.contains('on')));
+    toggle.setAttribute('aria-label', toggle.parentElement?.querySelector('strong,span')?.textContent?.trim() || '开关');
+  }
+  bindDesktopPreferences(bodyEl, patch => { void applySettingsPatch(patch); });
+  const nativeCommand = (id: string, command: string, success = '') => {
+    document.getElementById(id)?.addEventListener('click', async () => {
+      if (!isTauriDesktopEnv()) return showToast('请在桌面客户端使用此操作');
+      try {
+        await settingsWrite;
+        await invoke(command);
+        if (success) showToast(success);
+      } catch (error) {
+        showToast(`操作未完成 · ${String(error)}`, true);
+      }
+    });
+  };
+  nativeCommand('btn-tail-keys', 'open_tail_picker_from_menu');
+  nativeCommand('btn-reset-position', 'reset_position', '桌宠位置已还原');
+  nativeCommand('btn-desktop-shortcut', 'create_desktop_shortcut', '桌面快捷方式已创建');
+  nativeCommand('btn-restart-admin', 'restart_as_admin');
+  if (isTauriDesktopEnv()) {
+    const trackpad = bodyEl.querySelector<HTMLButtonElement>('[data-desktop-pref="trackpadEnabled"]');
+    if (trackpad) void invoke<boolean>('trackpad_unavailable').then(unavailable => {
+      if (unavailable && !settings.trackpadEnabled) {
+        trackpad.disabled = true;
+        trackpad.title = '当前设备无法读取触控板';
+      }
+    }).catch(() => {});
+    const restart = document.getElementById('btn-restart-admin');
+    if (restart) void invoke<{supported:boolean; elevated:boolean}>('get_admin_status').then(status => {
+      restart.hidden = !status.supported || status.elevated;
+    }).catch(() => {});
+  }
+  document.getElementById('btn-quit-app')?.addEventListener('click', () => {
+    void invoke('quit_app').catch(() => showToast('请在桌面客户端退出应用'));
+  });
+  document.getElementById('sw-mcp')?.addEventListener('click', () => {
+    void applySettingsPatch({ mcpEnabled: !settings.mcpEnabled });
+    renderSettingsView();
+  });
+  document.getElementById('sw-obs')?.addEventListener('click', () => {
+    void applySettingsPatch({ obsEnabled: !settings.obsEnabled });
+    renderSettingsView();
+  });
+  for (const [id, command] of [['copy-hooks', 'get_agent_hooks_config'], ['copy-mcp', 'get_mcp_config']]) {
+    document.getElementById(id)?.addEventListener('click', async () => {
+      try {
+        const value = await invoke<string>(command);
+        await navigator.clipboard.writeText(value);
+        showToast('配置已复制');
+      } catch {
+        showToast('未能复制，请在桌面客户端重试', true);
+      }
+    });
+  }
 
   if (prevScrollTop > 0) {
     bodyEl.scrollTop = prevScrollTop;
@@ -4041,14 +4252,14 @@ function renderSettingsView(): void {
       }
       if (isOpen && card) {
         window.setTimeout(() => {
-          card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }, 140);
+          if (card.classList.contains('is-open')) revealExpandedContent(card);
+        }, 230);
       }
     });
   });
 
   document.getElementById('btn-set-back')?.addEventListener('click', () => {
-    activeView = 'friends';
+    activeView = previousView;
     renderView();
   });
   document.getElementById('btn-settings-community-entry')?.addEventListener('click', () => {
@@ -4056,9 +4267,12 @@ function renderSettingsView(): void {
   });
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      saveAndBroadcastAppleTheme((btn.dataset.theme as AppleThemePreference) || 'auto');
-      renderView();
+      switchThemePreference((btn.dataset.theme as AppleThemePreference) || 'auto');
     });
+  });
+  document.getElementById('btn-unlock-pet')?.addEventListener('click', async () => {
+    await applySettingsPatch({ clickThroughLocked: false });
+    if (activeView === 'settings') renderSettingsView();
   });
   document.getElementById('sw-quiet-cat')?.addEventListener('click', () => {
     const nextQuiet = !getQuietCatMode();
@@ -4072,36 +4286,6 @@ function renderSettingsView(): void {
   const deskPrefsDetailsEl = document.getElementById('details-desk-prefs') as HTMLDetailsElement | null;
   deskPrefsDetailsEl?.addEventListener('toggle', () => {
     deskPrefsDetailsOpen = Boolean(deskPrefsDetailsEl.open);
-  });
-
-  document.getElementById('sw-emotion-dramas')?.addEventListener('click', () => {
-    const nextEnabled = !getEmotionDramasEnabled();
-    setEmotionDramasEnabled(nextEnabled);
-    saveDeskPrefs({ emotionDramasEnabled: nextEnabled });
-    void emit('momoyu-emotion-drama-config', { enabled: nextEnabled }).catch(() => {});
-    renderSettingsView();
-    showToast(nextEnabled ? '已开启活猫陪伴小剧场' : '已关闭活猫陪伴小剧场自然触发');
-  });
-
-  bodyEl.querySelectorAll<HTMLButtonElement>('[data-emotion-demo]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const raw = btn.dataset.emotionDemo || '';
-      let dramaId: EmotionDramaId = 'screen_boop';
-      let tip = '已让桌面小猫试演：贴屏大头杀求摸头';
-      if (raw === 'work_cycle') {
-        const nextIsNight = btn.dataset.nextWork === 'night';
-        btn.dataset.nextWork = nextIsNight ? 'offwork' : 'night';
-        dramaId = nextIsNight ? 'night_lamp' : 'offwork_banner';
-        tip = nextIsNight
-          ? '已让桌面小猫试演：深夜叼毯亮暖灯（再点切下班横幅）'
-          : '已让桌面小猫试演：下班拉横幅催走（再点切深夜暖灯）';
-      } else if (raw === 'fish_sneak') {
-        dramaId = 'fish_sneak';
-        tip = '已让桌面小猫试演：偷吃小鱼干（动鼠标或敲键 0.1 秒抓包）';
-      }
-      void emit('momoyu-emotion-drama-preview', { dramaId }).catch(() => {});
-      showToast(tip);
-    });
   });
 
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-hydrate-min]').forEach((btn) => {
@@ -4140,19 +4324,33 @@ function renderSettingsView(): void {
   });
 
   document.getElementById('sw-typing-sound')?.addEventListener('click', () => {
-    const nextOn = Boolean(settings.soundMuted) || !settings.typingSoundEnabled;
-    void applySettingsPatch({ soundMuted: !nextOn, typingSoundEnabled: nextOn });
-    showToast(nextOn ? '音效已开启' : '已切换为静音');
+    const nextOn = !settings.typingSoundEnabled;
+    void applySettingsPatch({ typingSoundEnabled: nextOn });
+    if (nextOn && (settings.soundMuted || settings.soundVolume === 0)) showToast('当前静音，可在高级设置的「声音与动作」中恢复');
     renderView();
   });
   document.getElementById('sw-top')?.addEventListener('click', () => {
     void applySettingsPatch({ alwaysOnTop: !settings.alwaysOnTop });
     renderView();
   });
+  const updateAutostart = async (autostart: boolean, autostartAdmin: boolean) => {
+    try {
+      if (isTauriDesktopEnv()) {
+        await settingsWrite;
+        settings = await invoke<AppSettings>('set_autostart_mode', { autostart, autostartAdmin });
+      } else {
+        settings = { ...settings, autostart, autostartAdmin };
+      }
+      if (activeView === 'settings') renderView();
+    } catch (error) {
+      showToast(`未能更改自启 · ${String(error)}`, true);
+    }
+  };
   document.getElementById('sw-autostart')?.addEventListener('click', () => {
-    void applySettingsPatch({ autoStart: !settings.autoStart });
-    renderAutostartNudge();
-    renderView();
+    void updateAutostart(!settings.autostart, false);
+  });
+  document.getElementById('sw-start-admin')?.addEventListener('click', () => {
+    void updateAutostart(true, !settings.autostartAdmin);
   });
   document.getElementById('sw-auto-hide-meeting')?.addEventListener('click', () => {
     const next = settings.autoHideOnMeeting === false;
@@ -4161,8 +4359,9 @@ function renderSettingsView(): void {
     renderView();
   });
   document.getElementById('btn-test-boss-key')?.addEventListener('click', () => {
-    void invoke('toggle_pause_guard_from_menu').catch(() => {});
-    showToast('已切换老板键隐身态，再按快捷键或托盘即可唤回');
+    void invoke('toggle_pause_guard_from_menu')
+      .then(() => showToast('已切换隐身状态，按快捷键可唤回'))
+      .catch(() => showToast('请在桌面客户端试用快捷键', true));
   });
   document.getElementById('btn-run-clip-compress')?.addEventListener('click', () => {
     void runClipboardImageCompress({
@@ -4246,7 +4445,10 @@ function renderSettingsView(): void {
       return;
     }
     prog = res.state;
-    if (res.extra.breed) void applySettingsPatch({ catBreed: res.extra.breed });
+    if (res.extra.breed) {
+      clearTryOnIfExternalBreedChanged(res.extra.breed);
+      void applySettingsPatch({ catBreed: res.extra.breed });
+    }
     if (res.extra.collarColor) void applySettingsPatch({ collarColor: res.extra.collarColor });
     broadcastProgression();
     if (inp) inp.value = '';
@@ -4266,12 +4468,12 @@ function renderSettingsView(): void {
   });
 }
 
-const TB_ARRANGE_ICON = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 4.2h11M2.5 8h7.5M2.5 11.8h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12.2 6.8v5.8m0 0-1.9-1.9m1.9 1.9 1.9-1.9" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const TB_GRIP_ICON = `<svg width="10" height="14" viewBox="0 0 10 14" fill="none" aria-hidden="true"><circle cx="3" cy="2.5" r="1.15" fill="currentColor"/><circle cx="7" cy="2.5" r="1.15" fill="currentColor"/><circle cx="3" cy="7" r="1.15" fill="currentColor"/><circle cx="7" cy="7" r="1.15" fill="currentColor"/><circle cx="3" cy="11.5" r="1.15" fill="currentColor"/><circle cx="7" cy="11.5" r="1.15" fill="currentColor"/></svg>`;
-const TB_TOP_ICON = `<svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 2.5h8M7 11.5V4.8m0 0L4.2 7.6M7 4.8l2.8 2.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const TB_UP_ICON = `<svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M7 11V3.5m0 0L3.8 6.7M7 3.5l3.2 3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const TB_DOWN_ICON = `<svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M7 3v7.5m0 0L3.8 7.3M7 10.5l3.2-3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const TB_REMOVE_ICON = `<svg width="10" height="10" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+const TB_ARRANGE_ICON = icon('grid', 16);
+const TB_GRIP_ICON = icon('grip', 16);
+const TB_TOP_ICON = icon('up', 16);
+const TB_UP_ICON = icon('up', 16);
+const TB_DOWN_ICON = icon('down', 16);
+const TB_REMOVE_ICON = icon('close', 16);
 
 const TOOLBOX_FUZZY_ALIASES: Record<string, string> = {
   'workday-money-drawer': '工位算账小抽屉 算账 摸鱼赚 薪资 时薪 秒薪 52周 存钱 攒钱 房贷 等额本息 等额本金 年终奖 个税 防窥 遮眼 财报 suanzhang cunqian fangdai geshui',
@@ -4323,11 +4525,35 @@ function commitToolboxOrder(nextOrder: string[]): void {
   renderToolboxListOnly();
 }
 
+function buildToolboxSquareCardHtml(): string {
+  const activeTryOn = loadSquareTryOnState();
+  return `
+    <section class="cp-square-entry" id="cp-tb-square-card" data-open-square-card="1">
+      <div class="cp-square-art" aria-hidden="true">
+        ${renderCatPortraitSvg('orange-tabby', 52, 'none', { framing: 'bust' })}
+        ${renderCatPortraitSvg('black', 48, 'none', { framing: 'bust' })}
+      </div>
+      <div class="cp-square-copy">
+        <h1>猫咪广场</h1>
+        <span>${activeTryOn ? `试穿中 · ${esc(activeTryOn.activeCardName)}` : '晒猫，试穿同款'}</span>
+      </div>
+      <div class="cp-tool-acts">
+        ${activeTryOn ? '<button class="cp-link-btn" id="btn-tb-square-restore">还原</button>' : ''}
+        <button class="cp-btn primary" id="btn-tb-open-square">逛逛${icon('next', 14)}</button>
+      </div>
+    </section>`;
+}
+
 function buildToolboxListHtml(): string {
   const ordered = getOrderedToolboxCatalog();
   const effectiveReorderMode = FEATURE_FLAGS.toolboxSearchAndArrange && toolboxReorderMode;
   const q = effectiveReorderMode || !FEATURE_FLAGS.toolboxSearchAndArrange ? '' : toolboxQuery.trim();
   const effectiveCategory: ToolboxCategoryId = FEATURE_FLAGS.toolboxCategoryPills ? toolboxCategory : 'all';
+  const showPinnedSquareCard =
+    !effectiveReorderMode &&
+    (effectiveCategory === 'all' || effectiveCategory === 'companion') &&
+    (!q || '猫咪广场 逛同款 穿同款 晒猫 皮肤 配饰'.indexOf(q) >= 0);
+  const pinnedSquareHtml = showPinnedSquareCard ? buildToolboxSquareCardHtml() : '';
   const filtered = effectiveReorderMode
     ? ordered
     : ordered.filter(
@@ -4345,7 +4571,10 @@ function buildToolboxListHtml(): string {
       : '';
 
   if (filtered.length === 0) {
-    return `${officeTipHtml}<div class="cp-card" style="text-align:center;padding:18px 12px;color:var(--cp-ink-2);font-size:11.5px;">
+    if (pinnedSquareHtml) {
+      return `${pinnedSquareHtml}${officeTipHtml}`;
+    }
+    return `${officeTipHtml}<div class="cp-card">
       ${
         toolboxCategory === 'installed' && !q
           ? '还没有领用小道具，切到「全部」挑一件放上桌面吧～'
@@ -4368,7 +4597,6 @@ function buildToolboxListHtml(): string {
           installedOta.version !== item.version,
       );
       const shortSub = getToolboxShortSubtitle(item);
-      const focusBadge = !toolboxReorderMode ? getToolboxFocusBadge(item.id) : null;
       const canClickCard = !toolboxReorderMode && isEquipped && !faultReason && !isBusy;
       const isFirst = idx === 0;
       const isLast = idx === filtered.length - 1;
@@ -4402,13 +4630,13 @@ function buildToolboxListHtml(): string {
               : ''
           }
           <span class="cp-tool-icon-wrap">
-            <span class="cp-tool-icon">${getToolIconSvg(item.iconKey)}</span>
+            <span class="cp-tool-icon" data-art="${esc(item.iconKey)}">${icon(toolIcons.get(item.iconKey) || 'toolbox', 22)}</span>
             ${isEquipped ? '<span class="cp-tool-equipped-dot" aria-hidden="true"></span>' : ''}
           </span>
           <div class="cp-tool-meta">
             <div class="cp-tool-title-row">
               <strong>${esc(item.name)}</strong>
-              ${focusBadge ? `<span class="cp-tool-tag">${esc(focusBadge)}</span>` : ''}
+
             </div>
             ${
               faultReason
@@ -4421,7 +4649,7 @@ function buildToolboxListHtml(): string {
     })
     .join('');
 
-  return `${officeTipHtml}${cardsHtml}`;
+  return `${pinnedSquareHtml}${officeTipHtml}<h2 class="cp-tool-heading">小道具</h2>${cardsHtml}`;
 }
 
 function wireToolboxDragReorder(container: HTMLElement): void {
@@ -4507,6 +4735,24 @@ function wireToolboxDragReorder(container: HTMLElement): void {
 }
 
 function wireToolboxCardEvents(container: HTMLElement): void {
+  const openSquareFromToolbox = () => {
+    trackEvent('tab_switch', { tab: 'square', source: 'toolbox' });
+    activeView = 'square';
+    renderView();
+  };
+  container.querySelector<HTMLElement>('#cp-tb-square-card')?.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement | null)?.closest('button')) return;
+    openSquareFromToolbox();
+  });
+  container.querySelector<HTMLButtonElement>('#btn-tb-open-square')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openSquareFromToolbox();
+  });
+  container.querySelector<HTMLButtonElement>('#btn-tb-square-restore')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    void handleRestoreSquareTryOn();
+  });
+
   container.querySelector<HTMLButtonElement>('#btn-tb-clip-compress')?.addEventListener('click', () => {
     void runClipboardImageCompress({
       onNotify: (msg) => showToast(msg),
@@ -4675,7 +4921,9 @@ function renderToolboxListOnly(): void {
     renderToolboxView();
     return;
   }
+  bodyAvatarScope.disposeAll();
   host.innerHTML = buildToolboxListHtml();
+  bodyAvatarScope.hydrate(host, resolveCompanionAvatarOptions);
   wireToolboxCardEvents(host);
 }
 
@@ -4697,7 +4945,7 @@ function collectActiveToolboxStrips(): Array<{ id: string; html: string; hasCust
            <div class="cp-plugin-strip-main">
              <span class="cp-plugin-strip-text">${esc(trimmed)}</span>
            </div>
-           <span class="cp-plugin-strip-cta">打开 ›</span>
+           <span class="cp-plugin-strip-cta">打开${icon('next',14)}</span>
          </div>`;
     out.push({ id, html, hasCustomBind: typeof mod.bindStatusStrip === 'function' });
   }
@@ -4727,7 +4975,7 @@ function renderToolboxView(): void {
              ${
                activeStrips.length > 1
                  ? `<button type="button" class="cp-strip-cycle-btn" id="btn-strip-cycle" title="切换下一条动态">${safeStripIdx + 1}/${activeStrips.length} ▾</button>
-                    <button type="button" class="cp-strip-hide-btn" id="btn-strip-collapse" title="收起动态条" aria-label="收起动态条">×</button>`
+                    <button type="button" class="cp-strip-hide-btn" id="btn-strip-collapse" title="收起动态条" aria-label="收起动态条">${icon('close', 16)}</button>`
                  : ''
              }
            </div>`
@@ -4742,7 +4990,7 @@ function renderToolboxView(): void {
                   <div class="cp-tb-search ${effectiveReorderMode ? 'is-disabled' : ''}">
                     ${ATELIER_ICONS.search}
                     <input id="cp-tb-search-input" type="text" value="${esc(effectiveReorderMode ? '' : toolboxQuery)}" placeholder="${effectiveReorderMode ? '整理排序中…' : '搜道具…'}" ${effectiveReorderMode ? 'disabled' : ''} />
-                    ${!effectiveReorderMode && toolboxQuery ? `<button type="button" class="cp-tb-clear" id="cp-tb-clear-btn" title="清空搜索">×</button>` : ''}
+                    ${!effectiveReorderMode && toolboxQuery ? `<button type="button" class="cp-tb-clear" id="cp-tb-clear-btn" title="清空搜索">${icon('close', 16)}</button>` : ''}
                   </div>
                   <button type="button" class="cp-tb-arrange-btn ${effectiveReorderMode ? 'is-active' : ''}" id="btn-tb-arrange">
                     ${effectiveReorderMode ? '完成' : `${TB_ARRANGE_ICON}<span>整理</span>`}
@@ -4754,7 +5002,7 @@ function renderToolboxView(): void {
            effectiveReorderMode
              ? `<div class="cp-tb-reorder-bar">
                   <span class="cp-tb-reorder-hint">拖抓手或点按钮调顺序</span>
-                  <button type="button" class="cp-link-btn" id="btn-tb-reset-order" style="font-size:11px;">恢复默认</button>
+                  <button type="button" class="cp-link-btn" id="btn-tb-reset-order">恢复默认</button>
                 </div>`
              : FEATURE_FLAGS.toolboxCategoryPills
                ? `<div class="cp-tb-filter-row" role="tablist" aria-label="道具意图分类">
@@ -4807,7 +5055,7 @@ function renderToolboxView(): void {
       btn.className = 'cp-tb-clear';
       btn.id = 'cp-tb-clear-btn';
       btn.title = '清空搜索';
-      btn.textContent = '×';
+      btn.innerHTML = icon('close',16);
       btn.addEventListener('click', () => {
         toolboxQuery = '';
         renderToolboxView();
@@ -4887,18 +5135,18 @@ function renderPluginView(): void {
   if (!pid || !isToolboxPluginVisible(pid) || !isPluginRolledOut(pid) || !pluginSnapshot.enabled.includes(pid)) {
     activePluginId = null;
     activeView = resolveSafeCompanionView('toolbox');
-    if (activeView === 'toolbox') renderToolboxView();
-    else renderFriendsHub();
+    renderView();
     return;
   }
   if (pluginSnapshot.faulted[pid]) {
+    activePluginId = null;
     activeView = 'toolbox';
-    renderToolboxView();
+    renderView();
     return;
   }
   const mod = pluginRuntime.getLoaded(pid);
   if (!mod) {
-    bodyEl.innerHTML = `<div class="cp-card" style="text-align:center;padding:24px 12px;color:var(--cp-ink-2);">正在按需加载道具模块…</div>`;
+    bodyEl.innerHTML = `<div class="cp-center-note" role="status">正在打开道具…</div>`;
     void pluginRuntime.ensureLoaded(pid, pluginSnapshot, handlePluginFault).then((loaded) => {
       if (loaded && activeView === 'plugin' && activePluginId === pid) {
         renderView();
@@ -4913,74 +5161,161 @@ function renderPluginView(): void {
 
 let lastRenderedView: string | null = null;
 
-function renderSquareView(): void {
-  const getCurrentRecipe = (): SquareRecipe => {
-    try {
-      const raw = window.localStorage.getItem('momoyu_square_last_loadout_v1');
-      const acc = raw ? (JSON.parse(raw) as AccessoryLoadout) : createEmptyLoadout();
-      return {
-        skin: {},
-        accessories: {
-          headTop: acc.headTop ?? null,
-          face: acc.face ?? null,
-          neck: acc.neck ?? null,
-          deskProp: acc.deskProp ?? null,
-          headset: Boolean(acc.headset),
+async function handleApplySquareTryOn(card: SquareCatCard): Promise<void> {
+  const currentLoadout = getEffectiveMyLoadout();
+  const currentDeskProp = loadSquareTryOnDeskProp() ?? currentLoadout.deskProp ?? null;
+  const res = await applySquareTryOnDesktop({
+    card,
+    currentBreed: settings.catBreed || 'ragdoll',
+    currentLoadout,
+    currentDeskProp,
+    applySettingsPatch: async (patch) => {
+      await applySettingsPatch(patch);
+    },
+    onPreviewSync: ({ skin, loadout }) => {
+      cachedPreviewSkins = [skin, ...cachedPreviewSkins.filter((s) => s.id !== skin.id)];
+      const normalized = normalizeLiveLoadout(loadout);
+      cachedWardrobeState = {
+        plazaBaseUrl: cachedWardrobeState?.plazaBaseUrl || '',
+        activeAccessories: normalized,
+        activeAssetSkinId: skin.id,
+        skinAccessories: {
+          ...(cachedWardrobeState?.skinAccessories || {}),
+          [skin.id]: normalized,
         },
+        importedSkins: cachedWardrobeState?.importedSkins ?? [],
+        importedAccessories: cachedWardrobeState?.importedAccessories ?? [],
       };
-    } catch {
-      return { skin: {}, accessories: {} };
-    }
-  };
+      settings = { ...settings, catBreed: SQUARE_TRYON_SKIN_ID };
+    },
+  });
+  if (res.mode === 'tauri') {
+    settings = { ...settings, catBreed: SQUARE_TRYON_SKIN_ID };
+    await refreshWardrobeState();
+  }
+  playWarmAtelierSound('bell', Boolean(settings.soundMuted));
+  renderChrome();
+  if (activeView === 'toolbox') {
+    renderToolboxListOnly();
+  }
+  if (activeView !== 'square') {
+    showToast(`已换上「${card.displayName}」同款`, false, {
+      label: '还原',
+      durationMs: 4000,
+      onClick: () => {
+        void handleRestoreSquareTryOn();
+      },
+    });
+  } else {
+    if (toastTimer !== null) window.clearTimeout(toastTimer);
+    toastEl.classList.add('hidden');
+  }
+}
 
-  void squareCtrl.render({
+async function handleRestoreSquareTryOn(): Promise<void> {
+  const res = await restoreSquareTryOnDesktop({
+    applySettingsPatch: async (patch) => {
+      await applySettingsPatch(patch);
+    },
+    onPreviewRestore: (baseline) => {
+      cachedPreviewSkins = cachedPreviewSkins.filter((s) => !isSquareTryOnSkinId(s.id));
+      const normalized = normalizeLiveLoadout(baseline.loadout);
+      const nextSkinAcc = { ...(cachedWardrobeState?.skinAccessories || {}) };
+      delete nextSkinAcc[SQUARE_TRYON_SKIN_ID];
+      cachedWardrobeState = {
+        plazaBaseUrl: cachedWardrobeState?.plazaBaseUrl || '',
+        activeAccessories: normalized,
+        activeAssetSkinId: baseline.catBreed,
+        skinAccessories: nextSkinAcc,
+        importedSkins: (cachedWardrobeState?.importedSkins ?? []).filter(
+          (entry) => !isSquareTryOnSkinId(entry?.skin?.id),
+        ),
+        importedAccessories: cachedWardrobeState?.importedAccessories ?? [],
+      };
+      settings = { ...settings, catBreed: baseline.catBreed };
+    },
+  });
+  if (res.restored && res.baseline) {
+    settings = { ...settings, catBreed: res.baseline.catBreed };
+  }
+  if (res.mode === 'tauri') {
+    await refreshWardrobeState();
+  }
+  playWarmAtelierSound('boop', Boolean(settings.soundMuted));
+  renderChrome();
+  if (activeView === 'toolbox') {
+    renderToolboxListOnly();
+  } else if (activeView === 'square') {
+    squareCtrlInstance?.refresh();
+  }
+  if (res.restored) {
+    showToast('已还原我原来的装扮');
+  }
+}
+
+function buildCurrentSquareRecipe(): SquareRecipe {
+  const customSkins = getEffectiveCustomSkins();
+  const curId = (settings.catBreed || '').toLowerCase();
+  const matched = customSkins.find((s) => s.id.toLowerCase() === curId) ?? null;
+  const skin: SquareRecipe['skin'] = matched
+    ? {
+        furColor: matched.furColor,
+        furSecondaryColor: matched.furSecondaryColor,
+        outlineColor: matched.outlineColor,
+        pattern: matched.pattern,
+        maskColor: matched.maskColor,
+        bellyBibColor: matched.bellyBibColor,
+        calicoPatchColor: matched.calicoPatchColor,
+        earOuterColor: matched.earOuterColor,
+        earInnerColor: matched.earInnerColor,
+        eyeColorTop: matched.eyeColorTop,
+        eyeColorBottom: matched.eyeColorBottom,
+        rightEyeColorTop: matched.rightEyeColorTop,
+        rightEyeColorBottom: matched.rightEyeColorBottom,
+        pupilColor: matched.pupilColor,
+        pupilShape: matched.pupilShape,
+        eyeCatchlight: matched.eyeCatchlight,
+        eyeCatchlightStyle: matched.eyeCatchlightStyle,
+        faceShape: matched.faceShape,
+        earShape: matched.earShape,
+        noseShape: matched.noseShape,
+        mouthShape: matched.mouthShape,
+        blushAlways: matched.blushAlways,
+        blushColor: matched.blushColor,
+        headWidth: matched.headWidth,
+        eyeScale: matched.eyeScale,
+        bodyChubbiness: matched.bodyChubbiness,
+      }
+    : {};
+  const acc = getEffectiveMyLoadout();
+  const overlayDeskProp = loadSquareTryOnDeskProp();
+  return sanitizeSquareRecipe({
+    skin,
+    accessories: {
+      headTop: acc.headTop ?? null,
+      face: acc.face ?? null,
+      neck: acc.neck ?? null,
+      deskProp: acc.deskProp ?? overlayDeskProp ?? null,
+      headset: Boolean(acc.headset),
+    },
+  });
+}
+
+function renderSquareView(): void {
+  const seq = ++squareRenderSeq;
+  const host = {
     container: bodyEl,
     getCurrentBreed: () => settings.catBreed || 'ragdoll',
-    getCurrentRecipe,
+    getCurrentRecipe: buildCurrentSquareRecipe,
+    localPreview: !isTauriDesktopEnv() && new URLSearchParams(location.search).get('mockTauri') === '1',
     getMyFriendCode: () => home?.profile.id || summary?.petId || null,
-    onApplyTryOn: async (card: SquareCatCard) => {
-      const prevBreed = settings.catBreed || 'ragdoll';
-      let prevLoadout: AccessoryLoadout = createEmptyLoadout();
-      try {
-        const w = await invoke<WardrobeState>('get_wardrobe_state');
-        if (w?.activeAccessories) prevLoadout = { ...createEmptyLoadout(), ...w.activeAccessories };
-      } catch {
-        try {
-          const cached = window.localStorage.getItem('momoyu_square_last_loadout_v1');
-          if (cached) prevLoadout = { ...createEmptyLoadout(), ...JSON.parse(cached) };
-        } catch {}
-      }
-
-      const nextLoadout = buildLoadoutFromSquareCard(card);
-      await applySettingsPatch({ catBreed: card.breed });
-      try {
-        window.localStorage.setItem('momoyu_square_last_loadout_v1', JSON.stringify(nextLoadout));
-      } catch {}
-      try {
-        await invoke('set_wardrobe_accessories', { loadout: nextLoadout });
-      } catch {}
-      void emit('momoyu-progression-updated', { at: Date.now() }).catch(() => {});
-      renderChrome();
-
-      showToast('已换上同款外观', false, {
-        label: '撤销',
-        durationMs: 4000,
-        onClick: () => {
-          void (async () => {
-            await applySettingsPatch({ catBreed: prevBreed });
-            try {
-              window.localStorage.setItem('momoyu_square_last_loadout_v1', JSON.stringify(prevLoadout));
-            } catch {}
-            try {
-              await invoke('set_wardrobe_accessories', { loadout: prevLoadout });
-            } catch {}
-            void emit('momoyu-progression-updated', { at: Date.now() }).catch(() => {});
-            renderChrome();
-            showToast('已还原原本的小猫外观');
-          })();
-        },
-      });
+    getActiveTryOn: () => loadSquareTryOnState(),
+    onBackToToolbox: () => {
+      activeView = resolveSafeCompanionView('toolbox');
+      renderView();
     },
+    onApplyTryOn: handleApplySquareTryOn,
+    onRestoreLook: handleRestoreSquareTryOn,
     onPassCard: (friendCode: string, displayName: string) => {
       pendingAddFriendCode = friendCode;
       activeView = 'add';
@@ -4992,8 +5327,26 @@ function renderSquareView(): void {
         window.open(url, '_blank', 'noopener');
       });
     },
-    showToast: (msg, isError) => showToast(msg, isError),
-  });
+    showToast: (msg: string, isError?: boolean) => showToast(msg, isError),
+  };
+
+  if (squareCtrlInstance) {
+    void squareCtrlInstance.render(host);
+    return;
+  }
+
+  bodyEl.innerHTML = `<div class="cp-card">正在推开猫咪广场小门…</div>`;
+  void loadSquareController()
+    .then((ctrl) => {
+      if (seq !== squareRenderSeq || activeView !== 'square') return;
+      void ctrl.render(host);
+    })
+    .catch(() => {
+      if (seq !== squareRenderSeq || activeView !== 'square') return;
+      showToast('猫咪广场暂时打不开，请稍后再试', true);
+      activeView = resolveSafeCompanionView('toolbox');
+      renderView();
+    });
 }
 
 function renderView(): void {
@@ -5004,9 +5357,20 @@ function renderView(): void {
     if (safeView !== 'plugin') activePluginId = null;
   }
   const switchedView = lastRenderedView !== activeView;
+  const composer = document.getElementById('cp-whisper-input') as HTMLTextAreaElement | null;
+  const sameRoom = !switchedView && activeView === 'room' && composer?.dataset.peer === selectedPeerId;
+  if (sameRoom && composer?.dataset.composing) {
+    composer.dataset.pendingRender = '1';
+    return;
+  }
+  const oldChat = sameRoom ? document.getElementById('cp-chat-box') : null;
+  const readingTop = oldChat && oldChat.scrollHeight - oldChat.clientHeight - oldChat.scrollTop > 36
+    ? oldChat.scrollTop : null;
+  const refocus = sameRoom && composer && composer === document.activeElement;
+  const selection = refocus ? [composer.selectionStart, composer.selectionEnd] : null;
   lastRenderedView = activeView;
   if (switchedView && activeView !== 'square') {
-    squareCtrl.unmountStages();
+    squareCtrlInstance?.unmount();
   }
   if (switchedView && activeView !== 'toolbox' && toolboxReorderMode) {
     toolboxReorderMode = false;
@@ -5014,7 +5378,9 @@ function renderView(): void {
   if (switchedView && activeView !== 'settings') {
     settingsSectionsExpanded = createDefaultSettingsCollapsibleState();
   }
-  if (switchedView && activeView !== 'room' && activeView !== 'group-room') {
+  if (switchedView) {
+    editingMyName = false;
+    editingAliasPeerId = null;
     stickerController?.close();
   }
   if (switchedView && activeView !== 'group-room') {
@@ -5034,25 +5400,40 @@ function renderView(): void {
   else if (activeView === 'plugin') renderPluginView();
   else renderSettingsView();
   bodyAvatarScope.hydrate(bodyEl, resolveCompanionAvatarOptions);
+  if (readingTop !== null) {
+    const nextChat = document.getElementById('cp-chat-box');
+    if (nextChat) nextChat.scrollTop = readingTop;
+  }
+  if (selection && activeView === 'room') {
+    const next = document.getElementById('cp-whisper-input') as HTMLTextAreaElement | null;
+    next?.focus({ preventScroll: true });
+    next?.setSelectionRange(selection[0], selection[1]);
+  }
   if (switchedView) {
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      bodyEl.animate?.([{ opacity: .55, transform: 'translateY(4px)' }, { opacity: 1, transform: 'translateY(0)' }],
+        { duration: 180, easing: 'cubic-bezier(.22,.85,.22,1)' });
+    }
     bodyEl.scrollTop = 0;
   }
 }
 
 // Header & Tab Controls
-document.getElementById('btn-identity')?.addEventListener('click', () => {
-  activeView = activeView === 'cats' ? 'friends' : 'cats';
-  trackEvent('tab_switch', { tab: activeView });
-  renderView();
+tabsNav.addEventListener('keydown', (event) => {
+  const tabs = [tabFriendsBtn, tabCatsBtn, tabToolboxBtn].filter(tab => !tab.classList.contains('hidden'));
+  const index = tabs.indexOf(event.target as HTMLButtonElement);
+  if (index < 0) return;
+  const move = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+    : move ? (index + move + tabs.length) % tabs.length : -1;
+  if (next < 0) return;
+  event.preventDefault();
+  tabs[next].click();
+  tabs[next].focus();
 });
 tabFriendsBtn.addEventListener('click', () => {
   activeView = 'friends';
   trackEvent('tab_switch', { tab: 'friends' });
-  renderView();
-});
-tabSquareBtn.addEventListener('click', () => {
-  activeView = 'square';
-  trackEvent('tab_switch', { tab: 'square' });
   renderView();
 });
 tabCatsBtn.addEventListener('click', () => {
@@ -5066,35 +5447,19 @@ tabToolboxBtn.addEventListener('click', () => {
   renderView();
 });
 btnPin?.addEventListener('click', () => {
-  const next = !companionPinned;
-  companionPinned = next;
-  renderChrome();
-  void invoke('set_companion_pinned', { pinned: next }).catch(() => {});
-  applySubwindowAlwaysOnTop(next);
-  showToast(next ? '已置顶伴侣面板' : '已取消置顶，切到其他软件将自动退回后台');
+  togglePinAction();
 });
-btnDnd.addEventListener('click', async () => {
-  const nextDnd = !Boolean(home?.profile.dnd ?? summary?.dnd ?? localDndFallback);
-  localDndFallback = nextDnd;
-  try {
-    localStorage.setItem('momoyu_social_dnd', nextDnd ? '1' : '0');
-  } catch {}
-  if (home) home.profile.dnd = nextDnd;
-  if (summary) summary.dnd = nextDnd;
-  trackEvent('dnd_toggle', { on: nextDnd });
-  void emit('momoyu-social-dnd-changed', { dnd: nextDnd }).catch(() => {});
-  void invoke('social_rpc', { operation: 'profile', payload: { dnd: nextDnd } }).catch(() => {});
-  renderChrome();
-  showToast(nextDnd ? '免打扰已开启，已暂停桌面来访弹窗' : '免打扰已关闭，恢复实时串门');
+btnDnd.addEventListener('click', () => {
+  toggleDndAction();
 });
+let previousView: CompanionViewId = 'friends';
 btnSettings.addEventListener('click', () => {
-  activeView = activeView === 'settings' ? 'friends' : 'settings';
+  if (activeView !== 'settings') previousView = activeView;
+  activeView = activeView === 'settings' ? previousView : 'settings';
   renderView();
 });
 btnClose.addEventListener('click', () => {
-  void invoke('close_context_menu').catch(() => {
-    void getCurrentWindow().hide().catch(() => {});
-  });
+  closeCompanionWindowAction();
 });
 function refreshUpdateViews(): void {
   renderChrome();
@@ -5260,13 +5625,6 @@ async function triggerManualUpdateAction(): Promise<void> {
   }
 }
 
-btnUpdate.addEventListener('click', () => {
-  void triggerManualUpdateAction();
-});
-btnQuit.addEventListener('click', () => {
-  void invoke('quit_app').catch(() => {});
-});
-
 // Live 1s heartbeat ONLY ticks enabled & loaded plugins (zero overhead when none equipped!)
 window.setInterval(() => {
   for (const id of pluginSnapshot.enabled) {
@@ -5283,7 +5641,13 @@ window.setInterval(() => {
 
 // Boot Sequence (SWR 0ms first paint + parallel IPC + non-blocking plugin hydration)
 async function boot(): Promise<void> {
-  initAppleTheme();
+  let bootInitialized = false;
+  initAppleTheme(() => {
+    if (bootInitialized) renderView();
+  });
+  chatAppearance = loadChatAppearance();
+  bootInitialized = true;
+  window.addEventListener('resize', syncConversationLayout);
   if (!FEATURE_FLAGS.headerPinButton) {
     companionPinned = false;
     void invoke('set_companion_pinned', { pinned: false }).catch(() => {});
@@ -5535,6 +5899,31 @@ async function boot(): Promise<void> {
     }
   });
 
+  // Quick actions and tray controls can change these while the panel stays open.
+  try {
+    await listen<AppSettings>('kuro-settings', ({ payload }) => {
+      if (!payload) return;
+      const changedByDesktop = desktopPreferencesChanged(payload, settings) ||
+        payload.collarColor !== settings.collarColor || payload.whiteKeyboard !== settings.whiteKeyboard ||
+        payload.obsEnabled !== settings.obsEnabled || payload.mcpEnabled !== settings.mcpEnabled ||
+        payload.autoHideOnMeeting !== settings.autoHideOnMeeting || payload.scale !== settings.scale ||
+        payload.clickThroughLocked !== settings.clickThroughLocked ||
+        payload.typingSoundEnabled !== settings.typingSoundEnabled ||
+        payload.alwaysOnTop !== settings.alwaysOnTop || payload.autostart !== settings.autostart ||
+        payload.autostartAdmin !== settings.autostartAdmin || payload.renderMode !== settings.renderMode ||
+        payload.catBreed !== settings.catBreed;
+      if (!changedByDesktop) return;
+      const atChange = editSequence;
+      void settingsWrite.then(async () => {
+        const fresh = await invoke<AppSettings>('get_settings').catch(() => null);
+        if (!fresh || atChange !== editSequence) return;
+        settings = fresh;
+        if (activeView === 'cats' || activeView === 'settings') renderView();
+        else renderChrome();
+      });
+    });
+  } catch { /* Browser preview has no desktop events. */ }
+
   // When the kept-alive companion panel is reopened, silently refresh friends via SWR (<15ms).
   try {
     await listen('kuro-menu-opened', () => {
@@ -5711,15 +6100,17 @@ async function boot(): Promise<void> {
           activePluginId = null;
           activeView = resolveSafeCompanionView('toolbox');
         }
-      } else if (tab === 'cats') activeView = 'cats';
+      } else if (tab === 'add') activeView = 'add';
+      else if (tab === 'cats') activeView = 'cats';
+      else if (tab === 'square') activeView = resolveSafeCompanionView('square');
       else if (tab === 'toolbox') activeView = resolveSafeCompanionView('toolbox');
       else if (tab === 'stamps') activeView = resolveSafeCompanionView('stamps');
-      else if (tab === 'settings') activeView = 'settings';
-      else if (tab === 'room' && ev.payload?.peerId) {
-        selectedPeerId = ev.payload.peerId;
-        dismissedMissedPeerIds.delete(selectedPeerId);
-        activeView = 'room';
-        void loadRoomMessages(selectedPeerId);
+      else if (tab === 'settings') {
+        if (activeView !== 'settings') previousView = activeView;
+        activeView = 'settings';
+      } else if (tab === 'room' && ev.payload?.peerId) {
+        openFriendRoom(ev.payload.peerId);
+        return;
       } else {
         activeView = 'friends';
       }
@@ -5728,11 +6119,12 @@ async function boot(): Promise<void> {
   } catch {}
 
   try {
-    await listen<{ name?: string; id?: string }>('momoyu-custom-cat-saved', async () => {
+    await listen<{ name?: string; id?: string }>('momoyu-custom-cat-saved', async (ev) => {
       try {
         const loaded = await invoke<Partial<AppSettings>>('get_settings');
         if (loaded) settings = { ...settings, ...loaded };
       } catch {}
+      clearTryOnIfExternalBreedChanged(ev.payload?.id || settings.catBreed);
       await refreshWardrobeState();
       await refreshHome(true);
       renderView();
@@ -5759,10 +6151,19 @@ async function boot(): Promise<void> {
   await refreshWardrobeState();
   renderView();
   window.addEventListener('storage', (ev) => {
+    if (ev.key === 'momoyu_wardrobe_preview_v1' && !isTauriDesktopEnv() && ev.newValue) {
+      try {
+        const { activeAssetSkinId, collarColor } = JSON.parse(ev.newValue);
+        if (activeAssetSkinId === CUSTOM_CAT_ID) settings.catBreed = activeAssetSkinId;
+        if (typeof collarColor === 'string') settings.collarColor = collarColor;
+      } catch { /* Ignore incomplete preview records. */ }
+    }
     if (
       ev.key === 'momoyu_wardrobe_preview_v1' ||
       ev.key === 'momoyu_square_last_loadout_v1' ||
-      ev.key === 'momoyu_progression_v1'
+      ev.key === 'momoyu_progression_v1' ||
+      ev.key === SQUARE_TRYON_STATE_KEY ||
+      ev.key === SQUARE_TRYON_DESKPROP_KEY
     ) {
       void refreshWardrobeState().then(() => renderView());
     }
@@ -5773,10 +6174,11 @@ async function boot(): Promise<void> {
   try {
     const qp = new URLSearchParams(window.location.search);
     const isMockTauri = qp.get('mockTauri') === '1' && !('__TAURI_INTERNALS__' in window);
+    let sampleGroup = '';
     if (isMockTauri) {
       home = {
         profile: {
-          id: 'mock-self-naigai',
+          id: 'MM7N2A59P3C8',
           name: '奶盖',
           breed: 'ragdoll',
           mood: '专心敲字中',
@@ -5802,26 +6204,50 @@ async function boot(): Promise<void> {
           id: 'mock_m1',
           mine: false,
           kind: 'whisper',
-          body: '今天敲键盘敲得好顺手，要不要一起叠叠乐拍张拍立得？',
+          body: '我整理了上午讨论的方案，你下午有空一起看看吗？',
+          createdAt: '',
+        },
+        {
+          id: 'mock_m2',
+          mine: true,
+          kind: 'whisper',
+          body: '好，三点见。我把新版本也带上。',
           createdAt: '',
         },
       ];
+      if (import.meta.env.DEV && qp.get('sample') === '1') {
+        const { installConversationSample } = await import('../scripts/ui-craft-sample');
+        const sample = installConversationSample(groupApi, home.profile.id, MOCK_PREVIEW_PEER_ID);
+        sampleGroup = sample.groupId;
+        home.contacts.push(...sample.others);
+        await groupChatCtrl.refreshGroups();
+      }
+      previewRoomMessagesByPeer.set(MOCK_PREVIEW_PEER_ID, [...roomMessages]);
       if (!selectedPeerId) {
         selectedPeerId = MOCK_PREVIEW_PEER_ID;
       }
     }
-    const qTheme = qp.get('theme') as AppleThemePreference | null;
-    if (qTheme) saveAndBroadcastAppleTheme(qTheme);
+    const qTheme = qp.get('theme');
+    const qChat = qp.get('chat') || legacyChatStyle(qTheme);
+    if (qTheme && MOMOYU_THEME_OPTIONS.some(theme => theme.id === qTheme)) {
+      saveAndBroadcastAppleTheme(qTheme as AppleThemePreference);
+    }
+    if (isChatStyle(qChat)) {
+      chatAppearance = { ...chatAppearance, style: qChat };
+      saveChatAppearance(chatAppearance);
+    }
     const qTab = qp.get('tab');
     if (qTab) {
-      if (qTab === 'room' && isMockTauri) {
+      if (qTab === 'group-room' && sampleGroup) {
+        await groupChatCtrl.openGroupRoom(sampleGroup);
+      } else if (qTab === 'room' && isMockTauri) {
         selectedPeerId = MOCK_PREVIEW_PEER_ID;
         activeView = 'room';
       } else {
         activeView = resolveSafeCompanionView(qTab, qp.get('plugin'));
       }
       renderView();
-    } else if (isMockTauri) {
+    } else if (isMockTauri || qTheme || qChat) {
       renderView();
     }
   } catch {}
@@ -5909,10 +6335,20 @@ async function boot(): Promise<void> {
     openCreateGroupSheet: (tab: 'create' | 'join' = 'create') => groupChatCtrl.openCreateJoinSheet(tab),
     openGroupSettingsSheet: (highlightInvite = false) => groupChatCtrl.openSettingsSheet(highlightInvite),
     setTheme: (theme: AppleThemePreference) => {
-      saveAndBroadcastAppleTheme(theme);
-      renderView();
+      switchThemePreference(theme);
+    },
+    setChatAppearance: changeChatAppearance,
+    setImMaskNames: (mask: boolean) => changeChatAppearance({ maskNames: mask }),
+    openFriendRoom: (peerId: string) => {
+      openFriendRoom(peerId);
     },
     getGroupDiagnostics: () => groupChatCtrl.getDiagnostics(),
+    openSquare: () => {
+      activeView = 'square';
+      renderView();
+    },
+    getSquareTryOnState: () => loadSquareTryOnState(),
+    restoreSquareTryOn: () => handleRestoreSquareTryOn(),
   };
 
   void invoke('companion_menu_ready').catch(() => {});

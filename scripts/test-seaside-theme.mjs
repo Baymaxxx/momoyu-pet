@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Unit tests for Momoyu "海边工位" (seaside) official website theme:
- * - src/appleTheme.ts registration, ordering (1 featured + 9 legacy 3x3), light/dark flags
+ * - src/appleTheme.ts registration, ordering (1 featured + 9 other global themes), light/dark flags
  * - src/companion.css, src/catStudio.css, src/pet.css scoping, no gold+white contrast bug, transparent pet canvas red line
  * - Zero hardcoded sunset orange rgba(228,104,53,...) remaining in companionMain & travelFrogPlugin
  */
@@ -67,8 +67,9 @@ test('seaside theme is registered as featured first item followed by 9 legacy th
   installDomMock();
   const mod = await loadAppleTheme();
 
-  assert.equal(mod.MOMOYU_THEME_OPTIONS.length, 10, 'must have 1 featured + 9 legacy = 10 themes');
-  const first = mod.MOMOYU_THEME_OPTIONS[0];
+  const classicOptions = mod.MOMOYU_THEME_OPTIONS;
+  assert.equal(classicOptions.length, 10, 'must have 1 featured + 9 legacy = 10 classic themes');
+  const first = classicOptions[0];
   assert.equal(first.id, 'seaside');
   assert.equal(first.label, '海边工位');
   assert.equal(first.subtitle, '官网同款 · 晴空键帽');
@@ -76,7 +77,7 @@ test('seaside theme is registered as featured first item followed by 9 legacy th
   assert.equal(first.isDark, false);
   assert.equal(first.accent, '#ffcf45');
 
-  const legacyIds = mod.MOMOYU_THEME_OPTIONS.slice(1).map((o) => o.id);
+  const legacyIds = classicOptions.slice(1).map((o) => o.id);
   assert.deepEqual(legacyIds, [
     'auto',
     'light',
@@ -88,6 +89,29 @@ test('seaside theme is registered as featured first item followed by 9 legacy th
     'midnight',
     'forest',
   ]);
+
+  assert.ok(classicOptions.every(o => !o.id.startsWith('im-')));
+});
+
+test('legacy office themes migrate to chat once, without changing existing choices or masking names', async () => {
+  for (const [id, appearance] of [['im-blue', 'blue'], ['im-green', 'green']]) {
+    const { store } = installDomMock();
+    store.set('momoyu_apple_theme_v1', id);
+    const mod = await loadAppleTheme();
+    assert.equal(mod.loadAppleThemePreference(), 'light');
+    assert.equal(store.get('momoyu_chat_style_v2'), appearance);
+    assert.equal(store.get('momoyu_apple_theme_v1'), 'light');
+    assert.equal(store.has('momoyu_chat_mask_v2'), false);
+    store.set('momoyu_chat_style_v2', 'regular');
+    store.set('momoyu_apple_theme_v1', id);
+    assert.equal(mod.loadAppleThemePreference(), 'light');
+    assert.equal(store.get('momoyu_chat_style_v2'), 'regular');
+  }
+  const { store } = installDomMock();
+  store.set('momoyu_apple_theme_v1', 'im-legacy-unknown');
+  const mod = await loadAppleTheme();
+  assert.equal(mod.loadAppleThemePreference(), 'light');
+  assert.equal(store.get('momoyu_apple_theme_v1'), 'light');
 });
 
 test('resolveAppleTheme & applyAppleTheme handle seaside as light theme without dark flags', async () => {
@@ -112,65 +136,37 @@ test('CSS seaside blocks are strictly scoped and never pair arcade gold #ffcf45 
   const studioCss = fs.readFileSync(path.join(repoRoot, 'src/catStudio.css'), 'utf8');
   const petCss = fs.readFileSync(path.join(repoRoot, 'src/pet.css'), 'utf8');
 
-  // 1. Fixed 3-column theme grid + featured banner span
-  assert.match(companionCss, /\.cp-theme-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(companionCss, /\.cp-theme-pill\.is-featured\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
-
-  // 2. Custom scale slider rules under seaside
-  assert.match(companionCss, /:root\[data-momoyu-theme="seaside"\]\s+#rng-scale::-webkit-slider-runnable-track/);
-  assert.match(companionCss, /:root\[data-momoyu-theme="seaside"\]\s+#rng-scale::-webkit-slider-thumb/);
-
-  // 3. Check every CSS rule block inside the seaside sections of all 3 stylesheets
-  for (const [name, css] of [
-    ['companion.css', companionCss],
-    ['catStudio.css', studioCss],
-    ['pet.css', petCss],
-  ]) {
-    const marker = 'Momoyu Official Website Theme: "海边工位" (seaside)';
-    const idx = css.indexOf(marker);
-    assert.ok(idx > 0, `${name} must contain seaside section marker`);
-    const commentEnd = css.indexOf('*/', idx);
-    assert.ok(commentEnd > idx, `${name} seaside section comment must close`);
-    const section = css.slice(commentEnd + 2);
-
-    // Strip comments and @keyframes / @media wrappers to inspect rule blocks
-    const cleaned = section.replace(/\/\*[\s\S]*?\*\//g, '');
-    const ruleRegex = /([^{}@]+)\{([^{}]+)\}/g;
-    let m;
-    while ((m = ruleRegex.exec(cleaned)) !== null) {
-      const selector = m[1].trim();
-      const body = m[2];
-      // Skip keyframe steps like "from" / "to" / "0%" / "100%"
-      if (/^(from|to|\d+%)$/.test(selector)) continue;
-
-      const selectors = selector
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      for (const s of selectors) {
-        assert.ok(
-          s.startsWith(':root[data-momoyu-theme="seaside"]'),
-          `${name}: seaside rule must be scoped to :root[data-momoyu-theme="seaside"], got "${s}"`,
-        );
+  const tokenCss = fs.readFileSync(path.join(repoRoot, 'src/ui/tokens.css'), 'utf8');
+  const seaCss = fs.readFileSync(path.join(repoRoot, 'src/ui/seaside.css'), 'utf8');
+  assert.match(tokenCss, /@import ["']\.\/seaside\.css["']/);
+  assert.match(tokenCss, /--sea-sky: url\("\.\/seaside-sky\.svg"\)/);
+  assert.match(companionCss, /\.cp-theme-pill\[data-theme="seaside"\]\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
+  for (const selector of ['.cp-header', '.st-header', '.wardrobe-header']) {
+    assert.ok(seaCss.split(selector).at(1)?.split('}')[0].includes('background: var(--sea-sky)'), selector);
+  }
+  for (const selector of ['.cp-tabs::before', '.st-tabs::before', '.menu-tabs::before', '.pet-shortcuts button:first-child']) {
+    const rule = seaCss.slice(seaCss.lastIndexOf(selector)).split('}')[0];
+    assert.match(rule, /background: var\(--sea-gold\)/);
+    assert.match(rule, /box-shadow: var\(--sea-key\)/);
+    assert.match(rule, /color: var\(--cp-ink\)/);
+  }
+  assert.match(companionCss, /\.cp-theme-grid\s*\{[^}]*grid-template-columns:\s*1fr 1fr/);
+  assert.match(companionCss, /#rng-scale\s*\{[^}]*accent-color:\s*var\(--cp-accent\)/);
+  assert.match(tokenCss, /:root\[data-momoyu-theme="seaside"\]\s*\{[^}]*--cp-paper:\s*#[0-9a-f]+;[^}]*--cp-accent:/);
+  for (const css of [companionCss, studioCss, petCss]) {
+    assert.match(css, /@import ["']\.\/ui\/tokens\.css["']/);
+  }
+  for (const css of [tokenCss, seaCss, companionCss, studioCss, petCss]) {
+    for (const [, selector, body] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}@]+)\{([^{}]+)\}/g)) {
+      if (/background(?:-color)?:\s*(?:#ffcf45|var\(--sea-gold\))/i.test(body)) {
+        assert.doesNotMatch(body, /(?:^|;)\s*color:\s*(?:#fff(?:fff)?|white)\b/i, selector);
       }
-
-      // Guard against white text on arcade gold #ffcf45 / var(--sea-gold)
-      const hasGoldBg = /background(?:-color)?:\s*(?:#ffcf45|var\(--sea-gold\))/i.test(body);
-      if (hasGoldBg) {
-        assert.equal(
-          /(?:^|;)\s*color:\s*(?:#fff(?:fff)?|white)\b/i.test(body),
-          false,
-          `${name}: gold background rule "${selector}" must never use white text`,
-        );
+      if (!selector.includes('data-momoyu-theme="seaside"')) continue;
+      for (const part of selector.split(',')) {
+        assert.match(part.trim(), /^:root\[data-momoyu-theme="seaside"\]/);
+        if (css === petCss) assert.doesNotMatch(part, /\s(?:html|body|\.pet-stage|#pet-canvas(?:-3d)?)(?![\w-])/);
       }
     }
-  }
-
-  // 4. Desktop pet transparent body red line in pet.css
-  const petSeaside = petCss.slice(petCss.indexOf('Momoyu Official Website Theme'));
-  for (const forbidden of ['html', 'body', '.pet-stage', '#pet-canvas', '#pet-canvas-3d']) {
-    const re = new RegExp(`:root\\[data-momoyu-theme="seaside"\\]\\s+${forbidden.replace('.', '\\.')}(?![\\w-])`);
-    assert.equal(re.test(petSeaside), false, `pet.css must NEVER style ${forbidden} in seaside theme`);
   }
 });
 

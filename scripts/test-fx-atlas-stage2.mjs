@@ -693,11 +693,9 @@ test('fxAssetCache v3 hot.14: 3-origin fast failover & lock, 1500ms comedyGags b
   const mod = await loadTsModule('src/fxAtlas/fxAssetCache.ts');
   const comedyMod = await loadTsModule('src/fxAtlas/handoverComedyGags.ts');
 
-  // 1) Defaults: 3 origins, 6000ms catalog timeout, 1500ms idle prewarm
+  // 1) Defaults: 1 origin, 6000ms catalog timeout, 1500ms idle prewarm
   assert.deepEqual([...mod.DEFAULT_FX_CDN_BASES], [
-    'https://www.dianmm.site/momoyu/fx-packs/v1/',
     'https://momoyu.dianmm.site/fx-packs/v1/',
-    'https://lingjidan.cn/fx-packs/v1/',
   ]);
   assert.equal(mod.FX_CATALOG_DEFAULT_TIMEOUT_MS, 6000);
   assert.equal(mod.FX_IDLE_PREWARM_DELAY_MS, 1500);
@@ -753,6 +751,7 @@ test('fxAssetCache v3 hot.14: 3-origin fast failover & lock, 1500ms comedyGags b
   let decodeCalls = 0;
   const { store, cachesImpl } = createMockCacheStorage();
   const cache = new mod.FxAssetCache({
+    baseUrls: ['https://www.dianmm.site/momoyu/fx-packs/v1/', 'https://momoyu.dianmm.site/fx-packs/v1/', 'https://lingjidan.cn/fx-packs/v1/'],
     cachesImpl,
     storageImpl: createMemoryStorage(),
     createImageBitmapImpl: async () => {

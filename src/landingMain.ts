@@ -1,3 +1,4 @@
+import './ui/portrait.css';
 import { KuroCatEngine, DEFAULT_AGILITY_TUNING } from './catEngine';
 import { DEFAULT_BUILTIN_CATS } from './catSkins';
 import { catAudio } from './audio';
@@ -135,7 +136,7 @@ const MICROSOFT_STORE_PRODUCT_ID: string | null = null;
 
   document.getElementById('btn-copy-site-url')?.addEventListener('click', async (ev) => {
     const btn = ev.currentTarget as HTMLButtonElement;
-    const url = window.location.origin.includes('lingjidan.cn') ? 'https://lingjidan.cn/' : window.location.href;
+    const url = 'https://momoyu.dianmm.site/';
     try {
       await navigator.clipboard.writeText(url);
       btn.textContent = '已复制网址！粘贴发给电脑微信即可下载 ✓';

@@ -2,6 +2,18 @@ use super::*;
 use serde_json::{json, Value};
 use std::net::TcpListener;
 
+#[test]
+fn legacy_archive_origins_converge_without_rewriting_custom_sources() {
+    assert_eq!(
+        sources::archive_urls("https://www.dianmm.site/momoyu/hot-update/plugin-a.tar.gz", &[
+            "https://lingjidan.cn/hot-update/plugin-a.tar.gz".into(),
+            "https://custom.example/hot-update/plugin-a.tar.gz".into(),
+        ]),
+        vec!["https://momoyu.dianmm.site/hot-update/plugin-a.tar.gz",
+             "https://custom.example/hot-update/plugin-a.tar.gz"]
+    );
+}
+
 fn test_root(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("momoyu-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
@@ -202,7 +214,7 @@ fn local_source(bytes: Vec<u8>, delay: Duration) -> String {
 }
 
 #[test]
-fn manifest_paths_prefer_edgeone_and_honor_explicit_override() {
+fn manifest_paths_prefer_momoyu_and_honor_explicit_override() {
     for (channel, filename) in [
         ("stable", "manifest.json"),
         ("canary", "manifest-canary.json"),
@@ -210,8 +222,7 @@ fn manifest_paths_prefer_edgeone_and_honor_explicit_override() {
         assert_eq!(
             sources::manifest_urls(channel, None).unwrap(),
             [
-                format!("https://lingjidan.cn/hot-update/{filename}"),
-                format!("https://www.dianmm.site/momoyu/hot-update/{filename}"),
+                format!("https://momoyu.dianmm.site/hot-update/{filename}"),
             ]
         );
         let local = "http://127.0.0.1:19876/fixture.json";

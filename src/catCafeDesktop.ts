@@ -1,4 +1,6 @@
 import type { KuroCatEngine3D } from './catEngine3d';
+import { setStageControl } from './desktopControl';
+import { icon, type IconName } from './ui/icons';
 import { CatCafeController3D } from './catCafe3d';
 import { LatteArtStudioOverlay } from './catCafeLatteArt';
 import {
@@ -19,11 +21,11 @@ export interface DesktopCafeCallbacks {
   onSnapshotChange?(snap: CafeRuntimeSnapshot): void;
 }
 
-const AMBIENT_META: Record<CafeAmbientMode, { icon: string; label: string }> = {
-  off: { icon: '🔇', label: '静音' },
-  rain: { icon: '🌧️', label: '细雨' },
-  purr: { icon: '🐱', label: '呼噜' },
-  fire: { icon: '🔥', label: '壁炉' },
+const AMBIENT_META: Record<CafeAmbientMode, { icon: IconName; label: string }> = {
+  off: { icon: 'mute', label: '静音' },
+  rain: { icon: 'drop', label: '细雨' },
+  purr: { icon: 'cat', label: '呼噜' },
+  fire: { icon: 'flame', label: '壁炉' },
 };
 
 /**
@@ -207,7 +209,7 @@ export class DesktopCafeController {
     dragBtn.type = 'button';
     dragBtn.className = 'kc-cafe-pill-btn kc-cafe-drag-btn';
     dragBtn.title = '拖动咖啡厅位置';
-    dragBtn.textContent = '✥';
+    setStageControl(dragBtn, 'grip');
     dragBtn.addEventListener('mousedown', (ev) => {
       if (ev.button !== 0) return;
       ev.stopPropagation();
@@ -223,7 +225,7 @@ export class DesktopCafeController {
     fill.className = 'kc-cafe-status-fill';
     const txt = document.createElement('span');
     txt.className = 'kc-cafe-status-txt';
-    txt.textContent = '☕ 磨豆中…';
+    txt.textContent = '磨豆中…';
     statusBtn.append(fill, txt);
     statusBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -237,7 +239,7 @@ export class DesktopCafeController {
     latteBtn.type = 'button';
     latteBtn.className = 'kc-cafe-pill-btn kc-cafe-latte-btn hidden';
     latteBtn.title = '点击放大杯面，亲手介入一起拉花！';
-    latteBtn.textContent = '🎨 拉花';
+    setStageControl(latteBtn, 'palette', '拉花');
     latteBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       if (this.controller.canInterveneLatteArt()) {
@@ -251,7 +253,7 @@ export class DesktopCafeController {
     cupsBtn.type = 'button';
     cupsBtn.className = 'kc-cafe-pill-btn kc-cafe-cups-btn';
     cupsBtn.title = '查看特调菜单与今日出品';
-    cupsBtn.textContent = '☕ 0杯';
+    setStageControl(cupsBtn, 'coffee', '0 杯');
     cupsBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       this.setMenuOpen(!this.menuOpen);
@@ -263,7 +265,7 @@ export class DesktopCafeController {
     ambBtn.type = 'button';
     ambBtn.className = 'kc-cafe-pill-btn kc-cafe-amb-btn';
     ambBtn.title = '切换纯离线白噪音（静音 / 细雨 / 呼噜 / 壁炉）';
-    ambBtn.textContent = '🔇';
+    setStageControl(ambBtn, 'mute');
     ambBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       this.syncAudioSettings();
@@ -276,7 +278,7 @@ export class DesktopCafeController {
     exitBtn.type = 'button';
     exitBtn.className = 'kc-cafe-pill-btn kc-cafe-exit-btn';
     exitBtn.title = '退出咖啡厅，回到桌面打字';
-    exitBtn.textContent = '✕';
+    setStageControl(exitBtn, 'close');
     exitBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       this.callbacks.onExitRequested();
@@ -296,7 +298,7 @@ export class DesktopCafeController {
 
     const head = document.createElement('div');
     head.className = 'kc-cafe-pop-head';
-    head.innerHTML = `<span>☕ 咖啡单（${unlocked}/${CAFE_DRINKS.length} · 🎨可拉花）</span>`;
+    head.innerHTML = `<span>${icon('coffee', 14)} 咖啡单 ${unlocked}/${CAFE_DRINKS.length} · ${icon('palette', 14)} 可拉花</span>`;
     const autoBtn = document.createElement('button');
     autoBtn.type = 'button';
     autoBtn.className = 'kc-cafe-auto-chip' + (p.selectedDrinkId === 'auto' ? ' active' : '');
@@ -319,9 +321,9 @@ export class DesktopCafeController {
       btn.type = 'button';
       btn.className =
         'kc-cafe-drink-item' + (isSelected ? ' selected' : '') + (cnt > 0 ? ' unlocked' : '');
-      const artTag = dr.latteArt ? `<span class="kc-cd-art" title="支持${dr.latteArtZh}拉花">🎨</span>` : '';
+      const artTag = dr.latteArt ? `<span class="kc-cd-art" title="支持${dr.latteArtZh}拉花">${icon('palette', 14)}</span>` : '';
       const cntTag = cnt > 0 ? `<span class="kc-cd-cnt">×${cnt}</span>` : '';
-      btn.innerHTML = `<span class="kc-cd-em">${dr.emoji}</span><span class="kc-cd-name">${dr.zhName}</span>${artTag}${cntTag}`;
+      btn.innerHTML = `<span class="kc-cd-em">${icon(isSelected ? 'check' : 'coffee', 14)}</span><span class="kc-cd-name">${dr.zhName}</span>${artTag}${cntTag}`;
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         this.controller.setSelectedDrink(dr.id as CafeDrinkId);
@@ -339,9 +341,9 @@ export class DesktopCafeController {
     }
     if (this.statusTextEl) {
       if (snap.phase === 'sipping' && snap.sippingDrink) {
-        this.statusTextEl.textContent = `${snap.sippingDrink.emoji} ${snap.sippingDrink.zhName} · 品尝中`;
+        this.statusTextEl.textContent = `${snap.sippingDrink.zhName} · 品尝中`;
       } else if (snap.phase === 'waiting') {
-        this.statusTextEl.textContent = `☕ 已满3杯 · 点右边喝`;
+        this.statusTextEl.textContent = '已满 3 杯 · 点右边喝';
       } else {
         const label =
           snap.phase === 'grinding'
@@ -350,10 +352,10 @@ export class DesktopCafeController {
               ? '手冲中'
               : snap.phase === 'frothing'
                 ? snap.currentDrink.latteArt
-                  ? '🎨拉花中'
+                  ? '拉花中'
                   : '打奶泡'
                 : '出品啦';
-        this.statusTextEl.textContent = `${snap.currentDrink.emoji} ${snap.currentDrink.zhName} · ${label}`;
+        this.statusTextEl.textContent = `${snap.currentDrink.zhName} · ${label}`;
       }
     }
     if (this.latteBtnEl) {
@@ -361,11 +363,11 @@ export class DesktopCafeController {
       this.latteBtnEl.classList.toggle('hidden', !showLatteBtn);
     }
     if (this.cupsBtnEl) {
-      this.cupsBtnEl.textContent = `☕ ${snap.todayCups}杯`;
+      setStageControl(this.cupsBtnEl, 'coffee', `${snap.todayCups} 杯`);
     }
     if (this.ambientBtnEl) {
       const meta = AMBIENT_META[snap.ambientMode] || AMBIENT_META.off;
-      this.ambientBtnEl.textContent = meta.icon;
+      setStageControl(this.ambientBtnEl, meta.icon);
       this.ambientBtnEl.title = `白噪音：${meta.label}（点击切换）`;
       this.ambientBtnEl.classList.toggle('is-on', snap.ambientMode !== 'off');
     }

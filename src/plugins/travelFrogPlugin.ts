@@ -1,3 +1,5 @@
+import { icon } from '../ui/icons';
+import { TRAVEL_ARTWORK_CSS } from './travelArtwork';
 import postcardKyotoUrl from '../assets/atelier/postcards/kyoto-bamboo.webp';
 import postcardWukangUrl from '../assets/atelier/postcards/shanghai-wukang.webp';
 import postcardErhaiUrl from '../assets/atelier/postcards/dali-erhai.webp';
@@ -46,13 +48,13 @@ const POSTCARD_ART_BY_CITY: Record<string, string> = {
 };
 
 function resolvePostcardArtUrl(pc: { destinationId?: string; city?: string; imageUrl?: string }): string {
-  if (pc.imageUrl) return pc.imageUrl;
-  if (pc.destinationId && POSTCARD_ART_BY_ID[pc.destinationId]) {
-    return POSTCARD_ART_BY_ID[pc.destinationId];
+  const url = typeof pc.imageUrl === 'string' ? pc.imageUrl.trim() : '';
+  if (url && !/[\u0000-\u001f<>"\\]/.test(url) && (!/^[a-z][\w+.-]*:/i.test(url)
+    || /^(?:https?:|asset:|tauri:|blob:|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(url))) {
+    return url;
   }
-  if (pc.city && POSTCARD_ART_BY_CITY[pc.city]) {
-    return POSTCARD_ART_BY_CITY[pc.city];
-  }
+  const art = (pc.destinationId && POSTCARD_ART_BY_ID[pc.destinationId]) || (pc.city && POSTCARD_ART_BY_CITY[pc.city]);
+  if (art && typeof art === 'string') return art;
   return postcardWukangUrl;
 }
 
@@ -159,9 +161,9 @@ const GEARS = [
 ];
 
 const DURATIONS = [
-  { sec: 60, label: '1 分钟短途', tag: '即刻试玩' },
-  { sec: 30 * 60, label: '30 分钟散步', tag: '轻摸鱼' },
-  { sec: 2 * 60 * 60, label: '2 小时采风', tag: '长途手信' },
+  { sec: 60, label: '1 分钟', tag: '即刻试玩' },
+  { sec: 30 * 60, label: '30 分钟', tag: '轻摸鱼' },
+  { sec: 2 * 60 * 60, label: '2 小时', tag: '长途手信' },
 ];
 
 const state: TravelState = {
@@ -186,7 +188,29 @@ let replyingCloudId: string | null = null;
 let loadPromise: Promise<void> | null = null;
 let activeSubTab: 'pack' | 'album' = 'pack';
 
-const BACKPACK_SVG = `<svg width="14" height="14" viewBox="0 0 20 20" fill="none" style="vertical-align:-2px;flex-shrink:0;"><path d="M5.2 8.2C5.2 5.9 7.1 4.4 10 4.4C12.9 4.4 14.8 5.9 14.8 8.2V15.4C14.8 16.3 14.1 17 13.2 17H6.8C5.9 17 5.2 16.3 5.2 15.4V8.2Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/><path d="M7.6 4.5V3.6A2.4 2.4 0 0 1 12.4 3.6V4.5" stroke="currentColor" stroke-width="1.4"/><rect x="7.2" y="10.8" width="5.6" height="3.4" rx="1.2" stroke="currentColor" stroke-width="1.35"/></svg>`;
+const TRAVEL_STYLES = `
+  ${TRAVEL_ARTWORK_CSS}
+  .travel-tool, .travel-tool .travel-pack { display: grid; gap: 10px; min-width: 0; }
+  .travel-tool .travel-tabs { display: grid; grid-template-columns: repeat(2, 1fr); }
+  .travel-tool .travel-tabs button { min-height: 30px; }
+  .travel-tool .travel-group { display: grid; gap: 5px; }
+  .travel-tool .travel-time { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .travel-tool .travel-time button { min-height: 27px; padding: 4px 8px; }
+  .travel-tool .travel-peer {
+    max-width: 66%; min-width: 0; min-height: 32px; padding: 4px 8px; border: 0;
+    font: inherit; font-size: var(--ui-note); color: var(--cp-ink);
+    background: var(--cp-soft); border-radius: var(--ui-control); cursor: pointer;
+  }
+  .travel-tool .cp-btn.primary { min-height: 36px; }
+  .travel-tool .travel-clock, .travel-tool .travel-from { color: var(--cp-accent-text); font-variant-numeric: tabular-nums; }
+  .travel-tool .travel-empty { text-align: center; align-items: center; padding: 26px 14px; }
+  .travel-tool .travel-empty img { object-fit: contain; }
+  .travel-tool .travel-journey { display: flex; align-items: center; gap: 12px; }
+  .travel-tool .travel-journey div { display: grid; gap: 6px; }
+  .travel-tool .travel-note { color: var(--cp-ink-2); font-size: var(--ui-note); }
+  .travel-tool .travel-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .travel-tool article, .travel-tool .travel-journey { overflow-wrap: anywhere; }
+`;
 
 function esc(s: string): string {
   return String(s ?? '').replace(/[&<>"']/g, (ch) =>
@@ -273,15 +297,16 @@ async function persist(host: MomoyuPluginHost): Promise<void> {
 
 async function syncCloudPostcards(host: MomoyuPluginHost, force = false): Promise<void> {
   if (!host.pet.fetchCoopPostcards || cloudSyncing) return;
-  if (!force && Date.now() - lastCloudSyncAt < 8000 && cloudRecords.length > 0) return;
+  // Empty inboxes and failed requests also trigger a rerender. Avoid a refresh loop.
+  if (!force && Date.now() - lastCloudSyncAt < 8000) return;
   cloudSyncing = true;
   try {
     const list = await host.pet.fetchCoopPostcards();
     cloudRecords = Array.isArray(list) ? list : [];
-    lastCloudSyncAt = Date.now();
   } catch {
-    // non-fatal offline
+    // Keep previously received cards available offline.
   } finally {
+    lastCloudSyncAt = Date.now();
     cloudSyncing = false;
     host.ui.requestRerender();
   }
@@ -662,10 +687,10 @@ async function renderTravelPostcardBlob(
   ctx.fillText(`手信 · ${card.souvenir}`, 54, 626);
   ctx.fillStyle = '#8b7c70';
   ctx.font = '500 15px "PingFang SC", sans-serif';
-  ctx.fillText(`行囊：${card.snack} + ${card.gear} · ${dateStr} · lingjidan.cn`, 212, 626);
+  ctx.fillText(`行囊：${card.snack} + ${card.gear} · ${dateStr} · momoyu.dianmm.site`, 212, 626);
 
   // Scannable miniature QR code stamp on bottom-right so Xiaohongshu viewers can scan & adopt!
-  drawRealQrCode(ctx, w - 154, 486, 106, 'https://lingjidan.cn/');
+  drawRealQrCode(ctx, w - 154, 486, 106, 'https://momoyu.dianmm.site/');
   ctx.textAlign = 'center';
   ctx.fillStyle = '#8b7c70';
   ctx.font = '600 12px "PingFang SC", sans-serif';
@@ -688,20 +713,63 @@ function renderPostcardArtworkHtml(pc: TravelPostcard, fallbackBreed: string): s
     : '';
   return `
     <div class="cp-postcard-photo-wrap">
-      <img class="cp-postcard-photo" src="${artUrl}" alt="${esc(pc.city)}" loading="lazy" draggable="false" />
+      <img class="cp-postcard-photo" src="${esc(artUrl)}" alt="${esc(pc.city)}" loading="lazy" draggable="false" />
       <div class="cp-postcard-postmark">摸摸鱼邮戳<small>${esc(pc.city)}</small></div>
       <div class="cp-postcard-cat-stamps" title="本张明信片的寄信小猫">
         ${
           friendCatSrc
-            ? `<span class="cp-postcard-cat-dot friend"><img src="${friendCatSrc}" alt="" draggable="false" /></span>`
+            ? `<span class="cp-postcard-cat-dot friend"><img src="${esc(friendCatSrc)}" alt="" draggable="false" /></span>`
             : ''
         }
-        <span class="cp-postcard-cat-dot"><img src="${myCatSrc}" alt="" draggable="false" /></span>
+        <span class="cp-postcard-cat-dot"><img src="${esc(myCatSrc)}" alt="" draggable="false" /></span>
       </div>
       <div class="cp-postcard-scrim">
         <span class="cp-postcard-title">${esc(pc.city)} · ${esc(pc.title)}</span>
       </div>
     </div>`;
+}
+
+function renderPackingChoice(kind: 'snack' | 'gear'): string {
+  const isSnack = kind === 'snack';
+  const selected = isSnack ? state.selectedSnack : state.selectedGear;
+  return `<div class="cp-pack-grid" role="group" aria-label="${isSnack ? '选择点心' : '选择随身物品'}">
+    ${(isSnack ? SNACKS : GEARS).map(item => `
+      <button type="button" class="cp-pack-tile${selected === item.id ? ' active' : ''}"
+        data-pick-${kind}="${esc(item.id)}" aria-pressed="${selected === item.id}" title="${esc(item.hint)}">
+        <span class="cp-pack-tile-art"><img src="${esc(item.icon)}" alt="" draggable="false"></span>
+        <strong>${esc(item.label)}</strong>
+      </button>`).join('')}
+  </div>`;
+}
+
+function renderAlbumCard(pc: TravelPostcard, currentBreed: string, host: MomoyuPluginHost): string {
+  const isIncoming = pc.cloudDirection === 'incoming';
+  const isReply = pc.cloudKind === 'travel_reply';
+  const replied = pc.cloudId && state.repliedCloudIds.includes(pc.cloudId);
+  const canReply = isIncoming && !isReply && pc.cloudId && pc.cloudPeerId && host.pet.sendCoopPostcard;
+  const peer = pc.friendCameo || '搭子';
+  const source = isIncoming
+    ? isReply ? `来自${peer}的回礼` : `${peer}寄来`
+    : pc.cloudSynced ? `已寄给${peer}` : '';
+  return `
+    <article class="cp-card cp-postcard-item">
+      ${renderPostcardArtworkHtml(pc, currentBreed)}
+      <div class="cp-postcard-body">
+        ${source ? `<small class="travel-from">${esc(source)}</small>` : ''}
+        <p>${esc(pc.caption)}</p>
+        <small class="travel-note">手信　${esc(pc.souvenir)} · ${esc(pc.snack)}</small>
+        <div class="travel-actions">
+          ${canReply
+            ? replied
+              ? `<small class="travel-note">${icon('check', 14)} 已回礼</small>`
+              : `<button type="button" class="cp-link-btn" data-reply-pc="${esc(pc.id)}" ${replyingCloudId ? 'disabled' : ''}>
+                   ${icon('gift', 16)}${replyingCloudId === pc.cloudId ? '寄送中…' : '回寄手信'}
+                 </button>`
+            : ''}
+          <button type="button" class="cp-link-btn" data-export-pc="${esc(pc.id)}">${icon('postcard', 16)}保存明信片</button>
+        </div>
+      </div>
+    </article>`;
 }
 
 const travelFrogPlugin: MomoyuPluginModule = {
@@ -713,14 +781,14 @@ const travelFrogPlugin: MomoyuPluginModule = {
     if (!state.activeTrip) return null;
     const left = formatCountdown(state.activeTrip.returnAt);
     return `
-      <div class="cp-plugin-strip" data-open-plugin="travel-frog">
-        <div class="cp-plugin-strip-main">
-          <span class="cp-plugin-strip-badge" style="display:inline-flex;align-items:center;gap:4px;">${BACKPACK_SVG}旅行中</span>
+      <button type="button" class="cp-plugin-strip" data-open-plugin="travel-frog">
+        <span class="cp-plugin-strip-main">
+          <span class="cp-plugin-strip-badge">${icon('backpack', 14)} 旅行中</span>
           <strong>${esc(state.activeTrip.destination.city)}</strong>
           <span class="cp-plugin-strip-clock" id="cp-travel-strip-clock">${left}</span>
-        </div>
-        <span class="cp-plugin-strip-cta">看手账 ›</span>
-      </div>`;
+        </span>
+        <span class="cp-plugin-strip-cta">手账${icon('next', 14)}</span>
+      </button>`;
   },
 
   bindStatusStrip(container, host) {
@@ -748,7 +816,7 @@ const travelFrogPlugin: MomoyuPluginModule = {
 
   renderView(container, host) {
     if (!state.loaded) {
-      container.innerHTML = `<div class="cp-card" style="text-align:center;padding:24px 12px;color:var(--cp-ink-2);">正在翻开旅行手账…</div>`;
+      container.innerHTML = `<p class="cp-center-note" role="status">正在翻开旅行手账…</p>`;
       void ensureStateLoaded(host);
       return;
     }
@@ -771,157 +839,89 @@ const travelFrogPlugin: MomoyuPluginModule = {
       void syncCloudPostcards(host, false);
     }
 
+    const packing = activeSubTab === 'pack';
+    const albumHeader = `
+      <div class="cp-page-head">
+        <small class="travel-note">已旅行 ${state.totalTrips} 次</small>
+        ${host.pet.fetchCoopPostcards
+          ? `<button type="button" class="cp-link-btn" id="btn-travel-sync" ${cloudSyncing ? 'disabled' : ''}>
+               ${icon('replay', 14)}${cloudSyncing ? '同步中…' : '刷新信箱'}
+             </button>`
+          : ''}
+      </div>`;
+
+    let content: string;
+    if (!packing) {
+      content = albumHeader + (allPostcards.length
+        ? allPostcards.map(pc => renderAlbumCard(pc, currentBreed, host)).join('')
+        : `<section class="cp-card travel-empty">
+             <img src="${itemBackpackUrl}" alt="" width="64" height="64">
+             <h2>还没有明信片</h2>
+             <small class="travel-note">${trip ? '小猫回来时会带来第一张。' : '选一次短途旅行，一分钟后就能收到。'}</small>
+             <button type="button" class="cp-btn primary" id="btn-go-pack">${trip ? '查看旅程' : '收拾行囊'}</button>
+           </section>`);
+    } else if (trip) {
+      content = `
+        <section class="cp-card">
+          <div class="cp-page-head">
+            <h2>小猫旅行中</h2>
+            <strong id="cp-travel-detail-clock" class="travel-clock" role="timer">${formatCountdown(trip.returnAt)}</strong>
+          </div>
+          <div class="travel-journey">
+            ${host.pet.renderCatPortrait(petCtx.breed, 48, petCtx.collarColor)}
+            <div>
+              <strong>${esc(trip.destination.city)}</strong>
+              <small class="travel-note">${esc(trip.snack)} · ${esc(trip.gear)}</small>
+            </div>
+          </div>
+          <button type="button" class="cp-btn primary" id="btn-travel-recall">${icon('postcard', 16)}立即唤回并收取明信片</button>
+        </section>`;
+    } else {
+      content = `
+        <div class="travel-pack">
+          <section class="travel-group">
+            <div class="cp-page-head">
+              <h2>点心</h2><small class="travel-note">随机前往 ${destCount} 个目的地之一</small>
+            </div>
+            ${renderPackingChoice('snack')}
+          </section>
+          <section class="travel-group">
+            <h2>随身物品</h2>
+            ${renderPackingChoice('gear')}
+          </section>
+          <div class="cp-page-head">
+            <h2>行程</h2>
+            <div class="cp-mini-seg travel-time" role="group" aria-label="行程时长">
+              ${DURATIONS.map(d => `<button type="button" class="${state.selectedDurationSec === d.sec ? 'active' : ''}"
+                data-pick-dur="${d.sec}" aria-pressed="${state.selectedDurationSec === d.sec}" title="${esc(d.tag)}">${esc(d.label)}</button>`).join('')}
+            </div>
+          </div>
+          ${realPeers.length
+            ? `<label class="cp-page-head">
+                 <strong>明信片寄给</strong>
+                 <select class="travel-peer" id="travel-peer" aria-label="归来后自动寄给搭子">
+                   <option value="">随缘偶遇</option>
+                   ${realPeers.map(p => `<option value="${esc(p.id)}" ${state.selectedTargetPeerId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+                 </select>
+               </label>`
+            : ''}
+          <button type="button" class="cp-btn primary" id="btn-travel-go">${icon('backpack', 16)}出发旅行</button>
+        </div>`;
+    }
+
     container.innerHTML = `
-      <div class="cp-room-bar">
-        <button type="button" class="cp-back-btn" id="btn-travel-back">‹ 百宝箱</button>
-        <span class="cp-stamp" style="display:inline-flex;align-items:center;gap:4px;">${BACKPACK_SVG} 采风 ${state.totalTrips} 次 · 明信片 ${allPostcards.length} 张</span>
-      </div>
-
-      <div class="cp-mini-seg" style="width:100%;display:grid;grid-template-columns:1fr 1fr;padding:3px;">
-        <button type="button" class="${activeSubTab === 'pack' ? 'active' : ''}" data-travel-tab="pack">${trip ? '旅途实况' : '收拾行囊'}</button>
-        <button type="button" class="${activeSubTab === 'album' ? 'active' : ''}" data-travel-tab="album">明信片册 (${allPostcards.length})</button>
-      </div>
-
-      ${
-        activeSubTab === 'pack'
-          ? trip
-            ? `
-              <div class="cp-card cp-travel-live-card">
-                <div style="display:flex;align-items:center;justify-content:space-between;">
-                  <span class="cp-breed-pill" style="background:var(--cp-accent-soft);color:var(--cp-accent-text);">正在采风 · 桌面已留便签</span>
-                  <strong id="cp-travel-detail-clock" style="font-size:14px;color:var(--cp-accent-text);font-variant-numeric:tabular-nums;">${formatCountdown(trip.returnAt)}</strong>
-                </div>
-                <div style="display:flex;align-items:center;gap:10px;">
-                  ${host.pet.renderCatPortrait(host.pet.getContext().breed, 44, host.pet.getContext().collarColor)}
-                  <div style="min-width:0;flex:1;">
-                    <strong style="display:block;font-size:13.5px;">目的地：${esc(trip.destination.city)}</strong>
-                    <small style="display:block;font-size:11px;color:var(--cp-ink-2);line-height:1.45;">
-                      行囊装了「${esc(trip.snack)}」+「${esc(trip.gear)}」，回来后会拍桌送你明信片与限定手信！
-                    </small>
-                  </div>
-                </div>
-                <button type="button" class="cp-btn primary" id="btn-travel-recall" style="width:100%;">摇摇小鱼干 · 立刻唤回并收明信片</button>
-              </div>`
-            : `
-              <div class="cp-card" style="gap:9px;">
-                <div class="cp-sec-head" style="padding:0;">
-                  <span>1. 塞一份便携点心</span>
-                  <span style="font-size:10px;color:var(--cp-ink-3);">已收录 ${destCount} 处采风地</span>
-                </div>
-                <div class="cp-pack-grid">
-                  ${SNACKS.map(
-                    (s) => `
-                      <button type="button" class="cp-pack-tile ${state.selectedSnack === s.id ? 'active' : ''}" data-pick-snack="${esc(s.id)}" title="${esc(s.hint)}">
-                        <span class="cp-pack-tile-art"><img src="${s.icon}" alt="" draggable="false" /></span>
-                        <strong>${esc(s.label)}</strong>
-                        <small>${esc(s.hint)}</small>
-                      </button>`,
-                  ).join('')}
-                </div>
-
-                <div class="cp-sec-head" style="padding:0;margin-top:2px;"><span>2. 挑一件随身小物</span></div>
-                <div class="cp-pack-grid">
-                  ${GEARS.map(
-                    (g) => `
-                      <button type="button" class="cp-pack-tile ${state.selectedGear === g.id ? 'active' : ''}" data-pick-gear="${esc(g.id)}" title="${esc(g.hint)}">
-                        <span class="cp-pack-tile-art"><img src="${g.icon}" alt="" draggable="false" /></span>
-                        <strong>${esc(g.label)}</strong>
-                        <small>${esc(g.hint)}</small>
-                      </button>`,
-                  ).join('')}
-                </div>
-
-                <div class="cp-sec-head" style="padding:0;margin-top:2px;"><span>3. 行程节奏</span></div>
-                <div class="cp-mini-seg" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr);padding:3px;">
-                  ${DURATIONS.map(
-                    (d) =>
-                      `<button type="button" class="${state.selectedDurationSec === d.sec ? 'active' : ''}" data-pick-dur="${d.sec}" title="${esc(d.tag)}">${esc(d.label)}</button>`,
-                  ).join('')}
-                </div>
-
-                ${
-                  realPeers.length > 0
-                    ? `<div class="cp-sec-head" style="padding:0;margin-top:2px;">
-                         <span>4. 联名寄信搭子</span>
-                         <span style="font-size:10px;color:var(--cp-ink-3);">归来自动寄往对方桌面与小程序</span>
-                       </div>
-                       <div class="cp-chips" style="gap:5px;">
-                         <button type="button" class="cp-chip ${!state.selectedTargetPeerId ? 'active' : ''}" data-pick-peer="">随缘偶遇</button>
-                         ${realPeers
-                           .slice(0, 5)
-                           .map(
-                             (p) =>
-                               `<button type="button" class="cp-chip ${state.selectedTargetPeerId === p.id ? 'active' : ''}" data-pick-peer="${esc(p.id)}">寄给 ${esc(p.name)}</button>`,
-                           )
-                           .join('')}
-                       </div>`
-                    : ''
-                }
-
-                <button type="button" class="cp-btn primary" id="btn-travel-go" style="width:100%;margin-top:4px;padding:8px 10px;">
-                  <img src="${itemBackpackUrl}" alt="" width="18" height="18" style="width:18px;height:18px;object-fit:contain;filter:brightness(1.06);" />
-                  <span>背上行囊 · 放小猫出门旅行</span>
-                </button>
-              </div>`
-          : allPostcards.length === 0
-            ? `<div class="cp-card" style="align-items:center;text-align:center;padding:22px 14px;">
-                 <img src="${itemBackpackUrl}" alt="" width="56" height="56" style="width:56px;height:56px;object-fit:contain;" />
-                 <strong style="font-size:12.5px;">明信片册还是空的</strong>
-                 <small style="font-size:11px;color:var(--cp-ink-2);">先给小猫收拾行囊出门逛一圈（选 1 分钟短途马上就能收到第一张明信片！）</small>
-                 <button type="button" class="cp-btn primary" id="btn-go-pack" style="width:100%;">去收拾行囊</button>
-               </div>`
-            : `
-              <div style="display:flex;align-items:center;justify-content:space-between;padding:0 2px;font-size:10.5px;color:var(--cp-ink-3);">
-                <span>云端联名明信片与「晃晃神」小程序实时同步</span>
-                <button type="button" class="cp-link-btn" id="btn-travel-sync" style="font-size:10.5px;">${cloudSyncing ? '同步中…' : '刷新信箱'}</button>
-              </div>
-              ${allPostcards
-                .map((pc) => {
-                  const isIncoming = pc.cloudDirection === 'incoming';
-                  const isReply = pc.cloudKind === 'travel_reply';
-                  const alreadyReplied = Boolean(pc.cloudId && state.repliedCloudIds.includes(pc.cloudId));
-                  const canReply = Boolean(isIncoming && !isReply && pc.cloudId && pc.cloudPeerId && host.pet.sendCoopPostcard);
-                  const badgeText = isIncoming
-                    ? isReply
-                      ? `来自「${pc.friendCameo || '搭子'}」的手信回礼`
-                      : `云端联名 · 来自「${pc.friendCameo || '搭子'}」`
-                    : pc.cloudSynced
-                      ? `已云端寄给「${pc.friendCameo || '搭子'}」`
-                      : '';
-                  return `
-                    <div class="cp-card cp-postcard-item">
-                      ${renderPostcardArtworkHtml(pc, currentBreed)}
-                      <div class="cp-postcard-body">
-                        ${
-                          badgeText
-                            ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:2px;">
-                                 <span class="cp-breed-pill" style="background:var(--cp-accent-soft);color:var(--cp-accent-text);font-weight:700;">${esc(badgeText)}</span>
-                               </div>`
-                            : ''
-                        }
-                        <small style="font-size:11px;color:var(--cp-ink);line-height:1.52;">${esc(pc.caption)}</small>
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10px;color:var(--cp-ink-3);flex-wrap:wrap;">
-                          <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;">
-                            <span class="cp-breed-pill" style="background:var(--cp-accent-soft);color:var(--cp-accent-text);">手信 · ${esc(pc.souvenir)}</span>
-                            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(pc.snack)}</span>
-                          </span>
-                          <span style="display:inline-flex;align-items:center;gap:8px;flex-shrink:0;">
-                            ${
-                              canReply
-                                ? alreadyReplied
-                                  ? `<span style="color:var(--cp-ink-3);">已回礼 ✓</span>`
-                                  : `<button type="button" class="cp-link-btn" data-reply-pc="${esc(pc.id)}" style="font-size:10.5px;color:var(--cp-accent);font-weight:700;">${replyingCloudId === pc.cloudId ? '寄送中…' : '寄回手信回礼'}</button>`
-                                : ''
-                            }
-                            <button type="button" class="cp-link-btn" data-export-pc="${esc(pc.id)}" style="font-size:10.5px;">存高清明信片</button>
-                          </span>
-                        </div>
-                      </div>
-                    </div>`;
-                })
-                .join('')}`
-      }
-    `;
+      <style>${TRAVEL_STYLES}</style>
+      <section class="travel-tool">
+        <header class="cp-page-head">
+          <h1>旅行小背包</h1>
+          <button type="button" class="cp-back-btn" id="btn-travel-back">${icon('back', 16)}百宝箱</button>
+        </header>
+        <div class="cp-mini-seg travel-tabs" role="group" aria-label="旅行手账">
+          <button type="button" class="${packing ? 'active' : ''}" data-travel-tab="pack" aria-pressed="${packing}">${trip ? '旅程' : '行囊'}</button>
+          <button type="button" class="${packing ? '' : 'active'}" data-travel-tab="album" aria-pressed="${!packing}">明信片册 (${allPostcards.length})</button>
+        </div>
+        ${content}
+      </section>`;
 
     container.querySelector('#btn-travel-back')?.addEventListener('click', () => host.ui.goBackToToolbox());
     container.querySelectorAll<HTMLButtonElement>('[data-travel-tab]').forEach((btn) => {
@@ -951,12 +951,10 @@ const travelFrogPlugin: MomoyuPluginModule = {
         host.ui.requestRerender();
       });
     });
-    container.querySelectorAll<HTMLButtonElement>('[data-pick-peer]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.selectedTargetPeerId = btn.dataset.pickPeer || null;
-        void persist(host);
-        host.ui.requestRerender();
-      });
+    const peer = container.querySelector<HTMLSelectElement>('#travel-peer');
+    peer?.addEventListener('change', () => {
+      state.selectedTargetPeerId = peer.value || null;
+      void persist(host);
     });
     container.querySelector('#btn-travel-go')?.addEventListener('click', () => void startTrip(host));
     container.querySelector('#btn-travel-recall')?.addEventListener('click', () => void completeTrip(host, true));

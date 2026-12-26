@@ -32,13 +32,13 @@ function fixture(t) {
   return { tmp, dist, write, run, read, canary, stable, archive };
 }
 
-test('国内主源的签名归档以同文件上海源兜底', t => {
+test('默认签名归档只指向摸摸鱼域名', t => {
   const f = fixture(t);
   f.run('--bundle-version', version, '--primary', 'momoyu-cn');
   const payload = f.read();
   const name = path.basename(f.archive());
   assert.equal(payload.tarGzUrl, 'https://momoyu.dianmm.site/hot-update/' + name);
-  assert.deepEqual(payload.fallbackUrls, ['https://www.dianmm.site/momoyu/hot-update/' + name]);
+  assert.deepEqual(payload.fallbackUrls, []);
 });
 
 test('缺失入口、嵌套动态导入、重导出、worker 或 CSS 引用时阻断签发', t => {
@@ -107,14 +107,14 @@ test('按旧壳上限检查压缩体积、含填充的解压流、文件数、�
   assert.throws(() => validateBundleClosure(f.dist), /文件数/);
 });
 
-test('默认 Canary 和 EdgeOne 优先，Stable 可反转主备，同版本不同归档互不覆盖', t => {
+test('默认 Canary 使用 momoyu-cn，Stable 可反转主备，同版本不同归档互不覆盖', t => {
   const f = fixture(t);
   f.run('--bundle-version', version);
   assert.ok(!fs.existsSync(f.stable));
   const first = f.read();
   assert.ok(!('disabledVersions' in first));
-  assert.ok(first.tarGzUrl.startsWith('https://lingjidan.cn/hot-update/'));
-  assert.ok(first.fallbackUrls[0].startsWith('https://www.dianmm.site/momoyu/hot-update/'));
+  assert.ok(first.tarGzUrl.startsWith('https://momoyu.dianmm.site/hot-update/'));
+  assert.deepEqual(first.fallbackUrls, []);
   f.write('app.js', 'export default 2;');
   f.run('--bundle-version', version, '--channel', 'stable', '--primary', 'shanghai');
   const second = f.read(f.stable);
