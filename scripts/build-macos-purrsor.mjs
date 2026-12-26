@@ -77,3 +77,15 @@ for (const target of targets) {
   fs.chmodSync(dest, 0o755);
   console.log(`[build-macos-purrsor] Staged ${path.relative(root, dest)}`);
 }
+
+const armBin = path.join(outDir, 'MomoyuPurrsor-aarch64-apple-darwin');
+const x64Bin = path.join(outDir, 'MomoyuPurrsor-x86_64-apple-darwin');
+if (fs.existsSync(armBin) && fs.existsSync(x64Bin)) {
+  const uniBin = path.join(outDir, 'MomoyuPurrsor-universal-apple-darwin');
+  const newestArch = Math.max(fs.statSync(armBin).mtimeMs, fs.statSync(x64Bin).mtimeMs);
+  if (force || !fs.existsSync(uniBin) || fs.statSync(uniBin).mtimeMs < newestArch) {
+    execFileSync('lipo', ['-create', armBin, x64Bin, '-output', uniBin], { stdio: 'inherit' });
+    fs.chmodSync(uniBin, 0o755);
+    console.log(`[build-macos-purrsor] Merged universal ${path.relative(root, uniBin)}`);
+  }
+}

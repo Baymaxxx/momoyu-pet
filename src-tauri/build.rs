@@ -107,6 +107,7 @@ fn ensure_macos_purrsor_helper() {
 
     if let Ok(meta) = std::fs::metadata(&dest) {
         if meta.len() > 0 && meta.modified().unwrap_or(std::time::UNIX_EPOCH) >= latest_src {
+            ensure_universal_purrsor_lipo(&binaries_dir);
             return;
         }
     }
@@ -162,5 +163,37 @@ fn ensure_macos_purrsor_helper() {
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755));
+    }
+    ensure_universal_purrsor_lipo(&binaries_dir);
+}
+
+/// When both arm64 and x86_64 helpers are present (e.g. during `--target universal-apple-darwin`),
+/// create the fat `MomoyuPurrsor-universal-apple-darwin` binary expected by Tauri's universal bundler.
+fn ensure_universal_purrsor_lipo(binaries_dir: &std::path::Path) {
+    let arm = binaries_dir.join("MomoyuPurrsor-aarch64-apple-darwin");
+    let x64 = binaries_dir.join("MomoyuPurrsor-x86_64-apple-darwin");
+    if !arm.is_file() || !x64.is_file() {
+        return;
+    }
+    let uni = binaries_dir.join("MomoyuPurrsor-universal-apple-darwin");
+    let newest_arch = newest_mtime(&arm).max(newest_mtime(&x64));
+    if let Ok(meta) = std::fs::metadata(&uni) {
+        if meta.len() > 0 && meta.modified().unwrap_or(std::time::UNIX_EPOCH) >= newest_arch {
+            return;
+        }
+    }
+    let status = std::process::Command::new("lipo")
+        .arg("-create")
+        .arg(&arm)
+        .arg(&x64)
+        .arg("-output")
+        .arg(&uni)
+        .status()
+        .expect("failed to invoke lipo for MomoyuPurrsor universal binary");
+    assert!(status.success(), "lipo failed for MomoyuPurrsor universal binary");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&uni, std::fs::Permissions::from_mode(0o755));
     }
 }
