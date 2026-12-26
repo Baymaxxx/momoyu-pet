@@ -8,13 +8,67 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::{
     Foundation::{CloseHandle, HWND, RECT},
     Graphics::Gdi::*,
-    System::Threading::{
-        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    System::{
+        LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW},
+        Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION},
     },
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
 
 type Result<T> = std::result::Result<T, String>;
+
+/// Align the early-exit cursor guard process with the main Tauri/WebView2 process's
+/// Per-Monitor V2 DPI awareness so `LoadCursorW(IDC_ARROW)` and `GetIconInfo` return
+/// identical physical bitmap dimensions and fingerprints on high-DPI displays.
+pub(super) fn enable_per_monitor_dpi_awareness() {
+    const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: isize = -4;
+    const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE: isize = -3;
+    const USER32_DLL: [u16; 11] = [
+        b'u' as u16,
+        b's' as u16,
+        b'e' as u16,
+        b'r' as u16,
+        b'3' as u16,
+        b'2' as u16,
+        b'.' as u16,
+        b'd' as u16,
+        b'l' as u16,
+        b'l' as u16,
+        0,
+    ];
+
+    type SetProcessDpiAwarenessContextFn = unsafe extern "system" fn(isize) -> i32;
+    type SetProcessDpiAwareFn = unsafe extern "system" fn() -> i32;
+
+    unsafe {
+        let mut hmod = GetModuleHandleW(USER32_DLL.as_ptr());
+        if hmod.is_null() {
+            hmod = LoadLibraryW(USER32_DLL.as_ptr());
+        }
+        if hmod.is_null() {
+            return;
+        }
+        if let Some(proc) = GetProcAddress(hmod, b"SetProcessDpiAwarenessContext\0".as_ptr()) {
+            let set_ctx: SetProcessDpiAwarenessContextFn =
+                std::mem::transmute::<*const std::ffi::c_void, SetProcessDpiAwarenessContextFn>(
+                    proc as *const std::ffi::c_void,
+                );
+            if set_ctx(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != 0 {
+                return;
+            }
+            if set_ctx(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE) != 0 {
+                return;
+            }
+        }
+        if let Some(proc) = GetProcAddress(hmod, b"SetProcessDPIAware\0".as_ptr()) {
+            let set_aware: SetProcessDpiAwareFn =
+                std::mem::transmute::<*const std::ffi::c_void, SetProcessDpiAwareFn>(
+                    proc as *const std::ffi::c_void,
+                );
+            let _ = set_aware();
+        }
+    }
+}
 
 struct Bitmap(HBITMAP);
 impl Drop for Bitmap {

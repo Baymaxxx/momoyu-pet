@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { CURSOR_ID, loadCatCursor } from './windowEffects';
+import { CURSOR_ID, isWindowsCursorPlatform, loadCatCursor } from './windowEffects';
 import type { PluginSystemSnapshot } from '../hotUpdateClient';
 import type { MomoyuPluginHost, MomoyuPluginModule, ToolboxPluginMeta } from './types';
 
@@ -308,11 +308,28 @@ export async function onPluginsUpdated(
   }
 }
 
+export function getCatCursorCatalogCopy(platform?: string): { badge: string; subtitle: string } {
+  if (isWindowsCursorPlatform(platform)) {
+    return {
+      badge: '桌面互动',
+      subtitle: '黑米/花卷/奶盖跟着系统箭头跑，支持抓挠、滚轮翻滚与调音量喵叫',
+    };
+  }
+  return {
+    badge: '9款贴纸风',
+    subtitle: '9 款贴纸小动物跟着你跑，支持调大小与音量喵叫',
+  };
+}
+
 /** Merge built-in lazy catalog with signed remote catalog without duplicates. */
 export function buildMergedToolboxCatalog(snap: PluginSystemSnapshot): ToolboxPluginMeta[] {
   const byId = new Map<string, ToolboxPluginMeta>();
   for (const item of BUILTIN_TOOLBOX_CATALOG) {
-    byId.set(item.id, { ...item });
+    if (item.id === CURSOR_ID) {
+      byId.set(item.id, { ...item, ...getCatCursorCatalogCopy() });
+    } else {
+      byId.set(item.id, { ...item });
+    }
   }
   for (const remote of snap.remoteCatalog || []) {
     const hasBuiltin = Boolean(BUILTIN_LAZY_LOADERS[remote.id]);

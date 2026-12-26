@@ -1208,10 +1208,12 @@ function renderChrome(): void {
     const cursorOn = pluginSnapshot.enabled.includes(CURSOR_ID) && !pluginSnapshot.faulted[CURSOR_ID];
     btnHeaderCursor.classList.toggle('hidden', !scope);
     if (scope) {
-      btnHeaderCursor.innerHTML = icon('pointer');
-      btnHeaderCursor.title = scope === 'macos'
+      const cursorTitle = scope === 'macos'
         ? (cursorOn ? '全局猫咪光标已开启（点击打开试玩台与 9 款小动物）' : '全局猫咪光标（点击一键开启并打开试玩台）')
         : (cursorOn ? '全局猫咪光标已开启（点击前往设置）' : '全局猫咪光标（点击前往设置）');
+      btnHeaderCursor.innerHTML = icon('pointer');
+      btnHeaderCursor.title = cursorTitle;
+      btnHeaderCursor.setAttribute('aria-label', cursorTitle);
       btnHeaderCursor.setAttribute('aria-pressed', String(cursorOn));
       btnHeaderCursor.classList.toggle('soft-active', cursorOn);
     }
@@ -5511,6 +5513,7 @@ btnHeaderCursor?.addEventListener('click', () => {
       showToast(`打开光标试玩台失败：${String(err)}`, true);
     });
   } else {
+    if (activeView !== 'settings') previousView = activeView;
     activeView = 'settings';
     renderView();
   }

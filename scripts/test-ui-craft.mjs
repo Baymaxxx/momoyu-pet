@@ -32,6 +32,9 @@ test('主导航、右上设置与高级项各有唯一入口', () => {
   assert.match(companion, /clickThroughLocked: false/);
   assert.match(companion, /tab === 'add'\) activeView = 'add'/);
   assert.match(companion, /tab === 'settings'\) \{\s*if \(activeView !== 'settings'\) previousView = activeView/);
+  assert.match(menu, /id="btn-header-cursor"[^>]*title="全局猫咪光标"[^>]*aria-label="全局猫咪光标"/);
+  assert.match(companion, /btnHeaderCursor\.title = cursorTitle;\s*btnHeaderCursor\.setAttribute\('aria-label', cursorTitle\);/);
+  assert.match(companion, /btnHeaderCursor\?\.addEventListener\('click'[\s\S]*?if \(activeView !== 'settings'\) previousView = activeView;\s*activeView = 'settings';/);
   assert.match(companion, /listen<AppSettings>\('kuro-settings'/);
 });
 
