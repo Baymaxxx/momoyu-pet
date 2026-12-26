@@ -268,7 +268,7 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
       <div class="cd-cta-foot">
         <div class="cd-cta-copy">
           <strong>网页里先过瘾，装上摸摸鱼 v0.6.6 全桌面随时陪你</strong>
-          <span>解锁全桌面 + 兼容游戏全局小动物光标（支持 macOS 与 Windows · 免费开源）</span>
+          <span>macOS 解锁全桌面 9 款贴纸小动物光标与试玩台，Windows 同步支持三猫全局光标（免费开源）</span>
         </div>
         <div class="cd-cta-actions">
           <a class="key gold" href="${primaryHref}" id="cd-cta-primary">
