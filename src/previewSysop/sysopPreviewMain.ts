@@ -172,7 +172,7 @@ function bootstrapSysopTrashPreview(): void {
       trashBadge.textContent = `${fileCount} 个文件`;
       trashHint.textContent = '点我清空';
     }
-    if (!sweepAction.isActive()) {
+    if (!sweepAction.isActive() && !sysopBench.isActive()) {
       statusChip.textContent = fileCount <= 0 ? '已清空 · 干净清爽' : `待命中 · ${fileCount} 个文件`;
       statusChip.classList.remove('is-active');
     }
@@ -219,7 +219,10 @@ function bootstrapSysopTrashPreview(): void {
       getVolume: () => 0.8,
     },
     onBubble: (text) => showBubble(text),
-    onComplete: () => syncTrashUi(),
+    onComplete: () => {
+      syncActiveOpButtons(null);
+      syncTrashUi();
+    },
   });
 
   const applyCat = (id: PreviewCatId) => {
@@ -276,6 +279,7 @@ function bootstrapSysopTrashPreview(): void {
   const triggerSweep = (mode: TrashSweepMode) => {
     audio.unlock();
     sysopBench.cancel();
+    syncActiveOpButtons(null);
     if (mode === 'bulk') {
       fileCount = Math.max(12, fileCount);
     } else if (fileCount <= 0) {
@@ -339,26 +343,71 @@ function bootstrapSysopTrashPreview(): void {
   });
 
   const allOpsBar = document.getElementById('sp-all-ops-bar');
+  const syncActiveOpButtons = (op: SystemReactionOp | null, count = 1) => {
+    if (!allOpsBar) return;
+    for (const btn of allOpsBar.querySelectorAll<HTMLButtonElement>('[data-sysop]')) {
+      const btnOp = btn.dataset.sysop;
+      const btnCount = Number(btn.dataset.count || '1') || 1;
+      const matched = op !== null && btnOp === op && (op !== 'file_copy' || (btnCount >= 3) === (count >= 3));
+      btn.classList.toggle('is-on', matched);
+    }
+  };
+
+  const OP_STATUS_LABELS: Record<SystemReactionOp, string> = {
+    trash_empty: '抄小扫帚大扫除',
+    file_copy: '复制文件',
+    file_cut: '剪切文件',
+    file_paste: '粘贴文件',
+    file_trash: '刨猫砂删文件',
+    file_delete_perm: '一爪拍飞彻删',
+    screenshot: '截图摆 Pose',
+    save_burst: '连按保存盖章',
+    undo_burst: '连按撤回旋涡',
+  };
+
+  const triggerSysop = (op: SystemReactionOp, count = 1, label?: string) => {
+    audio.unlock();
+    sysopBench.unlockAudio();
+    if (op === 'trash_empty') {
+      syncActiveOpButtons(null);
+      triggerSweep(count >= 10 ? 'bulk' : 'normal');
+      return true;
+    }
+    sweepAction.cancel(false);
+    sysopBench.cancel();
+    const ok = sysopBench.trigger(
+      { op, count, source: 'preview_bench', ts: Date.now() },
+      { bypassCooldown: true, forceBubble: true },
+    );
+    if (ok) {
+      if (op === 'file_trash') {
+        fileCount = Math.min(24, fileCount + Math.max(1, count));
+        trashBtn.classList.remove('is-refill-pop');
+        void trashBtn.offsetWidth;
+        trashBtn.classList.add('is-refill-pop');
+        syncTrashUi();
+      }
+      const compact = window.innerWidth <= 680;
+      const defaultZh =
+        op === 'file_copy' && count >= 3 ? `批量复制 ×${count}` : (OP_STATUS_LABELS[op] ?? '动作');
+      const cleanLabel = (label || defaultZh).replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '').trim();
+      statusChip.textContent = compact ? `${cleanLabel}…` : `${cleanLabel}中…`;
+      statusChip.classList.add('is-active');
+      syncActiveOpButtons(op, count);
+      if (cursorLinkOn) {
+        cursorLink.triggerSystemReaction(op, count);
+      }
+    }
+    return ok;
+  };
+
   if (allOpsBar) {
     for (const btn of allOpsBar.querySelectorAll<HTMLButtonElement>('[data-sysop]')) {
       btn.addEventListener('click', () => {
         const op = btn.dataset.sysop as SystemReactionOp | undefined;
         if (!op) return;
         const count = Number(btn.dataset.count || '1') || 1;
-        audio.unlock();
-        sysopBench.unlockAudio();
-        sweepAction.cancel(false);
-        const ok = sysopBench.trigger(
-          { op, count, source: 'preview_bench', ts: Date.now() },
-          { bypassCooldown: true, forceBubble: true },
-        );
-        if (ok) {
-          statusChip.textContent = `${btn.textContent?.trim() || op} 演出中…`;
-          statusChip.classList.add('is-active');
-          if (cursorLinkOn) {
-            cursorLink.triggerTrashReaction(count >= 10 ? 'bulk' : 'normal');
-          }
-        }
+        triggerSysop(op, count, btn.textContent?.trim());
       });
     }
   }
@@ -485,8 +534,10 @@ function bootstrapSysopTrashPreview(): void {
       slowMode,
       cursorLinkOn,
       sfxEnabled: audio.isEnabled(),
-      active: sweepAction.isActive(),
+      active: sweepAction.isActive() || sysopBench.isActive(),
+      activeOp: sweepAction.isActive() ? 'trash_empty' : sysopBench.getActiveOp(),
       cursorReactionActive: cursorLink.isReactionActive(),
+      cursorReactionOp: cursorLink.getReactionOp(),
       bubbleVisible: bubbleEl.classList.contains('is-visible'),
       bubbleText: bubbleEl.textContent,
     }),
@@ -510,6 +561,7 @@ function bootstrapSysopTrashPreview(): void {
     setAccessory: (acc: PreviewAccessoryId) => applyAccessory(acc),
     setSlow: (on: boolean) => applySlowMode(on),
     trigger: (mode: TrashSweepMode) => triggerSweep(mode),
+    triggerOp: (op: SystemReactionOp, count = 1) => triggerSysop(op, count),
     setPointerViewport: (x: number, y: number) => {
       handleViewportPointer(x, y);
     },

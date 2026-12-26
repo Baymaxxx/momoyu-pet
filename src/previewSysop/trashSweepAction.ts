@@ -241,11 +241,18 @@ export class TrashSweepActionController {
   }
 
   public cancel(resetNotice = true): void {
-    if (!this.active) return;
+    const wasActive = this.active;
     this.active = false;
-    this.engine.setFishing2DHook(null);
+    this.items.length = 0;
+    this.puffs.length = 0;
+    this.sweepArcAlpha = 0;
     this.windBend = 0;
     this.broomVisible = 0;
+    this.breathCloudProgress = 0;
+    this.starShineProgress = 0;
+    this.alertLinesAlpha = 0;
+    if (!wasActive) return;
+    this.engine.setFishing2DHook(null);
     this.cb.onStageMotion({
       catLeanDeg: 0,
       catScaleX: 1,

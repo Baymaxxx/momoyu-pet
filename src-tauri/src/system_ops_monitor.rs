@@ -1052,7 +1052,7 @@ mod win_monitor {
 
                 let clip_registered = AddClipboardFormatListener(hwnd) != 0;
                 let entry = SHChangeNotifyEntry {
-                    pidl: null(),
+                    pidl: null_mut(),
                     fRecursive: 1,
                 };
                 let shell_reg = SHChangeNotifyRegister(
