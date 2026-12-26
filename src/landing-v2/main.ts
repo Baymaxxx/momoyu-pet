@@ -83,7 +83,7 @@ if (mobile) {
   mainLink.href = primary.href;
   const platform = document.createElement('b');
   platform.textContent = isMac ? 'macOS 版' : 'Windows 版';
-  mainLink.append(platform, isMac ? '（v0.6.5 · Apple 官方公证 0 拦截）' : '（v0.6.5 · 仅 6.9 MB）');
+  mainLink.append(platform, isMac ? '（v0.6.6 · Apple 官方公证 0 拦截）' : '（v0.6.6 · 仅 6.9 MB）');
   mainLink.addEventListener('click', () => {
     trackHomeDownload(isMac ? 'mac_dmg' : 'win_zip', 'hero');
   });
@@ -986,3 +986,40 @@ on('copy', () => {
   });
   copy(`${getName()}和${record.breed}${result} ${record.score} 爪！「${getQuote()}」敢来接爪吗？👉 ${url.href}`);
 });
+
+// 懒加载「全局小动物光标 · 在线实时试玩台」，保持首页初始 JS 严格在预算内
+const cursorDemoRoot = document.getElementById('cursor-demo');
+if (cursorDemoRoot) {
+  let cursorDemoPromise: Promise<unknown> | null = null;
+  const loadCursorDemo = () => {
+    if (!cursorDemoPromise) {
+      cursorDemoPromise = import('./cursorDemo/index').then((mod) =>
+        mod.mountCursorDemo(cursorDemoRoot),
+      );
+    }
+    return cursorDemoPromise;
+  };
+
+  document.querySelectorAll<HTMLAnchorElement>('a[href="#cursor-demo"]').forEach((anchor) => {
+    anchor.addEventListener('click', (e) => {
+      e.preventDefault();
+      void loadCursorDemo();
+      cursorDemoRoot.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          io.disconnect();
+          void loadCursorDemo();
+        }
+      },
+      { rootMargin: '280px 0px' },
+    );
+    io.observe(cursorDemoRoot);
+  } else {
+    void loadCursorDemo();
+  }
+}
