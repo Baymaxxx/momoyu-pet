@@ -82,6 +82,13 @@ fn sync(app: &AppHandle) {
 }
 
 #[cfg(any(windows, target_os = "macos"))]
+pub(crate) fn on_system_reaction(op: &str, count: u32) {
+    if allowed() {
+        cursor::on_system_reaction(op, count);
+    }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn shutdown() {
     cursor::stop();
 }

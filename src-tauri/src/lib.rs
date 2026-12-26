@@ -34,6 +34,7 @@ mod progress;
 mod skills;
 mod skills_image;
 mod social;
+mod system_ops_monitor;
 mod tray;
 #[cfg(target_os = "macos")]
 mod trackpad;
@@ -2029,6 +2030,7 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
             prev_pause_hotkey,
             prev_boss_hotkey,
             prev_auto_hide_on_meeting,
+            prev_system_op_reactions_enabled,
             prev_clipboard_compress_hotkey,
             prev_always_on_top,
             prev_yield_on_fullscreen,
@@ -2047,6 +2049,7 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
                 s.pause_hotkey.clone(),
                 s.boss_hotkey.clone(),
                 s.auto_hide_on_meeting,
+                s.system_op_reactions_enabled,
                 s.clipboard_compress_hotkey.clone(),
                 s.always_on_top,
                 s.yield_on_fullscreen,
@@ -2079,6 +2082,9 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
         }
         if patch.auto_hide_on_meeting != prev_auto_hide_on_meeting {
             presentation_guard::sync_setting_change(&app, patch.auto_hide_on_meeting);
+        }
+        if patch.system_op_reactions_enabled != prev_system_op_reactions_enabled {
+            system_ops_monitor::set_enabled(patch.system_op_reactions_enabled);
         }
         obs::sync_obs_server(&app, patch.obs_enabled, patch.obs_port);
 
@@ -3262,6 +3268,17 @@ async fn social_connect(
 #[tauri::command]
 fn emit_friends_typing_tap(app: AppHandle, vk: Option<u32>) {
     input_hook::emit_local_typing_tap(&app, vk);
+}
+
+#[tauri::command]
+fn trigger_cursor_system_reaction(op: String, count: Option<u32>) {
+    if !system_ops_monitor::is_enabled() || system_ops_monitor::is_suppressed() {
+        return;
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    native_plugins::on_system_reaction(&op, count.unwrap_or(1).max(1));
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let _ = (op, count);
 }
 
 #[tauri::command]
@@ -12065,6 +12082,10 @@ pub fn run() {
                 let active = ev.payload().trim() == "true";
                 obs::set_privacy_active(active);
             });
+            handle.listen("kuro-pause-guard", |ev| {
+                let paused = ev.payload().trim() == "true";
+                system_ops_monitor::set_paused_guard(paused);
+            });
             handle.listen("kuro-game-active", |ev| {
                 let raw = ev.payload();
                 let active = serde_json::from_str::<serde_json::Value>(raw)
@@ -12097,6 +12118,8 @@ pub fn run() {
             input_hook::set_clipboard_compress_hotkey(&s.clipboard_compress_hotkey);
             input_hook::start_global_hooks(handle.clone());
             presentation_guard::start_presentation_guard_watcher(handle.clone());
+            system_ops_monitor::set_enabled(s.system_op_reactions_enabled);
+            system_ops_monitor::start(handle.clone());
             privacy::start_password_privacy_watcher(
                 handle.clone(),
                 settings_for_setup.clone(),
@@ -12295,6 +12318,7 @@ pub fn run() {
             social_check_clipboard_invite,
             obs::get_obs_source_url,
             presentation_guard::get_presentation_guard_status,
+            trigger_cursor_system_reaction,
             dropzone::host_dropzone_read_file,
             dropzone::host_dropzone_clear_batch,
             clipboard_image::clipboard_read_image,

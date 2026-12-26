@@ -3,7 +3,7 @@ use super::{
     audio_win,
     motion::{Motion, Volume},
 };
-use super::{row, voice_enabled, Ownership, ID, SHEET};
+use super::{row, sanitize_system_reaction_op, voice_enabled, Ownership, ID, SHEET};
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -21,6 +21,27 @@ struct Worker {
     thread: JoinHandle<()>,
 }
 static WORKER: Mutex<Option<Worker>> = Mutex::new(None);
+static PENDING_REACTION: Mutex<Option<(&'static str, u32)>> = Mutex::new(None);
+
+pub(crate) fn on_system_reaction(op: &str, count: u32) {
+    let Some(safe_op) = sanitize_system_reaction_op(op) else {
+        return;
+    };
+    let slot = WORKER.lock().unwrap_or_else(|e| e.into_inner());
+    if slot.is_none() {
+        return;
+    }
+    if let Ok(mut pending) = PENDING_REACTION.lock() {
+        *pending = Some((safe_op, count.max(1)));
+    }
+}
+
+fn take_pending_reaction() -> Option<(&'static str, u32)> {
+    PENDING_REACTION
+        .lock()
+        .ok()
+        .and_then(|mut pending| pending.take())
+}
 
 fn report(app: &AppHandle, reason: String) {
     let handle = app.clone();
@@ -296,6 +317,11 @@ fn run(app: &AppHandle, stop: mpsc::Receiver<()>) -> Result<()> {
             }
             if response.sound {
                 sound.play(super::VOICE, gain);
+            }
+        }
+        if let Some((op, count)) = take_pending_reaction() {
+            if display.is_some() {
+                motion.trigger_system_reaction(now, op, count);
             }
         }
         let next = display.map(|(dpi, mut input)| {

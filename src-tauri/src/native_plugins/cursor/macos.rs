@@ -6,7 +6,7 @@
 //! - On normal Momoyu exit, restart, or crash (`SIGKILL`/panic), the kernel immediately
 //!   closes the pipe (EOF) and the child's watchdog restores the native macOS arrow and
 //!   exits in < 400 ms.
-use super::{row, voice_enabled, ID};
+use super::{row, sanitize_system_reaction_op, voice_enabled, ID};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -20,6 +20,7 @@ enum Control {
     SetPet(String),
     SetVoice(bool),
     SetPaused(bool),
+    SystemReaction(&'static str, u32),
     Stop,
 }
 
@@ -93,6 +94,7 @@ fn format_control_line(cmd: &Control) -> Option<String> {
         Control::SetPet(id) => Some(format!("pet {id}\n")),
         Control::SetVoice(on) => Some(format!("voice {}\n", if *on { 1 } else { 0 })),
         Control::SetPaused(paused) => Some(format!("pause {}\n", if *paused { 1 } else { 0 })),
+        Control::SystemReaction(op, count) => Some(format!("react {op} {}\n", (*count).clamp(1, 999))),
         Control::Stop => Some("quit\n".to_string()),
     }
 }
@@ -163,6 +165,18 @@ pub(crate) fn on_pause_guard(_app: &AppHandle, paused: bool) {
     if let Some(handle) = slot.as_ref() {
         if !handle.worker.is_finished() {
             let _ = handle.tx.send(Control::SetPaused(paused));
+        }
+    }
+}
+
+pub(crate) fn on_system_reaction(op: &str, count: u32) {
+    let Some(safe_op) = sanitize_system_reaction_op(op) else {
+        return;
+    };
+    let slot = WORKER.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(handle) = slot.as_ref() {
+        if !handle.worker.is_finished() {
+            let _ = handle.tx.send(Control::SystemReaction(safe_op, count.max(1)));
         }
     }
 }
@@ -414,6 +428,10 @@ mod tests {
         assert_eq!(
             format_control_line(&Control::SetPaused(true)).as_deref(),
             Some("pause 1\n")
+        );
+        assert_eq!(
+            format_control_line(&Control::SystemReaction("trash_empty", 12)).as_deref(),
+            Some("react trash_empty 12\n")
         );
         assert_eq!(
             format_control_line(&Control::Stop).as_deref(),

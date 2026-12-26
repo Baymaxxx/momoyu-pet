@@ -282,6 +282,7 @@ interface AppSettings extends DesktopPreferences {
   mcpEnabled?: boolean;
   renderMode?: '2d' | '3d';
   autoHideOnMeeting?: boolean;
+  systemOpReactionsEnabled?: boolean;
   bossHotkey?: string;
   clipboardCompressHotkey?: string;
   obsEnabled?: boolean;
@@ -3979,6 +3980,11 @@ function renderSettingsView(): void {
       </div>
 
       <div class="cp-ctrl-row">
+        <span>桌面操作小反应</span>
+        <button type="button" class="cp-switch ${settings.systemOpReactionsEnabled !== false ? 'on' : ''}" id="sw-system-op-reactions"></button>
+      </div>
+
+      <div class="cp-ctrl-row">
         <span>隐藏与唤回</span>
         <div class="cp-inline">
           <span class="cp-hotkey-badge">${esc(formatShortcutDisplay(settings.bossHotkey, 'Ctrl+Shift+H'))}</span>
@@ -4396,6 +4402,12 @@ function renderSettingsView(): void {
     const next = settings.autoHideOnMeeting === false;
     void applySettingsPatch({ autoHideOnMeeting: next });
     showToast(next ? '已开启全屏演示 / 投屏自动躲到桌底' : '已关闭全屏演示自动躲猫');
+    renderView();
+  });
+  document.getElementById('sw-system-op-reactions')?.addEventListener('click', () => {
+    const next = settings.systemOpReactionsEnabled === false;
+    void applySettingsPatch({ systemOpReactionsEnabled: next });
+    showToast(next ? '已开启桌面操作小反应' : '已关闭桌面操作小反应');
     renderView();
   });
   document.getElementById('btn-test-boss-key')?.addEventListener('click', () => {
@@ -5956,7 +5968,9 @@ async function boot(): Promise<void> {
       const changedByDesktop = desktopPreferencesChanged(payload, settings) ||
         payload.collarColor !== settings.collarColor || payload.whiteKeyboard !== settings.whiteKeyboard ||
         payload.obsEnabled !== settings.obsEnabled || payload.mcpEnabled !== settings.mcpEnabled ||
-        payload.autoHideOnMeeting !== settings.autoHideOnMeeting || payload.scale !== settings.scale ||
+        payload.autoHideOnMeeting !== settings.autoHideOnMeeting ||
+        payload.systemOpReactionsEnabled !== settings.systemOpReactionsEnabled ||
+        payload.scale !== settings.scale ||
         payload.clickThroughLocked !== settings.clickThroughLocked ||
         payload.typingSoundEnabled !== settings.typingSoundEnabled ||
         payload.alwaysOnTop !== settings.alwaysOnTop || payload.autostart !== settings.autostart ||

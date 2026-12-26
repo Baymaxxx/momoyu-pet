@@ -399,8 +399,8 @@ button.pet-status:hover { background: var(--cp-card); color: var(--cp-accent-tex
 .dz-pop-head { justify-content: space-between; }
 .santa-hat-bubble { top: auto; bottom: var(--santa-bubble-bottom, calc(100vh - 56px)); }
 .santa-hat-bubble-icon { display: inline-flex; }
-.pet-touch-note, .sm-speech-bubble { pointer-events: none; padding: 7px 12px; }
-.pet-touch-note::after, .sm-speech-tail, .friend-interaction-bubble::after {
+.pet-touch-note, .sm-speech-bubble, .pet-sysop-bubble { pointer-events: none; padding: 7px 12px; }
+.pet-touch-note::after, .sm-speech-tail, .friend-interaction-bubble::after, .pet-sysop-bubble::after {
   position: absolute;
   content: "";
   left: var(--notice-tail, 50%);
@@ -413,7 +413,7 @@ button.pet-status:hover { background: var(--cp-card); color: var(--cp-accent-tex
   background: var(--pet-paper);
   pointer-events: none;
 }
-.pet-touch-note.is-leaving, .sm-speech-bubble.sm-bubble-exit {
+.pet-touch-note.is-leaving, .sm-speech-bubble.sm-bubble-exit, .pet-sysop-bubble.is-leaving {
   animation: pet-surface-out var(--ui-slide) forwards;
 }
 .sm-speech-sender { max-width: 38%; }

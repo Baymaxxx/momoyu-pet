@@ -37,6 +37,7 @@ pub struct Motion {
     drag: Option<(f64, f64)>,
     roll: u64,
     meow: Option<(u64, usize)>,
+    reaction: Option<(&'static str, u64, u64)>,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -56,6 +57,21 @@ impl Motion {
     pub fn vocalize(&mut self, now: u64, level: f32) {
         self.active = now;
         self.meow = Some((now, (level * 4.).min(3.) as usize));
+    }
+
+    pub fn trigger_system_reaction(&mut self, now: u64, op: &'static str, count: u32) {
+        self.active = now;
+        let dur = match op {
+            "trash_empty" => if count >= 10 { 1700 } else { 1400 },
+            "file_copy" | "file_cut" => 950,
+            "file_paste" => 650,
+            "file_trash" | "file_delete_perm" => 750,
+            "screenshot" => 850,
+            "save_burst" => 800,
+            "undo_burst" => 900,
+            _ => return,
+        };
+        self.reaction = Some((op, now, dur));
     }
 
     pub fn frame(&mut self, now: u64, i: Input) -> usize {
@@ -141,6 +157,47 @@ impl Motion {
                 2 => 11,
                 _ => 12,
             };
+        }
+        if let Some((op, start, dur)) = self.reaction {
+            let elapsed = now.saturating_sub(start);
+            if elapsed < dur {
+                return match op {
+                    "trash_empty" => {
+                        if elapsed < dur * 2 / 3 {
+                            14 + ((elapsed / 70) % 6) as usize
+                        } else {
+                            20 + ((elapsed / 110) % 4) as usize
+                        }
+                    }
+                    "file_copy" | "file_cut" => 20 + ((elapsed / 130) % 4) as usize,
+                    "file_paste" => {
+                        if elapsed < 240 {
+                            10
+                        } else {
+                            20 + ((elapsed / 120) % 4) as usize
+                        }
+                    }
+                    "file_trash" | "file_delete_perm" => {
+                        if elapsed < 360 {
+                            11 + ((elapsed / 120) % 2) as usize
+                        } else {
+                            14 + ((elapsed / 90) % 4) as usize
+                        }
+                    }
+                    "screenshot" => {
+                        if elapsed < 320 {
+                            31
+                        } else {
+                            20 + ((elapsed / 140) % 4) as usize
+                        }
+                    }
+                    "save_burst" => if (elapsed / 130) % 2 == 0 { 10 } else { 12 },
+                    "undo_burst" => 24 + ((elapsed / 120) % 3) as usize,
+                    _ => 20,
+                };
+            } else {
+                self.reaction = None;
+            }
         }
         if self.roll > now {
             return 14 + ((self.roll - now - 1) / 70) as usize;
@@ -372,5 +429,11 @@ mod tests {
         }
         m.vocalize(21200, 0.8);
         assert_eq!(m.frame(21201, i), 39);
+        m.trigger_system_reaction(22000, "trash_empty", 12);
+        let trash_f = m.frame(22100, i);
+        assert!((14..24).contains(&trash_f));
+        m.trigger_system_reaction(24000, "undo_burst", 3);
+        let undo_f = m.frame(24100, i);
+        assert!((24..27).contains(&undo_f));
     }
 }

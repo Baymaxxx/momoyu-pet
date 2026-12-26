@@ -16,6 +16,7 @@ import QuartzCore
         /// Points per cat unit now, and the largest it can get at the chosen size.
         var scale: CGFloat, largest: CGFloat
         var effect: (clip: Clip, progress: Float, opacity: Float)?
+        var sysopReaction: SysopReactionState?
         /// How visible the cat is.
         var opacity: Float
         var pointer: CGPoint
@@ -29,9 +30,9 @@ import QuartzCore
     private let pixels: CGFloat
     private let renderer: CatRenderer
     private let panel: NSPanel
-    private let root = CALayer(), cat = CALayer(), effects = CALayer(), laser = CALayer(), picture = CALayer()
-    private var catPages: Pages?, effectPages: (clip: Clip, pages: Pages)?
-    private var drawnEffect: (clip: Clip, time: CFTimeInterval)?
+    private let root = CALayer(), cat = CALayer(), effects = CALayer(), sysop = CALayer(), laser = CALayer(), picture = CALayer()
+    private var catPages: Pages?, effectPages: (clip: Clip, pages: Pages)?, sysopPages: Pages?
+    private var drawnEffect: (clip: Clip, time: CFTimeInterval)?, drawnSysopAt: CFTimeInterval = 0
     private var largest: CGFloat = 0, box = CGRect.zero, drawnLaser: (look: Laser, size: CGFloat)?
 
     init(screen: NSScreen, display: CGDirectDisplayID, renderer: CatRenderer) {
@@ -61,7 +62,7 @@ import QuartzCore
         view.wantsLayer = true
         panel.contentView = view
 
-        for layer in [cat, effects, laser, picture] {
+        for layer in [cat, effects, sysop, laser, picture] {
             layer.contentsScale = pixels
             layer.anchorPoint = .zero
             layer.isHidden = true
@@ -90,6 +91,7 @@ import QuartzCore
 
         drawCat(scene, at: g)
         drawEffects(scene, at: g)
+        drawSysopReaction(scene, at: g)
 
         // The middle of the mark is where a click lands. Whole pixels keep it sharp.
         func point(_ layer: CALayer, _ hotSpot: CGPoint) {
@@ -97,6 +99,7 @@ import QuartzCore
         }
         cat.zPosition = scene.isLaserOnTop ? 0 : 1
         effects.zPosition = cat.zPosition
+        sysop.zPosition = cat.zPosition
         laser.isHidden = scene.laserOpacity < 0.01
         if !laser.isHidden {
             if drawnLaser?.look != scene.laser || drawnLaser?.size != scene.laserSize { drawLaser(scene.laser, scene.laserSize) }
@@ -131,7 +134,9 @@ import QuartzCore
         cat.bounds.size = CGSize(width: (box.width * scale).rounded(.up) + 2, height: (box.height * scale).rounded(.up) + 2)
         catPages = nil
         effectPages = nil
+        sysopPages = nil
         drawnEffect = nil
+        drawnSysopAt = 0
     }
 
     /// Where a layer goes so that a point inside it lands on `g`. Layers sit on whole pixels; the rest is returned, to be drawn instead, so that slow movement stays smooth and sharp.
@@ -182,5 +187,29 @@ import QuartzCore
             Effects.draw(e.clip, at: e.progress, on: scene.cat, in: c, area: CGRect(x: -g.x / s, y: -g.y / s, width: bounds.width / s, height: bounds.height / s))
         }
         if let picture { effects.contents = picture }
+    }
+
+    private func drawSysopReaction(_ scene: Scene, at g: CGPoint) {
+        guard let reaction = scene.sysopReaction, reaction.isVisible, scene.opacity > 0.01,
+              isOnScreen(SysopReactionRenderer.bounds, scene.scale, at: g) else {
+            if !sysop.isHidden { sysop.isHidden = true; sysop.contents = nil; drawnSysopAt = 0 }
+            return
+        }
+        let box = SysopReactionRenderer.bounds
+        let size = CGSize(width: (box.width * largest).rounded(.up) + 2, height: (box.height * largest).rounded(.up) + 2)
+        sysop.opacity = scene.opacity
+        sysop.isHidden = false
+        sysop.bounds.size = size
+        let origin = settle(sysop, box: box, at: g), s = scene.scale, now = CACurrentMediaTime()
+        if now - drawnSysopAt < 1 / 65, sysop.contents != nil { return }
+        let pages = sysopPages ?? Pages(width: Int(size.width * pixels), height: Int(size.height * pixels))
+        sysopPages = pages
+        drawnSysopAt = now
+        let picture = pages.draw { c in
+            c.translateBy(x: origin.x, y: origin.y)
+            c.scaleBy(x: s * pixels, y: s * pixels)
+            SysopReactionRenderer.draw(reaction, on: scene.cat, in: c)
+        }
+        if let picture { sysop.contents = picture }
     }
 }

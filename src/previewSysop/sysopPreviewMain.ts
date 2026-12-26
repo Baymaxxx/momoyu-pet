@@ -5,6 +5,8 @@ import { drawAccessories2D } from '../wardrobeAccessories';
 import { CatCursorLinkController } from './catCursorLink';
 import { TrashSweepFoleyAudio } from './foleyAudio';
 import { TrashSweepActionController } from './trashSweepAction';
+import { SystemReactionController } from '../systemReactionController';
+import type { SystemReactionOp } from '../systemReactionCore';
 import {
   buildPreviewLoadout,
   type PreviewAccessoryId,
@@ -102,8 +104,12 @@ function bootstrapSysopTrashPreview(): void {
   });
 
   // 常态下通过原生 drawAccessories2D 绘制三猫穿戴配饰（渔夫帽 / 酷墨镜 / 蝴蝶结）
+  engine.onRenderFishingCatOverlay = (ctx) => {
+    if (currentAcc === 'none') return;
+    drawAccessories2D(ctx, engine, buildPreviewLoadout(currentAcc), performance.now() / 1000, false, true);
+  };
   engine.onAfterRender = () => {
-    if (sweepAction.isActive()) return;
+    if (sweepAction.isActive() || sysopBench.isActive()) return;
     if (currentAcc === 'none') return;
     const ctx = catCanvas.getContext('2d');
     if (!ctx) return;
@@ -206,11 +212,22 @@ function bootstrapSysopTrashPreview(): void {
     },
   });
 
+  const sysopBench = new SystemReactionController({
+    getEngine2D: () => engine,
+    audioGates: {
+      isMuted: () => !audio.isEnabled(),
+      getVolume: () => 0.8,
+    },
+    onBubble: (text) => showBubble(text),
+    onComplete: () => syncTrashUi(),
+  });
+
   const applyCat = (id: PreviewCatId) => {
     currentCat = id;
     // 切换猫咪时立即清掉上一只猫的残留气泡，并同步正在运行的大扫除角色
     showBubble(null);
     sweepAction.setCat(id);
+    sysopBench.onCatChanged(id);
     engine.setCatAppearance(id, getCatSkin(id));
     cursorLink.setCat(id);
     for (const btn of catSeg.querySelectorAll<HTMLButtonElement>('[data-cat]')) {
@@ -234,6 +251,7 @@ function bootstrapSysopTrashPreview(): void {
     slowMode = on;
     const rate = on ? 0.5 : 1.0;
     sweepAction.setPlaybackRate(rate);
+    sysopBench.setPlaybackRate(rate);
     cursorLink.setPlaybackRate(rate);
     btnSlow.classList.toggle('is-on', on);
     btnSlow.setAttribute('aria-pressed', String(on));
@@ -257,6 +275,7 @@ function bootstrapSysopTrashPreview(): void {
 
   const triggerSweep = (mode: TrashSweepMode) => {
     audio.unlock();
+    sysopBench.cancel();
     if (mode === 'bulk') {
       fileCount = Math.max(12, fileCount);
     } else if (fileCount <= 0) {
@@ -318,6 +337,31 @@ function bootstrapSysopTrashPreview(): void {
     cursorLinkOn = !cursorLinkOn;
     syncCursorModeUi();
   });
+
+  const allOpsBar = document.getElementById('sp-all-ops-bar');
+  if (allOpsBar) {
+    for (const btn of allOpsBar.querySelectorAll<HTMLButtonElement>('[data-sysop]')) {
+      btn.addEventListener('click', () => {
+        const op = btn.dataset.sysop as SystemReactionOp | undefined;
+        if (!op) return;
+        const count = Number(btn.dataset.count || '1') || 1;
+        audio.unlock();
+        sysopBench.unlockAudio();
+        sweepAction.cancel(false);
+        const ok = sysopBench.trigger(
+          { op, count, source: 'preview_bench', ts: Date.now() },
+          { bypassCooldown: true, forceBubble: true },
+        );
+        if (ok) {
+          statusChip.textContent = `${btn.textContent?.trim() || op} 演出中…`;
+          statusChip.classList.add('is-active');
+          if (cursorLinkOn) {
+            cursorLink.triggerTrashReaction(count >= 10 ? 'bulk' : 'normal');
+          }
+        }
+      });
+    }
+  }
 
   btnRefill.addEventListener('click', () => {
     audio.unlock();

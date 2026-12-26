@@ -136,6 +136,24 @@ export interface Fishing2DHook {
   drawForeground: (rc: Fishing2DRenderContext) => void;
 }
 
+export interface SystemReaction2DPose extends Fishing2DPose {
+  catLeanDeg?: number;
+  catScaleX?: number;
+  catScaleY?: number;
+  catShiftX?: number;
+  stageShakeX?: number;
+  stageShakeY?: number;
+  windBend?: number;
+  overrideFrontPaws?: boolean;
+}
+
+export interface SystemReaction2DHook {
+  step: (dt: number) => SystemReaction2DPose | null;
+  drawBehindCat?: (rc: Fishing2DRenderContext) => void;
+  drawHeadOverlay?: (rc: Fishing2DRenderContext) => void;
+  drawForeground?: (rc: Fishing2DRenderContext) => void;
+}
+
 export interface CustomDeskDeckContext {
   ctx: CanvasRenderingContext2D;
   logicalW: number;
@@ -3167,6 +3185,8 @@ export class KuroCatEngine {
   private gamepadActive = false;
   private fishing2dHook: Fishing2DHook | null = null;
   private fishing2dPose: Fishing2DPose | null = null;
+  private systemReactionHook: SystemReaction2DHook | null = null;
+  private systemReactionPose: SystemReaction2DPose | null = null;
   private gpTarget: GamepadInputState = { lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, buttons: 0 };
   private gpSmLx = 0;
   private gpSmLy = 0;
@@ -4139,6 +4159,34 @@ export class KuroCatEngine {
     return Boolean(this.fishing2dHook && !this.treatActive);
   }
 
+  public setSystemReactionHook(hook: SystemReaction2DHook | null): void {
+    this.systemReactionHook = hook;
+    this.systemReactionPose = null;
+    if (hook) {
+      this.asleep = false;
+      this.sleepAmount = 0;
+      this.idleAct = null;
+    }
+  }
+
+  public isSystemReactionActive(): boolean {
+    return Boolean(this.systemReactionHook && !this.fishing2dHook && !this.treatActive && !this.privacyMode);
+  }
+
+  public isBusyForSystemReaction(): boolean {
+    return Boolean(
+      this.privacyMode ||
+        this.treatActive ||
+        this.fishing2dHook ||
+        this.isHandoverDuelActive() ||
+        this.scruffAmount > 0.14 ||
+        this.dizzyAmount > 0.1 ||
+        this.isDragging ||
+        this.comedyState.getShakeRageStage() > 0 ||
+        this.stickerPerf,
+    );
+  }
+
   public setFishing2DHook(hook: Fishing2DHook | null): void {
     this.fishing2dHook = hook;
     this.fishing2dPose = null;
@@ -4275,6 +4323,7 @@ export class KuroCatEngine {
       this.tailYowlAmount > 0.02 ||
       this.treatActive ||
       Boolean(this.fishing2dHook) ||
+      Boolean(this.systemReactionHook) ||
       this.treatPopScale > 0.01 ||
       this.treatBlissAmt > 0.01 ||
       peekTransitioning ||
@@ -7332,6 +7381,32 @@ export class KuroCatEngine {
       }
     } else {
       this.fishing2dPose = null;
+      if (this.systemReactionHook && !this.treatActive && !this.privacyMode && !this.fishing2dHook) {
+        const pose = this.systemReactionHook.step(dt);
+        this.systemReactionPose = pose;
+        if (pose) {
+          this.lastActionAt = now;
+          this.asleep = false;
+          this.sleepAmount = 0;
+          if (typeof pose.headTilt === 'number') this.headTilt = pose.headTilt;
+          if (typeof pose.eyeLookX === 'number') this.eyeLookX = pose.eyeLookX;
+          if (typeof pose.eyeLookY === 'number') this.eyeLookY = pose.eyeLookY;
+          if (typeof pose.faceTurnX === 'number') this.faceTurnX = pose.faceTurnX;
+          const blissGoal = pose.happy ? 1 : 0;
+          this.treatBlissAmt += (blissGoal - this.treatBlissAmt) * (1 - Math.exp(-14 * dt));
+          if (typeof pose.curious === 'number') {
+            this.curiousAmount += (pose.curious - this.curiousAmount) * (1 - Math.exp(-12 * dt));
+          }
+          if (typeof pose.cross === 'number') {
+            this.crossAmount += (pose.cross - this.crossAmount) * (1 - Math.exp(-12 * dt));
+          }
+          if (typeof pose.tailBoost === 'number' && pose.tailBoost > 0) {
+            this.tailDriftPhase = (this.tailDriftPhase + dt * pose.tailBoost) % (Math.PI * 200);
+          }
+        }
+      } else {
+        this.systemReactionPose = null;
+      }
     }
 
     const beforeLen = this.bubbles.length;
@@ -8311,7 +8386,66 @@ export class KuroCatEngine {
 
     // Apply Edge-Peek transform to cat + paws + FX so ONLY the cat head & gripping paws peek cleanly from the screen border!
     // Note: during travel leisure mode (`this.presenceAway`), keep the live cat fully visible in relaxed vacation mood.
+    const sysReactionActive = Boolean(
+      this.systemReactionHook && !fishingRc && !this.treatActive && !this.privacyMode && peekP < 0.25,
+    );
+    let sysRc: Fishing2DRenderContext | null = null;
+    if (sysReactionActive && this.systemReactionHook) {
+      const headCenter = this.spinePoint(0.24, breath);
+      const crownRelY = this.spinePoint(0.11, breath).y - headCenter.y;
+      const hcx = headCenter.x + purrShift;
+      const hcy = headCenter.y;
+      const crownPt = {
+        x: hcx - crownRelY * Math.sin(this.headTilt),
+        y: hcy + crownRelY * Math.cos(this.headTilt),
+      };
+      const lSh = this.getLiveShoulder(this.leftPaw, breath);
+      const rSh = this.getLiveShoulder(this.rightPaw, breath);
+      sysRc = {
+        ctx,
+        logicalW: this.logicalW,
+        logicalH: this.logicalH,
+        isDaFeiYu: false,
+        catCenterX: this.catCenterX,
+        catBaseY: this.catBaseY,
+        catShiftY: this.systemReactionPose?.hopY ?? 0,
+        headX: hcx,
+        headY: hcy,
+        crownX: crownPt.x,
+        crownY: crownPt.y,
+        headTilt: this.headTilt,
+        faceTurnX: this.faceTurnX,
+        leftShoulder: lSh,
+        rightShoulder: rSh,
+        breath,
+        dt: this.lastDt,
+        drawArm: (side, sx, sy, px, py, squash = 0) => {
+          if (this.onDrawCustomFishingArm?.(ctx, side, sx, sy, px, py, squash)) {
+            return;
+          }
+          this.drawPlumpCatArm(ctx, side, sx, sy, px, py, squash, true);
+        },
+      };
+      this.systemReactionHook.drawBehindCat?.(sysRc);
+    }
+
     ctx.save();
+    if (sysRc && this.systemReactionPose) {
+      const p = this.systemReactionPose;
+      const pivotX = this.catCenterX;
+      const pivotY = this.catBaseY - 12;
+      const tx = (p.catShiftX ?? 0) + (p.stageShakeX ?? 0);
+      const ty = (p.hopY ?? 0) + (p.stageShakeY ?? 0);
+      const rot = ((p.catLeanDeg ?? 0) * Math.PI) / 180;
+      const sx = p.catScaleX ?? 1;
+      const sy = p.catScaleY ?? 1;
+      if (tx !== 0 || ty !== 0 || rot !== 0 || sx !== 1 || sy !== 1) {
+        ctx.translate(pivotX + tx, pivotY + ty);
+        ctx.rotate(rot);
+        ctx.scale(sx, sy);
+        ctx.translate(-pivotX, -pivotY);
+      }
+    }
     if (this.stickerPerf && !fishingRc) {
       const xf = this.computeStickerPerfBodyTransform(
         this.stickerPerf.script,
@@ -8372,6 +8506,30 @@ export class KuroCatEngine {
       }
       this.fishing2dHook.drawHeadOverlay?.(fishingRc);
       this.fishing2dHook.drawForeground(fishingRc);
+    } else if (sysRc && this.systemReactionHook) {
+      // Draw wardrobe accessories in cat space with subtle wind-bend during bulk sweep
+      const windBend = this.systemReactionPose?.windBend ?? 0;
+      if (windBend > 0.04) {
+        ctx.save();
+        const pivotX = sysRc.headX;
+        const pivotY = sysRc.headY - 26;
+        ctx.translate(pivotX + windBend * 8.5, pivotY - windBend * 2);
+        ctx.rotate(windBend * 0.16);
+        ctx.translate(-pivotX, -pivotY);
+        this.onRenderFishingCatOverlay?.(ctx, Boolean(this.systemReactionPose?.overrideFrontPaws));
+        ctx.restore();
+      } else {
+        this.onRenderFishingCatOverlay?.(ctx, Boolean(this.systemReactionPose?.overrideFrontPaws));
+      }
+      if (pawsCoverCollar) {
+        drawCollarNameTag();
+      }
+      if (!this.systemReactionPose?.overrideFrontPaws) {
+        this.drawPaw(ctx, this.leftPaw, breath);
+        this.drawPaw(ctx, this.rightPaw, breath);
+      }
+      this.systemReactionHook.drawHeadOverlay?.(sysRc);
+      this.systemReactionHook.drawForeground?.(sysRc);
     } else {
       if (pawsCoverCollar) {
         drawCollarNameTag();
