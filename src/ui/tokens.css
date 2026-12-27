@@ -45,10 +45,11 @@
   --cp-bg-soft: #eef0f4;
   /* Plan C Frosted Glass translucent surface tokens (Light) */
   --glass-bg: rgba(252, 252, 254, .88);
+  --glass-bg-vibrancy: rgba(252, 252, 254, .68);
   --glass-elev: rgba(255, 255, 255, .80);
   --glass-elev-hover: rgba(255, 255, 255, .96);
-  --glass-border: rgba(255, 255, 255, .88);
-  --glass-ring: rgba(15, 23, 42, .09);
+  --glass-border: rgba(255, 255, 255, .90);
+  --glass-ring: rgba(15, 23, 42, .12);
   --glass-line: rgba(15, 23, 42, .065);
   --glass-soft: rgba(15, 23, 42, .055);
   --glass-soft-hover: rgba(15, 23, 42, .095);
@@ -110,10 +111,11 @@
   --cp-avatar-bell-rim: #262a34;
   /* Plan C Frosted Glass translucent surface tokens (Dark) */
   --glass-bg: rgba(26, 28, 35, .88);
+  --glass-bg-vibrancy: rgba(24, 26, 33, .66);
   --glass-elev: rgba(40, 44, 54, .78);
   --glass-elev-hover: rgba(50, 55, 68, .92);
-  --glass-border: rgba(255, 255, 255, .13);
-  --glass-ring: rgba(0, 0, 0, .44);
+  --glass-border: rgba(255, 255, 255, .15);
+  --glass-ring: rgba(0, 0, 0, .48);
   --glass-line: rgba(255, 255, 255, .08);
   --glass-soft: rgba(255, 255, 255, .08);
   --glass-soft-hover: rgba(255, 255, 255, .14);
@@ -164,6 +166,7 @@
   --cp-accent-hover: #104c68;
   --cp-accent-soft: #d4f3fc;
   --glass-bg: #fff9ec;
+  --glass-bg-vibrancy: #fff9ec;
   --glass-elev: #fffef7;
   --glass-elev-hover: #ffefc9;
   --glass-line: rgba(38, 38, 60, .16);
@@ -179,37 +182,37 @@
   --cp-paper: #f1f5ec; --cp-soft: #e4ecde; --cp-soft-hover: #d5e5ce;
   --cp-ink: #20372a; --cp-ink-2: #536452;
   --cp-accent: #316948; --cp-accent-text: #235237; --cp-accent-hover: #275939; --cp-accent-soft: #daebdb;
-  --glass-bg: rgba(241, 245, 236, .90); --glass-elev: rgba(255, 255, 255, .82);
+  --glass-bg: rgba(241, 245, 236, .90); --glass-bg-vibrancy: rgba(241, 245, 236, .74); --glass-elev: rgba(255, 255, 255, .82);
 }
 :root[data-momoyu-theme="sakura"] {
   --cp-paper: #fcf2f4; --cp-soft: #f5e5eb; --cp-soft-hover: #f6d9e4;
   --cp-ink: #462431; --cp-ink-2: #755561;
   --cp-accent: #ac385d; --cp-accent-text: #942c4e; --cp-accent-hover: #962e51; --cp-accent-soft: #fbe0e9;
-  --glass-bg: rgba(252, 242, 244, .90); --glass-elev: rgba(255, 255, 255, .82);
+  --glass-bg: rgba(252, 242, 244, .90); --glass-bg-vibrancy: rgba(252, 242, 244, .74); --glass-elev: rgba(255, 255, 255, .82);
 }
 :root[data-momoyu-theme="mist"] {
   --cp-paper: #eff4f9; --cp-soft: #e1ebf3; --cp-soft-hover: #d6e3f0;
   --cp-ink: #22364c; --cp-ink-2: #506176;
   --cp-accent: #2a6291; --cp-accent-text: #204f7b; --cp-accent-hover: #204e7c; --cp-accent-soft: #dcebf8;
-  --glass-bg: rgba(239, 244, 249, .90); --glass-elev: rgba(255, 255, 255, .82);
+  --glass-bg: rgba(239, 244, 249, .90); --glass-bg-vibrancy: rgba(239, 244, 249, .74); --glass-elev: rgba(255, 255, 255, .82);
 }
 :root[data-momoyu-theme="osmanthus"] {
   --cp-paper: #fbf4e3; --cp-soft: #f6e9cd; --cp-soft-hover: #efdfbc;
   --cp-ink: #48331b; --cp-ink-2: #725933;
   --cp-accent: #91570f; --cp-accent-text: #784409; --cp-accent-hover: #7e4a09; --cp-accent-soft: #f8e4b8;
-  --glass-bg: rgba(251, 244, 227, .90); --glass-elev: rgba(255, 255, 255, .82);
+  --glass-bg: rgba(251, 244, 227, .90); --glass-bg-vibrancy: rgba(251, 244, 227, .74); --glass-elev: rgba(255, 255, 255, .82);
 }
 :root[data-momoyu-theme="midnight"] {
   --cp-paper: #141b26; --cp-card: #1e2a3a; --cp-soft: #28384a; --cp-soft-hover: #34465d;
   --cp-ink: #f3f7ff; --cp-ink-2: #b8c7dc; --cp-accent-fg: #121d30;
   --cp-accent: #91bcff; --cp-accent-text: #a4caff; --cp-accent-hover: #b3d0ff; --cp-accent-soft: #244061;
-  --glass-bg: rgba(20, 27, 38, .90); --glass-elev: rgba(30, 42, 58, .82);
+  --glass-bg: rgba(20, 27, 38, .90); --glass-bg-vibrancy: rgba(20, 27, 38, .74); --glass-elev: rgba(30, 42, 58, .82);
 }
 :root[data-momoyu-theme="forest"] {
   --cp-paper: #15201b; --cp-card: #1e2e25; --cp-soft: #273d31; --cp-soft-hover: #344739;
   --cp-ink: #effbf2; --cp-ink-2: #b1c8ba; --cp-accent-fg: #10291b;
   --cp-accent: #84d8ac; --cp-accent-text: #91deb6; --cp-accent-hover: #a5e9c5; --cp-accent-soft: #234436;
-  --glass-bg: rgba(21, 32, 27, .90); --glass-elev: rgba(30, 46, 37, .82);
+  --glass-bg: rgba(21, 32, 27, .90); --glass-bg-vibrancy: rgba(21, 32, 27, .74); --glass-elev: rgba(30, 46, 37, .82);
 }
 .ui-icon {
   display: inline-block;

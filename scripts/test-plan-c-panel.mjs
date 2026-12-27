@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+/**
+ * Unit & structural regression tests for Plan C Native Frosted Glass Companion Panel:
+ * - Light & dark glass tokens + macOS native vibrancy double-blur guard
+ * - Multi-level return stack (cats -> settings -> cursor -> back -> back)
+ * - Keyboard navigation (Enter/Space on spotlight & tool cards, Escape popSubview)
+ * - Compatibility with 7 system-op cat reactions (#sw-system-op-reactions)
+ * - Resize rAF coalescing & drag transition guard
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+
+const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+
+test('Plan C tokens define light & dark frosted glass variables including vibrancy backing', () => {
+  const tokens = read('src/ui/tokens.css');
+  for (const key of [
+    '--glass-bg:',
+    '--glass-bg-vibrancy:',
+    '--glass-elev:',
+    '--glass-border:',
+    '--glass-ring:',
+    '--glass-spot-warm:',
+    '--glass-spot-cool:',
+    '--glass-seg-bg:',
+    '--glass-seg-pill:',
+    '--glass-amber-soft:',
+    '--glass-emerald:',
+  ]) {
+    assert.ok(tokens.includes(key), `Missing token ${key}`);
+  }
+  const darkBlock = tokens.slice(tokens.indexOf(':root[data-momoyu-dark="1"]'));
+  assert.ok(darkBlock.includes('--glass-bg-vibrancy:'), 'Dark theme must define vibrancy backing');
+  assert.ok(darkBlock.includes('--glass-spot-warm:'), 'Dark theme must define warm spotlight');
+  assert.ok(darkBlock.includes('--glass-spot-cool:'), 'Dark theme must define cool spotlight');
+  const seasideBlock = tokens.slice(tokens.indexOf(':root[data-momoyu-theme="seaside"]'));
+  assert.ok(seasideBlock.includes('--glass-bg-vibrancy: #fff9ec;'), 'Seaside theme must stay opaque under vibrancy');
+});
+
+test('Tauri capability permits native window theme sync for macOS NSVisualEffectView', () => {
+  const cap = JSON.parse(read('src-tauri/capabilities/default.json'));
+  assert.ok(
+    Array.isArray(cap.permissions) && cap.permissions.includes('core:window:allow-set-theme'),
+    'capabilities/default.json must include core:window:allow-set-theme for macOS vibrancy appearance sync',
+  );
+});
+
+test('Plan C CSS disables redundant WebView backdrop-filter under macOS native vibrancy and pauses transitions while resizing', () => {
+  const css = read('src/companion.css');
+  assert.match(
+    css,
+    /:root\[data-native-vibrancy="1"\]\s+\.companion-shell\s*\{[^}]*backdrop-filter:\s*none;/,
+    'macOS native vibrancy must disable redundant CSS backdrop-filter',
+  );
+  assert.match(
+    css,
+    /\.companion-shell\[data-resizing="1"\]\s+\*[\s\S]*?transition-duration:\s*0s\s*!important/,
+    'active resize must suppress expensive CSS transitions',
+  );
+  assert.match(css, /\.cp-body\s*\{[^}]*contain:\s*layout style;/, 'cp-body should isolate layout/style containment');
+});
+
+test('Companion Panel preserves 7-sysop toggle, multi-level return stack, keyboard nav, and resize rAF coalescing', () => {
+  const main = read('src/companionMain.ts');
+  const html = read('menu.html');
+  const libRs = read('src-tauri/src/lib.rs');
+
+  // Header cat pill, global try-on bar, and whisper footer
+  assert.ok(html.includes('id="header-cat-pill"'));
+  assert.ok(html.includes('id="cp-tryon-strip"'));
+  assert.ok(html.includes('id="btn-global-tryon-restore"'));
+  assert.ok(html.includes('id="cp-panel-foot"'));
+
+  // Dual spotlight cards & cursor playground
+  assert.ok(main.includes('id="cp-tb-square-card"'));
+  assert.ok(main.includes('id="cp-tb-cursor-card"'));
+  assert.ok(main.includes('id="sw-tb-cursor"'));
+  assert.ok(main.includes('function renderCursorPlaygroundView()'));
+
+  // Multi-level return stack & keyboard Escape / Enter / Space
+  assert.ok(main.includes('const viewStack: CompanionViewId[] = []'));
+  assert.ok(main.includes('function pushSubview(next: CompanionViewId)'));
+  assert.ok(main.includes('function popSubview('));
+  assert.ok(main.includes("if (event.key !== 'Escape' || event.defaultPrevented) return;"));
+  assert.ok(main.includes("if (e.key !== 'Enter' && e.key !== ' ') return;"));
+
+  // Performance guards
+  assert.ok(main.includes("document.documentElement.dataset.nativeVibrancy = '1'"));
+  assert.ok(main.includes("shellEl.dataset.resizing = '1'"));
+  assert.ok(main.includes('if (document.hidden) break;'));
+
+  // 7 system-op reactions compatibility preserved
+  assert.ok(main.includes('id="sw-system-op-reactions"'));
+  assert.ok(main.includes('systemOpReactionsEnabled'));
+  assert.ok(libRs.includes('mod system_ops_monitor;'));
+  assert.ok(libRs.includes('trigger_cursor_system_reaction'));
+
+  // macOS native vibrancy effect in Rust
+  assert.ok(libRs.includes('tauri::window::Effect::Popover'));
+  assert.ok(libRs.includes('.radius(22.0)'));
+
+  // 720px wide split-screen chat history loading & buddy switching
+  assert.ok(
+    main.includes("activeView === 'room' || (activeView === 'friends' && wideLayout())"),
+    'loadRoomMessages must accept wide split-screen friends view',
+  );
+});
