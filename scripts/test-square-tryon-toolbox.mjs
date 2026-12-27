@@ -5,7 +5,7 @@
  *   isolated plaza-square-tryon-2d slot never overwriting momoyu-custom-cat-2d, deskProp overlay, external breed clear)
  * - src/social/catSquareData.ts (extractSquareLookTags across all 12 official showcase cats & plain fallback)
  * - src/social/companionSquareView.ts (3-tab->toolbox subpage header, 96x96 stage, persistent try-on bar, zero localStorage)
- * - scripts/local-real-app-preview.mjs (--dry-run & --clean isolated QA slot + 6 rollout features at 100%)
+ * - scripts/local-real-app-preview.mjs (--dry-run & --clean isolated QA slot + all rollout features at 100%)
  * - Safari 13-15 syntax compatibility & 3-tab / zero blind-box guards.
  */
 
@@ -367,7 +367,7 @@ test('extractSquareLookTags: extracts <=3 readable Chinese highlight tags for ev
   assert.deepEqual(plainTags, ['布偶素颜']);
 });
 
-test('local-real-app-preview.mjs: --dry-run creates valid isolated slot, state.json & 100% 6-feature content-pack, and --clean removes it', async () => {
+test('local-real-app-preview.mjs: --dry-run enables exactly the supported features at 100% in an isolated slot, and --clean removes it', async () => {
   const previewMod = await import('./local-real-app-preview.mjs');
   const rolloutMod = await loadTsModule('src/rollout.ts');
 
@@ -419,7 +419,9 @@ test('local-real-app-preview.mjs: --dry-run creates valid isolated slot, state.j
     assert.equal(report.mode, 'dry-run');
     assert.equal(report.slotVersion, '0.6.5-hot.local1');
     assert.equal(report.validatedFiles, 6);
-    assert.equal(report.rolloutFeatureCount, 6);
+    const expectedKeys = ['comedy_v1', 'desk_fx_v1', 'music_stage', 'photo_studio', 'social_coop_v1'];
+    assert.deepEqual([...rolloutMod.ROLLOUT_FEATURE_KEYS].sort(), expectedKeys);
+    assert.equal(report.rolloutFeatureCount, expectedKeys.length);
     assert.equal(report.launchEnv.MOMOYU_HOT_UPDATE_CHANNEL, 'stable');
     assert.equal(report.launchEnv.MOMOYU_HOT_UPDATE_MANIFEST_URL, 'http://127.0.0.1:1/disabled');
 
@@ -431,6 +433,7 @@ test('local-real-app-preview.mjs: --dry-run creates valid isolated slot, state.j
     assert.equal(stateJson.webChannel, 'stable');
 
     const packJson = JSON.parse(fs.readFileSync(report.contentPackPath, 'utf8'));
+    assert.deepEqual(Object.keys(packJson.pluginData.rollout.features).sort(), expectedKeys);
     const extractedRollout = rolloutMod.extractRolloutConfigFromPack(packJson);
     assert.ok(extractedRollout, 'content-pack.verified.json must parse cleanly via extractRolloutConfigFromPack');
     for (const key of rolloutMod.ROLLOUT_FEATURE_KEYS) {
