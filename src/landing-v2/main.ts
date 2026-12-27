@@ -987,15 +987,31 @@ on('copy', () => {
   copy(`${getName()}和${record.breed}${result} ${record.score} 爪！「${getQuote()}」敢来接爪吗？👉 ${url.href}`);
 });
 
-// 懒加载「全局小动物光标 · 在线实时试玩台」，保持首页初始 JS 严格在预算内
+// 懒加载「全局小动物光标 · 在线实时试玩台」，保持首页初始 JS 严格在预算内；
+// 桌面端首次进入默认自动开启全页试玩，移动端/超窄屏或减少动效偏好则保持轻量不打扰。
 const cursorDemoRoot = document.getElementById('cursor-demo');
 if (cursorDemoRoot) {
   let cursorDemoPromise: Promise<unknown> | null = null;
-  const loadCursorDemo = () => {
+  let earlyPointer: [number, number] | undefined;
+  const captureEarlyPointer = (e: PointerEvent) => {
+    earlyPointer = [e.clientX, e.clientY];
+  };
+  window.addEventListener('pointermove', captureEarlyPointer, { passive: true });
+
+  const shouldAutoRoam =
+    !touch &&
+    window.innerWidth >= 760 &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const loadCursorDemo = (autoRoam: boolean) => {
     if (!cursorDemoPromise) {
-      cursorDemoPromise = import('./cursorDemo/index').then((mod) =>
-        mod.mountCursorDemo(cursorDemoRoot),
-      );
+      cursorDemoPromise = import('./cursorDemo/index').then((mod) => {
+        window.removeEventListener('pointermove', captureEarlyPointer);
+        return mod.mountCursorDemo(cursorDemoRoot, {
+          autoRoam,
+          initialPointer: earlyPointer,
+        });
+      });
     }
     return cursorDemoPromise;
   };
@@ -1003,23 +1019,27 @@ if (cursorDemoRoot) {
   document.querySelectorAll<HTMLAnchorElement>('a[href="#cursor-demo"]').forEach((anchor) => {
     anchor.addEventListener('click', (e) => {
       e.preventDefault();
-      void loadCursorDemo();
+      void loadCursorDemo(false);
       cursorDemoRoot.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
 
-  if ('IntersectionObserver' in window) {
+  if (shouldAutoRoam) {
+    window.setTimeout(() => {
+      void loadCursorDemo(true);
+    }, 60);
+  } else if ('IntersectionObserver' in window) {
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
           io.disconnect();
-          void loadCursorDemo();
+          void loadCursorDemo(false);
         }
       },
       { rootMargin: '280px 0px' },
     );
     io.observe(cursorDemoRoot);
   } else {
-    void loadCursorDemo();
+    void loadCursorDemo(false);
   }
 }

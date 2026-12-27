@@ -21,6 +21,12 @@ import {
 import type { PurrsorPet } from './purrsorData.js';
 import { CURSOR_ANIMALS, CURSOR_CLIPS, EIGHT_DIRECTIONS } from './catalog';
 import { CursorSoundPlayer } from './audio';
+import { DesktopDeskController, type DeskReactionEvent } from './desktopDesk';
+
+export interface CursorDemoMountOptions {
+  autoRoam?: boolean;
+  initialPointer?: [number, number];
+}
 
 export interface CursorDemoApi {
   selectAnimal(id: string): void;
@@ -33,6 +39,10 @@ export interface CursorDemoApi {
   triggerVolumeMeow(volume?: number): void;
   triggerTrick(trick: string): void;
   setRoamMode(active: boolean): void;
+  resetDesk(): void;
+  openDeskItem(id: string | null): void;
+  emptyTrash(): number;
+  getDeskState(): ReturnType<DesktopDeskController['getStateSummary']>;
   getState(): {
     animalId: string;
     sizePercent: number;
@@ -75,6 +85,21 @@ function fitCanvas(canvas: HTMLCanvasElement & { _k?: number }, w: number, h: nu
   canvas.style.height = `${safeH / k}px`;
 }
 
+function clearGlPainter(painter: Painter | null): void {
+  if (!painter) return;
+  const { gl } = painter;
+  if (gl.isContextLost()) return;
+  gl.disable(gl.SCISSOR_TEST);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+}
+
+function clear2dCanvas(ctx: CanvasRenderingContext2D | null, canvas: HTMLCanvasElement): void {
+  if (!ctx) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
 function placeCanvas(
   canvas: HTMLCanvasElement,
   anchor: [number, number],
@@ -88,9 +113,16 @@ function placeCanvas(
   return [anchor[0] * k - left, anchor[1] * k - top];
 }
 
-export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoApi | null> {
+export async function mountCursorDemo(
+  rootEl: HTMLElement,
+  options: CursorDemoMountOptions = {},
+): Promise<CursorDemoApi | null> {
   if (rootEl.dataset.mounted === '1') {
-    return window.__MOMOYU_CURSOR_DEMO__ ?? null;
+    const existing = window.__MOMOYU_CURSOR_DEMO__ ?? null;
+    if (existing && options.autoRoam) {
+      existing.setRoamMode(true);
+    }
+    return existing;
   }
   rootEl.dataset.mounted = '1';
 
@@ -105,7 +137,7 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
         <div class="cd-title-col">
           <span class="cd-badge"><span class="cd-dot" aria-hidden="true"></span>v0.6.7 全新能力 · 零下载在线试玩</span>
           <h2>把鼠标变成一只活小猫</h2>
-          <p>移入下方舞台，指针立刻化身粗白描边贴纸小动物。9 只同款毛孩子随心换，扑爪、抱毛线球、翻滚、调音量喵叫，网页里现在就能玩。</p>
+          <p>全页光标默认已唤醒！9 只粗白描边贴纸小动物随心换，下方迷你桌面支持拖拽文件夹、收纳文件、清空废纸篓与拍毛线球，边逛网页边撸猫。</p>
         </div>
         <div class="cd-tabs" role="tablist" aria-label="试玩台视图切换">
           <button type="button" class="cd-tab is-active" role="tab" aria-selected="true" data-cd-tab="playground">互动试玩</button>
@@ -143,25 +175,35 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
       </div>
 
       <div class="cd-panel" data-cd-panel="playground">
-        <div class="cd-stage-wrap" id="cd-stage" aria-label="全局小动物光标互动试玩舞台">
-          <canvas id="cd-yarn-canvas"></canvas>
-          <canvas id="cd-cat-canvas"></canvas>
-          <canvas id="cd-fx-canvas"></canvas>
-          <canvas id="cd-mark-canvas"></canvas>
-          <div class="cd-zh-bubble" id="cd-zh-bubble" aria-hidden="true">喵！</div>
-
-          <div class="cd-stage-hud">
-            <div class="cd-status-pill" id="cd-status-pill" role="status">
-              <span class="cd-status-dot" aria-hidden="true"></span>
-              <span id="cd-status-text">黑米 · 移入舞台即可接管指针</span>
+        <div class="cd-stage-frame">
+          <div class="cd-stage-bar">
+            <div class="cd-stage-bar-left">
+              <span class="cd-win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <div class="cd-status-pill" id="cd-status-pill" role="status">
+                <span class="cd-status-dot" aria-hidden="true"></span>
+                <span id="cd-status-text">黑米 · 移入桌面即可互动</span>
+              </div>
             </div>
-            <button type="button" class="cd-roam-btn" id="cd-roam-toggle" aria-pressed="false">
-              🐾 全页跟着我走
-            </button>
+            <div class="cd-stage-bar-actions">
+              <button type="button" class="cd-reset-btn" id="cd-reset-desk" title="还原文件夹与毛线球位置">
+                ↺ 重置桌面
+              </button>
+              <button type="button" class="cd-roam-btn" id="cd-roam-toggle" aria-pressed="false">
+                🐾 开启全页试玩
+              </button>
+            </div>
           </div>
 
-          <div class="cd-stage-tip" id="cd-stage-tip">
-            单击扑爪 · 按住拖毛线球 · 滚轮翻滚 · 轻摇呼噜 · 猛摇转圈 · 静置打盹
+          <div class="cd-stage-wrap" id="cd-stage" aria-label="全局小动物光标与桌面文件夹互动试玩舞台">
+            <canvas id="cd-yarn-canvas"></canvas>
+            <canvas id="cd-cat-canvas"></canvas>
+            <canvas id="cd-fx-canvas"></canvas>
+            <canvas id="cd-mark-canvas"></canvas>
+            <div class="cd-zh-bubble" id="cd-zh-bubble" aria-hidden="true">喵！</div>
+
+            <div class="cd-stage-tip" id="cd-stage-tip">
+              点击展开文件夹 · 拖文件进文件夹或废纸篓 · 按住拖毛线球 · 滚轮翻滚 · 轻摇呼噜
+            </div>
           </div>
         </div>
 
@@ -280,26 +322,37 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
     </div>
   `;
 
-  // 全页游走浮层（挂在 body，避免被父容器裁剪）
+  // 全页游走浮层（挂在 body，z-index 高于右下角悬浮切换坞，确保小猫与光标圆点永不被遮挡）
   const roamLayer = document.createElement('div');
   roamLayer.className = 'cursor-roam-layer';
   roamLayer.hidden = true;
   const roamCatCanvas = document.createElement('canvas');
   const roamFxCanvas = document.createElement('canvas');
   const roamMarkCanvas = document.createElement('canvas');
-  roamLayer.append(roamCatCanvas, roamFxCanvas, roamMarkCanvas);
+  const roamBubbleEl = document.createElement('div');
+  roamBubbleEl.className = 'cd-zh-bubble cd-roam-bubble';
+  roamBubbleEl.setAttribute('aria-hidden', 'true');
+  roamLayer.append(roamCatCanvas, roamFxCanvas, roamMarkCanvas, roamBubbleEl);
 
-  const roamBar = document.createElement('div');
-  roamBar.className = 'cursor-roam-bar';
-  roamBar.hidden = true;
-  roamBar.innerHTML = `
-    <span>🐾 小动物正在全页跟着你走 · 按 <kbd>Esc</kbd> 随时恢复原指针</span>
-    <button type="button" class="cursor-roam-exit">退出全页试玩</button>
+  // 右下角轻量悬浮控制坞（不遮挡顶部导航栏、首屏小猫、主 CTA 与试玩台猫咪）
+  const roamDock = document.createElement('div');
+  roamDock.className = 'cursor-roam-dock';
+  roamDock.setAttribute('role', 'region');
+  roamDock.setAttribute('aria-label', '全页试玩切换控制');
+  roamDock.innerHTML = `
+    <span class="cursor-roam-dock-status">
+      <i class="cursor-roam-dock-dot" aria-hidden="true"></i>
+      <span class="cursor-roam-dock-name">黑米 · 全页试玩中</span>
+    </span>
+    <button type="button" class="cursor-roam-jump" title="滑到桌面文件夹试玩区">📁 文件夹互动</button>
+    <button type="button" class="cursor-roam-exit">✕ 退出全页试玩 (Esc)</button>
+    <button type="button" class="cursor-roam-enter" hidden>🐾 开启全页试玩</button>
   `;
-  document.body.append(roamLayer, roamBar);
+  document.body.append(roamLayer, roamDock);
 
   // DOM 引用
   const stageEl = rootEl.querySelector<HTMLElement>('#cd-stage')!;
+  const stageBarEl = rootEl.querySelector<HTMLElement>('.cd-stage-bar')!;
   const yarnCanvas = rootEl.querySelector<HTMLCanvasElement>('#cd-yarn-canvas')!;
   const catCanvas = rootEl.querySelector<HTMLCanvasElement>('#cd-cat-canvas')!;
   const fxCanvas = rootEl.querySelector<HTMLCanvasElement>('#cd-fx-canvas')!;
@@ -307,12 +360,19 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
   const zhBubbleEl = rootEl.querySelector<HTMLElement>('#cd-zh-bubble')!;
   const statusTextEl = rootEl.querySelector<HTMLElement>('#cd-status-text')!;
   const roamToggleBtn = rootEl.querySelector<HTMLButtonElement>('#cd-roam-toggle')!;
+  const resetDeskBtn = rootEl.querySelector<HTMLButtonElement>('#cd-reset-desk')!;
   const sizeSlider = rootEl.querySelector<HTMLInputElement>('#cd-size-slider')!;
   const sizeValEl = rootEl.querySelector<HTMLElement>('#cd-size-val')!;
   const volSlider = rootEl.querySelector<HTMLInputElement>('#cd-vol-slider')!;
   const volReadoutEl = rootEl.querySelector<HTMLElement>('#cd-vol-readout')!;
   const muteBtn = rootEl.querySelector<HTMLButtonElement>('#cd-mute-btn')!;
   const meowBtn = rootEl.querySelector<HTMLButtonElement>('#cd-meow-btn')!;
+
+  const dockStatusEl = roamDock.querySelector<HTMLElement>('.cursor-roam-dock-status')!;
+  const dockNameEl = roamDock.querySelector<HTMLElement>('.cursor-roam-dock-name')!;
+  const dockJumpBtn = roamDock.querySelector<HTMLButtonElement>('.cursor-roam-jump')!;
+  const dockExitBtn = roamDock.querySelector<HTMLButtonElement>('.cursor-roam-exit')!;
+  const dockEnterBtn = roamDock.querySelector<HTMLButtonElement>('.cursor-roam-enter')!;
 
   const labStageEl = rootEl.querySelector<HTMLElement>('#cd-lab-stage')!;
   const labCatCanvas = rootEl.querySelector<HTMLCanvasElement>('#cd-lab-cat')!;
@@ -346,7 +406,7 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
   const cat = new Cat([220, 220], activePet);
   const mark = new Mark();
   const shakes = new ShakeDetector();
-  const yarn = new YarnBall(360, 230, 21);
+  const yarn = new YarnBall(360, 210, 21);
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   cat.calm = reducedMotion;
@@ -357,10 +417,11 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
   };
   syncCatScale();
 
-  // 初始化 WebGL2 Painter（主舞台 + 骨骼图鉴 + 全页模式）
+  // 初始化 WebGL2 Painter（主舞台 + 骨骼图鉴 + 按需全页层）
   let stagePainter: Painter | null = null;
   let labPainter: Painter | null = null;
   let roamPainter: Painter | null = null;
+  let roamPainterPromise: Promise<Painter | null> | null = null;
   let webglReady = false;
 
   try {
@@ -374,6 +435,7 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
   } catch {
     stageEl.innerHTML =
       '<div class="cd-fallback">当前浏览器未启用 WebGL2，下载摸摸鱼 v0.6.7 桌面端即可体验原生全局小动物光标。</div>';
+    roamDock.hidden = true;
     webglReady = false;
   }
 
@@ -403,7 +465,6 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
           ctx.drawImage(offscreen, 0, 0, target.width, target.height);
         }
       }
-      // 释放临时离屏上下文
       thumbPainter.gl.getExtension('WEBGL_lose_context')?.loseContext();
     } catch {
       // ignore avatar offscreen fallback
@@ -420,39 +481,94 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
   // 舞台交互坐标与自动演示
   let pointerInStage = false;
   let stagePointer: [number, number] = [260, 210];
-  let roamPointer: [number, number] = [window.innerWidth * 0.55, window.innerHeight * 0.45];
+  let roamPointer: [number, number] = options.initialPointer
+    ? [
+        clamp(options.initialPointer[0], 24, Math.max(80, window.innerWidth - 24)),
+        clamp(options.initialPointer[1], 24, Math.max(80, window.innerHeight - 24)),
+      ]
+    : [Math.round(window.innerWidth * 0.62), Math.round(window.innerHeight * 0.42)];
   let draggingYarn = false;
+  let draggingDeskItem = false;
   let stageAutoClock = 0;
   let lastAutoPounce = 0;
   let zhBubbleTimer = 0;
+  let roamBubbleTimer = 0;
   let lastVolMeowAt = 0;
   let hoverShape: 'dot' | 'target' | 'beam' | 'picture' = 'dot';
+  let sectionVisible = true;
+  let stageBarVisible = false;
 
   function getAnimalMeta(id = activeAnimalId) {
     return CURSOR_ANIMALS.find((a) => a.id === id) ?? CURSOR_ANIMALS[0];
   }
 
-  function showZhBubble(text: string, x: number, y: number) {
+  function clearBubbles() {
+    window.clearTimeout(zhBubbleTimer);
+    window.clearTimeout(roamBubbleTimer);
+    zhBubbleEl.classList.remove('is-visible');
+    roamBubbleEl.classList.remove('is-visible');
+  }
+
+  function showBubble(text: string, stagePt?: [number, number]) {
+    if (roamMode) {
+      let x: number;
+      let y: number;
+      if (stagePt) {
+        const rect = stageEl.getBoundingClientRect();
+        x = clamp(rect.left + stagePt[0], 84, Math.max(100, window.innerWidth - 84));
+        y = clamp(rect.top + stagePt[1] - 46, 52, Math.max(90, window.innerHeight - 54));
+      } else {
+        const pos = cat.position;
+        x = clamp(pos[0] + cat.scale * 1.15, 84, Math.max(100, window.innerWidth - 84));
+        y = clamp(pos[1] - cat.scale * 2.15, 52, Math.max(90, window.innerHeight - 54));
+      }
+      roamBubbleEl.textContent = text;
+      roamBubbleEl.style.left = `${Math.round(x)}px`;
+      roamBubbleEl.style.top = `${Math.round(y)}px`;
+      roamBubbleEl.classList.add('is-visible');
+      window.clearTimeout(roamBubbleTimer);
+      roamBubbleTimer = window.setTimeout(() => {
+        roamBubbleEl.classList.remove('is-visible');
+      }, 1350);
+      return;
+    }
+
+    if (activeTab !== 'playground') return;
+    const x = stagePt ? stagePt[0] : cat.position[0] + cat.scale * 1.3;
+    const y = stagePt ? stagePt[1] - 42 : cat.position[1] - cat.scale * 2.35;
     zhBubbleEl.textContent = text;
-    zhBubbleEl.style.left = `${clamp(x, 54, Math.max(80, stageEl.clientWidth - 54))}px`;
-    zhBubbleEl.style.top = `${clamp(y, 48, Math.max(80, stageEl.clientHeight - 24))}px`;
+    zhBubbleEl.style.left = `${clamp(x, 64, Math.max(90, stageEl.clientWidth - 64))}px`;
+    zhBubbleEl.style.top = `${clamp(y, 44, Math.max(80, stageEl.clientHeight - 24))}px`;
     zhBubbleEl.classList.add('is-visible');
     window.clearTimeout(zhBubbleTimer);
     zhBubbleTimer = window.setTimeout(() => {
       zhBubbleEl.classList.remove('is-visible');
-    }, 1150);
+    }, 1350);
+  }
+
+  function syncDockUi() {
+    const meta = getAnimalMeta();
+    roamDock.hidden = !webglReady || stageBarVisible;
+    roamDock.classList.toggle('is-active', roamMode);
+    roamDock.classList.toggle('is-below-header', window.scrollY < 76);
+    dockStatusEl.hidden = !roamMode;
+    dockExitBtn.hidden = !roamMode;
+    dockEnterBtn.hidden = roamMode;
+    dockJumpBtn.hidden = !roamMode || stageBarVisible;
+    dockNameEl.textContent = `${meta.name} · 全页试玩中`;
   }
 
   function updateStatusText() {
     const meta = getAnimalMeta();
     const label = CLIP_LABEL[cat.clip] ?? '正在追你';
     if (roamMode) {
-      statusTextEl.textContent = `${meta.name} · 全页漫游中（${label}）`;
+      statusTextEl.textContent = `${meta.name} · 全页试玩中（${label}）`;
     } else if (!pointerInStage) {
-      statusTextEl.textContent = `${meta.name} · 自由玩耍中 · 移入舞台即可接管指针`;
+      statusTextEl.textContent = `${meta.name} · 自由玩耍中 · 移入桌面即可互动`;
     } else {
       statusTextEl.textContent = `${meta.name} · ${label}`;
     }
+    syncDockUi();
   }
 
   function ensureMeasured(pet: PurrsorPet) {
@@ -462,6 +578,43 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
     measuredCache.set(pet.id, table);
     return table;
   }
+
+  function handleDeskReaction(evt: DeskReactionEvent) {
+    const meta = getAnimalMeta();
+    if (evt.clip === 'purr') {
+      cat.handle('shake', false);
+    } else if (evt.clip === 'roll') {
+      cat.handle('perform', 'roll');
+    } else if (evt.clip === 'meow') {
+      cat.handle('volume');
+    } else {
+      cat.handle('press', evt.clip);
+      window.setTimeout(() => {
+        if (!draggingDeskItem && !draggingYarn) {
+          cat.handle('release');
+        }
+      }, 150);
+    }
+    if (evt.sound) {
+      void sound.play(evt.sound, { volume: Math.max(0.24, volume / 100), pitch: meta.voicePitch });
+    }
+    showBubble(evt.bubble, evt.stagePoint);
+    updateStatusText();
+  }
+
+  // 挂载迷你桌面（文件夹 / 文件 / 废纸篓），全页与舞台双模式共享
+  const desk = new DesktopDeskController(stageEl, {
+    onReact: handleDeskReaction,
+    onDragStateChange: (dragging) => {
+      draggingDeskItem = dragging;
+      if (dragging) {
+        cat.handle('press', 'left');
+      } else {
+        cat.handle('release');
+      }
+    },
+    onUnlockSound: () => sound.unlock(),
+  });
 
   function selectAnimal(id: string) {
     const meta = CURSOR_ANIMALS.find((a) => a.id === id);
@@ -474,6 +627,7 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
       btn.classList.toggle('is-active', selected);
       btn.setAttribute('aria-checked', String(selected));
     });
+    clearBubbles();
     updateStatusText();
   }
 
@@ -557,10 +711,7 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
     cat.handle('volume');
     meowCount += 1;
     void sound.play('meow', { volume: Math.max(0.2, volume / 100), pitch: meta.voicePitch });
-    if (!roamMode && activeTab === 'playground') {
-      const pos = cat.position;
-      showZhBubble(meta.zhBubble, pos[0] + cat.scale * 1.45, pos[1] - cat.scale * 2.45);
-    }
+    showBubble(meta.zhBubble);
     updateStatusText();
   }
 
@@ -576,8 +727,10 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
       case 'yarn': {
         const w = stageEl.clientWidth || 640;
         const h = stageEl.clientHeight || 420;
-        yarn.bat(cat.position[0], cat.position[1], 560);
-        stagePointer = [clamp(yarn.x, 64, w - 64), clamp(yarn.y, 70, h - 60)];
+        const fromX = roamMode ? yarn.x - 42 : cat.position[0];
+        const fromY = roamMode ? yarn.y + 18 : cat.position[1];
+        yarn.bat(fromX, fromY, 560);
+        stagePointer = [clamp(yarn.x, 64, w - 64), clamp(yarn.y, 64, h - 56)];
         cat.handle('press', 'both');
         window.setTimeout(() => cat.handle('release'), 120);
         break;
@@ -602,39 +755,89 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
     updateStatusText();
   }
 
-  async function ensureRoamPainter() {
-    if (roamPainter || !webglReady) return;
-    try {
-      roamPainter = await new Painter(roamCatCanvas).ready();
-    } catch {
-      roamPainter = null;
+  function ensureRoamPainter(): Promise<Painter | null> {
+    if (roamPainter) return Promise.resolve(roamPainter);
+    if (!webglReady) return Promise.resolve(null);
+    if (!roamPainterPromise) {
+      roamPainterPromise = new Painter(roamCatCanvas)
+        .ready()
+        .then((p) => {
+          roamPainter = p;
+          return p;
+        })
+        .catch(() => {
+          roamPainter = null;
+          return null;
+        });
     }
+    return roamPainterPromise;
+  }
+
+  function clearStagePetLayer() {
+    catCanvas.style.visibility = 'hidden';
+    fxCanvas.style.visibility = 'hidden';
+    markCanvas.style.visibility = 'hidden';
+    clearGlPainter(stagePainter);
+    clear2dCanvas(fxCtx, fxCanvas);
+    clear2dCanvas(markCtx, markCanvas);
+  }
+
+  function clearRoamPetLayer() {
+    roamFxCanvas.style.visibility = 'hidden';
+    clearGlPainter(roamPainter);
+    clear2dCanvas(roamFxCtx, roamFxCanvas);
+    clear2dCanvas(roamMarkCtx, roamMarkCanvas);
   }
 
   function setRoamMode(active: boolean) {
-    if (active === roamMode) return;
+    if (active === roamMode) {
+      syncDockUi();
+      return;
+    }
     if (active && !webglReady) return;
     roamMode = active;
+    clearBubbles();
+    desk.cancelDrag();
+    draggingYarn = false;
+    draggingDeskItem = false;
+    yarn.grabbed = false;
+    cat.handle('release');
+
     document.documentElement.classList.toggle('momoyu-cursor-roam', active);
     roamLayer.hidden = !active;
-    roamBar.hidden = !active;
     roamToggleBtn.classList.toggle('is-active', active);
     roamToggleBtn.setAttribute('aria-pressed', String(active));
-    roamToggleBtn.textContent = active ? '✕ 退出全页试玩（Esc）' : '🐾 全页跟着我走';
+    roamToggleBtn.textContent = active ? '✕ 退出全页试玩（Esc）' : '🐾 开启全页试玩';
     syncCatScale();
+
     if (active) {
       if (activeTab !== 'playground') setTab('playground');
+      stageEl.classList.remove('is-live-cursor');
+      clearStagePetLayer();
       void ensureRoamPainter();
       cat.yard = { min: [0, 0], max: [window.innerWidth, window.innerHeight] };
       cat.jump(roamPointer);
     } else {
+      clearRoamPetLayer();
+      catCanvas.style.visibility = 'visible';
       const w = stageEl.clientWidth || 640;
       const h = stageEl.clientHeight || 420;
       cat.yard = { min: [8, 8], max: [Math.max(128, w - 8), Math.max(128, h - 8)] };
-      stagePointer = [w * 0.5, h * 0.55];
+      stagePointer = [w * 0.54, h * 0.52];
       cat.jump(stagePointer);
     }
     updateStatusText();
+  }
+
+  function resetDesk() {
+    const w = stageEl.clientWidth || 720;
+    const h = stageEl.clientHeight || 420;
+    yarn.x = w * 0.67;
+    yarn.y = h * 0.44;
+    yarn.vx = 0;
+    yarn.vy = 0;
+    yarn.grabbed = false;
+    desk.reset();
   }
 
   // 事件绑定
@@ -685,19 +888,31 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
     });
   });
 
+  resetDeskBtn.addEventListener('click', () => {
+    sound.unlock();
+    resetDesk();
+  });
+
   roamToggleBtn.addEventListener('click', () => {
     sound.unlock();
     setRoamMode(!roamMode);
   });
-  roamBar.querySelector<HTMLButtonElement>('.cursor-roam-exit')!.addEventListener('click', () => {
+  dockExitBtn.addEventListener('click', () => {
     setRoamMode(false);
+  });
+  dockEnterBtn.addEventListener('click', () => {
+    sound.unlock();
+    setRoamMode(true);
+  });
+  dockJumpBtn.addEventListener('click', () => {
+    rootEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   // 捕获阶段拦截 Esc 退出全页试玩，避免与首屏 #play 的 Esc 监听冲突
   window.addEventListener(
     'keydown',
     (e) => {
-      if (e.key === 'Escape' && roamMode) {
+      if (e.key === 'Escape' && roamMode && !document.querySelector('dialog[open]')) {
         e.preventDefault();
         e.stopImmediatePropagation();
         setRoamMode(false);
@@ -706,41 +921,43 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
     true,
   );
 
-  // 舞台鼠标/触摸交互
+  // 舞台鼠标/触摸交互（全页试玩与舞台模式均支持拖毛线球与文件夹互动）
   function stageCoords(e: PointerEvent | MouseEvent | WheelEvent): [number, number] {
     const rect = stageEl.getBoundingClientRect();
     return [clamp(e.clientX - rect.left, 8, rect.width - 8), clamp(e.clientY - rect.top, 8, rect.height - 8)];
   }
 
   stageEl.addEventListener('pointerenter', (e) => {
-    if (roamMode) return;
     pointerInStage = true;
-    stageEl.classList.add('is-live-cursor');
     stagePointer = stageCoords(e);
+    if (!roamMode) {
+      stageEl.classList.add('is-live-cursor');
+    }
     updateStatusText();
   });
 
   stageEl.addEventListener('pointerleave', () => {
-    if (roamMode) return;
     pointerInStage = false;
-    draggingYarn = false;
-    yarn.grabbed = false;
-    cat.handle('release');
-    stageEl.classList.remove('is-live-cursor');
+    if (!roamMode) {
+      draggingYarn = false;
+      yarn.grabbed = false;
+      cat.handle('release');
+      stageEl.classList.remove('is-live-cursor');
+    }
     updateStatusText();
   });
 
   stageEl.addEventListener('pointermove', (e) => {
-    if (roamMode) return;
     pointerInStage = true;
-    stageEl.classList.add('is-live-cursor');
     const pt = stageCoords(e);
     stagePointer = pt;
-    const targetEl = e.target as HTMLElement | null;
-    hoverShape = targetEl?.closest('button, a') ? 'target' : 'dot';
     if (draggingYarn) {
       yarn.moveTo(pt[0], pt[1], 1 / 60);
     }
+    if (roamMode) return;
+    stageEl.classList.add('is-live-cursor');
+    const targetEl = e.target as HTMLElement | null;
+    hoverShape = targetEl?.closest('button, a, .cd-desk-item') ? 'target' : 'dot';
     const shake = shakes.moved(pt, performance.now() / 1000);
     if (shake) {
       sound.unlock();
@@ -749,47 +966,51 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
   });
 
   stageEl.addEventListener('pointerdown', (e) => {
-    if (roamMode) return;
-    if ((e.target as HTMLElement | null)?.closest('button, a')) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('.cd-desk-item, .cd-desk-popover, button, a')) return;
     sound.unlock();
     pointerInStage = true;
     const pt = stageCoords(e);
     stagePointer = pt;
     if (e.button === 2) {
-      cat.handle('press', 'right');
+      if (!roamMode) cat.handle('press', 'right');
       return;
     }
-    if (yarn.contains(pt[0], pt[1], 16)) {
+    if (yarn.contains(pt[0], pt[1], 18)) {
       draggingYarn = true;
       yarn.grabbed = true;
       stageEl.setPointerCapture?.(e.pointerId);
+      cat.handle('press', 'left');
+      return;
     }
-    cat.handle('press', 'left');
+    if (!roamMode) {
+      cat.handle('press', 'left');
+    }
   });
 
   stageEl.addEventListener('pointerup', (e) => {
-    if (roamMode) return;
     if (draggingYarn) {
       draggingYarn = false;
       yarn.grabbed = false;
       stageEl.releasePointerCapture?.(e.pointerId);
+      cat.handle('release');
+    } else if (!roamMode) {
+      cat.handle('release');
     }
-    cat.handle('release');
   });
 
   stageEl.addEventListener('dblclick', (e) => {
-    if (roamMode) return;
-    if ((e.target as HTMLElement | null)?.closest('button, a')) return;
+    if ((e.target as HTMLElement | null)?.closest('.cd-desk-item, .cd-desk-popover, button, a')) return;
     const pt = stageCoords(e);
     cat.handle('press', 'both');
     window.setTimeout(() => cat.handle('release'), 140);
-    if (yarn.contains(pt[0], pt[1], 72)) {
+    if (yarn.contains(pt[0], pt[1], 76)) {
       yarn.bat(pt[0], pt[1], 560);
     }
   });
 
   stageEl.addEventListener('contextmenu', (e) => {
-    if (roamMode) return;
+    if ((e.target as HTMLElement | null)?.closest('.cd-desk-popover')) return;
     e.preventDefault();
     cat.handle('press', 'right');
     window.setTimeout(() => cat.handle('release'), 130);
@@ -811,7 +1032,7 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
     roamPointer = [e.clientX, e.clientY];
     if (!roamMode) return;
     const under = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
-    if (under?.closest('a, button, input[type="range"], label')) hoverShape = 'target';
+    if (under?.closest('a, button, input[type="range"], label, .cd-desk-item')) hoverShape = 'target';
     else if (under?.closest('input, textarea')) hoverShape = 'beam';
     else hoverShape = 'dot';
     const shake = shakes.moved(roamPointer, performance.now() / 1000);
@@ -823,13 +1044,17 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
 
   window.addEventListener('pointerdown', (e) => {
     if (!roamMode) return;
-    if ((e.target as HTMLElement | null)?.closest('.cursor-roam-bar')) return;
+    if ((e.target as HTMLElement | null)?.closest('.cursor-roam-dock')) return;
     sound.unlock();
     cat.handle('press', e.button === 2 ? 'right' : 'left');
   });
 
   window.addEventListener('pointerup', () => {
     if (!roamMode) return;
+    if (draggingYarn) {
+      draggingYarn = false;
+      yarn.grabbed = false;
+    }
     cat.handle('release');
   });
 
@@ -896,27 +1121,49 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
 
   // 初始化舞台边界与毛线球位置
   const initW = stageEl.clientWidth || 720;
-  const initH = stageEl.clientHeight || 430;
-  yarn.x = initW * 0.64;
-  yarn.y = initH * 0.54;
-  stagePointer = [initW * 0.42, initH * 0.54];
+  const initH = stageEl.clientHeight || 420;
+  yarn.x = initW * 0.67;
+  yarn.y = initH * 0.44;
+  stagePointer = [initW * 0.52, initH * 0.52];
   cat.yard = { min: [8, 8], max: [Math.max(128, initW - 8), Math.max(128, initH - 8)] };
   cat.jump(stagePointer);
 
-  // 可见性门控（离开视口且未开全页模式时暂停 RAF，零空转能耗）
-  let sectionVisible = true;
+  // 可见性门控（离开视口且未开全页模式时暂停 RAF，零空转能耗；舞台顶栏可见时自动隐藏右下/右上悬浮坞避免重复）
   if ('IntersectionObserver' in window) {
     const io = new IntersectionObserver(
       (entries) => {
         sectionVisible = entries.some((entry) => entry.isIntersecting);
+        syncDockUi();
       },
-      { rootMargin: '180px' },
+      { rootMargin: '120px' },
     );
     io.observe(rootEl);
+
+    const barIo = new IntersectionObserver(
+      (entries) => {
+        stageBarVisible = entries.some((entry) => entry.isIntersecting);
+        syncDockUi();
+      },
+      { threshold: 0.25 },
+    );
+    barIo.observe(stageBarEl);
   }
+  window.addEventListener('scroll', () => syncDockUi(), { passive: true });
 
   let lastFrameAt = performance.now();
   let lastStatusClip = '';
+
+  function renderStageYarn(dt: number, dpr: number) {
+    if (!yarnCtx) return;
+    const w = stageEl.clientWidth;
+    const h = stageEl.clientHeight;
+    if (w < 40 || h < 40) return;
+    yarn.step(dt, { left: 10, top: 14, right: w - 10, bottom: h - 46 });
+    fitCanvas(yarnCanvas, w * dpr, h * dpr, dpr);
+    yarnCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    yarnCtx.clearRect(0, 0, w, h);
+    yarn.draw(yarnCtx);
+  }
 
   function renderPlayground(dt: number, dpr: number) {
     if (!stagePainter) return;
@@ -926,15 +1173,25 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
 
     cat.yard = { min: [8, 8], max: [w - 8, h - 8] };
 
-    // 未接管时自动悠闲兜圈陪玩
-    if (!pointerInStage) {
+    // 未接管时自动在文件夹与毛线球之间悠闲巡逻陪玩
+    if (!pointerInStage && !draggingDeskItem) {
       stageAutoClock += dt;
-      const cx = w * 0.5 + Math.cos(stageAutoClock * 0.75) * Math.min(180, w * 0.26);
-      const cy = h * 0.54 + Math.sin(stageAutoClock * 1.15) * Math.min(82, h * 0.2);
-      stagePointer = [lerp(stagePointer[0], cx, 1 - Math.exp(-dt * 4.5)), lerp(stagePointer[1], cy, 1 - Math.exp(-dt * 4.5))];
-      if (stageAutoClock - lastAutoPounce > 4.6) {
+      const targets = desk.getInterestingTargets();
+      const cycle = Math.floor(stageAutoClock / 5.2) % Math.max(1, targets.length + 1);
+      let cx = w * 0.56 + Math.cos(stageAutoClock * 0.72) * Math.min(130, w * 0.2);
+      let cy = h * 0.5 + Math.sin(stageAutoClock * 1.08) * Math.min(72, h * 0.18);
+      if (cycle < targets.length) {
+        const [tx, ty] = targets[cycle];
+        cx = clamp(tx + 44, 60, w - 60);
+        cy = clamp(ty + 10, 56, h - 56);
+      }
+      stagePointer = [
+        lerp(stagePointer[0], cx, 1 - Math.exp(-dt * 3.8)),
+        lerp(stagePointer[1], cy, 1 - Math.exp(-dt * 3.8)),
+      ];
+      if (stageAutoClock - lastAutoPounce > 4.8) {
         lastAutoPounce = stageAutoClock;
-        if (Math.hypot(yarn.x - cat.position[0], yarn.y - cat.position[1]) < 130) {
+        if (Math.hypot(yarn.x - cat.position[0], yarn.y - cat.position[1]) < 135) {
           yarn.bat(cat.position[0], cat.position[1], 340);
           cat.handle('press', 'left');
           window.setTimeout(() => cat.handle('release'), 120);
@@ -942,10 +1199,9 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
       }
     }
 
-    yarn.step(dt, { left: 10, top: 54, right: w - 10, bottom: h - 42 });
+    renderStageYarn(dt, dpr);
     cat.step(dt, stagePointer);
 
-    // 播放触发的声音提示
     for (const cue of cat.takeCues()) {
       void sound.play(cue, { volume: Math.max(0.22, volume / 100), pitch: getAnimalMeta().voicePitch });
     }
@@ -955,15 +1211,7 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
       updateStatusText();
     }
 
-    // 1. 绘制毛线球
-    if (yarnCtx) {
-      fitCanvas(yarnCanvas, w * dpr, h * dpr, dpr);
-      yarnCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      yarnCtx.clearRect(0, 0, w, h);
-      yarn.draw(yarnCtx);
-    }
-
-    // 2. 绘制 WebGL2 粗白描边贴纸小动物
+    // 绘制 WebGL2 粗白描边贴纸小动物
     const s = cat.scale;
     const g = cat.position;
     const box = cat.box;
@@ -973,7 +1221,7 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
     const origin = placeCanvas(catCanvas, g, box.x * s, box.y * s, dpr);
     stagePainter.draw(cat.frame, s * dpr, origin, [0, 0, Math.min(cw, catCanvas.width), Math.min(ch, catCanvas.height)]);
 
-    // 3. 绘制漫画特效（MEOW! / 呼噜爱心 / Zzz / 扑爪划痕 / 晕倒星星）
+    // 绘制漫画特效（MEOW! / 呼噜爱心 / Zzz / 扑爪划痕 / 晕倒星星）
     const { clip, progress, frame } = cat;
     const showFx = hasEffect(clip, progress);
     fxCanvas.style.visibility = showFx ? 'visible' : 'hidden';
@@ -989,7 +1237,7 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
       });
     }
 
-    // 4. 绘制精准金芯光标点
+    // 绘制精准金芯光标点
     mark.step(dt, hoverShape);
     cat.pointerWidth = pointerInStage ? mark.width() : dotRadius;
     markCanvas.style.visibility = pointerInStage ? 'visible' : 'hidden';
@@ -1005,6 +1253,9 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
   }
 
   function renderRoam(dt: number, dpr: number) {
+    if (sectionVisible && activeTab === 'playground') {
+      renderStageYarn(dt, dpr);
+    }
     if (!roamPainter) return;
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -1013,6 +1264,11 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
 
     for (const cue of cat.takeCues()) {
       void sound.play(cue, { volume: Math.max(0.22, volume / 100), pitch: getAnimalMeta().voicePitch });
+    }
+
+    if (cat.clip !== lastStatusClip) {
+      lastStatusClip = cat.clip;
+      updateStatusText();
     }
 
     const s = cat.scale;
@@ -1120,6 +1376,13 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
   }
   requestAnimationFrame(tick);
 
+  if (options.autoRoam && webglReady) {
+    await ensureRoamPainter();
+    setRoamMode(true);
+  } else {
+    syncDockUi();
+  }
+
   const api: CursorDemoApi = {
     selectAnimal,
     setSizePercent,
@@ -1131,6 +1394,10 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
     triggerVolumeMeow,
     triggerTrick,
     setRoamMode,
+    resetDesk,
+    openDeskItem: (id) => desk.openItemById(id),
+    emptyTrash: () => desk.emptyTrash(),
+    getDeskState: () => desk.getStateSummary(),
     getState: () => ({
       animalId: activeAnimalId,
       sizePercent,
