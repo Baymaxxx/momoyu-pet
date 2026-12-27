@@ -1,10 +1,14 @@
 .cp-body.square-mode > .cp-sq-wrap {
   min-height: 0; width: 100%; flex: 1; display: flex; flex-direction: column;
 }
-.cp-sq-toolbar { display: grid; flex: none; gap: 9px; padding-bottom: 10px; }
+.cp-sq-toolbar {
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  flex: none; gap: 9px; padding-bottom: 10px;
+}
 .cp-sq-subbar {
-  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
-  height: 48px; padding: 0 12px;
+  display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  align-items: center; gap: 6px;
+  min-height: 48px; padding: 0 12px;
   margin: 0 calc(var(--ui-inset) * -1);
   border-bottom: 1px solid var(--glass-line);
   cursor: grab;
@@ -18,10 +22,11 @@
 }
 .cp-sq-back-btn { color: var(--cp-ink); justify-self: start; gap: 2px; padding: 4px 6px 4px 2px; }
 .cp-sq-back-btn:hover { background: var(--glass-soft); }
-.cp-sq-page-title { font-size: var(--ui-title); font-weight: 700; }
+.cp-sq-page-title { font-size: var(--ui-title); font-weight: 700; text-align: center; overflow-wrap: anywhere; }
 .cp-sq-pub-btn { color: var(--glass-btn-pri-ink); background: var(--glass-btn-pri-bg); padding: 0 10px; height: 26px; min-height: 26px; border-radius: 8px; justify-self: end; }
 .cp-sq-pub-btn:hover { opacity: .9; }
 .cp-sq-filter-row, .cp-sq-tryon-bar { justify-content: space-between; gap: 6px; }
+.cp-sq-filter-row { flex-wrap: wrap; }
 .cp-sq-filter-right { gap: 4px; }
 .cp-sq-pill {
   min-width: 36px; min-height: 25px; height: 25px; border-radius: 999px;
@@ -178,3 +183,43 @@
 
 .cp-sq-drawer-foot { display: flex; align-items: center; gap: 8px; }
 .cp-sq-drawer-foot .cp-btn { flex: 1; height: 30px; font-size: var(--ui-note); white-space: nowrap; }
+
+/* At 200% a 344 pt window has just 172 CSS px. Keep the full-size stage
+   and stack its details and actions, including long unbroken names. */
+@media (max-width: 320px) {
+  .cp-sq-card-top { flex-direction: column; gap: 8px; }
+  .cp-sq-meta { width: 100%; overflow-wrap: anywhere; }
+  .cp-sq-name-row, .cp-sq-mood-row, .cp-sq-tryon-bar { flex-wrap: wrap; }
+  .cp-sq-name, .cp-sq-tryon-text { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  .cp-sq-actions, .cp-sq-actions.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .cp-sq-act.tryon, .cp-sq-actions.cols-2 .cp-sq-act { grid-column: 1 / -1; }
+  .cp-sq-act { height: auto; padding: 4px; min-width: 0; overflow-wrap: anywhere; }
+  .cp-sq-drawer-info { overflow-wrap: anywhere; }
+}
+
+@media (max-width: 260px) {
+  /* A long title or an active try-on must leave room to scroll the list. */
+  .cp-sq-list { margin-inline: calc(var(--ui-inset) * -1); padding-inline: var(--ui-inset); }
+  .cp-sq-toolbar {
+    margin: 0 calc(var(--ui-inset) * -1); padding: 0 var(--ui-inset) 6px;
+    max-height: 72%; overflow-y: auto; gap: 6px;
+  }
+  .cp-sq-subbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 9px 9px 5px; gap: 2px 6px;
+  }
+  .cp-sq-page-title { grid-column: 1 / -1; grid-row: 2; }
+  .cp-sq-back-btn, .cp-sq-pub-btn { max-width: 100%; height: auto; overflow-wrap: anywhere; }
+  .cp-sq-breed-pills, .cp-sq-filter-right { width: 100%; }
+  .cp-sq-breed-pills { gap: 3px; }
+  .cp-sq-pill, .cp-sq-filter-right .cp-mini-seg, .cp-sq-filter-right .cp-mini-seg button {
+    flex: 1; min-width: 0;
+  }
+  .cp-sq-pill, .cp-sq-filter-right .cp-mini-seg button {
+    height: auto; padding: 3px 4px; white-space: normal; overflow-wrap: anywhere;
+  }
+  .cp-sq-drawer { padding: 10px; gap: 10px; }
+  .cp-sq-drawer-preview, .cp-sq-drawer-foot { flex-direction: column; align-items: stretch; }
+  .cp-sq-drawer-stage { align-self: center; }
+  .cp-sq-drawer-foot .cp-btn { flex: none; }
+}

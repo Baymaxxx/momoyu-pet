@@ -150,6 +150,46 @@ async function verify(page, origin) {
   await click('#tab-btn-friends');
   await click('#btn-chat-reset');
   assert(await page.locator('#cp-workspace').getAttribute('data-chat-style') === 'regular', '一键恢复失败');
+  // 344 pt and 720 pt at 200% page zoom, then back to 720 pt at 100%.
+  // Check the actual hit targets before and after Tab. A clipped ancestor
+  // can scroll sideways even with overflow-x: hidden.
+  for (const width of [172, 360, 720]) {
+    await open(menu('square', 'light', 'regular'), width, width === 720 ? 576 : 288);
+    const checkSquare = () => page.evaluate(() => {
+      const body = document.querySelector('#cp-body');
+      const targets = ['#btn-sq-back', '#btn-sq-publish', '[data-sq-sort="latest"]'];
+      const misses = targets.filter(selector => {
+        const button = document.querySelector(selector);
+        if (!button) return true;
+        const r = button.getBoundingClientRect();
+        return !r.width || !r.height || r.x < 0 || r.right > innerWidth || r.y < 0 || r.bottom > innerHeight
+          || !button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+      const cards = document.querySelectorAll('.cp-sq-card');
+      const title = document.querySelector('.cp-sq-page-title');
+      const name = document.querySelector('.cp-sq-name');
+      if (!title || title.scrollWidth > title.clientWidth + 1) misses.push('title');
+      if (innerWidth === 172 && (!name || name.scrollWidth > name.clientWidth + 1)) misses.push('name');
+      const twoColumns = cards.length >= 2 && cards[0].offsetTop === cards[1].offsetTop;
+      return { misses, twoColumns, offset: body.scrollLeft, overflow: body.scrollWidth - body.clientWidth };
+    });
+    for (const step of ['open', 'tab', 'long']) {
+      if (step === 'tab') {
+        await page.locator('#btn-sq-back').focus(opts);
+        await page.keyboard.press('Tab');
+        assert(await page.evaluate(() => document.activeElement.id === 'btn-sq-publish'), '广场 Tab 未到晒猫');
+      }
+      if (step === 'long') {
+        await page.evaluate(() => {
+          document.querySelector('.cp-sq-page-title').textContent = '猫咪广场的超长标题测试，第二行也要完整';
+          document.querySelector('.cp-sq-name').textContent = 'LongNameWithoutBreaks'.repeat(3);
+        });
+      }
+      const geom = await checkSquare();
+      assert(!geom.misses.length && !geom.offset && geom.overflow <= 1 && geom.twoColumns === (width === 720),
+        `广场 ${width} ${step} 布局错误 ${JSON.stringify(geom)}`);
+    }
+  }
   await open(menu('room', 'light', 'blue'), 860, 620);
   assert(requests.length === 0, '本地样例触发了非本机请求 ' + [...new Set(requests)].slice(0, 5).join(' / '));
   assert(errors.length === 0, errors.join(' / '));

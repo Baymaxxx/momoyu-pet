@@ -66,6 +66,22 @@ impl Tracker {
         self.initial = self.last.filter(|s| s.items > 0);
     }
 
+    // A request can be the first poll after an arrival. Record its ordinary
+    // event first, then decide whether this sample can anchor FUTURE removals.
+    // Never use a decrease, root change or an ambiguous marker rename as proof.
+    fn sample_request(&mut self, current: Snapshot) -> (Option<Event>, bool) {
+        let previous = self.last;
+        let event = self.observe(current, None);
+        let eligible = previous.is_some_and(|before| {
+            before.inode == current.inode
+                && current.items > 0
+                && (before.items == current.items
+                    || matches!(event, Some((SystemOpKind::FileTrash, added))
+                        if current.items.checked_sub(before.items) == Some(u64::from(added))))
+        });
+        (event, eligible)
+    }
+
     fn observe(&mut self, current: Snapshot, removals: Option<u64>) -> Option<Event> {
         let previous = self.last.replace(current)?;
         if current.inode != previous.inode {
@@ -168,14 +184,18 @@ impl Monitor {
             self.watch = None;
             self.tracker.initial = None;
             self.deadline = 0;
-            // Never retrospectively assign a pre-watch change to a request.
-            if request > now && self.tracker.last == Some(current) && current.items > 0 {
+            if request <= now {
+                return Ok(self.tracker.observe(current, None));
+            }
+            let (arrival, eligible) = self.tracker.sample_request(current);
+            if eligible {
                 self.watch = Removals::start(root);
                 if self.watch.is_some() {
                     self.deadline = request;
                     self.tracker.begin();
                 }
             }
+            return Ok(arrival);
         }
         let removed = self.watch.as_ref().and_then(Removals::count);
         let event = self.tracker.observe(current, removed);
@@ -298,6 +318,81 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn request_can_observe_arrivals_or_marker_changes_before_a_verified_drain() {
+        for (before, current, expected) in [
+            (sample(2, 0), sample(3, 0), Some((FileTrash, 1))),
+            (sample(3, 0), sample(6, 1), Some((FileTrash, 2))),
+            (sample(3, 0), sample(4, 1), None),
+            (sample(4, 1), sample(3, 0), None),
+        ] {
+            let mut t = Tracker::default();
+            t.observe(before, None);
+            assert_eq!(t.sample_request(current), (expected, true));
+            t.begin();
+            assert_eq!(t.observe(current, Some(0)), None);
+            assert_eq!(t.observe(sample(2, 0), Some(0)), None);
+            assert_eq!(
+                t.observe(sample(2, 0), Some(current.items)),
+                Some((TrashEmpty, current.items as u32))
+            );
+            assert_eq!(t.observe(sample(2, 0), Some(current.items)), None);
+        }
+    }
+
+    #[test]
+    fn request_does_not_recover_unseen_deletions_or_ambiguous_changes() {
+        for (before, current) in [
+            (None, sample(3, 0)),
+            (Some(sample(3, 0)), sample(2, 0)), // already empty
+            (Some(sample(4, 0)), sample(3, 0)), // already partially drained
+            (Some(sample(3, 1)), sample(3, 0)), // marker renamed in place
+            (
+                Some(sample(3, 0)),
+                Snapshot {
+                    inode: 2,
+                    ..sample(3, 0)
+                },
+            ),
+        ] {
+            let mut t = Tracker::default();
+            if let Some(s) = before {
+                t.observe(s, None);
+            }
+            assert_eq!(t.sample_request(current), (None, false));
+            assert_eq!(t.observe(sample(2, 0), Some(1)), None);
+        }
+    }
+
+    #[test]
+    fn request_poll_keeps_the_arrival_and_arms_before_the_delete() {
+        use std::fs;
+        let root = std::env::temp_dir().join(format!("momoyu-quick-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let mut m = Monitor::default();
+        assert_eq!(m.poll(&root, 0, 0).unwrap(), None);
+        fs::File::create_new(root.join("item")).unwrap();
+        assert_eq!(m.poll(&root, 8260, 320).unwrap(), Some((FileTrash, 1)));
+        assert_eq!(m.deadline(), 8260);
+        assert_eq!(m.poll(&root, 8260, 340).unwrap(), None);
+        assert_eq!(m.poll(&root, 0, 360).unwrap(), None);
+        assert_eq!(m.deadline(), 0);
+        fs::File::create_new(root.join(".DS_Store")).unwrap();
+        assert_eq!(m.poll(&root, 8400, 420).unwrap(), None);
+        assert_eq!(m.deadline(), 8400);
+        fs::remove_file(root.join("item")).unwrap();
+        for _ in 0..100 {
+            if m.watch.as_ref().unwrap().count() == Some(1) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(m.poll(&root, 8400, 2500).unwrap(), Some((TrashEmpty, 1)));
+        assert_eq!(m.poll(&root, 0, 3000).unwrap(), None);
+        fs::remove_file(root.join(".DS_Store")).unwrap();
+        fs::remove_dir(root).unwrap();
     }
 
     #[test]
