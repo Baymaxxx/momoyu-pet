@@ -9,7 +9,7 @@ mod win32;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub(super) use windows::{guard, set_enabled, stop, GUARD_ARG};
+pub(super) use windows::{guard, on_system_reaction, set_enabled, stop, GUARD_ARG};
 
 #[cfg(any(windows, test))]
 mod motion;
@@ -17,7 +17,9 @@ mod motion;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub(super) use macos::{on_pause_guard, on_settings_updated, open_studio, set_enabled, stop};
+pub(super) use macos::{
+    on_pause_guard, on_settings_updated, on_system_reaction, open_studio, set_enabled, stop,
+};
 
 #[cfg(windows)]
 const SHEET: &[u8] = include_bytes!("../../../../src/plugins/catCursor/cats.png");
@@ -38,6 +40,22 @@ pub(super) fn voice_enabled() -> bool {
 
 #[cfg(any(windows, target_os = "macos"))]
 pub(super) const ID: &str = "cat-cursor";
+
+#[cfg(any(windows, target_os = "macos", test))]
+pub(super) fn sanitize_system_reaction_op(op: &str) -> Option<&'static str> {
+    match op.trim() {
+        "trash_empty" => Some("trash_empty"),
+        "file_copy" => Some("file_copy"),
+        "file_cut" => Some("file_cut"),
+        "file_paste" => Some("file_paste"),
+        "file_trash" => Some("file_trash"),
+        "file_delete_perm" => Some("file_delete_perm"),
+        "screenshot" => Some("screenshot"),
+        "save_burst" => Some("save_burst"),
+        "undo_burst" => Some("undo_burst"),
+        _ => None,
+    }
+}
 
 #[cfg(any(windows, target_os = "macos", test))]
 pub(super) fn row(breed: &str) -> usize {

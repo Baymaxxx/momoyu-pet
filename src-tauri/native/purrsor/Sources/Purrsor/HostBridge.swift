@@ -50,6 +50,7 @@ final class HostBridge: @unchecked Sendable {
         case setPet(String)
         case setVoice(Bool)
         case setPaused(Bool)
+        case react(String, Int)
         case ping
         case quit
 
@@ -68,6 +69,12 @@ final class HostBridge: @unchecked Sendable {
             case "pause":
                 guard let arg else { return nil }
                 return .setPaused(arg == "1" || arg.lowercased() == "true")
+            case "react":
+                guard let arg else { return nil }
+                let tokens = arg.split(separator: " ", omittingEmptySubsequences: true)
+                guard let op = tokens.first else { return nil }
+                let count = tokens.count > 1 ? (Int(tokens[1]) ?? 1) : 1
+                return .react(String(op), max(1, min(999, count)))
             case "ping": return .ping
             case "quit": return .quit
             default: return nil

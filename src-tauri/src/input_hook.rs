@@ -1687,6 +1687,21 @@ pub fn start_global_hooks(app: AppHandle) {
                                 }
                             }
                             if !repeat {
+                                let sysop_mods = crate::system_ops_monitor::KeyModifiers {
+                                    cmd: dedup.logical_pressed[0x5B] || dedup.logical_pressed[0x5C],
+                                    ctrl: dedup.logical_pressed[0x11]
+                                        || dedup.logical_pressed[0xA2]
+                                        || dedup.logical_pressed[0xA3]
+                                        || CTRL_HELD.load(Ordering::Relaxed),
+                                    alt: dedup.logical_pressed[0x12]
+                                        || dedup.logical_pressed[0xA4]
+                                        || dedup.logical_pressed[0xA5]
+                                        || ALT_HELD.load(Ordering::Relaxed),
+                                    shift: dedup.logical_pressed[0x10]
+                                        || dedup.logical_pressed[0xA0]
+                                        || dedup.logical_pressed[0xA1],
+                                };
+                                crate::system_ops_monitor::on_global_key_down(vk, sysop_mods);
                                 KEY_EVENTS_RECEIVED.fetch_add(1, Ordering::Relaxed);
                                 LAST_KEY_EMIT_MS.store(monotonic_ms(), Ordering::Relaxed);
                                 if crate::activity_stats::record_key_press()

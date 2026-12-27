@@ -107,4 +107,31 @@ import Testing
             #expect(cat.scale > 5 && cat.scale < 80)
         }
     }
+
+    @Test func sysopReactionOverlaysRenderAndDismissCarryOnPaste() {
+        var state = SysopReactionState()
+        state.trigger(.fileCopy, count: 2)
+        #expect(state.carryTimeLeft > 4.5 && !state.carryIsCut)
+        state.step(1.2)
+        #expect(state.activeOp == nil && state.carryTimeLeft > 3.0)
+        // Paste immediately clears the carried paper corner
+        state.trigger(.filePaste, count: 1)
+        #expect(state.carryTimeLeft == 0)
+
+        let frame = CatFrame(Pet.black, .both, at: 0.35, heading: 135)
+        for op in SysopReactionOp.allCases {
+            var s = SysopReactionState()
+            s.trigger(op, count: op == .trashEmpty ? 12 : 1)
+            s.step(0.25)
+            let c = CGContext.canvas(width: 240, height: 240)!
+            c.translateBy(x: 120, y: 160)
+            c.scaleBy(x: 42, y: 42)
+            SysopReactionRenderer.draw(s, on: frame, in: c)
+            let img = c.makeImage()!
+            let d = img.dataProvider!.data! as Data
+            var lit = 0
+            for i in stride(from: 3, to: d.count, by: 4) where d[i] > 120 { lit += 1 }
+            #expect(lit > 40, "sysop reaction \(op.rawValue) should draw visible pixels")
+        }
+    }
 }

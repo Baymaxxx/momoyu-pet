@@ -52,6 +52,7 @@ import QuartzCore
     private var laser = Laser(), picture: SystemPointer.Picture?
     private var catOpacity: Float = 0, laserOpacity: Float = 0
     private var effect: (clip: Clip, progress: Float, opacity: Float)?
+    private var sysopReaction = SysopReactionState()
     private var subscriptions: Set<AnyCancellable> = []
     private var tokens: [NSObjectProtocol] = []
 
@@ -318,6 +319,7 @@ import QuartzCore
         cat.step(dt, pointer: Vec2(Float(p.x), Float(p.y)))
         for cue in cat.takeCues() { sounds.play(cue) }
         updateEffect(dt)
+        sysopReaction.step(dt)
 
         // Both go together. When the mouse moves again the mark is back at once, so that it is clear where it is, and the cat follows.
         let isHidden = presence.isHidden(at: now)
@@ -345,7 +347,7 @@ import QuartzCore
         #endif
 
         publishActivity(isHidden: isHidden)
-        let isResting = cat.isResting && !(yarn?.isMoving ?? false) && effectIsCalm && !laserChanges && (catOpacity > 0.99 || catOpacity < 0.01)
+        let isResting = cat.isResting && !(yarn?.isMoving ?? false) && effectIsCalm && !sysopReaction.isVisible && !laserChanges && (catOpacity > 0.99 || catOpacity < 0.01)
         asleepSince = cat.isAsleep && isResting ? asleepSince ?? now : nil
         let wanted: Pace = !isResting ? .lively : now - (asleepSince ?? now) > 15 ? .deepAsleep : .resting
         if wanted != pace { set(wanted) }
@@ -410,7 +412,7 @@ import QuartzCore
         let seen = max(dot, laser[.beam], laser[.picture], preferences.dot == .never ? 0 : laser[.target])
         let largest = max(CGFloat(cat.scale), CGFloat(Cat.standardScale) * preferences.size) * 1.02
         let scene = Overlay.Scene(cat: cat.frame, box: cat.longBox, part: cat.isLong ? cat.longBox : cat.box, ground: CGPoint(x: CGFloat(cat.position.x), y: CGFloat(cat.position.y)), scale: CGFloat(cat.scale), largest: largest,
-                                  effect: effect, opacity: catOpacity, pointer: p, laser: laser, isLaserOnTop: preferences.dotOnTop, laserSize: pointer.size * preferences.dotScale, laserOpacity: laserOpacity * seen * Float(preferences.dotOpacity), picture: picture)
+                                  effect: effect, sysopReaction: sysopReaction.isVisible ? sysopReaction : nil, opacity: catOpacity, pointer: p, laser: laser, isLaserOnTop: preferences.dotOnTop, laserSize: pointer.size * preferences.dotScale, laserOpacity: laserOpacity * seen * Float(preferences.dotOpacity), picture: picture)
         overlays.forEach { $0.show(scene) }
     }
 
@@ -467,5 +469,15 @@ import QuartzCore
         } else {
             cat.handle(.perform(clip))
         }
+    }
+
+    /// Triggers a Momoyu system-op cursor reaction (mini bamboo broom, carried paper corner,
+    /// viewfinder corners, paw stamp, undo swirl) without disturbing pointer hotspot or safety guards.
+    func triggerSystemReaction(op rawOp: String, count: Int) {
+        guard pauses.isEmpty, let op = SysopReactionOp(rawValue: rawOp) else { return }
+        set(.lively)
+        presence.moved(to: Vec2(Float(at.x), Float(at.y)), at: CACurrentMediaTime())
+        sysopReaction.trigger(op, count: count)
+        cat.handle(.perform(op.preferredClip(count: count)))
     }
 }

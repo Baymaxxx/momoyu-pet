@@ -34,6 +34,7 @@ mod progress;
 mod skills;
 mod skills_image;
 mod social;
+mod system_ops_monitor;
 mod tray;
 #[cfg(target_os = "macos")]
 mod trackpad;
@@ -2029,6 +2030,7 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
             prev_pause_hotkey,
             prev_boss_hotkey,
             prev_auto_hide_on_meeting,
+            prev_system_op_reactions_enabled,
             prev_clipboard_compress_hotkey,
             prev_always_on_top,
             prev_yield_on_fullscreen,
@@ -2047,6 +2049,7 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
                 s.pause_hotkey.clone(),
                 s.boss_hotkey.clone(),
                 s.auto_hide_on_meeting,
+                s.system_op_reactions_enabled,
                 s.clipboard_compress_hotkey.clone(),
                 s.always_on_top,
                 s.yield_on_fullscreen,
@@ -2079,6 +2082,9 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
         }
         if patch.auto_hide_on_meeting != prev_auto_hide_on_meeting {
             presentation_guard::sync_setting_change(&app, patch.auto_hide_on_meeting);
+        }
+        if patch.system_op_reactions_enabled != prev_system_op_reactions_enabled {
+            system_ops_monitor::set_enabled(patch.system_op_reactions_enabled);
         }
         obs::sync_obs_server(&app, patch.obs_enabled, patch.obs_port);
 
@@ -3274,6 +3280,17 @@ async fn social_connect(
 #[tauri::command]
 fn emit_friends_typing_tap(app: AppHandle, vk: Option<u32>) {
     input_hook::emit_local_typing_tap(&app, vk);
+}
+
+#[tauri::command]
+fn trigger_cursor_system_reaction(op: String, count: Option<u32>) {
+    if !system_ops_monitor::is_enabled() || system_ops_monitor::is_suppressed() {
+        return;
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    native_plugins::on_system_reaction(&op, count.unwrap_or(1).max(1));
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let _ = (op, count);
 }
 
 #[tauri::command]
@@ -11062,6 +11079,22 @@ const WIN_SINGLE_INSTANCE_MUTEX_NAME: &str = "Local\\KuroCat.SingleInstance.Mute
 const WIN_SINGLE_INSTANCE_WAKE_EVENT: &str = "Local\\KuroCat.ShowExisting.Event";
 
 #[cfg(windows)]
+fn win_profile_scoped_sync_name(base: &str) -> String {
+    if let Ok(raw) = std::env::var("MOMOYU_PROFILE_DIR") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+            for b in trimmed.to_ascii_lowercase().as_bytes() {
+                hash ^= *b as u64;
+                hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+            return format!("{base}.{hash:016x}");
+        }
+    }
+    base.to_string()
+}
+
+#[cfg(windows)]
 fn win_try_acquire_named_mutex(name: &str) -> Result<usize, bool> {
     use windows_sys::Win32::Foundation::{
         CloseHandle, GetLastError, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS,
@@ -11114,7 +11147,8 @@ fn win_signal_existing_instance() {
     win_write_pending_invite_wake_if_present();
 
     const EVENT_MODIFY_STATE: u32 = 0x0002;
-    let wide: Vec<u16> = WIN_SINGLE_INSTANCE_WAKE_EVENT
+    let wake_name = win_profile_scoped_sync_name(WIN_SINGLE_INSTANCE_WAKE_EVENT);
+    let wide: Vec<u16> = wake_name
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect();
@@ -11136,7 +11170,8 @@ fn win_start_single_instance_wake_listener(app: AppHandle) {
     const WAIT_OBJECT_0: u32 = 0;
 
     std::thread::spawn(move || {
-        let ev = win_create_session_event(WIN_SINGLE_INSTANCE_WAKE_EVENT, false);
+        let wake_name = win_profile_scoped_sync_name(WIN_SINGLE_INSTANCE_WAKE_EVENT);
+        let ev = win_create_session_event(&wake_name, false);
         if ev.is_null() {
             return;
         }
@@ -11210,9 +11245,10 @@ fn unix_single_instance_slot() -> &'static Mutex<Option<std::fs::File>> {
 fn acquire_single_instance_lock(wait_briefly: bool) -> bool {
     #[cfg(windows)]
     {
+        let mutex_name = win_profile_scoped_sync_name(WIN_SINGLE_INSTANCE_MUTEX_NAME);
         let attempts = if wait_briefly { 80 } else { 1 };
         for i in 0..attempts {
-            match win_try_acquire_named_mutex(WIN_SINGLE_INSTANCE_MUTEX_NAME) {
+            match win_try_acquire_named_mutex(&mutex_name) {
                 Ok(handle) => {
                     WINDOWS_SINGLE_INSTANCE_MUTEX.store(handle, Ordering::Relaxed);
                     return true;
@@ -12077,6 +12113,10 @@ pub fn run() {
                 let active = ev.payload().trim() == "true";
                 obs::set_privacy_active(active);
             });
+            handle.listen("kuro-pause-guard", |ev| {
+                let paused = ev.payload().trim() == "true";
+                system_ops_monitor::set_paused_guard(paused);
+            });
             handle.listen("kuro-game-active", |ev| {
                 let raw = ev.payload();
                 let active = serde_json::from_str::<serde_json::Value>(raw)
@@ -12109,6 +12149,8 @@ pub fn run() {
             input_hook::set_clipboard_compress_hotkey(&s.clipboard_compress_hotkey);
             input_hook::start_global_hooks(handle.clone());
             presentation_guard::start_presentation_guard_watcher(handle.clone());
+            system_ops_monitor::set_enabled(s.system_op_reactions_enabled);
+            system_ops_monitor::start(handle.clone());
             privacy::start_password_privacy_watcher(
                 handle.clone(),
                 settings_for_setup.clone(),
@@ -12307,6 +12349,7 @@ pub fn run() {
             social_check_clipboard_invite,
             obs::get_obs_source_url,
             presentation_guard::get_presentation_guard_status,
+            trigger_cursor_system_reaction,
             dropzone::host_dropzone_read_file,
             dropzone::host_dropzone_clear_batch,
             clipboard_image::clipboard_read_image,

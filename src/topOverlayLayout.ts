@@ -14,7 +14,8 @@ export type DesktopTopOverlayId =
   | 'momoyu-drop-hover-hint'
   | 'momoyu-return-pill'
   | 'momoyu-corner-pin'
-  | 'momoyu-sticker-speech';
+  | 'momoyu-sticker-speech'
+  | 'momoyu-sysop-bubble';
 
 type DesktopNotice = DesktopTopOverlayId | 'agent-bubble' | 'santa-hat-bubble';
 
@@ -23,7 +24,7 @@ type DesktopNotice = DesktopTopOverlayId | 'agent-bubble' | 'santa-hat-bubble';
 export const DESKTOP_NOTICE_PRIORITY: readonly DesktopNotice[] = [
   'context-menu', 'momoyu-drop-hover-hint', 'momoyu-drop-popover',
   'treat-hud-pill', 'momoyu-sticker-speech', 'friend-interaction-bubble',
-  'momoyu-touch-note', 'momoyu-return-pill', 'skill-workday-pill', 'momoyu-onboard-pill',
+  'momoyu-touch-note', 'momoyu-sysop-bubble', 'momoyu-return-pill', 'skill-workday-pill', 'momoyu-onboard-pill',
   'momoyu-gift-pill', 'update-toast', 'santa-hat-bubble', 'agent-bubble',
   'momoyu-mail-envelope', 'momoyu-unread-badge', 'momoyu-away-note', 'momoyu-corner-pin',
 ];
@@ -116,6 +117,13 @@ export const DESKTOP_TOP_OVERLAY_SPECS: readonly DesktopTopOverlaySpec[] = [
     id: 'momoyu-sticker-speech',
     minStageWidthLog: 240,
     minHeightPx: 40,
+    minTopPx: 8,
+    interactive: false,
+  },
+  {
+    id: 'momoyu-sysop-bubble',
+    minStageWidthLog: 220,
+    minHeightPx: 34,
     minTopPx: 8,
     interactive: false,
   },

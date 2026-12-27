@@ -40,6 +40,8 @@ import { createPetQuietOpsController, type PetQuietOpsController } from './socia
 import { setQuietCatMode } from './social/opsMoodPack';
 import { ATELIER_PROP_ART } from './social/catIcons';
 import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
+import { SystemReactionController } from './systemReactionController';
+import type { SystemOpPayload } from './systemReactionCore';
 import { syncNativeAnalyticsPreference, trackEvent } from './analytics/telemetry';
 import { countInput, reportHealthyBundle, startHeartbeat, watchErrors } from './analytics/clientSignals';
 watchErrors('main');
@@ -249,6 +251,7 @@ interface AppSettings {
   soundMuted?: boolean;
   expressionHotkeys?: boolean;
   pauseHotkey?: string;
+  systemOpReactionsEnabled?: boolean;
   autostart: boolean;
   autostartAdmin?: boolean;
   catBreed: string;
@@ -724,6 +727,7 @@ let settings: AppSettings = {
   soundMuted: false,
   expressionHotkeys: false,
   pauseHotkey: '',
+  systemOpReactionsEnabled: true,
   autostart: false,
   autostartAdmin: false,
   catBreed: 'ragdoll',
@@ -1642,6 +1646,134 @@ function syncTopInteractiveBannerState(): void {
   }).catch(() => {});
 }
 
+let sysopBubbleEl: HTMLDivElement | null = null;
+let sysopBubbleLeaveTimer: number | null = null;
+const sysopHeldKeys = {
+  cmdLeft: false,
+  cmdRight: false,
+  ctrlLeft: false,
+  ctrlRight: false,
+  ctrlGen: false,
+  altLeft: false,
+  altRight: false,
+  altGen: false,
+  shiftLeft: false,
+  shiftRight: false,
+  shiftGen: false,
+};
+
+function updateSysopKeyModifier(vk: number, down: boolean): void {
+  switch (vk) {
+    case 0x5b: sysopHeldKeys.cmdLeft = down; break;
+    case 0x5c: sysopHeldKeys.cmdRight = down; break;
+    case 0x11: sysopHeldKeys.ctrlGen = down; break;
+    case 0xa2: sysopHeldKeys.ctrlLeft = down; break;
+    case 0xa3: sysopHeldKeys.ctrlRight = down; break;
+    case 0x12: sysopHeldKeys.altGen = down; break;
+    case 0xa4: sysopHeldKeys.altLeft = down; break;
+    case 0xa5: sysopHeldKeys.altRight = down; break;
+    case 0x10: sysopHeldKeys.shiftGen = down; break;
+    case 0xa0: sysopHeldKeys.shiftLeft = down; break;
+    case 0xa1: sysopHeldKeys.shiftRight = down; break;
+  }
+}
+
+function getSysopBurstModifiers(): { cmdOrCtrl: boolean; alt: boolean; shift: boolean } {
+  return {
+    cmdOrCtrl:
+      sysopHeldKeys.cmdLeft ||
+      sysopHeldKeys.cmdRight ||
+      sysopHeldKeys.ctrlGen ||
+      sysopHeldKeys.ctrlLeft ||
+      sysopHeldKeys.ctrlRight,
+    alt: sysopHeldKeys.altGen || sysopHeldKeys.altLeft || sysopHeldKeys.altRight,
+    shift: sysopHeldKeys.shiftGen || sysopHeldKeys.shiftLeft || sysopHeldKeys.shiftRight,
+  };
+}
+
+function showSysopBubble(text: string | null): void {
+  if (sysopBubbleLeaveTimer !== null) {
+    window.clearTimeout(sysopBubbleLeaveTimer);
+    sysopBubbleLeaveTimer = null;
+  }
+  if (!text) {
+    if (sysopBubbleEl) {
+      const el = sysopBubbleEl;
+      sysopBubbleEl = null;
+      el.classList.add('is-leaving');
+      sysopBubbleLeaveTimer = window.setTimeout(() => {
+        el.remove();
+        sysopBubbleLeaveTimer = null;
+        scheduleAgentBubbleLayout();
+        syncNoticeVisibility();
+      }, 240);
+    }
+    return;
+  }
+  if (isQuietModeEnabled() || privacyActive || presentationGuardHidden || fullscreenYielded) {
+    return;
+  }
+  if (sysopBubbleEl) {
+    sysopBubbleEl.remove();
+    sysopBubbleEl = null;
+  }
+  document.querySelectorAll('#momoyu-sysop-bubble').forEach((n) => n.remove());
+  const el = document.createElement('div');
+  el.id = 'momoyu-sysop-bubble';
+  el.className = 'pet-note pet-sysop-bubble ui-motion';
+  el.setAttribute('role', 'status');
+  el.setAttribute('aria-live', 'polite');
+  el.textContent = text;
+  document.body.appendChild(el);
+  sysopBubbleEl = el;
+  syncNoticeVisibility();
+  scheduleAgentBubbleLayout();
+}
+
+const systemReactionCtrl = new SystemReactionController({
+  getEngine2D: () => engine,
+  is3DMode: () => Boolean(active3d && engine3d),
+  isBlocked: () =>
+    Boolean(
+      privacyActive ||
+        fullscreenYielded ||
+        displaySleeping ||
+        presentationGuardHidden ||
+        treatModeActive ||
+        fishingSnapshot.active ||
+        cafeModeActive ||
+        isChankeActive() ||
+        tailPickerOpen,
+    ),
+  audioGates: {
+    isMuted: () => Boolean(settings.soundMuted),
+    getVolume: () => normalizeVolume(settings.soundVolume),
+    isQuietMode: () => isQuietModeEnabled(),
+  },
+  onBubble: (text) => showSysopBubble(text),
+  onCursorReaction: (op, count) => {
+    if (isTauriRuntime) {
+      void invoke('trigger_cursor_system_reaction', { op, count }).catch(() => {});
+    }
+  },
+});
+
+(window as unknown as Record<string, unknown>).__MOMOYU_SYSOP_DEBUG__ = {
+  trigger: (op: SystemOpPayload['op'], count = 1) =>
+    systemReactionCtrl.trigger({ op, count, source: 'qa_debug', ts: Date.now() }, {
+      bypassCooldown: true,
+      forceBubble: true,
+      forwardToCursor: true,
+    }),
+  isActive: () => systemReactionCtrl.isActive(),
+  getActiveOp: () => systemReactionCtrl.getActiveOp(),
+  stepFrames: (frames = 1) => {
+    for (let i = 0; i < frames; i++) {
+      engine?.renderOnce();
+    }
+  },
+};
+
 function shouldShowSantaHatBubble(): boolean {
   return Boolean(
     knittingPersisted.santaHatUnlocked &&
@@ -2216,6 +2348,7 @@ function attachEngine2DAfterRender(target: KuroCatEngine): void {
   target.onAfterRender = () => {
     if (
       !target.isFishing2DSceneActive() &&
+      !target.isSystemReactionActive() &&
       !target.isHandoverDuelActive() &&
       !target.isFxAtlasHostHidden() &&
       !target.getStickerPerformance()
@@ -4794,6 +4927,8 @@ function syncMenuUI(): void {
   catAudio.setEnabled(settings.soundEnabled);
   catAudio.setIdlePurrEnabled(nextCatId === 'naiwa' ? false : Boolean(settings.idlePurrEnabled));
   catAudio.setTypingSoundEnabled(Boolean(settings.typingSoundEnabled));
+  systemReactionCtrl.setEnabled(settings.systemOpReactionsEnabled !== false);
+  systemReactionCtrl.onCatChanged(settings.catBreed);
   activateRenderEngine();
   if (tailPickerOpen) syncTailPickerSelection();
   scheduleAgentBubbleLayout();
@@ -7026,6 +7161,9 @@ async function bootstrap(): Promise<void> {
           friendStageCtrl?.onUserActivity();
           friendStageCtrl?.notifyHostKeyTap();
           onGlobalAtelierKeystroke();
+          updateSysopKeyModifier(p.vk, true);
+          systemReactionCtrl.unlockAudio();
+          systemReactionCtrl.onGlobalKeyDown(p.vk, getSysopBurstModifiers());
         }
         const musicHandled = triggerMusicStageKeyIfActive(Boolean(p.repeat));
         if (!musicHandled && !p.repeat && settings.typingSoundEnabled) {
@@ -7037,6 +7175,7 @@ async function bootstrap(): Promise<void> {
         break;
       }
       case 'keyUp':
+        updateSysopKeyModifier(p.vk, false);
         if (fishingSnapshot.active || cafeModeActive) {
           break;
         }
@@ -7214,6 +7353,7 @@ async function bootstrap(): Promise<void> {
         stopCafeDesktop();
       }
       friendStageCtrl?.cancelStickerMorph();
+      systemReactionCtrl.cancel();
     }
     chankeEngine?.setPrivacyMode(privacyActive);
     engine?.setPrivacyMode(privacyActive);
@@ -7240,8 +7380,14 @@ async function bootstrap(): Promise<void> {
     }
     closeContextMenu();
     friendStageCtrl?.cancelStickerMorph();
+    systemReactionCtrl.cancel();
     syncSoftHoverFadeState(false);
   };
+
+  await listen<SystemOpPayload>('momoyu://system-op', (ev) => {
+    if (!ev.payload || !ev.payload.op) return;
+    systemReactionCtrl.trigger(ev.payload);
+  });
 
   await listen<boolean>('kuro-pet-visibility', (ev) => {
     const visible = Boolean(ev.payload);

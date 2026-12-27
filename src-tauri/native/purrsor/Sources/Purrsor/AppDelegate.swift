@@ -123,6 +123,8 @@ import Darwin
             preferences.sounds = on
         case .setPaused(let paused):
             stage?.set(.byHand, paused)
+        case .react(let op, let count):
+            stage?.triggerSystemReaction(op: op, count: count)
         case .ping:
             HostBridge.sendSignalLine("PONG")
         case .quit:
