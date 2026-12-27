@@ -1,4 +1,10 @@
 import { rememberStudioTab } from './ui/studioEntry';
+import {
+  DISPLAY_MODE_EVENT_NAME,
+  loadDesktopDisplayMode,
+  normalizeDesktopDisplayMode,
+  saveAndBroadcastDesktopDisplayMode,
+} from './ui/displayMode';
 import './pet.css';
 import { DEFAULT_PET_SCALE } from './petScale';
 import { PetSession, type Request as PetRequest } from './petPopover/actions';
@@ -5717,6 +5723,12 @@ async function triggerInstallUpdate(): Promise<void> {
 }
 
 async function bootstrap(): Promise<void> {
+  let cursorOnlyHideGuardUntil = 0;
+  let externalVisibilityRestoreTimer: number | null = null;
+  if (isTauriRuntime && loadDesktopDisplayMode() === 'cursor_only') {
+    cursorOnlyHideGuardUntil = Date.now() + 2000;
+    void invoke('set_pet_visible_from_menu', { visible: false }).catch(() => {});
+  }
   bindDesktopShortcuts();
   try {
     const [
@@ -7533,7 +7545,49 @@ async function bootstrap(): Promise<void> {
     fullscreenYielded = !visible;
     syncNoticeVisibility();
     if (!visible) {
+      if (externalVisibilityRestoreTimer !== null) {
+        window.clearTimeout(externalVisibilityRestoreTimer);
+        externalVisibilityRestoreTimer = null;
+      }
       cleanupTransientPetOverlays();
+      return;
+    }
+    if (loadDesktopDisplayMode() === 'cursor_only') {
+      if (Date.now() < cursorOnlyHideGuardUntil) {
+        void invoke('set_pet_visible_from_menu', { visible: false }).catch(() => {});
+        return;
+      }
+      if (externalVisibilityRestoreTimer !== null) {
+        window.clearTimeout(externalVisibilityRestoreTimer);
+      }
+      externalVisibilityRestoreTimer = window.setTimeout(() => {
+        externalVisibilityRestoreTimer = null;
+        if (loadDesktopDisplayMode() === 'cursor_only' && Date.now() >= cursorOnlyHideGuardUntil) {
+          saveAndBroadcastDesktopDisplayMode('pet');
+        }
+      }, 90);
+    }
+  });
+
+  await listen('momoyu-presentation-returned', () => {
+    if (loadDesktopDisplayMode() === 'cursor_only') {
+      if (externalVisibilityRestoreTimer !== null) {
+        window.clearTimeout(externalVisibilityRestoreTimer);
+        externalVisibilityRestoreTimer = null;
+      }
+      cursorOnlyHideGuardUntil = Date.now() + 900;
+      void invoke('set_pet_visible_from_menu', { visible: false }).catch(() => {});
+    }
+  });
+
+  await listen<{ mode?: string }>(DISPLAY_MODE_EVENT_NAME, (ev) => {
+    const next = normalizeDesktopDisplayMode(ev.payload?.mode);
+    if (next === 'cursor_only') {
+      if (externalVisibilityRestoreTimer !== null) {
+        window.clearTimeout(externalVisibilityRestoreTimer);
+        externalVisibilityRestoreTimer = null;
+      }
+      cursorOnlyHideGuardUntil = Date.now() + 900;
     }
   });
 

@@ -24,9 +24,21 @@
 :root[data-momoyu-theme="seaside"] .cp-panel-foot {
   padding-bottom: 10px;
 }
-:root[data-momoyu-theme="seaside"] .cp-postcard-sheet {
+:root[data-momoyu-theme="seaside"] .cp-postcard-sheet,
+:root[data-momoyu-theme="seaside"] .cp-sticker-popover {
   border: 2px solid var(--cp-ink);
   box-shadow: 0 4px 0 var(--cp-ink);
+}
+:root[data-momoyu-theme="seaside"] .cp-mode-card.is-active {
+  border-color: var(--cp-ink);
+  background: #ffedaa;
+  box-shadow: var(--cp-card-shadow);
+}
+:root[data-momoyu-theme="seaside"] .cp-set-nav-btn.active,
+:root[data-momoyu-theme="seaside"] .cp-swatch-btn.active {
+  background: var(--sea-gold);
+  color: var(--cp-ink);
+  box-shadow: inset 0 0 0 1.5px var(--cp-ink), 0 1.5px 0 var(--cp-ink);
 }
 :root[data-momoyu-theme="seaside"] .cp-workspace[data-chat-style="regular"] .cp-composer.cp-chat-composer {
   background: var(--cp-card);

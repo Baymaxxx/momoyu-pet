@@ -133,8 +133,8 @@ test('九套基础色板与四套聊天色板的文字和主按钮对比度至�
   const lightBase = palette(':root',tokens);
   const darkBase = {...lightBase, ...palette(dark,tokens)};
   const combinations = {light:lightBase,dark:darkBase};
-  for (const theme of ['seaside','sakura','osmanthus','mist','matcha','midnight','forest']) {
-    const base = ['midnight','forest'].includes(theme) ? darkBase : lightBase;
+  for (const theme of ['seaside','starlight','cream','walnut','sakura','osmanthus','mist','matcha','midnight','forest']) {
+    const base = ['starlight','walnut','midnight','forest'].includes(theme) ? darkBase : lightBase;
     combinations[theme]={...base,...palette(':root[data-momoyu-theme="'+theme+'"]',tokens)};
   }
   for (const style of ['blue','green']) {

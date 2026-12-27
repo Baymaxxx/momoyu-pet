@@ -3,8 +3,11 @@ import { emit, listen } from '@tauri-apps/api/event';
 export type AppleThemePreference =
   | 'auto'
   | 'seaside'
+  | 'starlight'
   | 'light'
   | 'dark'
+  | 'cream'
+  | 'walnut'
   | 'matcha'
   | 'sakura'
   | 'mist'
@@ -13,14 +16,19 @@ export type AppleThemePreference =
   | 'forest';
 export type ResolvedAppleTheme =
   | 'seaside'
+  | 'starlight'
   | 'light'
   | 'dark'
+  | 'cream'
+  | 'walnut'
   | 'matcha'
   | 'sakura'
   | 'mist'
   | 'osmanthus'
   | 'midnight'
   | 'forest';
+
+export type ThemeGroupId = 'tactile' | 'glass' | 'palette';
 
 export interface ThemeOptionMeta {
   id: AppleThemePreference;
@@ -29,6 +37,7 @@ export interface ThemeOptionMeta {
   badge?: string;
   paper: string;
   accent: string;
+  group: ThemeGroupId;
   isDark?: boolean;
   featured?: boolean;
 }
@@ -41,19 +50,64 @@ export const MOMOYU_THEME_OPTIONS: ThemeOptionMeta[] = [
     badge: '官网同款',
     paper: 'linear-gradient(180deg, #92d7fa 0% 48%, #58d9e0 48% 66%, #ffdda2 66% 100%)',
     accent: '#ffcf45',
+    group: 'tactile',
     isDark: false,
     featured: true,
   },
-  { id: 'auto', label: '跟随系统', paper: 'linear-gradient(135deg,#faf6ef 50%,#1d1916 50%)', accent: '#e46835' },
-  { id: 'light', label: '奶油暖纸', paper: '#faf6ef', accent: '#e46835' },
-  { id: 'osmanthus', label: '桂花焦糖', paper: '#fbf4e3', accent: '#b86b14' },
-  { id: 'matcha', label: '宇治抹茶', paper: '#f1f5ec', accent: '#3b7a57' },
-  { id: 'sakura', label: '樱花奶昔', paper: '#fcf2f4', accent: '#c94b6d' },
-  { id: 'mist', label: '海盐雾蓝', paper: '#eff4f9', accent: '#2e6b9e' },
-  { id: 'dark', label: '胡桃深炭', paper: '#1d1916', accent: '#f07e4c', isDark: true },
-  { id: 'midnight', label: '静谧墨蓝', paper: '#141b26', accent: '#6fa3f2', isDark: true },
-  { id: 'forest', label: '松烟书房', paper: '#15201b', accent: '#5eb884', isDark: true },
+  {
+    id: 'starlight',
+    label: '星夜工位',
+    subtitle: '夜空质感 · 月色键帽',
+    badge: '质感新款',
+    paper: 'linear-gradient(180deg, #121a36 0% 54%, #243563 54% 78%, #14192b 78% 100%)',
+    accent: '#f6c445',
+    group: 'tactile',
+    isDark: true,
+    featured: true,
+  },
+  {
+    id: 'light',
+    label: '浅色浮光',
+    subtitle: '通透毛玻璃',
+    paper: '#f7f8fa',
+    accent: '#181a20',
+    group: 'glass',
+    isDark: false,
+  },
+  {
+    id: 'dark',
+    label: '深色毛玻璃',
+    subtitle: '柔和暗光玻璃',
+    paper: '#1a1c23',
+    accent: '#f59e0b',
+    group: 'glass',
+    isDark: true,
+  },
+  {
+    id: 'auto',
+    label: '跟随系统',
+    subtitle: '随明暗自动切换',
+    paper: 'linear-gradient(135deg,#f7f8fa 50%,#1a1c23 50%)',
+    accent: '#d97706',
+    group: 'glass',
+  },
+  { id: 'cream', label: '奶油暖纸', paper: '#faf6ef', accent: '#b45309', group: 'palette', isDark: false },
+  { id: 'osmanthus', label: '桂花焦糖', paper: '#fbf4e3', accent: '#b86b14', group: 'palette', isDark: false },
+  { id: 'matcha', label: '宇治抹茶', paper: '#f1f5ec', accent: '#3b7a57', group: 'palette', isDark: false },
+  { id: 'sakura', label: '樱花奶昔', paper: '#fcf2f4', accent: '#c94b6d', group: 'palette', isDark: false },
+  { id: 'mist', label: '海盐雾蓝', paper: '#eff4f9', accent: '#2e6b9e', group: 'palette', isDark: false },
+  { id: 'walnut', label: '胡桃深炭', paper: '#1d1916', accent: '#f09a5c', group: 'palette', isDark: true },
+  { id: 'midnight', label: '静谧墨蓝', paper: '#141b26', accent: '#6fa3f2', group: 'palette', isDark: true },
+  { id: 'forest', label: '松烟书房', paper: '#15201b', accent: '#5eb884', group: 'palette', isDark: true },
 ];
+
+export function getThemesByGroup(group: ThemeGroupId): ThemeOptionMeta[] {
+  return MOMOYU_THEME_OPTIONS.filter((opt) => opt.group === group);
+}
+
+export function getThemeOptionById(id: AppleThemePreference): ThemeOptionMeta | undefined {
+  return MOMOYU_THEME_OPTIONS.find((opt) => opt.id === id);
+}
 
 const VALID_THEME_PREFS = new Set<string>(MOMOYU_THEME_OPTIONS.map(theme => theme.id));
 const THEME_STORAGE_KEY = 'momoyu_apple_theme_v1';
@@ -128,7 +182,12 @@ export function resolveAppleTheme(pref: AppleThemePreference): ResolvedAppleThem
 
 export function applyAppleTheme(pref: AppleThemePreference): ResolvedAppleTheme {
   const resolved = resolveAppleTheme(pref);
-  const isDark = resolved === 'dark' || resolved === 'midnight' || resolved === 'forest';
+  const isDark =
+    resolved === 'dark' ||
+    resolved === 'starlight' ||
+    resolved === 'walnut' ||
+    resolved === 'midnight' ||
+    resolved === 'forest';
   document.documentElement.dataset.momoyuThemePref = pref;
   document.documentElement.dataset.momoyuTheme = resolved;
   document.documentElement.dataset.momoyuDark = isDark ? '1' : '0';

@@ -1,0 +1,150 @@
+/* 星夜工位。海边工位的夜空对偶：像素月色顶栏 + 3D 机械月光键帽，办公聊天保留自己的会话表面。 */
+:root[data-momoyu-theme="starlight"] .companion-shell,
+:root[data-momoyu-theme="starlight"] .st-shell,
+:root[data-momoyu-theme="starlight"] .wardrobe-panel {
+  border: 2px solid var(--star-outline);
+  box-shadow: inset 0 0 0 1px var(--star-rim);
+}
+:root[data-momoyu-theme="starlight"] .cp-header,
+:root[data-momoyu-theme="starlight"] .st-header,
+:root[data-momoyu-theme="starlight"] .wardrobe-header {
+  background: var(--star-sky);
+  box-shadow: inset 0 -2px var(--star-outline);
+  color: var(--cp-ink);
+}
+:root[data-momoyu-theme="starlight"] .wardrobe-header {
+  margin: 0 -16px 6px;
+  padding: 0 16px;
+}
+:root[data-momoyu-theme="starlight"] .cp-header-acts { gap: 6px; }
+:root[data-momoyu-theme="starlight"] .cp-brand-pill {
+  background: rgba(12, 18, 38, .62);
+  color: #ffe382;
+  box-shadow: inset 0 0 0 1px rgba(255, 227, 130, .28);
+}
+:root[data-momoyu-theme="starlight"] .cp-cat-swatch {
+  background: #232d4d;
+  box-shadow: inset 0 0 0 1.5px var(--star-outline), 0 1.5px 0 var(--star-outline);
+}
+:root[data-momoyu-theme="starlight"] .st-main { padding-top: 12px; }
+:root[data-momoyu-theme="starlight"] .st-picker-body { padding-top: 14px; }
+:root[data-momoyu-theme="starlight"] .st-tile,
+:root[data-momoyu-theme="starlight"] .st-gift-card { min-height: 63px; }
+:root[data-momoyu-theme="starlight"] .cp-panel-foot {
+  padding-bottom: 10px;
+  background: #111629;
+  border-top: 1.5px solid var(--star-outline);
+}
+:root[data-momoyu-theme="starlight"] .cp-postcard-sheet,
+:root[data-momoyu-theme="starlight"] .cp-sticker-popover {
+  border: 2px solid var(--star-outline);
+  box-shadow: inset 0 0 0 1px var(--star-rim), 0 4px 0 var(--star-outline);
+}
+:root[data-momoyu-theme="starlight"] .cp-workspace[data-chat-style="regular"] .cp-composer.cp-chat-composer {
+  background: var(--cp-card);
+  border: 1.5px solid rgba(176, 198, 248, .34);
+}
+:root[data-momoyu-theme="starlight"] .cp-workspace[data-chat-style="regular"] .cp-composer.cp-chat-composer:focus-within {
+  border-color: var(--star-gold);
+}
+:root[data-momoyu-theme="starlight"] .cp-workspace[data-chat-style="regular"] .cp-send-btn:not(:disabled) {
+  background: var(--star-gold);
+  color: #14192b;
+  box-shadow: inset 0 0 0 1.5px var(--star-outline), 0 1.5px 0 var(--star-outline);
+}
+:root[data-momoyu-theme="starlight"] .cp-tabs::before,
+:root[data-momoyu-theme="starlight"] .st-tabs::before,
+:root[data-momoyu-theme="starlight"] .menu-tabs::before {
+  bottom: 6px;
+}
+:root[data-momoyu-theme="starlight"] #btn-chat-reset {
+  background: var(--cp-card);
+  padding: 4px 6px;
+  color: var(--cp-ink);
+}
+:root[data-momoyu-theme="starlight"] .cp-round-btn,
+:root[data-momoyu-theme="starlight"] .st-close-btn,
+:root[data-momoyu-theme="starlight"] #btn-close-wardrobe {
+  background: #232d4e;
+  box-shadow: inset 0 0 0 1.5px var(--star-outline), inset 0 1px 0 rgba(210, 224, 255, .24), 0 2px var(--star-outline);
+  color: var(--cp-ink);
+}
+:root[data-momoyu-theme="starlight"] .cp-round-btn:hover,
+:root[data-momoyu-theme="starlight"] .cp-round-btn.soft-active,
+:root[data-momoyu-theme="starlight"] .cp-round-btn.dnd-on {
+  background: var(--star-gold);
+  color: #14192b;
+}
+:root[data-momoyu-theme="starlight"] .cp-tabs,
+:root[data-momoyu-theme="starlight"] .st-tabs,
+:root[data-momoyu-theme="starlight"] .menu-tabs {
+  box-shadow: inset 0 0 0 2px var(--star-outline), inset 0 1px 0 rgba(196, 212, 245, .14);
+  background: #0f1426;
+}
+@media (max-width: 779px) {
+  :root[data-momoyu-theme="starlight"] .cp-tabs { margin-top: 8px; }
+}
+:root[data-momoyu-theme="starlight"] .cp-tabs::before,
+:root[data-momoyu-theme="starlight"] .st-tabs::before,
+:root[data-momoyu-theme="starlight"] .menu-tabs::before,
+:root[data-momoyu-theme="starlight"] .cp-workspace:not([data-chat-style="blue"]):not([data-chat-style="green"]) .cp-btn.primary,
+:root[data-momoyu-theme="starlight"] .wardrobe-primary-btn,
+:root[data-momoyu-theme="starlight"] .st-btn.primary,
+:root[data-momoyu-theme="starlight"] .pet-shortcuts button:first-child {
+  background: var(--star-gold);
+  color: #14192b;
+  box-shadow: var(--star-key);
+}
+:root[data-momoyu-theme="starlight"] .cp-tab.active,
+:root[data-momoyu-theme="starlight"] .menu-tab-btn.active,
+:root[data-momoyu-theme="starlight"] .st-tab.active {
+  color: #14192b;
+}
+:root[data-momoyu-theme="starlight"] .cp-workspace:not([data-chat-style="blue"]):not([data-chat-style="green"]) .cp-btn.primary:active,
+:root[data-momoyu-theme="starlight"] .st-btn.primary:active,
+:root[data-momoyu-theme="starlight"] .wardrobe-primary-btn:active {
+  transform: translateY(2px) scale(.97);
+  box-shadow: inset 0 0 0 2px var(--star-outline), inset 0 5px #c98c1c;
+}
+:root[data-momoyu-theme="starlight"] .cp-settings-block,
+:root[data-momoyu-theme="starlight"] .cp-card,
+:root[data-momoyu-theme="starlight"] .cp-friend-list,
+:root[data-momoyu-theme="starlight"] .cp-tool-group,
+:root[data-momoyu-theme="starlight"] .cp-advanced {
+  border-color: rgba(176, 198, 248, .26);
+  box-shadow: var(--star-card-shadow);
+}
+:root[data-momoyu-theme="starlight"] .cp-mode-card.is-active {
+  border-color: var(--star-gold);
+  background: #283154;
+  box-shadow: inset 0 0 0 1px var(--star-gold), 0 2px 0 var(--star-outline);
+}
+:root[data-momoyu-theme="starlight"] .cp-set-nav-btn.active {
+  background: var(--star-gold);
+  color: #14192b;
+  box-shadow: var(--star-key);
+}
+:root[data-momoyu-theme="starlight"] .cp-swatch-btn.active {
+  background: var(--star-gold);
+  color: #14192b;
+  box-shadow: inset 0 0 0 1.5px var(--star-outline), 0 1.5px 0 var(--star-outline);
+}
+:root[data-momoyu-theme="starlight"] .cp-breed[aria-pressed="true"],
+:root[data-momoyu-theme="starlight"] .wardrobe-tile.active,
+:root[data-momoyu-theme="starlight"] .st-tile.active,
+:root[data-momoyu-theme="starlight"] .st-gift-card.active {
+  background: #363d66;
+  color: var(--cp-ink);
+  box-shadow: inset 0 0 0 1.75px var(--star-gold), 0 2px 0 var(--star-outline);
+}
+:root[data-momoyu-theme="starlight"] .st-stage-card {
+  background: linear-gradient(#121a36, #243563 64%, #18274c 64%, #1e315c 76%, #13192b 76%, #1c243d);
+}
+:root[data-momoyu-theme="starlight"] .st-stage-card::before { background: rgba(15, 22, 46, .42); }
+:root[data-momoyu-theme="starlight"] .pet-shortcuts,
+:root[data-momoyu-theme="starlight"] .pet-status,
+:root[data-momoyu-theme="starlight"] .pet-note,
+:root[data-momoyu-theme="starlight"] .sm-speech-bubble {
+  background: var(--cp-card);
+  box-shadow: var(--star-card-shadow);
+}

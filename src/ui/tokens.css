@@ -1,5 +1,6 @@
 @import "./portrait.css";
 @import "./seaside.css";
+@import "./starlight.css";
 /* Shared by the desktop surface, companion, wardrobe and studio. */
 :root {
   --ui-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
@@ -177,6 +178,58 @@
   --sea-gold: #ffcf45;
   --sea-key: inset 0 0 0 1.75px #26263c, inset 0 4px 0 #fff3ac, inset 0 -5px 0 #f3a934, 0 2px 0 #26263c;
   --sea-sky: url("./seaside-sky.svg") center bottom / 344px 56px repeat-x, linear-gradient(#90d6fb, #d6faff);
+}
+:root[data-momoyu-theme="starlight"] {
+  --cp-paper: #14192b;
+  --cp-card: #1d243c;
+  --cp-soft: #26304f;
+  --cp-soft-hover: #323f66;
+  --cp-ink: #f6f3e8;
+  --cp-ink-2: #c0cae0;
+  --cp-border: rgba(176, 198, 248, .22);
+  --cp-border-strong: rgba(176, 198, 248, .42);
+  --cp-card-shadow: inset 0 0 0 1.5px rgba(176, 198, 248, .28), 0 2px 0 #090d1a;
+  --cp-rim: inset 0 0 0 0 transparent;
+  --cp-accent: #f6c445;
+  --cp-accent-text: #ffd66b;
+  --cp-accent-hover: #ffd56b;
+  --cp-accent-soft: #2e3350;
+  --cp-accent-fg: #14192b;
+  --glass-bg: #14192b;
+  --glass-bg-vibrancy: #14192b;
+  --glass-elev: #1d243c;
+  --glass-elev-hover: #283254;
+  --glass-line: rgba(196, 212, 245, .16);
+  --glass-border: #090d1a;
+  --glass-soft: #26304f;
+  --glass-soft-hover: #323f66;
+  --glass-seg-bg: #0f1426;
+  --glass-seg-pill: #f6c445;
+  --glass-amber: #ffd66b;
+  --glass-amber-solid: #f6c445;
+  --glass-amber-soft: rgba(246, 196, 69, .18);
+  --glass-chat-self-bg: #f6c445;
+  --glass-chat-self-ink: #14192b;
+  --glass-chat-peer-bg: #26304f;
+  --glass-chat-peer-ink: #f6f3e8;
+  --star-outline: #090d1a;
+  --star-rim: rgba(185, 206, 255, .20);
+  --star-gold: #f6c445;
+  --star-key: inset 0 0 0 1.75px #090d1a, inset 0 3px 0 #fff1a8, inset 0 -4px 0 #c98c1c, 0 2px 0 #090d1a;
+  --star-card-shadow: inset 0 0 0 1.5px rgba(176, 198, 248, .28), 0 2px 0 #090d1a;
+  --star-sky: url("./starlight-sky.svg") right bottom / 688px 56px repeat-x, linear-gradient(#121a36, #243563);
+}
+:root[data-momoyu-theme="cream"] {
+  --cp-paper: #faf6ef; --cp-card: #fffdf9; --cp-soft: #f2eadc; --cp-soft-hover: #e9decb;
+  --cp-ink: #35271a; --cp-ink-2: #6b5642;
+  --cp-accent: #9a4708; --cp-accent-text: #853d06; --cp-accent-hover: #7d3906; --cp-accent-soft: #f9e8d2;
+  --glass-bg: rgba(250, 246, 239, .92); --glass-bg-vibrancy: rgba(250, 246, 239, .78); --glass-elev: rgba(255, 253, 249, .86);
+}
+:root[data-momoyu-theme="walnut"] {
+  --cp-paper: #1d1916; --cp-card: #28221e; --cp-soft: #362e28; --cp-soft-hover: #443a32;
+  --cp-ink: #f7f1e8; --cp-ink-2: #c9bcb0; --cp-accent-fg: #1d150e;
+  --cp-accent: #f2a266; --cp-accent-text: #f7b37e; --cp-accent-hover: #f8b885; --cp-accent-soft: #432e1f;
+  --glass-bg: rgba(29, 25, 22, .92); --glass-bg-vibrancy: rgba(29, 25, 22, .78); --glass-elev: rgba(40, 34, 30, .86);
 }
 :root[data-momoyu-theme="matcha"] {
   --cp-paper: #f1f5ec; --cp-soft: #e4ecde; --cp-soft-hover: #d5e5ce;

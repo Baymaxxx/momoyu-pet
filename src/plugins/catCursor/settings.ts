@@ -16,7 +16,11 @@ export async function openCursorStudio(page: CursorStudioPage = 'playground'): P
   });
 }
 
-export function renderCursorSwitch(snapshot: PluginSystemSnapshot, busy: boolean): string {
+export function renderCursorSwitch(
+  snapshot: PluginSystemSnapshot,
+  busy: boolean,
+  opts: { omitHeading?: boolean } = {},
+): string {
   const scope = cursorScope();
   if (!scope) return '';
   const fault = snapshot.faulted[CURSOR_ID];
@@ -47,8 +51,8 @@ export function renderCursorSwitch(snapshot: PluginSystemSnapshot, busy: boolean
   </div>`
     : '';
 
-  return `<h2 class="cp-section-title">全局猫咪光标</h2>
-  <section class="cp-settings-block" id="cp-settings-cursor-card">
+  const heading = opts.omitHeading ? '' : '<h2 class="cp-section-title">全局猫咪光标</h2>\n  ';
+  return `${heading}<section class="cp-settings-block" id="cp-settings-cursor-card">
     <div class="cp-ctrl-row" id="cat-cursor-row">
       <div class="cp-ctrl-copy">
         <strong>开启全局猫咪光标</strong>

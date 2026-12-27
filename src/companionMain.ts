@@ -1,4 +1,14 @@
 import { rememberStudioTab } from './ui/studioEntry';
+import {
+  DISPLAY_MODE_EVENT_NAME,
+  DISPLAY_MODE_STORAGE_KEY,
+  formatDisplayModeFooterStatus,
+  loadDesktopDisplayMode,
+  normalizeDesktopDisplayMode,
+  planDisplayModeTransition,
+  saveAndBroadcastDesktopDisplayMode,
+  type DesktopDisplayMode,
+} from './ui/displayMode';
 import { buildInvitePostcardShareText, canonicalInvite, INVITE_PAGE } from './social/inviteLink';
 import {
   insertNewlineAtCaret,
@@ -107,6 +117,8 @@ import {
 } from './windowZOrderFallback';
 import {
   detectHostOsPlatform,
+  getThemeOptionById,
+  getThemesByGroup,
   initAppleTheme, legacyChatStyle, loadAppleThemePreference,
   MOMOYU_THEME_OPTIONS, saveAndBroadcastAppleTheme, type AppleThemePreference,
 } from './appleTheme';
@@ -463,6 +475,10 @@ let pluginSnapshot: PluginSystemSnapshot = {
 };
 const pluginRuntime = new PluginModuleRuntime();
 let busyPluginId: string | null = null;
+let desktopDisplayMode: DesktopDisplayMode = loadDesktopDisplayMode();
+let busyDisplayMode = false;
+type SettingsCategoryId = 'display' | 'interaction' | 'general';
+let activeSettingsCategory: SettingsCategoryId = 'display';
 let stampTrack: UnlockTrack = 'invite';
 let selectedPeerId: string | null = null;
 let splitLoadedPeerId: string | null = null;
@@ -599,13 +615,75 @@ function getStickerController(): CompanionStickerController {
       },
       onToast: (msg, isError) => showToast(msg, isError),
       onStateMutated: () => {
-        if (activeView === 'room' || activeView === 'group-room') {
+        if (activeView === 'room' || activeView === 'group-room' || (activeView === 'friends' && wideLayout())) {
           syncChatStickerCollectButtons();
         }
       },
     });
   }
   return stickerController;
+}
+
+function isCatCursorRunning(): boolean {
+  return Boolean(cursorScope() && pluginSnapshot.enabled.includes(CURSOR_ID) && !pluginSnapshot.faulted[CURSOR_ID]);
+}
+
+async function switchDesktopDisplayMode(targetMode: DesktopDisplayMode): Promise<void> {
+  if (busyDisplayMode || busyPluginId) return;
+  const plan = planDisplayModeTransition({
+    targetMode,
+    cursorSupported: Boolean(cursorScope()),
+    cursorEnabled: pluginSnapshot.enabled.includes(CURSOR_ID),
+    cursorFaulted: Boolean(pluginSnapshot.faulted[CURSOR_ID]),
+  });
+  if (!plan.accepted) {
+    showToast('当前系统暂不支持全局猫咪光标，已保留桌宠陪伴', true);
+    return;
+  }
+  busyDisplayMode = true;
+  if (activeView === 'settings') renderSettingsView();
+  let autoEnabledCursor = false;
+  try {
+    if (plan.shouldEnableCursor) {
+      busyPluginId = CURSOR_ID;
+      try {
+        pluginSnapshot = await enableToolboxPlugin(CURSOR_ID);
+        await pluginRuntime.ensureLoaded(CURSOR_ID, pluginSnapshot, handlePluginFault);
+        if (pluginSnapshot.faulted[CURSOR_ID] || !pluginSnapshot.enabled.includes(CURSOR_ID)) {
+          throw new Error(pluginSnapshot.faulted[CURSOR_ID] || '未能启动全局猫咪光标');
+        }
+        autoEnabledCursor = true;
+      } catch (err) {
+        desktopDisplayMode = saveAndBroadcastDesktopDisplayMode('pet');
+        if (isTauriDesktopEnv()) {
+          void invoke('set_pet_visible_from_menu', { visible: true }).catch(() => {});
+        }
+        showToast(`未能开启全局猫咪光标，已保留桌宠陪伴（${String(err)}）`, true);
+        return;
+      } finally {
+        busyPluginId = null;
+      }
+    }
+
+    desktopDisplayMode = saveAndBroadcastDesktopDisplayMode(plan.nextMode);
+    if (isTauriDesktopEnv()) {
+      await invoke('set_pet_visible_from_menu', { visible: plan.petVisible });
+    }
+    if (plan.nextMode === 'cursor_only') {
+      showToast(
+        autoEnabledCursor
+          ? '已切为仅猫咪光标模式并自动开启，点托盘或快捷键随时恢复'
+          : '已隐藏桌面小猫，猫咪光标继续陪伴，点托盘或设置随时恢复',
+      );
+    } else {
+      showToast('已恢复桌面小猫陪伴');
+    }
+  } catch (err) {
+    showToast(`展示模式切换未完成：${String(err)}`, true);
+  } finally {
+    busyDisplayMode = false;
+    renderView();
+  }
 }
 
 function syncChatStickerCollectButtons(): void {
@@ -1291,6 +1369,7 @@ function renderChrome(): void {
   bodyEl.classList.toggle('square-mode', activeView === 'square');
   bodyEl.classList.toggle('toolbox-mode', activeView === 'toolbox');
   bodyEl.classList.toggle('cats-mode', activeView === 'cats');
+  bodyEl.classList.toggle('settings-mode', activeView === 'settings');
   if (activeView !== 'friends') bodyEl.classList.remove('friends-split-mode');
   bodyEl.classList.toggle('is-sub-body', isPushedSubview);
 
@@ -1304,10 +1383,16 @@ function renderChrome(): void {
   });
 
   if (panelFootEl && footStatusEl && footHotkeyEl) {
-    panelFootEl.classList.toggle('hidden', isPushedSubview);
+    panelFootEl.classList.toggle('hidden', isPushedSubview && !wideLayout());
     const scalePct = scaleToSliderPct(settings.scale ?? DEFAULT_PET_SCALE);
     const moodText = dndOn || settings.soundMuted ? '静音陪伴' : '在线';
-    footStatusEl.textContent = `${myCatDisplayName}${moodText} · 桌面缩放 ${scalePct}%`;
+    footStatusEl.textContent = formatDisplayModeFooterStatus({
+      mode: desktopDisplayMode,
+      cursorActive: isCatCursorRunning(),
+      catName: myCatDisplayName,
+      moodText,
+      scalePct,
+    });
     const hotkeyText = formatShortcutDisplay(settings.bossHotkey, 'Ctrl+Shift+H');
     const showCornerUpdate = !isPushedSubview && ctrl.cornerVisible;
     footHotkeyEl.classList.toggle('hidden', showCornerUpdate);
@@ -1956,7 +2041,7 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
           body: replyWire.body,
           createdAt: '',
         });
-        if (activeView === 'room' && selectedPeerId === COACH_PEER_ID) {
+        if ((activeView === 'room' || (activeView === 'friends' && wideLayout())) && selectedPeerId === COACH_PEER_ID) {
           renderView();
         }
         void emit('momoyu-preview-friend-visit', {
@@ -1985,8 +2070,13 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
 
   if (peer.id === MOCK_PREVIEW_PEER_ID || !isTauriDesktopEnv()) {
     const baseList = previewRoomMessagesByPeer.get(peer.id) ?? [...roomMessages];
+    const msgId = `mock_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    if (decodeStickerMessage(kind, body)) {
+      freshStickerMsgIds.add(msgId);
+      window.setTimeout(() => freshStickerMsgIds.delete(msgId), 650);
+    }
     const nextMsg: ChatMessage = {
-      id: `mock_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: msgId,
       mine: true,
       kind,
       body,
@@ -1998,7 +2088,7 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
       roomMessages = nextList;
     }
     renderView();
-    if (kind !== 'whisper' && kind !== 'text') showToast('已在本地预览互动');
+    if (kind !== 'whisper' && kind !== 'text' && kind !== 'sticker') showToast('已在本地预览互动');
     return;
   }
 
@@ -2014,7 +2104,7 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
         clientId: newClientId(),
       },
     });
-    if (activeView === 'room' && selectedPeerId === peer.id) {
+    if ((activeView === 'room' || (activeView === 'friends' && wideLayout())) && selectedPeerId === peer.id) {
       await loadRoomMessages(peer.id);
     }
   } catch (err) {
@@ -2407,17 +2497,17 @@ function renderFriendsHub(): void {
         <span class="cp-bond">${esc(splitPeer.mood || '在线摸鱼中')}</span>
         <button type="button" class="cp-link-btn" id="btn-split-open-full">展开互动${icon('next', 12)}</button>
       </div>
-      <div class="cp-chat-box" id="cp-split-chat-box">
+      <div class="cp-chat-box" id="cp-split-chat-box" role="log" aria-label="聊天消息">
         ${
           splitMsgs.length === 0
             ? `<div class="cp-msg event">点左侧搭子或直接在下方打个招呼吧</div>`
-            : splitMsgs
-                .map((m) => `<div class="cp-msg ${m.mine ? 'mine' : m.kind === 'whisper' || m.kind === 'text' ? 'theirs' : 'event'}">${esc(stripCoopWireMarker(m.body || ''))}</div>`)
-                .join('')
+            : renderDmMessagesHtml(splitMsgs, splitName)
         }
       </div>
       <div class="cp-room-action-dock">
+        <div id="cp-split-sticker-popover-host" class="cp-sticker-popover-host hidden"></div>
         <div class="cp-chat-tools" role="group" aria-label="快捷桌面互动">
+          <button type="button" class="cp-chat-tool" id="btn-split-sticker-picker" title="发送表情" aria-label="表情包">${icon('sticker', 13)}<span>表情</span></button>
           <button type="button" class="cp-chat-tool" data-split-act="peek">${icon('visit', 13)}<span>串门探头</span></button>
           <button type="button" class="cp-chat-tool" data-split-act="sync_typing">${icon('bolt', 13)}<span>同频打字</span></button>
           <button type="button" class="cp-chat-tool" data-split-act="offer">${icon('fish', 13)}<span>投喂贴贴</span></button>
@@ -2596,6 +2686,7 @@ function renderFriendsHub(): void {
       const pid = btn.dataset.enterRoom || '';
       if (useSplit && pid) {
         if (pid !== selectedPeerId) {
+          getStickerController().close();
           selectedPeerId = pid;
           roomMessages = [];
           splitLoadedPeerId = null;
@@ -2617,6 +2708,7 @@ function renderFriendsHub(): void {
         if ((ev.target as HTMLElement | null)?.closest('button, input')) return;
         const pid = card.dataset.friendCard || '';
         if (!pid || pid === selectedPeerId) return;
+        getStickerController().close();
         selectedPeerId = pid;
         roomMessages = [];
         splitLoadedPeerId = null;
@@ -2627,6 +2719,7 @@ function renderFriendsHub(): void {
     const splitBox = document.getElementById('cp-split-chat-box');
     if (splitBox) splitBox.scrollTop = splitBox.scrollHeight;
     document.getElementById('btn-split-open-full')?.addEventListener('click', () => {
+      getStickerController().close();
       openFriendRoom(splitPeer.id);
     });
     bodyEl.querySelectorAll<HTMLButtonElement>('[data-split-act]').forEach((btn) => {
@@ -2635,6 +2728,40 @@ function renderFriendsHub(): void {
         void sendAction(splitPeer, act);
       });
     });
+    const splitMsgsForWire =
+      splitPeer.id === COACH_PEER_ID
+        ? coachMessages
+        : previewRoomMessagesByPeer.get(splitPeer.id) || (selectedPeerId === splitPeer.id ? roomMessages : []);
+    bodyEl.querySelectorAll<HTMLButtonElement>('[data-replay-msg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.replayMsg);
+        const targetMsg = splitMsgsForWire[idx];
+        if (targetMsg) {
+          void replayVisitOnDesktop(splitPeer, targetMsg.kind, targetMsg.body);
+        }
+      });
+    });
+    bodyEl.querySelectorAll<HTMLButtonElement>('[data-sticker-collect]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const sid = btn.dataset.stickerCollect;
+        if (!sid) return;
+        getStickerController().handleChatCollectClick(sid);
+      });
+    });
+    bodyEl.querySelectorAll<HTMLButtonElement>('[data-sticker-replay]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const sid = btn.dataset.stickerReplay;
+        if (!sid) return;
+        const mine = btn.dataset.stickerMine === '1';
+        void replayStickerOnDesktop(splitPeer, sid, mine);
+      });
+    });
+    getStickerController().mount(
+      document.getElementById('cp-split-sticker-popover-host'),
+      document.getElementById('btn-split-sticker-picker') as HTMLButtonElement | null,
+    );
     const splitForm = document.getElementById('cp-split-composer');
     const splitInput = document.getElementById('cp-split-input') as HTMLTextAreaElement | null;
     const splitSendBtn = document.getElementById('btn-split-send') as HTMLButtonElement | null;
@@ -2775,6 +2902,71 @@ document.addEventListener('keydown', event => {
   if (activeView === 'room' && event.key === 'Escape') closeChatTools();
 });
 
+function renderDmMessagesHtml(msgs: ChatMessage[], displayName: string): string {
+  return msgs
+    .map((m, idx) => {
+      const decodedSticker = decodeStickerMessage(m.kind, m.body);
+      if (decodedSticker) {
+        const stickerEntry = getStickerById(decodedSticker.id);
+        if (stickerEntry) {
+          const sideCls = m.mine ? 'mine' : 'theirs';
+          const isFresh = freshStickerMsgIds.has(m.id);
+          const collected = getStickerController().isCollected(stickerEntry.id);
+          const actionsHtml = `<div class="cp-sticker-msg-actions" role="group" aria-label="表情快捷操作">
+            <button type="button" class="cp-sma-btn ${collected ? 'is-collected' : ''}" data-sticker-collect="${stickerEntry.id}" title="收藏或收进合集">
+              <span class="cp-sma-ic">${collected ? STICKER_ICONS.starFilled : STICKER_ICONS.starOutline}</span>
+              <span>收藏</span>
+            </button>
+            <button type="button" class="cp-sma-btn" data-sticker-replay="${stickerEntry.id}" data-sticker-mine="${m.mine ? '1' : '0'}" title="让桌面小猫重演这个表情变身">
+              <span class="cp-sma-ic">${STICKER_ICONS.sparkle}</span>
+              <span>再看变身</span>
+            </button>
+          </div>`;
+          const artHtml = `<div class="cp-msg-sticker-art">
+            <img class="cp-msg-sticker-img" src="${stickerEntry.url}" alt="${esc(stickerEntry.label)}" title="${esc(stickerEntry.label)}" width="104" height="104" draggable="false" />
+          </div>`;
+          return `<div class="cp-msg-sticker-row ${sideCls}${isFresh ? ' is-fresh' : ''}" data-sticker-msg="${stickerEntry.id}" data-msg-idx="${idx}">
+            ${m.mine ? `${actionsHtml}${artHtml}` : `${artHtml}${actionsHtml}`}
+          </div>`;
+        }
+      }
+      const isText = m.kind === 'text' || m.kind === 'whisper' || m.kind === 'sticker';
+      const cls = !isText ? 'event' : m.mine ? 'mine' : 'theirs';
+      let displayText = stripCoopWireMarker(getReadableStickerFallbackText(m.kind, m.body));
+      if (m.kind === 'travel_postcard' || m.kind === 'travel_reply') {
+        try {
+          const p = JSON.parse(m.body);
+          if (m.kind === 'travel_reply') {
+            displayText = `${m.mine ? '你' : displayName}寄出「${p.city || '采风'}」手信回礼 · ${p.souvenir || '暖心小礼'}`;
+          } else {
+            displayText = `${m.mine ? '你' : displayName}寄出「${p.city || '远方'}」联名明信片 · 手信「${p.souvenir || '小鱼干'}」`;
+          }
+        } catch {
+          displayText = m.kind === 'travel_reply' ? '寄出一份暖心手信回礼' : '寄出一张采风联名明信片';
+        }
+      } else if (!displayText) {
+        const defaultLabel: Record<string, string> = {
+          peek: `${m.mine ? '你' : displayName}派小猫在屏边探头偷瞄了一下`,
+          mischief: `${m.mine ? '你' : displayName}派小猫钻上键盘抢键捣蛋`,
+          offer: `${m.mine ? '你' : displayName}叼来一根小鱼干投喂贴贴`,
+          coffee: `${m.mine ? '你' : displayName}递来一杯冰美式续命`,
+          fireworks: `${m.mine ? '你' : displayName}一起放起了暖金摸鱼烟花`,
+          sync_typing: `${m.mine ? '你' : displayName}发起了 60s 双猫同频狂打`,
+        };
+        displayText = defaultLabel[m.kind] || '发来一次串门互动';
+      }
+      const canReplay = !m.mine && REPLAYABLE_VISIT_KINDS.has(m.kind);
+      if (canReplay) {
+        return `<div class="cp-msg-wrap ${cls === 'event' ? 'event-row' : ''}">
+          <div class="cp-msg ${cls}">${esc(displayText)}</div>
+          <button type="button" class="cp-msg-replay-btn" data-replay-msg="${idx}" title="在桌面重演这次串门动画">${ATELIER_ICONS.replay}<span>重播</span></button>
+        </div>`;
+      }
+      return `<div class="cp-msg ${cls}">${esc(displayText)}</div>`;
+    })
+    .join('');
+}
+
 function renderFriendRoom(): void {
   const peer = getSelectedContact();
   if (!peer) {
@@ -2858,68 +3050,7 @@ function renderFriendRoom(): void {
       ${
         msgs.length === 0
           ? `<div class="cp-msg event">还没有消息，和搭子打个招呼吧</div>`
-          : msgs
-              .map((m, idx) => {
-                const decodedSticker = decodeStickerMessage(m.kind, m.body);
-                if (decodedSticker) {
-                  const stickerEntry = getStickerById(decodedSticker.id);
-                  if (stickerEntry) {
-                    const sideCls = m.mine ? 'mine' : 'theirs';
-                    const isFresh = freshStickerMsgIds.has(m.id);
-                    const collected = getStickerController().isCollected(stickerEntry.id);
-                    const actionsHtml = `<div class="cp-sticker-msg-actions" role="group" aria-label="表情快捷操作">
-                      <button type="button" class="cp-sma-btn ${collected ? 'is-collected' : ''}" data-sticker-collect="${stickerEntry.id}" title="收藏或收进合集">
-                        <span class="cp-sma-ic">${collected ? STICKER_ICONS.starFilled : STICKER_ICONS.starOutline}</span>
-                        <span>收藏</span>
-                      </button>
-                      <button type="button" class="cp-sma-btn" data-sticker-replay="${stickerEntry.id}" data-sticker-mine="${m.mine ? '1' : '0'}" title="让桌面小猫重演这个表情变身">
-                        <span class="cp-sma-ic">${STICKER_ICONS.sparkle}</span>
-                        <span>再看变身</span>
-                      </button>
-                    </div>`;
-                    const artHtml = `<div class="cp-msg-sticker-art">
-                      <img class="cp-msg-sticker-img" src="${stickerEntry.url}" alt="${esc(stickerEntry.label)}" title="${esc(stickerEntry.label)}" width="104" height="104" draggable="false" />
-                    </div>`;
-                    return `<div class="cp-msg-sticker-row ${sideCls}${isFresh ? ' is-fresh' : ''}" data-sticker-msg="${stickerEntry.id}" data-msg-idx="${idx}">
-                      ${m.mine ? `${actionsHtml}${artHtml}` : `${artHtml}${actionsHtml}`}
-                    </div>`;
-                  }
-                }
-                const isText = m.kind === 'text' || m.kind === 'whisper' || m.kind === 'sticker';
-                const cls = !isText ? 'event' : m.mine ? 'mine' : 'theirs';
-                let displayText = stripCoopWireMarker(getReadableStickerFallbackText(m.kind, m.body));
-                if (m.kind === 'travel_postcard' || m.kind === 'travel_reply') {
-                    try {
-                      const p = JSON.parse(m.body);
-                      if (m.kind === 'travel_reply') {
-                        displayText = `${m.mine ? '你' : displayName}寄出「${p.city || '采风'}」手信回礼 · ${p.souvenir || '暖心小礼'}`;
-                      } else {
-                        displayText = `${m.mine ? '你' : displayName}寄出「${p.city || '远方'}」联名明信片 · 手信「${p.souvenir || '小鱼干'}」`;
-                      }
-                    } catch {
-                      displayText = m.kind === 'travel_reply' ? '寄出一份暖心手信回礼' : '寄出一张采风联名明信片';
-                    }
-                } else if (!displayText) {
-                  const defaultLabel: Record<string, string> = {
-                    peek: `${m.mine ? '你' : displayName}派小猫在屏边探头偷瞄了一下`,
-                    mischief: `${m.mine ? '你' : displayName}派小猫钻上键盘抢键捣蛋`,
-                    offer: `${m.mine ? '你' : displayName}叼来一根小鱼干投喂贴贴`,
-                    coffee: `${m.mine ? '你' : displayName}递来一杯冰美式续命`,
-                    fireworks: `${m.mine ? '你' : displayName}一起放起了暖金摸鱼烟花`,
-                    sync_typing: `${m.mine ? '你' : displayName}发起了 60s 双猫同频狂打`,
-                  };
-                  displayText = defaultLabel[m.kind] || '发来一次串门互动';
-                }
-                const canReplay = !m.mine && REPLAYABLE_VISIT_KINDS.has(m.kind);
-                if (canReplay) {
-                  return `<div class="cp-msg-wrap ${cls === 'event' ? 'event-row' : ''}">
-                    <div class="cp-msg ${cls}">${esc(displayText)}</div>
-                    <button type="button" class="cp-msg-replay-btn" data-replay-msg="${idx}" title="在桌面重演这次串门动画">${ATELIER_ICONS.replay}<span>重播</span></button>
-                  </div>`;
-                }
-                return `<div class="cp-msg ${cls}">${esc(displayText)}</div>`;
-              })
-              .join('')
+          : renderDmMessagesHtml(msgs, displayName)
       }
     </div>
 
@@ -4376,12 +4507,16 @@ bodyEl.addEventListener('click', event => {
 
 function renderSettingsView(): void {
   const prevScrollTop = bodyEl.scrollTop;
+  const prevMainScrollTop = bodyEl.querySelector<HTMLElement>('.cp-set-main')?.scrollTop ?? 0;
   const themeMode = loadAppleThemePreference();
-  const classicThemes = MOMOYU_THEME_OPTIONS;
+  const tactileThemes = getThemesByGroup('tactile');
+  const glassThemes = getThemesByGroup('glass');
+  const paletteThemes = getThemesByGroup('palette');
   const isWindows = detectHostOsPlatform() === 'win';
   const advancedOpen = bodyEl.querySelector<HTMLDetailsElement>('#cp-advanced')?.open ?? false;
   const themeOpen = bodyEl.querySelector<HTMLDetailsElement>('#cp-themes')?.open ?? false;
-  const selectedTheme = classicThemes.find(theme => themeMode === theme.id);
+  const petWindowFoldOpen = bodyEl.querySelector<HTMLDetailsElement>('#cp-pet-window-fold')?.open ?? false;
+  const selectedPalette = paletteThemes.find((theme) => themeMode === theme.id);
   const scalePct = scaleToSliderPct(settings.scale ?? DEFAULT_PET_SCALE);
   const passportMeta = buildSettingsCollapsibleMeta('passport');
   const obsMeta = buildSettingsCollapsibleMeta('obs', {
@@ -4390,297 +4525,402 @@ function renderSettingsView(): void {
   });
   const passportOpen = Boolean(settingsSectionsExpanded.passport);
   const obsOpen = Boolean(settingsSectionsExpanded.obs);
+  const cursorSupported = Boolean(cursorScope());
+  const cursorActive = isCatCursorRunning();
+  const isCursorOnly = desktopDisplayMode === 'cursor_only';
+  const hotkeyDisplay = formatShortcutDisplay(settings.bossHotkey, 'Ctrl+Shift+H');
+  const overview = buildVersionOverview(appVersion, hotStatus, hotContentPack, pendingUpdate);
+  const ctrl = deriveUpdateControlState({
+    busy: updateBusyMode,
+    hotStatus,
+    pendingUpdate,
+    contentPack: hotContentPack,
+    feedback: updateFeedback,
+    enabledPluginCount: getVisibleEnabledPluginIds(pluginSnapshot.enabled).length,
+  });
+  const deskFxOn = isFeatureRolledOut('desk_fx_v1');
+  const dp = deskFxOn ? loadDeskPrefs() : null;
+
+  const petWindowRowsHtml = `
+      ${settings.clickThroughLocked ? `<div class="cp-ctrl-row">
+        <div class="cp-ctrl-copy"><strong>鼠标穿透中</strong><small>恢复后可以拖动和右键点猫</small></div>
+        <button class="cp-btn" id="btn-unlock-pet">${icon('pointer', 16)}取消穿透</button>
+      </div>` : ''}
+      <div class="cp-ctrl-row">
+        <span id="lbl-scale-pct">桌宠缩放 (${scalePct}%)</span>
+        <input type="range" id="rng-scale" aria-labelledby="lbl-scale-pct" min="0" max="100" value="${scalePct}" />
+        <button type="button" class="cp-link-btn" id="btn-reset-scale" title="恢复默认缩放 60%">重置</button>
+      </div>
+      <div class="cp-ctrl-row">
+        <span>桌宠置顶</span>
+        <button type="button" class="cp-switch ${settings.alwaysOnTop ? 'on' : ''}" id="sw-top"></button>
+      </div>
+      <div class="cp-ctrl-row">
+        <span>全屏或共享屏幕时隐藏</span>
+        <button type="button" class="cp-switch ${settings.autoHideOnMeeting !== false ? 'on' : ''}" id="sw-auto-hide-meeting"></button>
+      </div>`;
+
+  const petWindowSectionHtml = isCursorOnly
+    ? `<details class="cp-settings-block cp-pet-window-fold" id="cp-pet-window-fold" ${petWindowFoldOpen ? 'open' : ''}>
+        <summary><span>桌宠窗口选项</span><span class="cp-fold-meta">切回桌宠时生效${icon('down', 14)}</span></summary>
+        <div class="cp-pet-window-fold-body">${petWindowRowsHtml}</div>
+      </details>`
+    : `<h2 class="cp-section-title">桌宠窗口</h2>
+      <section class="cp-settings-block" id="cp-settings-pet-window-card">${petWindowRowsHtml}</section>`;
 
   const settingsBackLabel = getViewLabel(peekReturnView('toolbox'));
+  const currentThemeMeta = getThemeOptionById(themeMode);
+
   bodyEl.innerHTML = `
     <div class="cp-sub-hdr" data-tauri-drag-region>
       <button type="button" class="cp-sub-back" id="btn-set-back">${icon('back', 15)}${esc(settingsBackLabel)}</button>
       <span class="cp-sub-title">设置</span>
       <span class="cp-sub-spacer" aria-hidden="true"></span>
     </div>
-    ${renderCursorSwitch(pluginSnapshot, !!busyPluginId)}
-    <h2 class="cp-section-title">外观与桌面</h2>
-    <section class="cp-settings-block" id="cp-settings-general-card">
-      <div class="cp-ctrl-row cp-glass-theme-row">
-        <div class="cp-ctrl-copy"><strong>玻璃主题</strong></div>
-        <div class="cp-swatch-row" role="group" aria-label="玻璃主题">
-          <button type="button" class="cp-swatch-btn ${themeMode === 'light' ? 'active' : ''}" data-theme="light" aria-pressed="${themeMode === 'light'}">浅色浮光</button>
-          <button type="button" class="cp-swatch-btn ${themeMode === 'dark' ? 'active' : ''}" data-theme="dark" aria-pressed="${themeMode === 'dark'}">深色毛玻璃</button>
-          <button type="button" class="cp-swatch-btn ${themeMode === 'auto' ? 'active' : ''}" data-theme="auto" aria-pressed="${themeMode === 'auto'}">跟随系统</button>
-        </div>
-      </div>
-      <details id="cp-themes" ${themeOpen ? 'open' : ''}>
-        <summary>更多主题色<span>${esc(themeMode === 'light' ? '浅色浮光' : themeMode === 'dark' ? '深色毛玻璃' : (selectedTheme?.label || '跟随系统'))}${icon('down', 14)}</span></summary>
-        <div class="cp-theme-grid">
-          ${classicThemes.map(opt => `<button type="button" class="cp-theme-pill" data-theme="${opt.id}" aria-pressed="${themeMode === opt.id}">
-             <i></i>${esc(opt.label)}${opt.featured ? `<small>${esc(opt.subtitle || '')}</small>` : ''}
-           </button>`).join('')}
-        </div>
-      </details>
-      <div id="chat-appearance"></div>
-    </section>
-    <h2 class="cp-section-title">桌面与声音</h2>
-    <section class="cp-settings-block">
-      ${settings.clickThroughLocked ? `<div class="cp-ctrl-row">
-        <div class="cp-ctrl-copy"><strong>鼠标穿透中</strong><small>恢复后可以拖动和右键点猫</small></div>
-        <button class="cp-btn" id="btn-unlock-pet">${icon('pointer',16)}取消穿透</button>
-      </div>` : ''}
-      <div class="cp-ctrl-row cp-quiet-mode-row" id="row-quiet-cat-mode">
-        <div class="cp-ctrl-copy">
-          <strong>安静养猫</strong>
-          <small>${FEATURE_FLAGS.weeklyFoldBar ? '关闭广场回馈、摸头纸条与周五周报' : '关闭广场回馈与摸头纸条'}</small>
-        </div>
-        <button type="button" class="cp-switch ${getQuietCatMode() ? 'on' : ''}" id="sw-quiet-cat" aria-pressed="${getQuietCatMode()}"></button>
-      </div>
+    <div class="cp-set-layout">
+      <nav class="cp-set-nav" role="tablist" aria-label="设置分组">
+        <button type="button" class="cp-set-nav-btn ${activeSettingsCategory === 'display' ? 'active' : ''}" id="btn-set-cat-display" data-set-cat="display" role="tab" aria-selected="${activeSettingsCategory === 'display'}">
+          ${icon('palette', 15)}<span class="cp-set-nav-label">显示与外观</span>
+          <small class="cp-set-nav-meta">${esc(isCursorOnly ? '仅光标' : (currentThemeMeta?.label || '主题'))}</small>
+        </button>
+        <button type="button" class="cp-set-nav-btn ${activeSettingsCategory === 'interaction' ? 'active' : ''}" id="btn-set-cat-interaction" data-set-cat="interaction" role="tab" aria-selected="${activeSettingsCategory === 'interaction'}">
+          ${icon('sound', 15)}<span class="cp-set-nav-label">互动与声音</span>
+          <small class="cp-set-nav-meta">${getQuietCatMode() ? '安静中' : '轻陪伴'}</small>
+        </button>
+        <button type="button" class="cp-set-nav-btn ${activeSettingsCategory === 'general' ? 'active' : ''}" id="btn-set-cat-general" data-set-cat="general" role="tab" aria-selected="${activeSettingsCategory === 'general'}">
+          ${icon('sliders', 15)}<span class="cp-set-nav-label">通用与关于</span>
+          ${ctrl.highlight ? '<span class="cp-set-nav-dot" aria-label="有可用更新"></span>' : `<small class="cp-set-nav-meta">v${esc(appVersion)}</small>`}
+        </button>
+      </nav>
 
-      <div class="cp-ctrl-row cp-fx-style-row" id="row-fx-handover-gag">
-        <span>换猫大招</span>
-        <div class="cp-mini-seg cp-fx-style-seg" role="radiogroup" aria-label="换猫大招">
-          ${FX_HANDOVER_GAG_OPTIONS.map((opt) => {
-            const active = getHandoverGagPreference() === opt.id;
-            return `<button type="button" class="${active ? 'active' : ''}" data-fx-gag="${opt.id}" role="radio" aria-checked="${active ? 'true' : 'false'}" title="${esc(opt.hint)}">${esc(opt.shortLabel)}</button>`;
-          }).join('')}
-        </div>
-      </div>
-
-      <div class="cp-ctrl-row">
-        <span>敲键音效</span>
-        <button type="button" class="cp-switch ${settings.typingSoundEnabled ? 'on' : ''}" id="sw-typing-sound"></button>
-      </div>
-
-      <div class="cp-ctrl-row">
-        <span>桌宠置顶</span>
-        <button type="button" class="cp-switch ${settings.alwaysOnTop ? 'on' : ''}" id="sw-top"></button>
-      </div>
-
-      <div class="cp-ctrl-row">
-        <span>开机自启</span>
-        <button type="button" class="cp-switch ${settings.autostart ? 'on' : ''}" id="sw-autostart"></button>
-      </div>
-
-      <div class="cp-ctrl-row">
-        <span>全屏或共享屏幕时隐藏</span>
-        <button type="button" class="cp-switch ${settings.autoHideOnMeeting !== false ? 'on' : ''}" id="sw-auto-hide-meeting"></button>
-      </div>
-
-      <div class="cp-ctrl-row" id="row-system-op-reactions">
-        <div class="cp-ctrl-copy">
-          <strong>桌面操作小反应</strong>
-          <small>复制粘贴、截屏、清空废纸篓等 7 项互动彩蛋</small>
-        </div>
-        <button type="button" class="cp-switch ${settings.systemOpReactionsEnabled !== false ? 'on' : ''}" id="sw-system-op-reactions"></button>
-      </div>
-
-      <div class="cp-ctrl-row">
-        <span>隐藏与唤回</span>
-        <div class="cp-inline">
-          <span class="cp-hotkey-badge">${esc(formatShortcutDisplay(settings.bossHotkey, 'Ctrl+Shift+H'))}</span>
-          <button type="button" class="cp-link-btn" id="btn-test-boss-key">试用</button>
-        </div>
-      </div>
-
-      ${
-        FEATURE_FLAGS.settingsClipboardCompress
-          ? `<div class="cp-ctrl-row">
-               <span>剪贴板一键压图</span>
-               <div class="cp-inline">
-                 <span class="cp-hotkey-badge">${esc(formatShortcutDisplay(settings.clipboardCompressHotkey, ''))}</span>
-                 <button type="button" class="cp-link-btn" id="btn-run-clip-compress">立即压</button>
-               </div>
-             </div>`
-          : ''
-      }
-
-      <div class="cp-ctrl-row">
-        <span id="lbl-scale-pct">桌宠缩放 (${scalePct}%)</span>
-        <input type="range" id="rng-scale" aria-labelledby="lbl-scale-pct" min="0" max="100" value="${scalePct}" />
-        <button type="button" class="cp-link-btn" id="btn-reset-scale" title="恢复默认缩放 60%">重置</button>
-      </div>
-
-      ${(() => {
-        const deskFxOn = isFeatureRolledOut('desk_fx_v1');
-        if (!deskFxOn) return '';
-        const dp = loadDeskPrefs();
-        return `
-      <details class="cp-version-details cp-desk-prefs-details" id="details-desk-prefs" ${deskPrefsDetailsOpen ? 'open' : ''}>
-        <summary class="cp-version-summary">桌面互动与提醒<span>${icon('down',16)}</span></summary>
-        <div class="cp-desk-prefs-body">
-          ${
-            deskFxOn
-              ? `<div class="cp-ctrl-row">
-            <span>拍玻璃喝水提醒</span>
-            <div class="cp-mini-seg" role="radiogroup" aria-label="拍玻璃喝水提醒">
-              <button type="button" class="${dp.hydrateReminderMinutes === 0 ? 'active' : ''}" data-hydrate-min="0">关</button>
-              <button type="button" class="${dp.hydrateReminderMinutes === 45 ? 'active' : ''}" data-hydrate-min="45">45分</button>
-              <button type="button" class="${dp.hydrateReminderMinutes === 60 ? 'active' : ''}" data-hydrate-min="60">60分</button>
+      <div class="cp-set-main">
+        <div class="cp-set-pane ${activeSettingsCategory === 'display' ? 'is-active' : ''}" data-set-pane="display" role="tabpanel" aria-labelledby="btn-set-cat-display" ${activeSettingsCategory === 'display' ? '' : 'hidden'}>
+          <h2 class="cp-section-title">桌面展示形态</h2>
+          <section class="cp-set-hero" id="cp-settings-display-mode" role="radiogroup" aria-label="桌面展示形态">
+            <div class="cp-mode-grid">
+              <button type="button" class="cp-mode-card ${!isCursorOnly ? 'is-active' : ''}" id="btn-mode-pet" data-display-mode="pet" role="radio" aria-checked="${!isCursorOnly}" ${busyDisplayMode || busyPluginId ? 'disabled' : ''}>
+                <span class="cp-mode-top">
+                  <span class="cp-mode-ico">${icon('cat', 18)}</span>
+                  <span class="cp-mode-check" aria-hidden="true">${!isCursorOnly ? icon('check', 13) : ''}</span>
+                </span>
+                <strong class="cp-mode-title">桌宠陪伴</strong>
+                <small class="cp-mode-desc">桌面小猫常驻，可自由搭配光标</small>
+              </button>
+              <button type="button" class="cp-mode-card ${isCursorOnly ? 'is-active' : ''}" id="btn-mode-cursor-only" data-display-mode="cursor_only" role="radio" aria-checked="${isCursorOnly}" ${!cursorSupported || busyDisplayMode || busyPluginId ? 'disabled' : ''}>
+                <span class="cp-mode-top">
+                  <span class="cp-mode-ico">${icon('pointer', 18)}</span>
+                  <span class="cp-mode-check" aria-hidden="true">${isCursorOnly ? icon('check', 13) : ''}</span>
+                </span>
+                <strong class="cp-mode-title">仅用猫咪光标</strong>
+                <small class="cp-mode-desc">${cursorSupported ? '隐藏桌宠，专注全局猫咪光标' : '当前系统暂不支持全局光标'}</small>
+              </button>
             </div>
-          </div>
+            ${isCursorOnly ? `<div class="cp-mode-status-bar" id="cp-cursor-only-banner" role="status">
+              <span class="cp-mode-status-dot" aria-hidden="true"></span>
+              <span class="cp-mode-status-copy">${cursorActive ? '仅猫咪光标运行中' : '桌宠已隐藏'} · 点托盘或 ${esc(hotkeyDisplay)} 可随时恢复桌宠</span>
+              <button type="button" class="cp-link-btn" id="btn-mode-restore-pet">恢复桌宠</button>
+            </div>` : ''}
+          </section>
 
-          <div class="cp-ctrl-row">
-            <span>节假日自动限定头饰</span>
-            <button type="button" class="cp-switch ${dp.holidayHeadwearEnabled ? 'on' : ''}" id="sw-holiday-headwear" aria-pressed="${dp.holidayHeadwearEnabled}"></button>
-          </div>
+          ${cursorSupported ? `<h2 class="cp-section-title">全局猫咪光标</h2>${renderCursorSwitch(pluginSnapshot, !!busyPluginId || busyDisplayMode, { omitHeading: true })}` : ''}
 
-          <div class="cp-ctrl-row">
-            <span>鼠标经过自动柔化透明</span>
-            <button type="button" class="cp-switch ${dp.softHoverFadeEnabled ? 'on' : ''}" id="sw-soft-hover-fade" aria-pressed="${dp.softHoverFadeEnabled}"></button>
-          </div>`
-              : ''
-          }
+          <h2 class="cp-section-title">外观与主题</h2>
+          <section class="cp-settings-block cp-theme-card" id="cp-settings-general-card">
+            <div class="cp-theme-subblock">
+              <div class="cp-theme-subhead">
+                <strong>特色质感主题</strong>
+                <small>手工像素顶栏与立体键帽</small>
+              </div>
+              <div class="cp-tactile-grid" role="group" aria-label="特色质感主题">
+                ${tactileThemes.map((opt) => {
+                  const active = themeMode === opt.id;
+                  return `<button type="button" class="cp-tactile-card ${active ? 'is-active' : ''}" data-theme="${opt.id}" data-tactile-theme="${opt.id}" aria-pressed="${active}">
+                    <span class="cp-tactile-sky" aria-hidden="true">
+                      <span class="cp-tactile-keycap"></span>
+                    </span>
+                    <span class="cp-tactile-meta">
+                      <span class="cp-tactile-title-row">
+                        <strong>${esc(opt.label)}</strong>
+                        ${active ? `<span class="cp-tactile-active-mark">${icon('check', 11)}使用中</span>` : (opt.badge ? `<span class="cp-tactile-tag">${esc(opt.badge)}</span>` : '')}
+                      </span>
+                      <small>${esc(opt.subtitle || '')}</small>
+                    </span>
+                  </button>`;
+                }).join('')}
+              </div>
+            </div>
 
-          <div class="cp-desk-prefs-tip">小贴士：把小猫拖到屏幕左右边缘松手，它会自动扒边偷看。</div>
-        </div>
-      </details>`;
-      })()}
-    </section>
+            <div class="cp-theme-subblock">
+              <div class="cp-ctrl-row cp-glass-theme-row">
+                <div class="cp-ctrl-copy"><strong>极简毛玻璃</strong></div>
+                <div class="cp-swatch-row" role="group" aria-label="极简毛玻璃">
+                  ${glassThemes.map((opt) => {
+                    const active = themeMode === opt.id;
+                    return `<button type="button" class="cp-swatch-btn ${active ? 'active' : ''}" data-theme="${opt.id}" aria-pressed="${active}">${esc(opt.label)}</button>`;
+                  }).join('')}
+                </div>
+              </div>
+            </div>
 
-    ${(() => {
-      const overview = buildVersionOverview(appVersion, hotStatus, hotContentPack, pendingUpdate);
-      const ctrl = deriveUpdateControlState({
-        busy: updateBusyMode,
-        hotStatus,
-        pendingUpdate,
-        contentPack: hotContentPack,
-        feedback: updateFeedback,
-        enabledPluginCount: getVisibleEnabledPluginIds(pluginSnapshot.enabled).length,
-      });
-      return `
-    <div class="cp-card cp-version-card" id="cp-settings-version-card">
-      <div class="cp-version-top">
-        <div class="cp-version-title-row">
-          <strong class="cp-version-title" id="settings-version-title">${esc(overview.experiencePatchLabel ? '摸摸鱼 v' + overview.experiencePatchLabel : overview.brandVersionLabel)}</strong>
-          <span class="cp-version-badge tone-${overview.statusTone}" id="settings-version-badge">${esc(overview.statusBadge)}</span>
-        </div>
-        <button type="button" class="cp-version-btn ${ctrl.highlight ? 'has-update' : ''}" id="btn-settings-check-update" ${ctrl.disabled ? 'disabled' : ''}>${esc(ctrl.settingsButtonLabel)}</button>
-      </div>
-      <div class="cp-version-feedback tone-${ctrl.feedbackTone}" id="settings-update-feedback" role="status" aria-live="polite">${esc(ctrl.feedbackText)}</div>
-      <details class="cp-version-details">
-        <summary class="cp-version-summary">关于与版本说明</summary>
-        <div class="cp-version-extra">
-          ${esc(overview.channelLabel)}${overview.contentVersionLabel ? ` · 内容版本 ${esc(overview.contentVersionLabel)}` : ''}${overview.experiencePatchLabel ? ` · 体验修订 ${esc(overview.experiencePatchLabel)}` : ''}
-        </div>
-        <div class="cp-version-extra">
-          <button type="button" class="cp-version-btn" id="btn-copy-diagnostics">复制脱敏诊断信息</button>
-          <button type="button" class="cp-version-btn" id="btn-reset-interface">重置界面缓存</button>
-        </div>
-      </details>
-    </div>`;
-    })()}
+            <details id="cp-themes" ${themeOpen || Boolean(selectedPalette) ? 'open' : ''}>
+              <summary>更多配色<span>${esc(selectedPalette ? selectedPalette.label : `${paletteThemes.length} 款柔和色板`)}${icon('down', 14)}</span></summary>
+              <div class="cp-theme-grid" role="group" aria-label="更多配色">
+                ${paletteThemes.map((opt) => `<button type="button" class="cp-theme-pill" data-theme="${opt.id}" aria-pressed="${themeMode === opt.id}">
+                   <i></i><span>${esc(opt.label)}</span>
+                 </button>`).join('')}
+              </div>
+            </details>
 
-    ${
-      FEATURE_FLAGS.settingsCommunityEntry
-        ? `<button type="button" class="cp-card cp-community-settings-row" id="btn-settings-community-entry">
-             <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
-             <span class="cp-community-settings-copy">
-               <strong>猫友群 &amp; 小猫许愿箱</strong>
-               <small>找工位搭子 · 许愿新帽子 · 报小毛病</small>
-             </span>
-             <span class="cp-enter-pill">打开${icon('next',14)}</span>
-           </button>`
-        : ''
-    }
+            <div id="chat-appearance"></div>
+          </section>
 
-    <button type="button" class="cp-quit-row" id="btn-quit-app">${icon('logout')}退出摸摸鱼</button>
-    <details class="cp-advanced" id="cp-advanced" ${advancedOpen ? 'open' : ''}>
-      <summary>高级 / 开发者${icon('down',16)}</summary>
-      ${renderDesktopPreferences(settings, bodyEl, {
-        mac: /Mac/i.test(navigator.platform || navigator.userAgent), windows: isWindows, cat: !isNonCatBreedId(settings.catBreed),
-      })}
-      <div class="cp-settings-block">
-        ${isWindows ? `<div class="cp-ctrl-row"><span>管理员自启</span>
-          <button class="cp-switch ${settings.autostartAdmin ? 'on' : ''}" id="sw-start-admin"></button>
-        </div>` : ''}
-        <div class="cp-ctrl-row"><span>MCP 接入</span>
-          <button class="cp-switch ${settings.mcpEnabled ? 'on' : ''}" id="sw-mcp"></button>
+          ${petWindowSectionHtml}
         </div>
-        <div class="cp-studio-links">
-          <button class="cp-btn" id="copy-mcp">复制 MCP 配置</button>
-          <button class="cp-btn" id="copy-hooks">复制 Hook 配置</button>
-        </div>
-      </div>
-    <section class="cp-card cp-collapse-card ${passportOpen ? 'is-open' : ''}" id="${passportMeta.cardId}" data-settings-section="passport">
-      <button
-        type="button"
-        class="cp-collapse-head"
-        id="${passportMeta.toggleId}"
-        data-collapse-toggle="passport"
-        aria-expanded="${passportOpen ? 'true' : 'false'}"
-        aria-controls="${passportMeta.panelId}"
-      >
-        <span class="cp-collapse-title">${esc(passportMeta.title)}</span>
-        ${SETTINGS_CHEVRON_ICON}
-      </button>
-      <div
-        class="cp-collapse-panel"
-        id="${passportMeta.panelId}"
-        aria-hidden="${passportOpen ? 'false' : 'true'}"
-        ${passportOpen ? '' : 'inert'}
-      >
-        <div class="cp-collapse-panel-inner">
-          <div class="cp-collapse-content">
-            <div class="cp-collapse-desc">${FEATURE_FLAGS.growthStampsPage ? '无需注册账号，导出/粘贴口令即可同步全部搭子备注、互动值与 9 项成长奖励。' : '无需注册账号，导出/粘贴口令即可同步全部搭子备注与互动值。'}</div>
-            <button type="button" class="cp-btn primary" id="btn-export-pass">一键复制我的小猫护照口令</button>
-            <form class="cp-composer" id="cp-import-pass-form">
-              <input class="cp-input" id="cp-import-pass-input" placeholder="粘贴 MOMOYU-PASS-... 口令恢复" />
-              <button type="submit" class="cp-send-btn">恢复</button>
-            </form>
-          </div>
-        </div>
-      </div>
-    </section>
 
-    ${
-      FEATURE_FLAGS.settingsObsCard
-        ? `<section class="cp-card cp-collapse-card ${obsOpen ? 'is-open' : ''}" id="${obsMeta.cardId}" data-settings-section="obs">
-             <button
-               type="button"
-               class="cp-collapse-head"
-               id="${obsMeta.toggleId}"
-               data-collapse-toggle="obs"
-               aria-expanded="${obsOpen ? 'true' : 'false'}"
-               aria-controls="${obsMeta.panelId}"
-             >
-               <span class="cp-collapse-title">${esc(obsMeta.title)}</span>
-               ${settings.obsEnabled ? '<small>已开启</small>' : ''}
-               ${SETTINGS_CHEVRON_ICON}
-             </button>
-             <div
-               class="cp-collapse-panel"
-               id="${obsMeta.panelId}"
-               aria-hidden="${obsOpen ? 'false' : 'true'}"
-               ${obsOpen ? '' : 'inert'}
-             >
-               <div class="cp-collapse-panel-inner">
-                 <div class="cp-collapse-content">
-                   <div class="cp-ctrl-row">
-                     <span>OBS 直播源</span>
-                     <button type="button" class="cp-switch ${settings.obsEnabled ? 'on' : ''}" id="sw-obs"></button>
+        <div class="cp-set-pane ${activeSettingsCategory === 'interaction' ? 'is-active' : ''}" data-set-pane="interaction" role="tabpanel" aria-labelledby="btn-set-cat-interaction" ${activeSettingsCategory === 'interaction' ? '' : 'hidden'}>
+          <h2 class="cp-section-title">陪伴与互动</h2>
+          <section class="cp-settings-block">
+            <div class="cp-ctrl-row cp-quiet-mode-row" id="row-quiet-cat-mode">
+              <div class="cp-ctrl-copy">
+                <strong>安静养猫</strong>
+                <small>${FEATURE_FLAGS.weeklyFoldBar ? '关闭广场回馈、摸头纸条与周五周报' : '关闭广场回馈与摸头纸条'}</small>
+              </div>
+              <button type="button" class="cp-switch ${getQuietCatMode() ? 'on' : ''}" id="sw-quiet-cat" aria-pressed="${getQuietCatMode()}"></button>
+            </div>
+
+            <div class="cp-ctrl-row" id="row-system-op-reactions">
+              <div class="cp-ctrl-copy">
+                <strong>桌面操作小反应</strong>
+                <small>复制粘贴、截屏、清空废纸篓等 7 项互动彩蛋</small>
+              </div>
+              <button type="button" class="cp-switch ${settings.systemOpReactionsEnabled !== false ? 'on' : ''}" id="sw-system-op-reactions"></button>
+            </div>
+
+            <div class="cp-ctrl-row cp-fx-style-row" id="row-fx-handover-gag">
+              <span>换猫大招</span>
+              <div class="cp-mini-seg cp-fx-style-seg" role="radiogroup" aria-label="换猫大招">
+                ${FX_HANDOVER_GAG_OPTIONS.map((opt) => {
+                  const active = getHandoverGagPreference() === opt.id;
+                  return `<button type="button" class="${active ? 'active' : ''}" data-fx-gag="${opt.id}" role="radio" aria-checked="${active ? 'true' : 'false'}" title="${esc(opt.hint)}">${esc(opt.shortLabel)}</button>`;
+                }).join('')}
+              </div>
+            </div>
+          </section>
+
+          <h2 class="cp-section-title">声音与轻提醒</h2>
+          <section class="cp-settings-block">
+            <div class="cp-ctrl-row">
+              <div class="cp-ctrl-copy">
+                <strong>敲键音效</strong>
+                <small>打字时伴随轻柔机械敲击反馈</small>
+              </div>
+              <button type="button" class="cp-switch ${settings.typingSoundEnabled ? 'on' : ''}" id="sw-typing-sound"></button>
+            </div>
+            ${dp ? `
+            <div class="cp-ctrl-row">
+              <span>拍玻璃喝水提醒</span>
+              <div class="cp-mini-seg" role="radiogroup" aria-label="拍玻璃喝水提醒">
+                <button type="button" class="${dp.hydrateReminderMinutes === 0 ? 'active' : ''}" data-hydrate-min="0">关</button>
+                <button type="button" class="${dp.hydrateReminderMinutes === 45 ? 'active' : ''}" data-hydrate-min="45">45分</button>
+                <button type="button" class="${dp.hydrateReminderMinutes === 60 ? 'active' : ''}" data-hydrate-min="60">60分</button>
+              </div>
+            </div>
+            <div class="cp-ctrl-row">
+              <span>节假日自动限定头饰</span>
+              <button type="button" class="cp-switch ${dp.holidayHeadwearEnabled ? 'on' : ''}" id="sw-holiday-headwear" aria-pressed="${dp.holidayHeadwearEnabled}"></button>
+            </div>
+            <div class="cp-ctrl-row">
+              <span>鼠标经过自动柔化透明</span>
+              <button type="button" class="cp-switch ${dp.softHoverFadeEnabled ? 'on' : ''}" id="sw-soft-hover-fade" aria-pressed="${dp.softHoverFadeEnabled}"></button>
+            </div>
+            <div class="cp-desk-prefs-tip">小贴士：把小猫拖到屏幕左右边缘松手，它会自动扒边偷看。</div>` : ''}
+          </section>
+        </div>
+
+        <div class="cp-set-pane ${activeSettingsCategory === 'general' ? 'is-active' : ''}" data-set-pane="general" role="tabpanel" aria-labelledby="btn-set-cat-general" ${activeSettingsCategory === 'general' ? '' : 'hidden'}>
+          <h2 class="cp-section-title">启动与快捷键</h2>
+          <section class="cp-settings-block">
+            <div class="cp-ctrl-row">
+              <span>开机自启</span>
+              <button type="button" class="cp-switch ${settings.autostart ? 'on' : ''}" id="sw-autostart"></button>
+            </div>
+            <div class="cp-ctrl-row">
+              <span>隐藏与唤回</span>
+              <div class="cp-inline">
+                <span class="cp-hotkey-badge">${esc(hotkeyDisplay)}</span>
+                <button type="button" class="cp-link-btn" id="btn-test-boss-key">试用</button>
+              </div>
+            </div>
+            ${FEATURE_FLAGS.settingsClipboardCompress
+              ? `<div class="cp-ctrl-row">
+                   <span>剪贴板一键压图</span>
+                   <div class="cp-inline">
+                     <span class="cp-hotkey-badge">${esc(formatShortcutDisplay(settings.clipboardCompressHotkey, ''))}</span>
+                     <button type="button" class="cp-link-btn" id="btn-run-clip-compress">立即压</button>
                    </div>
-                   <div class="cp-ctrl-row">
-                     <span>直播画幅布局</span>
-                     <div class="cp-mini-seg">
-                       <button type="button" class="${obsAspectPref === '16x9' ? 'active' : ''}" data-obs-aspect="16x9">横屏 16:9</button>
-                       <button type="button" class="${obsAspectPref === '9x16' ? 'active' : ''}" data-obs-aspect="9x16">竖屏 9:16</button>
+                 </div>`
+              : ''}
+          </section>
+
+          <h2 class="cp-section-title">版本与社群</h2>
+          <div class="cp-card cp-version-card" id="cp-settings-version-card">
+            <div class="cp-version-top">
+              <div class="cp-version-title-row">
+                <strong class="cp-version-title" id="settings-version-title">${esc(overview.experiencePatchLabel ? '摸摸鱼 v' + overview.experiencePatchLabel : overview.brandVersionLabel)}</strong>
+                <span class="cp-version-badge tone-${overview.statusTone}" id="settings-version-badge">${esc(overview.statusBadge)}</span>
+              </div>
+              <button type="button" class="cp-version-btn ${ctrl.highlight ? 'has-update' : ''}" id="btn-settings-check-update" ${ctrl.disabled ? 'disabled' : ''}>${esc(ctrl.settingsButtonLabel)}</button>
+            </div>
+            <div class="cp-version-feedback tone-${ctrl.feedbackTone}" id="settings-update-feedback" role="status" aria-live="polite">${esc(ctrl.feedbackText)}</div>
+            <details class="cp-version-details">
+              <summary class="cp-version-summary">关于与版本说明</summary>
+              <div class="cp-version-extra">
+                ${esc(overview.channelLabel)}${overview.contentVersionLabel ? ` · 内容版本 ${esc(overview.contentVersionLabel)}` : ''}${overview.experiencePatchLabel ? ` · 体验修订 ${esc(overview.experiencePatchLabel)}` : ''}
+              </div>
+              <div class="cp-version-extra">
+                <button type="button" class="cp-version-btn" id="btn-copy-diagnostics">复制脱敏诊断信息</button>
+                <button type="button" class="cp-version-btn" id="btn-reset-interface">重置界面缓存</button>
+              </div>
+            </details>
+          </div>
+
+          ${FEATURE_FLAGS.settingsCommunityEntry
+            ? `<button type="button" class="cp-card cp-community-settings-row" id="btn-settings-community-entry">
+                 <img src="${ATELIER_PROP_ART.envelope}" alt="" aria-hidden="true" />
+                 <span class="cp-community-settings-copy">
+                   <strong>猫友群 &amp; 小猫许愿箱</strong>
+                   <small>找工位搭子 · 许愿新帽子 · 报小毛病</small>
+                 </span>
+                 <span class="cp-enter-pill">打开${icon('next', 14)}</span>
+               </button>`
+            : ''}
+
+          <details class="cp-advanced" id="cp-advanced" ${advancedOpen ? 'open' : ''}>
+            <summary>高级 / 开发者${icon('down', 16)}</summary>
+            ${renderDesktopPreferences(settings, bodyEl, {
+              mac: /Mac/i.test(navigator.platform || navigator.userAgent), windows: isWindows, cat: !isNonCatBreedId(settings.catBreed),
+            })}
+            <div class="cp-settings-block">
+              ${isWindows ? `<div class="cp-ctrl-row"><span>管理员自启</span>
+                <button class="cp-switch ${settings.autostartAdmin ? 'on' : ''}" id="sw-start-admin"></button>
+              </div>` : ''}
+              <div class="cp-ctrl-row"><span>MCP 接入</span>
+                <button class="cp-switch ${settings.mcpEnabled ? 'on' : ''}" id="sw-mcp"></button>
+              </div>
+              <div class="cp-studio-links">
+                <button class="cp-btn" id="copy-mcp">复制 MCP 配置</button>
+                <button class="cp-btn" id="copy-hooks">复制 Hook 配置</button>
+              </div>
+            </div>
+            <section class="cp-card cp-collapse-card ${passportOpen ? 'is-open' : ''}" id="${passportMeta.cardId}" data-settings-section="passport">
+              <button
+                type="button"
+                class="cp-collapse-head"
+                id="${passportMeta.toggleId}"
+                data-collapse-toggle="passport"
+                aria-expanded="${passportOpen ? 'true' : 'false'}"
+                aria-controls="${passportMeta.panelId}"
+              >
+                <span class="cp-collapse-title">${esc(passportMeta.title)}</span>
+                ${SETTINGS_CHEVRON_ICON}
+              </button>
+              <div
+                class="cp-collapse-panel"
+                id="${passportMeta.panelId}"
+                aria-hidden="${passportOpen ? 'false' : 'true'}"
+                ${passportOpen ? '' : 'inert'}
+              >
+                <div class="cp-collapse-panel-inner">
+                  <div class="cp-collapse-content">
+                    <div class="cp-collapse-desc">${FEATURE_FLAGS.growthStampsPage ? '无需注册账号，导出/粘贴口令即可同步全部搭子备注、互动值与 9 项成长奖励。' : '无需注册账号，导出/粘贴口令即可同步全部搭子备注与互动值。'}</div>
+                    <button type="button" class="cp-btn primary" id="btn-export-pass">一键复制我的小猫护照口令</button>
+                    <form class="cp-composer" id="cp-import-pass-form">
+                      <input class="cp-input" id="cp-import-pass-input" placeholder="粘贴 MOMOYU-PASS-... 口令恢复" />
+                      <button type="submit" class="cp-send-btn">恢复</button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            ${FEATURE_FLAGS.settingsObsCard
+              ? `<section class="cp-card cp-collapse-card ${obsOpen ? 'is-open' : ''}" id="${obsMeta.cardId}" data-settings-section="obs">
+                   <button
+                     type="button"
+                     class="cp-collapse-head"
+                     id="${obsMeta.toggleId}"
+                     data-collapse-toggle="obs"
+                     aria-expanded="${obsOpen ? 'true' : 'false'}"
+                     aria-controls="${obsMeta.panelId}"
+                   >
+                     <span class="cp-collapse-title">${esc(obsMeta.title)}</span>
+                     ${settings.obsEnabled ? '<small>已开启</small>' : ''}
+                     ${SETTINGS_CHEVRON_ICON}
+                   </button>
+                   <div
+                     class="cp-collapse-panel"
+                     id="${obsMeta.panelId}"
+                     aria-hidden="${obsOpen ? 'false' : 'true'}"
+                     ${obsOpen ? '' : 'inert'}
+                   >
+                     <div class="cp-collapse-panel-inner">
+                       <div class="cp-collapse-content">
+                         <div class="cp-ctrl-row">
+                           <span>OBS 直播源</span>
+                           <button type="button" class="cp-switch ${settings.obsEnabled ? 'on' : ''}" id="sw-obs"></button>
+                         </div>
+                         <div class="cp-ctrl-row">
+                           <span>直播画幅布局</span>
+                           <div class="cp-mini-seg">
+                             <button type="button" class="${obsAspectPref === '16x9' ? 'active' : ''}" data-obs-aspect="16x9">横屏 16:9</button>
+                             <button type="button" class="${obsAspectPref === '9x16' ? 'active' : ''}" data-obs-aspect="9x16">竖屏 9:16</button>
+                           </div>
+                         </div>
+                         <div class="cp-ctrl-row">
+                           <span>极淡角标「摸摸鱼 Momoyu」</span>
+                           <button type="button" class="cp-switch ${obsWatermarkPref ? 'on' : ''}" id="sw-obs-watermark"></button>
+                         </div>
+                         <button type="button" class="cp-btn primary" id="btn-copy-obs-url">${settings.obsEnabled ? '复制 OBS 透明源链接' : '开启并复制 OBS 透明源链接'}</button>
+                         <ol class="cp-obs-steps">
+                           <li>打开 OBS → 来源点「+」选择「浏览器」</li>
+                           <li>粘贴链接并设尺寸（横屏 640×360 / 竖屏 420×740）</li>
+                           <li>透明底自动生效，打字与换装实时同步</li>
+                         </ol>
+                       </div>
                      </div>
                    </div>
-                   <div class="cp-ctrl-row">
-                     <span>极淡角标「摸摸鱼 Momoyu」</span>
-                     <button type="button" class="cp-switch ${obsWatermarkPref ? 'on' : ''}" id="sw-obs-watermark"></button>
-                   </div>
-                   <button type="button" class="cp-btn primary" id="btn-copy-obs-url">${settings.obsEnabled ? '复制 OBS 透明源链接' : '开启并复制 OBS 透明源链接'}</button>
-                   <ol class="cp-obs-steps">
-                     <li>打开 OBS → 来源点「+」选择「浏览器」</li>
-                     <li>粘贴链接并设尺寸（横屏 640×360 / 竖屏 420×740）</li>
-                     <li>透明底自动生效，打字与换装实时同步</li>
-                   </ol>
-                 </div>
-               </div>
-             </div>
-           </section>`
-        : ''
-    }
-    </details>
+                 </section>`
+              : ''}
+          </details>
+
+          <button type="button" class="cp-quit-row" id="btn-quit-app">${icon('logout')}退出摸摸鱼</button>
+        </div>
+      </div>
+    </div>
   `;
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-set-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cat = btn.dataset.setCat as SettingsCategoryId | undefined;
+      if (!cat || cat === activeSettingsCategory) return;
+      activeSettingsCategory = cat;
+      renderSettingsView();
+      const setMain = bodyEl.querySelector<HTMLElement>('.cp-set-main');
+      if (setMain) setMain.scrollTop = 0;
+      bodyEl.scrollTop = 0;
+    });
+  });
+
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-display-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.displayMode as DesktopDisplayMode | undefined;
+      if (!mode || mode === desktopDisplayMode) return;
+      void switchDesktopDisplayMode(mode);
+    });
+  });
+  document.getElementById('btn-mode-restore-pet')?.addEventListener('click', () => {
+    void switchDesktopDisplayMode('pet');
+  });
 
   renderChatAppearance();
   for (const toggle of bodyEl.querySelectorAll<HTMLButtonElement>('.cp-switch')) {
@@ -4744,6 +4984,10 @@ function renderSettingsView(): void {
 
   if (prevScrollTop > 0) {
     bodyEl.scrollTop = prevScrollTop;
+  }
+  const setMainEl = bodyEl.querySelector<HTMLElement>('.cp-set-main');
+  if (setMainEl && prevMainScrollTop > 0) {
+    setMainEl.scrollTop = prevMainScrollTop;
   }
 
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-collapse-toggle]').forEach((btn) => {
@@ -4848,13 +5092,20 @@ function renderSettingsView(): void {
     },
   );
   document.getElementById('sw-cat-cursor')?.addEventListener('click', async (event) => {
-    if (busyPluginId) return;
+    if (busyPluginId || busyDisplayMode) return;
     busyPluginId = CURSOR_ID;
     (event.currentTarget as HTMLButtonElement).disabled = true;
     try {
       if (pluginSnapshot.enabled.includes(CURSOR_ID) && !pluginSnapshot.faulted[CURSOR_ID]) {
         pluginSnapshot = await disableToolboxPlugin(CURSOR_ID);
         pluginRuntime.unload(CURSOR_ID);
+        if (desktopDisplayMode === 'cursor_only') {
+          desktopDisplayMode = saveAndBroadcastDesktopDisplayMode('pet');
+          if (isTauriDesktopEnv()) {
+            void invoke('set_pet_visible_from_menu', { visible: true }).catch(() => {});
+          }
+          showToast('已关闭全局猫咪光标，已自动恢复桌面小猫');
+        }
       } else {
         pluginSnapshot = await enableToolboxPlugin(CURSOR_ID);
         await pluginRuntime.ensureLoaded(CURSOR_ID, pluginSnapshot, handlePluginFault);
@@ -4864,6 +5115,7 @@ function renderSettingsView(): void {
     } finally {
       busyPluginId = null;
       if (activeView === 'settings') renderView();
+      else renderChrome();
     }
   });
   document.getElementById('sw-top')?.addEventListener('click', () => {
@@ -7087,9 +7339,27 @@ async function boot(): Promise<void> {
       void refreshWardrobeState().then(() => renderView());
     });
   } catch {}
+  try {
+    await listen<{ mode?: string }>(DISPLAY_MODE_EVENT_NAME, (ev) => {
+      const next = normalizeDesktopDisplayMode(ev.payload?.mode);
+      if (next !== desktopDisplayMode) {
+        desktopDisplayMode = next;
+        if (activeView === 'settings') renderView();
+        else renderChrome();
+      }
+    });
+  } catch {}
   await refreshWardrobeState();
   renderView();
   window.addEventListener('storage', (ev) => {
+    if (ev.key === DISPLAY_MODE_STORAGE_KEY) {
+      const next = loadDesktopDisplayMode();
+      if (next !== desktopDisplayMode) {
+        desktopDisplayMode = next;
+        if (activeView === 'settings') renderView();
+        else renderChrome();
+      }
+    }
     if (ev.key === 'momoyu_wardrobe_preview_v1' && !isTauriDesktopEnv() && ev.newValue) {
       try {
         const { activeAssetSkinId, collarColor } = JSON.parse(ev.newValue);
@@ -7175,6 +7445,10 @@ async function boot(): Promise<void> {
     if (isChatStyle(qChat)) {
       chatAppearance = { ...chatAppearance, style: qChat };
       saveChatAppearance(chatAppearance);
+    }
+    const qSettingsCat = qp.get('settingsCat');
+    if (qSettingsCat === 'display' || qSettingsCat === 'interaction' || qSettingsCat === 'general') {
+      activeSettingsCategory = qSettingsCat;
     }
     const qTab = qp.get('tab');
     if (qTab) {
@@ -7282,6 +7556,11 @@ async function boot(): Promise<void> {
     openGroupSettingsSheet: (highlightInvite = false) => groupChatCtrl.openSettingsSheet(highlightInvite),
     setTheme: (theme: AppleThemePreference) => {
       switchThemePreference(theme);
+    },
+    setDisplayMode: (mode: DesktopDisplayMode) => switchDesktopDisplayMode(mode),
+    setSettingsCategory: (cat: SettingsCategoryId) => {
+      activeSettingsCategory = cat;
+      if (activeView === 'settings') renderSettingsView();
     },
     setChatAppearance: changeChatAppearance,
     setImMaskNames: (mask: boolean) => changeChatAppearance({ maskNames: mask }),
