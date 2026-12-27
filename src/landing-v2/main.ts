@@ -83,7 +83,7 @@ if (mobile) {
   mainLink.href = primary.href;
   const platform = document.createElement('b');
   platform.textContent = isMac ? 'macOS 版' : 'Windows 版';
-  mainLink.append(platform, isMac ? '（v0.6.6 · Apple 官方公证 0 拦截）' : '（v0.6.6 · 仅 6.9 MB）');
+  mainLink.append(platform, isMac ? '（v0.6.7 · Apple 官方公证 0 拦截）' : '（v0.6.7 · 仅 6.9 MB）');
   mainLink.addEventListener('click', () => {
     trackHomeDownload(isMac ? 'mac_dmg' : 'win_zip', 'hero');
   });

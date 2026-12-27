@@ -57,7 +57,7 @@ test('动作与骨骼图鉴包含全部 16 个动作、八方向和 0.25x/0.5x/1
   assert.match(demoSrc, /min="25" max="150" step="5" value="50"/);
 });
 
-test('试玩台与首屏亮点入口严守 100% 纯情绪价值文案红线，且对齐 v0.6.6 与相对三源下载', () => {
+test('试玩台与首屏亮点入口严守 100% 纯情绪价值文案红线，且对齐 v0.6.7 与相对三源下载', () => {
   const forbidden = ['办公', '摸鱼工具', '老板键', '上班隐藏'];
   for (const word of forbidden) {
     assert.ok(!catalogSrc.includes(word), `catalog.ts 不应出现禁用词: ${word}`);
@@ -69,9 +69,9 @@ test('试玩台与首屏亮点入口严守 100% 纯情绪价值文案红线，�
     assert.ok(!spotlightMatch[0].includes(word), `首屏亮点入口不应出现禁用词: ${word}`);
   }
   assert.match(homeHtml, /id="cursor-demo"/);
-  assert.match(homeHtml, /Momoyu_0\.6\.6_macos\.dmg/);
-  assert.match(homeHtml, /Momoyu_0\.6\.6_windows_x64\.zip/);
-  assert.match(homeHtml, /Momoyu_0\.6\.6_x64-setup\.exe/);
+  assert.match(homeHtml, /Momoyu_0\.6\.7_macos\.dmg/);
+  assert.match(homeHtml, /Momoyu_0\.6\.7_windows_x64\.zip/);
+  assert.match(homeHtml, /Momoyu_0\.6\.7_x64-setup\.exe/);
   assert.match(homeHtml, /data-momoyu-icp/);
   assert.doesNotMatch(audioSrc, /data:audio\/[^;]+;base64/);
 });

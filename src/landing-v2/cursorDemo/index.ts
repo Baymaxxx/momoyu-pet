@@ -103,7 +103,7 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
     <div class="cd-shell">
       <div class="cd-head">
         <div class="cd-title-col">
-          <span class="cd-badge"><span class="cd-dot" aria-hidden="true"></span>v0.6.6 全新能力 · 零下载在线试玩</span>
+          <span class="cd-badge"><span class="cd-dot" aria-hidden="true"></span>v0.6.7 全新能力 · 零下载在线试玩</span>
           <h2>把鼠标变成一只活小猫</h2>
           <p>移入下方舞台，指针立刻化身粗白描边贴纸小动物。9 只同款毛孩子随心换，扑爪、抱毛线球、翻滚、调音量喵叫，网页里现在就能玩。</p>
         </div>
@@ -267,12 +267,12 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
 
       <div class="cd-cta-foot">
         <div class="cd-cta-copy">
-          <strong>网页里先过瘾，装上摸摸鱼 v0.6.6 全桌面随时陪你</strong>
+          <strong>网页里先过瘾，装上摸摸鱼 v0.6.7 全桌面随时陪你</strong>
           <span>macOS 解锁全桌面 9 款贴纸小动物光标与试玩台，Windows 同步支持三猫全局光标（免费开源）</span>
         </div>
         <div class="cd-cta-actions">
           <a class="key gold" href="${primaryHref}" id="cd-cta-primary">
-            立即下载摸摸鱼 v0.6.6（${isMac ? 'macOS' : 'Windows'}）
+            立即下载摸摸鱼 v0.6.7（${isMac ? 'macOS' : 'Windows'}）
           </a>
           <a class="cd-cta-sub" href="#get">查看全部版本 ↓</a>
         </div>
@@ -373,7 +373,7 @@ export async function mountCursorDemo(rootEl: HTMLElement): Promise<CursorDemoAp
     webglReady = true;
   } catch {
     stageEl.innerHTML =
-      '<div class="cd-fallback">当前浏览器未启用 WebGL2，下载摸摸鱼 v0.6.6 桌面端即可体验原生全局小动物光标。</div>';
+      '<div class="cd-fallback">当前浏览器未启用 WebGL2，下载摸摸鱼 v0.6.7 桌面端即可体验原生全局小动物光标。</div>';
     webglReady = false;
   }
 
