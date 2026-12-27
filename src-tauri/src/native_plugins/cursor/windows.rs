@@ -371,6 +371,7 @@ fn run(app: &AppHandle, stop: mpsc::Receiver<()>) -> Result<()> {
         let now = started.elapsed().as_millis() as u64;
         let scroll = crate::input_hook::last_windows_native_wheel_ms();
         if display.is_none() || gain <= 0. {
+            volume.cancel_pending();
             sound.silence();
         }
         if last_audio.elapsed() > Duration::from_millis(400) {

@@ -285,6 +285,15 @@ pub struct Feedback {
     pub silence: bool,
 }
 impl Volume {
+    // Display eligibility is sampled faster than the audio endpoint. A brief
+    // loss of the arrow may fall entirely between two endpoint samples.
+    pub fn cancel_pending(&mut self) {
+        if self.pending.take().is_some() {
+            // A cancelled tap has not spent the next gesture's sound budget.
+            self.changed = None;
+        }
+    }
+
     pub fn sample(
         &mut self,
         now: u64,
@@ -309,16 +318,18 @@ impl Volume {
         }
         let (_, old, was_muted) = previous.unwrap();
         if !audio || muted || level <= 0.001 || was_muted || now < self.ready {
-            self.pending = None;
+            self.cancel_pending();
             out.silence = true;
         }
         if now >= self.ready && !muted && !was_muted && level > 0.001 && (old - level).abs() > 0.001
         {
             out.bubble = Some(level);
-            if audio && self.changed.is_none_or(|t| now - t >= 800) {
-                self.pending = Some(now);
+            if audio {
+                if self.changed.is_none_or(|t| now - t >= 800) {
+                    self.pending = Some(now);
+                }
+                self.changed = Some(now);
             }
-            self.changed = Some(now);
         }
         // Settle short taps; long slider gestures still sound once.
         if let (Some(start), Some(last)) = (self.pending, self.changed) {
@@ -446,6 +457,62 @@ mod tests {
         v.sample(9200, 2, 0.7, false, true);
         assert!(!v.sample(9330, 2, 0.7, false, false).sound);
     }
+    #[test]
+    fn interrupted_volume_tap_does_not_replay_or_block_the_next_tap() {
+        let mut v = Volume::default();
+        v.sample(40, 1, 0.04, false, true);
+        let tap = v.sample(1064, 1, 0.30, false, true);
+        assert_eq!(tap.bubble, Some(0.30));
+        assert!(!tap.sound);
+        // Lost the foreground at 1080 ms and regained it at 1120 ms. No
+        // endpoint reading occurred in between.
+        v.cancel_pending();
+        assert!(!v.sample(1136, 1, 0.30, false, true).sound);
+        assert!(!v.sample(1200, 1, 0.30, false, true).sound);
+        assert_eq!(v.sample(1280, 1, 0.40, false, true).bubble, Some(0.40));
+        assert!(v.sample(1424, 1, 0.40, false, true).sound);
+    }
+
+    #[test]
+    fn visible_volume_burst_sounds_once_even_with_direction_changes() {
+        let mut v = Volume::default();
+        v.sample(40, 1, 0.04, false, true);
+        let mut sounds = 0;
+        for (i, level) in [0.06, 0.08, 0.10, 0.08, 0.06, 0.08, 0.10]
+            .into_iter()
+            .enumerate()
+        {
+            let f = v.sample(1064 + i as u64 * 75, 1, level, false, true);
+            assert_eq!(f.bubble, Some(level));
+            sounds += usize::from(f.sound);
+        }
+        assert_eq!(sounds, 1);
+        // Leaving after playback must not reset the burst cooldown.
+        v.cancel_pending();
+        v.sample(1650, 1, 0.12, false, true);
+        assert!(!v.sample(1800, 1, 0.12, false, true).sound);
+    }
+
+    #[test]
+    fn muted_inactive_and_switched_outputs_do_not_replay_volume_events() {
+        let mut v = Volume::default();
+        v.sample(0, 1, 0.04, false, true);
+        v.sample(900, 1, 0.06, false, true);
+        assert!(v.sample(975, 1, 0.06, true, true).silence);
+        assert!(v.sample(1050, 1, 0.06, false, true).silence);
+        let inactive = v.sample(1125, 1, 0.08, false, false);
+        assert!(inactive.silence && !inactive.sound);
+        assert!(!v.sample(1275, 1, 0.08, false, true).sound);
+        v.sample(1350, 1, 0.10, false, true);
+        assert!(v.sample(1500, 1, 0.10, false, true).sound);
+        v.sample(2400, 1, 0.20, false, true);
+        assert!(v.sample(2475, 2, 0.70, false, true).silence);
+        assert!(v.sample(2625, 2, 0.73, false, true).silence);
+        assert!(!v.sample(3375, 2, 0.73, false, true).sound);
+        v.sample(3450, 2, 0.75, false, true);
+        assert!(v.sample(3600, 2, 0.75, false, true).sound);
+    }
+
     #[test]
     fn held_slider_tracks_level_and_muting_cancels_pending_audio() {
         let mut motion = Motion::default();
