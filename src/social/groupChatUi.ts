@@ -923,7 +923,7 @@ export class GroupChatController {
     const oldTop = readingHistory ? lastBox.scrollTop : 0;
 
     bodyEl.innerHTML = `
-      <div class="cp-room-bar cp-group-room-bar">
+      <div class="cp-room-bar cp-group-room-bar" data-tauri-drag-region>
         <div class="cp-group-bar-left">
           <button type="button" class="cp-back-btn" id="btn-group-room-back" title="返回搭子" aria-label="返回搭子">${icon('back')}</button>
           <strong class="cp-group-bar-title" title="${title}">${title}</strong>

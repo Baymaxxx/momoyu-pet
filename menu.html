@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>摸摸鱼</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23faf6ef'/><circle cx='16' cy='16' r='9' fill='%23e46835'/></svg>" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23181a20'/><circle cx='16' cy='16' r='9' fill='%23f59e0b'/></svg>" />
     <link rel="stylesheet" href="/src/companion.css" />
     <link rel="stylesheet" href="/src/imThemes.css" />
   </head>
@@ -15,27 +15,33 @@
           <span class="cp-cat-swatch" id="header-cat-swatch" aria-hidden="true"></span>
           <span class="cp-title-col">
             <strong id="header-cat-title">摸摸鱼</strong>
+            <span class="cp-brand-pill" id="header-cat-pill">奶盖</span>
             <small id="header-status-line" class="hidden">正在连接工位搭子…</small>
           </span>
         </div>
 
         <div class="cp-header-acts">
-          <button type="button" class="cp-link-btn" id="btn-chat-reset" hidden title="关闭低调聊天，恢复奶油暖纸">切回暖纸</button>
-          <button type="button" class="cp-round-btn" id="btn-chat-size" hidden></button>
+          <button type="button" class="cp-link-btn" id="btn-chat-reset" hidden title="关闭低调聊天，恢复默认毛玻璃">切回浮光</button>
+          <button type="button" class="cp-round-btn" id="btn-chat-size" hidden title="展开或收起双栏宽屏" aria-label="展开或收起双栏宽屏"></button>
           <button type="button" class="cp-round-btn hidden" id="btn-header-pin" title="置顶窗口（默认点击其他应用退回后台）" aria-label="置顶窗口" aria-pressed="false"></button>
           <button type="button" class="cp-round-btn hidden" id="btn-header-cursor" title="全局猫咪光标与试玩台" aria-label="全局猫咪光标与试玩台" aria-pressed="false"></button>
-          <button type="button" class="cp-round-btn" id="btn-header-dnd" title="开启免打扰（暂停桌面来访弹窗）" aria-label="免打扰"></button>
-          <button type="button" class="cp-round-btn" id="btn-header-settings" title="偏好设置与主题" aria-label="设置"></button>
+          <button type="button" class="cp-round-btn" id="btn-header-dnd" title="静音与免打扰（暂停桌面来访弹窗）" aria-label="免打扰"></button>
+          <button type="button" class="cp-round-btn" id="btn-header-settings" title="偏好设置与玻璃主题" aria-label="设置"></button>
           <button type="button" class="cp-round-btn" id="btn-header-close" title="收起面板" aria-label="收起面板"></button>
         </div>
       </header>
 
+      <div id="cp-tryon-strip" class="cp-tryon-strip hidden" role="status" aria-live="polite">
+        <span id="cp-tryon-text">正在试穿同款装扮</span>
+        <button type="button" class="cp-tryon-reset" id="btn-global-tryon-restore">还原装扮</button>
+      </div>
+
       <div id="cp-toast" class="cp-toast hidden" role="status" aria-live="polite"></div>
 
-      <nav class="cp-tabs cp-tabs-3" id="cp-tabs" role="tablist" aria-label="摸摸鱼主切换">
-        <button type="button" class="cp-tab active" data-tab="friends" id="tab-btn-friends" role="tab" aria-selected="true"></button>
+      <nav class="cp-tabs cp-tabs-3" id="cp-tabs" data-active="toolbox" role="tablist" aria-label="摸摸鱼主切换">
+        <button type="button" class="cp-tab" data-tab="friends" id="tab-btn-friends" role="tab" aria-selected="false"></button>
         <button type="button" class="cp-tab" data-tab="cats" id="tab-btn-cats" role="tab" aria-selected="false"></button>
-        <button type="button" class="cp-tab" data-tab="toolbox" id="tab-btn-toolbox" role="tab" aria-selected="false"></button>
+        <button type="button" class="cp-tab active" data-tab="toolbox" id="tab-btn-toolbox" role="tab" aria-selected="true"></button>
       </nav>
 
       <div class="cp-autostart-nudge hidden" id="cp-autostart-nudge" role="region" aria-label="开机自动叫醒小猫提醒"></div>
@@ -45,6 +51,11 @@
       <div class="cp-workspace" id="cp-workspace">
         <aside id="cp-conversations" hidden aria-label="会话列表"></aside>
         <main class="cp-body" id="cp-body" role="tabpanel" tabindex="-1"></main>
+      </div>
+
+      <div class="cp-panel-foot" id="cp-panel-foot">
+        <span id="cp-foot-status">奶盖在线 · 桌面缩放 60%</span>
+        <span class="cp-foot-keys" id="cp-foot-hotkey"></span>
       </div>
 
       <div class="cp-trust-strip hidden" id="cp-trust-strip" title="本地静默陪伴 · 0 打扰 0 上传">

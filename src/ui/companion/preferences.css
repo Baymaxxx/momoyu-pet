@@ -128,19 +128,19 @@ body.has-autostart-nudge .cp-card { padding: 9px 11px; }
 .cp-version-btn {
   appearance: none;
   flex-shrink: 0;
-  border: 1px solid var(--cp-border-strong); background: var(--cp-soft); color: var(--cp-ink);
+  border: 1px solid var(--glass-line); background: var(--glass-btn-ghost-bg); color: var(--glass-btn-ghost-ink);
   font: inherit; font-size: var(--ui-note); font-weight: 600; line-height: 1.25;
-  padding: 6px 11px; border-radius: 999px;
+  padding: 5px 10px; border-radius: 8px;
   cursor: pointer;
   white-space: nowrap;
   transition: background 0.14s ease, border-color 0.14s ease, transform var(--ui-press);
 }
-.cp-version-btn:hover:not(:disabled) { background: var(--cp-soft-hover); transform: translateY(-1px); }
+.cp-version-btn:hover:not(:disabled) { background: var(--glass-soft-hover); transform: translateY(-1px); }
 
 .cp-version-btn.has-update {
-  background: var(--cp-accent); border-color: var(--cp-accent-text); color: var(--cp-accent-fg);
+  background: var(--glass-btn-pri-bg); border-color: transparent; color: var(--glass-btn-pri-ink);
 }
-.cp-version-btn.has-update:hover:not(:disabled) { background: var(--cp-accent-hover); }
+.cp-version-btn.has-update:hover:not(:disabled) { opacity: .9; }
 
 .cp-version-btn:disabled,
 .cp-upd-pill:disabled {

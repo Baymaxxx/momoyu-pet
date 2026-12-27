@@ -1,12 +1,14 @@
-import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
 import type { PluginSystemSnapshot } from '../../hotUpdateClient';
+import { icon } from '../../ui/icons';
+import { loadPluginKv, savePluginKv } from '../registry';
 import { CURSOR_ID, cursorScope } from '../windowEffects';
 
 export type CursorStudioPage = 'playground' | 'look' | 'mechanism' | 'settings';
 
 export async function openCursorStudio(page: CursorStudioPage = 'playground'): Promise<void> {
   if (cursorScope() !== 'macos') return;
+  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
   await emit('momoyu-tool-action', {
     pluginId: CURSOR_ID,
     action: 'open-studio',
@@ -22,33 +24,32 @@ export function renderCursorSwitch(snapshot: PluginSystemSnapshot, busy: boolean
   const hint = fault
     ? `已暂停（${fault}），点击重试`
     : scope === 'macos'
-      ? '9 款贴纸小动物 · 默认 50% · ⌃⌥⌘P 暂停 · ⌃⌥⌘K 退出恢复'
+      ? '9 款贴纸猫 · ⌃⌥⌘P 暂停 / ⌃⌥⌘K 退出'
       : '系统箭头和使用它的窗口游戏';
 
-  const studioRow = scope === 'macos'
-    ? `<div class="cp-ctrl-row" id="cat-cursor-studio-row">
-    <div class="cp-ctrl-copy">
-      <strong>光标试玩台与外观</strong>
-      <small>9 款小动物 · 大小 25%–150% · 16 动作骨骼</small>
-    </div>
-    <button type="button" class="cp-btn primary" id="btn-open-cursor-studio" style="height:28px;padding:0 12px;font-size:12px;white-space:nowrap;" ${busy ? 'disabled' : ''}>打开试玩台</button>
-  </div>`
-    : '';
+  const studioRow = `<button type="button" class="cp-ctrl-row cp-cursor-open-row" id="btn-open-cursor-studio" ${busy ? 'disabled' : ''}>
+    <span class="cp-ctrl-copy">
+      <strong>打开光标试玩台</strong>
+      <small>调节大小 25%–150%、切换 9 款贴纸小动物</small>
+    </span>
+    ${icon('next', 14)}
+  </button>`;
 
   const voiceRow = on
     ? `<div class="cp-ctrl-row" id="cat-cursor-voice">
     <div class="cp-ctrl-copy">
       <strong>调音量时喵一声</strong>
-      <small>跟随系统输出，静音时不响</small>
+      <small>按系统音量键触发轻柔猫叫</small>
     </div>
     <button type="button" class="cp-switch" id="sw-cat-voice" role="switch" aria-label="调音量时喵一声" disabled></button>
   </div>`
     : '';
 
-  return `<section class="cp-settings-block" id="cp-settings-cursor-card">
+  return `<h2 class="cp-section-title">全局猫咪光标（v0.6.6）</h2>
+  <section class="cp-settings-block" id="cp-settings-cursor-card">
     <div class="cp-ctrl-row" id="cat-cursor-row">
       <div class="cp-ctrl-copy">
-        <strong>全局猫咪光标</strong>
+        <strong>开启全局猫咪光标</strong>
         <small id="cat-cursor-scope">${hint}</small>
       </div>
       <button type="button" class="cp-switch ${on ? 'on' : ''}" id="sw-cat-cursor" role="switch"
@@ -59,10 +60,17 @@ export function renderCursorSwitch(snapshot: PluginSystemSnapshot, busy: boolean
   </section>`;
 }
 
-export function bindCursorStudio(onError: (reason: string) => void): void {
+export function bindCursorStudio(
+  onError: (reason: string) => void,
+  onOpenPanel?: () => void,
+): void {
   const button = document.querySelector<HTMLButtonElement>('#btn-open-cursor-studio');
   if (!button) return;
   button.onclick = async () => {
+    if (onOpenPanel) {
+      onOpenPanel();
+      return;
+    }
     button.disabled = true;
     try {
       await openCursorStudio('playground');
@@ -74,8 +82,11 @@ export function bindCursorStudio(onError: (reason: string) => void): void {
   };
 }
 
-export function bindCursorVoice(onError: (reason: string) => void): void {
-  const button = document.querySelector<HTMLButtonElement>('#sw-cat-voice');
+export function bindCursorVoice(
+  onError: (reason: string) => void,
+  selector = '#sw-cat-voice',
+): void {
+  const button = document.querySelector<HTMLButtonElement>(selector);
   if (!button) return;
   const pluginId = CURSOR_ID;
   function paint(on: boolean): void {
@@ -83,13 +94,13 @@ export function bindCursorVoice(onError: (reason: string) => void): void {
     button!.setAttribute('aria-checked', String(on));
     button!.disabled = false;
   }
-  void invoke<{ voice?: boolean } | null>('plugin_kv_get', { pluginId }).then(data => {
+  void loadPluginKv<{ voice?: boolean } | null>(pluginId, { voice: true }).then(data => {
     paint(data?.voice !== false);
     button.onclick = async () => {
       const voice = button.getAttribute('aria-checked') !== 'true';
       button.disabled = true;
       try {
-        await invoke('plugin_kv_set', { pluginId, value: { ...data, voice } });
+        await savePluginKv(pluginId, { ...(data || {}), voice });
         paint(voice);
       } catch (e) {
         button.disabled = false;
