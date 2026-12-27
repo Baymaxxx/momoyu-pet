@@ -11,6 +11,7 @@ export type PetEmotionId =
 export type PetTapZone = 'nose' | 'tail' | 'head' | 'chin' | 'body';
 
 export type PetInteractionEvent =
+  | { kind: 'yarn'; active: boolean }
   | {
       kind: 'emotion';
       emotion: PetEmotionId | string;
@@ -37,6 +38,7 @@ export type PetInteractionEvent =
     };
 
 export interface PetInteractionTarget {
+  setYarn?(active: boolean): void;
   triggerHappyDemo(duration?: number): void;
   triggerCrossDemo(): void;
   triggerBoopDemo(): void;
@@ -59,6 +61,9 @@ export function applyPetInteraction(
 ): void {
   if (!target || !ev || typeof ev !== 'object') return;
   switch (ev.kind) {
+    case 'yarn':
+      target.setYarn?.(ev.active === true);
+      break;
     case 'emotion': {
       const durMs = ev.durationMs ?? 2800;
       const dur = is3d ? durMs / 1000 : durMs;

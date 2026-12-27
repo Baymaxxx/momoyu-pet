@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { YarnRound, type PetFrameListener } from './petPopover/actions';
 import {
   isNonCatBreedId,
   resolveCatContour,
@@ -1731,6 +1732,7 @@ export class KuroCatEngine3D {
   private lastMouseNY = 0.5;
   private hasGlobalScreenCursor = false;
   private eyeGazeMode: 'screen' | 'window' = 'screen';
+  private followMouse = true;
   private screenGazeAnchor: ScreenGazeAnchorPoint | null = null;
   private cursorOverCat = false;
   private lastCursorRelX = 0.49;
@@ -1757,6 +1759,23 @@ export class KuroCatEngine3D {
   private petStrokeLastT = -100;
   private squintAmt = 0;
   private asleep = false;
+  private yarn = new YarnRound();
+  private yarnSprite?: THREE.Sprite;
+  public onPetFrame?: PetFrameListener;
+
+  public setYarn(active: boolean): void {
+    this.yarn.set(active, active && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (active) this.sleepAmt = 0;
+    if (active && !this.yarnSprite) {
+      const map = new THREE.TextureLoader().load(new URL('./petPopover/art/yarn.svg', import.meta.url).href);
+      map.colorSpace = THREE.SRGBColorSpace;
+      this.yarnSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false }));
+      this.yarnSprite.scale.setScalar(0.46);
+      this.scene.add(this.yarnSprite);
+    }
+    if (this.yarnSprite) this.yarnSprite.visible = false;
+    this.wakeRendering();
+  }
   private sleepAmt = 0;
   private wakeAt = -100;
   private nextBlink = 2.8;
@@ -4151,9 +4170,10 @@ export class KuroCatEngine3D {
     this.fpsCap = cap === 30 ? 30 : cap === 60 ? 60 : 0;
   }
 
-  public setEyeGazeMode(mode: 'screen' | 'window'): void {
+  public setEyeGazeMode(mode: 'screen' | 'window', follow = true): void {
     const next = mode === 'window' ? 'window' : 'screen';
-    if (this.eyeGazeMode !== next) {
+    if (this.eyeGazeMode !== next || this.followMouse !== follow) {
+      this.followMouse = follow;
       this.eyeGazeMode = next;
       this.cursorActiveAt = this.elapsed;
       this.wakeRendering();
@@ -4219,6 +4239,11 @@ export class KuroCatEngine3D {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.yarnSprite) {
+      this.scene.remove(this.yarnSprite);
+      this.yarnSprite.material.map?.dispose();
+      this.yarnSprite.material.dispose();
+    }
     this.cancelHandover();
     this.cancelInactiveNaiwaDispose();
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
@@ -4322,6 +4347,7 @@ export class KuroCatEngine3D {
     const workStart = performance.now();
     const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
     this.lastFrameMs = nowMs;
+    this.yarn.advance(dt * 1000);
     this.update(dt);
     this.externalRenderHook?.(dt);
     if (this.externalRenderHook && !this.privacyMode && !this.treatActive) {
@@ -4381,6 +4407,7 @@ export class KuroCatEngine3D {
       this.catRoot.rotation.z = rz;
     }
     this.renderer.render(this.scene, this.camera);
+    this.onPetFrame?.(this.asleep, this.yarn.current, dt * 1000);
 
     if (this.rafId !== frameId) return;
 
@@ -4390,6 +4417,7 @@ export class KuroCatEngine3D {
 
     // Sleep particles continue drawing at the idle rate.
     const busy =
+      this.yarn.current !== null ||
       this.elapsed - this.lastInput < 3.0 ||
       this.elapsed - this.cursorActiveAt < 2.8 ||
       this.isCross ||
@@ -5972,6 +6000,14 @@ export class KuroCatEngine3D {
     this.isCross = false;
     this.annoy = 0;
     this.curiousUntil = -100;
+    // A command replaces both the delayed pet reward and any ongoing
+    // knead. Ordinary pointer/key wake-ups still use the natural cooldown.
+    if (this.hadHeartyPet || this.kneadAmt > 0 || this.idleAct?.kind === 'knead') {
+      catAudio.interruptPurr();
+    }
+    this.hadHeartyPet = false;
+    this.petEndedAt = -100;
+    this.kneadAmt = this.kneadPhase = 0;
     this.idleAct = null;
     this.boopUntil = -100;
     this.boopAmt = 0;
@@ -8400,6 +8436,7 @@ export class KuroCatEngine3D {
     if (
       !isNaiwa &&
       !this.agentThinking &&
+      !this.yarn.current &&
       !this.idleAct &&
       !this.asleep &&
       !this.knittingActive &&
@@ -8753,7 +8790,8 @@ export class KuroCatEngine3D {
         gy = mix(screenGy, localGy, localBlend);
       }
     }
-    const lookCursor = t - this.cursorActiveAt < 2.5;
+    if (!this.followMouse) gx = gy = 0;
+    const lookCursor = this.followMouse && t - this.cursorActiveAt < 2.5;
 
     let targetYaw = 0;
     let targetPitch = -0.03;
@@ -9030,6 +9068,11 @@ export class KuroCatEngine3D {
       this.headsetGroup.visible = false;
     }
 
+    const ball = this.privacyMode ? null : this.yarn.current;
+    if (ball) {
+      targetGazeX = ball.x;
+      targetGazeY = -0.96 + 0.22 * ball.lift;
+    }
     const gazeX = this.sGazeX.step(targetGazeX, dt);
     const gazeY = this.sGazeY.step(targetGazeY, dt);
 
@@ -9706,6 +9749,24 @@ export class KuroCatEngine3D {
     };
     updatePaw(this.paws.L, true);
     updatePaw(this.paws.R, false);
+    if (this.yarnSprite) {
+      this.yarnSprite.visible = !!ball;
+      if (ball) {
+        // The front lip of the keyboard rises above the cat's resting toes.
+        this.attachLocal(this.tmpPawLocal.set(ball.x * 0.62, 0.61 + 0.2 * ball.lift, 0.91), this.yarnSprite.position);
+        this.yarnSprite.material.rotation = -ball.x * 0.62 / 0.23;
+        for (const paw of [this.paws.L, this.paws.R]) {
+          const reach = paw.side < 0 ? ball.left : ball.right;
+          paw.tuckWeight = 0;
+          const lift = Math.sin(Math.PI * reach);
+          this.tmpPawLocal.set(paw.side * (0.32 + 0.64 * reach + 0.39 * lift), 0.29 + 0.32 * reach + lift * 0.54, 0.91);
+          this.attachLocal(this.tmpPawLocal, paw.pos);
+          paw.spring.x.copy(paw.pos);
+          paw.spring.v.set(0, 0, 0);
+          paw.last.copy(paw.pos);
+        }
+      }
+    }
 
     const scruffBlend = scruff * peekCalm;
     const armChubby = this.currentContour.bodyChubbiness;

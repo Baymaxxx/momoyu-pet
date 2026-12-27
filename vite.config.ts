@@ -76,6 +76,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: path.resolve(__dirname, 'index.html'),
+        petPopover: path.resolve(__dirname, 'pet-popover.html'),
         menu: path.resolve(__dirname, 'menu.html'),
         wardrobe: path.resolve(__dirname, 'wardrobe.html'),
         catStudio: path.resolve(__dirname, 'cat-studio.html'),

@@ -1,12 +1,14 @@
 import { rememberStudioTab } from './ui/studioEntry';
 import './pet.css';
 import { DEFAULT_PET_SCALE } from './petScale';
+import { PetSession, type Request as PetRequest } from './petPopover/actions';
+import { PetHandoff, type Transfer } from './petPopover/handoff';
 import { initAppleTheme } from './appleTheme';
 import type { PadPoint } from './trackpad';
 import { icon, type IconName } from './ui/icons';
 import { cleanStageLabel } from './desktopControl';
 import { invoke } from '@tauri-apps/api/core';
-import { emit, listen } from '@tauri-apps/api/event';
+import { emit, emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   DEFAULT_TAIL_KEY_IDS,
@@ -249,6 +251,7 @@ interface AppSettings {
   typingSoundEnabled?: boolean;
   soundVolume?: number;
   soundMuted?: boolean;
+  followMouse?: boolean;
   expressionHotkeys?: boolean;
   pauseHotkey?: string;
   systemOpReactionsEnabled?: boolean;
@@ -4178,7 +4181,7 @@ function syncEngine3DState(): void {
   engine3d.setTailKeyConfig(tailMode, tailIds);
   engine3d.setPrivacyMode(privacyActive);
   engine3d.setCrownVisible(fishingSnapshot.crownUnlocked && fishingSnapshot.wearCrown);
-  engine3d.setEyeGazeMode(settings.eyeGazeMode === 'window' ? 'window' : 'screen');
+  engine3d.setEyeGazeMode(settings.eyeGazeMode === 'window' ? 'window' : 'screen', settings.followMouse);
   engine3d.setFpsCap(settings.fpsCap === 30 ? 30 : settings.fpsCap === 60 ? 60 : 0);
   engine3d.setPeekEdge(currentPeekEdge);
   engine3d.setPeekPreview(currentPeekPreviewEdge);
@@ -4272,7 +4275,7 @@ function syncEngine2DState(): void {
   engine.setHasUserHeadTop(hasPlazaHeadTop(effectiveAcc2d));
   engine.setDndMoonVisible(isSocialDndEnabled());
   engine.setSantaHatVisible(isSantaHatActive());
-  engine.setEyeGazeMode(eyeGazeMode);
+  engine.setEyeGazeMode(eyeGazeMode, settings.followMouse);
   engine.setFpsCap(fpsCapNum);
   engine.setPeekEdge(currentPeekEdge);
   engine.setPeekPreview(currentPeekPreviewEdge);
@@ -4931,8 +4934,8 @@ function syncMenuUI(): void {
   engine?.onTrackpad(lastPadPoints);
   engine?.setKeyboardConfig(kbLayout, kbOrient, settings.whiteKeyboard === true);
   engine?.setTailKeyConfig(tailMode, tailIds);
-  engine?.setEyeGazeMode(eyeGazeMode);
-  engine3d?.setEyeGazeMode(eyeGazeMode);
+  engine?.setEyeGazeMode(eyeGazeMode, settings.followMouse);
+  engine3d?.setEyeGazeMode(eyeGazeMode, settings.followMouse);
   engine?.setFpsCap(fpsCapNum);
   engine3d?.setFpsCap(fpsCapNum);
   engine?.setRenderScale(settings.scale);
@@ -5007,6 +5010,64 @@ function refreshShortcuts(): void {
 
 let shortcutGeneration = 0;
 
+let popoverTap = 0;
+let popoverTimeout = 0;
+let popoverRequested = false;
+let popoverId = 0;
+let popoverSession: PetSession | undefined;
+let popoverHandoff: PetHandoff | undefined;
+let popoverTarget: KuroCatEngine | KuroCatEngine3D | undefined;
+
+function stopPetSession() {
+  if (!popoverSession) return;
+  if (popoverTarget) popoverTarget.onPetFrame = undefined;
+  popoverTarget = undefined;
+  popoverHandoff?.close();
+  popoverHandoff = undefined;
+  popoverSession.close();
+  popoverSession = undefined;
+  catAudio.stopPopoverFoley();
+}
+
+function restorePet(): void {
+  stopPetSession();
+  window.clearTimeout(popoverTimeout);
+  popoverRequested = false;
+  document.body.classList.remove('pet-popover-active');
+}
+
+function dismissPetPopover(): void {
+  window.clearTimeout(popoverTap);
+  popoverTap = 0;
+  if (!popoverRequested) return;
+  stopPetSession();
+  popoverRequested = false;
+  const session = popoverId;
+  void invoke('pet_popover_close', { session }).catch(() => {
+    if (session === popoverId) restorePet();
+  });
+}
+
+function schedulePetPopover(): void {
+  // Leave the second press to the existing double-click and scruff-drag paths.
+  window.clearTimeout(popoverTap);
+  popoverTap = window.setTimeout(() => {
+    popoverTap = 0;
+    if (popoverRequested || privacyActive || displaySleeping || fullscreenYielded ||
+        (settings.clickThroughLocked && !altOverride) || petDragActiveFlag ||
+        tailPickerOpen || treatModeActive || fishingSnapshot.active || cafeModeActive ||
+        stageElementShown(menuEl)) return;
+    popoverRequested = true;
+    const session = ++popoverId;
+    popoverTimeout = window.setTimeout(dismissPetPopover, 8000);
+    void invoke('pet_popover_open', { session }).catch(error => {
+      if (session !== popoverId) return;
+      restorePet();
+      shortcutError(error);
+    });
+  }, 380);
+}
+
 function closeContextMenu(): void {
   if (menuEl.classList.contains('hidden')) return;
   menuEl.classList.add('hidden');
@@ -5015,6 +5076,7 @@ function closeContextMenu(): void {
 }
 
 function openContextMenu(keyboard = false): void {
+  dismissPetPopover();
   if (tailPickerSaving) return;
   shortcutGeneration += 1;
   if (tailPickerOpen) closeTailPicker();
@@ -6749,7 +6811,60 @@ async function bootstrap(): Promise<void> {
     }
   });
 
+  await listen<number>('pet-popover-ready', ({ payload: id }) => {
+    if (id !== popoverId || !popoverRequested) return void invoke('pet_popover_close', { session: id });
+    const target = active3d && engine3d ? engine3d : engine;
+    if (!target) return dismissPetPopover();
+    target.releaseDesktopMouse();
+    popoverTarget = target;
+    const is3d = target === engine3d;
+    const fail = () => { if (popoverSession?.id === id) dismissPetPopover(); };
+    const handoff = popoverHandoff = new PetHandoff(is3d ? canvas3d : canvas,
+      still => void emitTo('pet-popover', 'pet-popover-still', still).catch(fail),
+      state => void emitTo('pet-popover', 'pet-popover-state', state).catch(fail),
+      fail);
+    popoverSession = new PetSession(id, event => {
+      applyPetInteraction(target, is3d, event);
+      syncPetInteractionToLive(event);
+    }, state => {
+      if (!state.contact) catAudio.stopPopoverFoley();
+      if (!presentationMuteBackup && !settings.soundMuted && normalizeVolume(settings.soundVolume) > .001) {
+        if (state.pose === 'pet') catAudio.playPopoverFoley('pet');
+        if (state.contact) catAudio.playPopoverFoley('ball');
+      }
+      handoff.update(state);
+    });
+    const frame = popoverSession.frame;
+    target.onPetFrame = (asleep, ball, dt) => {
+      frame(asleep, ball, dt);
+      handoff.rendered();
+    };
+    document.body.classList.add('pet-popover-active');
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (popoverSession?.id === id) void invoke('pet_popover_present', { session: id })
+        .then(() => { if (id === popoverId) window.clearTimeout(popoverTimeout); })
+        .catch(() => { if (id === popoverId) dismissPetPopover(); });
+    }));
+  });
+  await listen<number>('pet-popover-closed', ({payload}) => {
+    if (payload === popoverId) restorePet();
+  });
+  await listen<number>('pet-popover-return', ({payload}) => {
+    if (popoverSession?.id !== payload || !popoverHandoff) return;
+    popoverSession.close();
+    catAudio.stopPopoverFoley();
+    popoverHandoff.returnToHost(payload);
+    if (popoverTarget === engine) popoverHandoff?.rendered();
+  });
+  await listen<Transfer>('pet-popover-held', ({payload}) => popoverHandoff?.ready(payload));
+  await listen<PetRequest>('pet-popover-action', ({payload}) => {
+    if (popoverRequested && !privacyActive) popoverSession?.request(payload);
+  });
+
+  window.addEventListener('pagehide', dismissPetPopover);
   await listen<AppSettings>('kuro-settings', (ev) => {
+    if (settings.catBreed !== ev.payload.catBreed || settings.clickThroughLocked !== ev.payload.clickThroughLocked ||
+        settings.renderMode !== ev.payload.renderMode) dismissPetPopover();
     const prevLock = lastKnownLockState;
     const prevRenderMode = settings.renderMode;
     previewOpacityOverride = null;
@@ -7088,6 +7203,8 @@ async function bootstrap(): Promise<void> {
     if (zone === 'head') {
       petQuietOpsCtrl?.onHeadTouched();
     }
+    if (zone === 'body' && !privacyActive && !isWin7Ulw && (isMacPlatform() || isWindowsPlatform()) &&
+        ['black', 'calico', 'ragdoll'].includes(settings.catBreed)) schedulePetPopover();
     if (zone) {
       // 每日首次摸猫头呼噜静默掉落 1 枚欢迎贝壳（0 弹窗，收进伴侣面板）
       const solo = loadSoloRewards();
@@ -7134,6 +7251,10 @@ async function bootstrap(): Promise<void> {
     if (!p) return;
     switch (p.kind) {
       case 'keyDown': {
+        if (p.vk === 27 && (popoverRequested || popoverTap)) {
+          dismissPetPopover();
+          break;
+        }
         if (p.vk === 27 && stageElementShown(menuEl)) {
           closeContextMenu();
           break;
@@ -7250,6 +7371,7 @@ async function bootstrap(): Promise<void> {
         break;
       }
       case 'mouseDown': {
+        if (popoverRequested) break;
         if (stageElementShown(menuEl)) {
           // A non-activating desktop window may not receive blur when the user
           // clicks through a transparent margin. Let any local press win first.
@@ -7358,6 +7480,7 @@ async function bootstrap(): Promise<void> {
   await listen<boolean>('kuro-privacy', (ev) => {
     privacyActive = Boolean(ev.payload);
     if (privacyActive) {
+      dismissPetPopover();
       setHoverFadeState(false, true);
       releaseVirtualKey(true);
       syncKeyboardHoverCursor(false);
@@ -7378,6 +7501,7 @@ async function bootstrap(): Promise<void> {
   });
 
   const cleanupTransientPetOverlays = () => {
+    dismissPetPopover();
     setHoverFadeState(false, true);
     releaseVirtualKey(true);
     syncKeyboardHoverCursor(false);
@@ -7428,6 +7552,7 @@ async function bootstrap(): Promise<void> {
     displaySleeping = sleeping;
     syncNoticeVisibility();
     if (sleeping) {
+      dismissPetPopover();
       friendStageCtrl?.cancelStickerMorph();
     }
     fishingController?.onDisplaySleep?.(sleeping);
@@ -7452,6 +7577,7 @@ async function bootstrap(): Promise<void> {
 
   await listen<PetInteractionEvent>('kuro-pet-interaction', (ev) => {
     if (!ev.payload || privacyActive) return;
+    if (popoverSession?.pose === 'ball' || popoverSession?.pose === 'pet') dismissPetPopover();
     if (isChankeActive() && chankeEngine) {
       applyPetInteraction(chankeEngine, false, ev.payload);
       chankeEngine.handlePetEvent(ev.payload);
@@ -8307,6 +8433,8 @@ async function bootstrap(): Promise<void> {
 
   const handleCanvasMouseDown = async (e: MouseEvent) => {
     if (e.button !== 0) return;
+    window.clearTimeout(popoverTap);
+    popoverTap = 0;
     pointerPressedOnPet = true;
     syncSoftHoverFadeState(softHoverOverCat);
     lastTapDownX = e.clientX;
@@ -8563,6 +8691,7 @@ async function bootstrap(): Promise<void> {
   // Double-click keeps the direct companion path. Right-click only opens the shortcut strip.
   const handleCanvasDblClick = (e: MouseEvent) => {
     if (e.button !== 0) return;
+    dismissPetPopover();
     if (treatModeActive || tailPickerSaving || tailPickerOpen) return;
     if (nativeDragActive || dragInFlight || performance.now() - lastDragTriggeredAt < 450) return;
     if (Math.hypot(e.clientX - lastTapDownX, e.clientY - lastTapDownY) > 4) return;

@@ -8,6 +8,10 @@ fn default_cat_breed() -> String {
     "ragdoll".to_string()
 }
 
+fn default_follow_mouse() -> bool {
+    true
+}
+
 fn default_lao_wu_handover() -> bool {
     false
 }
@@ -689,6 +693,8 @@ pub struct AppSettings {
     pub sound_volume: f64,
     #[serde(default)]
     pub sound_muted: bool,
+    #[serde(default = "default_follow_mouse")]
+    pub follow_mouse: bool,
     #[serde(default = "default_expression_hotkeys")]
     pub expression_hotkeys: bool,
     #[serde(default = "default_pause_hotkey")]
@@ -791,6 +797,7 @@ impl Default for AppSettings {
             typing_sound_enabled: default_typing_sound_enabled(),
             sound_volume: default_sound_volume(),
             sound_muted: false,
+            follow_mouse: default_follow_mouse(),
             expression_hotkeys: default_expression_hotkeys(),
             pause_hotkey: default_pause_hotkey(),
             boss_hotkey: default_boss_hotkey(),

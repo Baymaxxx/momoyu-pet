@@ -7,6 +7,7 @@ mod clipboard_image;
 mod companion_hooks;
 mod config;
 mod desktop_notice;
+mod pet_popover;
 mod dropzone;
 mod feature_flags;
 mod game_detect;
@@ -1030,6 +1031,9 @@ fn linux_keep_open_menu_above_pet(app: &AppHandle) {
 }
 
 pub fn set_pet_visible(app: &AppHandle, visible: bool) {
+    if !visible {
+        pet_popover::close(app);
+    }
     #[cfg(windows)]
     let on_top = app
         .state::<AppState>()
@@ -1177,6 +1181,7 @@ pub fn shutdown_pet_windows() {
     native_plugins::shutdown();
     obs::shutdown_obs_server();
     if let Some(app) = APP_HANDLE_FOR_SHUTDOWN.get() {
+        pet_popover::close(app);
         if let Some(w) = app.get_webview_window("live") {
             let _ = w.destroy();
         }
@@ -9859,6 +9864,7 @@ fn start_hit_test_loop(
             #[cfg(target_os = "macos")]
             let (mac_idle_skip_poll, mac_idle_sleep_ms) = {
                 let active_interaction = mac_press_start.is_some()
+                    || pet_popover::ACTIVE.load(Ordering::Relaxed)
                     || mac_lbtn_was_down
                     || dragging.load(Ordering::Acquire)
                     || MACOS_NATIVE_DRAG_ACTIVE.load(Ordering::Acquire)
@@ -10259,7 +10265,15 @@ fn start_hit_test_loop(
                 unix_yielded_rdp = false;
             }
             let alt_override = input_hook::is_alt_pressed();
-            let effective_locked = locked && !alt_override;
+            let popover_active = pet_popover::ACTIVE.load(Ordering::Acquire);
+            if popover_active {
+                if is_drag || is_treat || is_fishing || game_detect::is_game_active() {
+                    pet_popover::close(&app);
+                } else {
+                    pet_popover::pointer(&app, cx, cy);
+                }
+            }
+            let effective_locked = popover_active || (locked && !alt_override);
 
             // Map window-relative (rx, ry) into exact pet-local (pet_rx, pet_ry):
             // - In 2D mode (and Win7 ULW), when the window hits a min floor larger than `base * scale`,
@@ -10467,7 +10481,9 @@ fn start_hit_test_loop(
             // so `ulw_hwnd` must keep `WS_EX_TRANSPARENT` while click-through lock is active
             // instead of eating desktop clicks in the top strip outside the bubble rect.
             #[cfg(not(target_os = "linux"))]
-            let should_ignore = if is_drag
+            let should_ignore = if popover_active {
+                true
+            } else if is_drag
                 || win_drag_armed
                 || (!is_win7_ulw && (over_banner || over_headroom_banner))
                 || over_tail_picker
@@ -10691,7 +10707,7 @@ fn start_hit_test_loop(
             let mac_drag_armed = mac_press_start.is_some();
             #[cfg(not(target_os = "macos"))]
             let mac_drag_armed = false;
-            sleep_ms = if mac_drag_armed || win_drag_armed {
+            sleep_ms = if mac_drag_armed || win_drag_armed || popover_active {
                 12
             } else if near_window
                 || over_headroom_banner
@@ -12304,6 +12320,12 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            pet_popover::pet_popover_open,
+            pet_popover::pet_popover_ready,
+            pet_popover::pet_popover_present,
+            pet_popover::pet_popover_close,
+            pet_popover::pet_popover_bounds,
+            pet_popover::pet_popover_change,
             obs::load_local_whale_avatar,
             get_settings,
             trackpad_unavailable,

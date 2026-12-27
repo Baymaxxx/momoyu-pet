@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>摸摸鱼 · 陪我玩</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+</head>
+<body>
+  <main hidden>
+    <button id="cat" aria-label="收起快捷操作"></button>
+    <section id="daily" aria-label="陪猫玩">
+      <button class="paper" id="bubble">陪我玩会儿？</button>
+      <div class="paper bar">
+        <button data-act="pet"><img alt="">摸摸</button>
+        <button data-act="ball"><img alt="">玩球</button>
+        <button data-act="sleep"><img alt="">小睡</button>
+        <button id="gear" aria-label="偏好设置">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round">
+            <path d="M10 1.6q2-.5 4 0l.7 2.6 1.8.8 2.4-1.3q1.5 1 2.5 2.8l-1.3 2.3.7 1.8 2.1.6q.3 1.8-.2 3.4l-2.5.7-.8 1.8 1.2 2.1q-1.1 1.6-2.7 2.4l-2.3-1.3-1.7.7-.6 2.1q-1.9.3-3.6-.2l-.7-2.5-1.7-.8-2.3 1.2q-1.6-1.1-2.4-2.8l1.3-2.2-.7-1.7-2.2-.6q-.4-2 .1-3.6l2.6-.7.8-1.8-1.2-2.1Q4.5 3.5 6 2.9l2.1 1.3 1.4-.6Z"/>
+            <circle cx="12" cy="12" r="3.6"/>
+          </svg>
+        </button>
+      </div>
+    </section>
+    <section class="paper" id="prefs" aria-label="偏好设置" hidden>
+      <header>偏好设置<button aria-label="关闭偏好设置" id="back"></button></header>
+      <button role="switch" id="sound">声音<small id="zero" hidden>音量为零</small><i></i></button>
+      <button role="switch" id="follow" title="让猫咪的视线跟随鼠标">跟随鼠标<i></i></button>
+      <label for="size">大小<output for="size"></output></label>
+      <div class="track"><input type="range" min="0" max="100" id="size"></div>
+      <p id="error" role="alert" hidden>保存失败，请重试</p>
+    </section>
+  </main>
+  <script type="module" src="/src/petPopover/view.ts"></script>
+</body>
+</html>

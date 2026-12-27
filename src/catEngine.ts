@@ -1,3 +1,4 @@
+import { YarnRound, type PetFrameListener } from './petPopover/actions';
 import {
   KEYBOARD_LAYOUTS,
   getKeyboardLayout,
@@ -670,6 +671,7 @@ export class KuroCatEngine {
   private lastMouseNX = 0.5;
   private hasGlobalScreenCursor = false;
   private eyeGazeMode: 'screen' | 'window' = 'screen';
+  private followMouse = true;
   private screenGazeAnchor: ScreenGazeAnchorPoint | null = null;
   private lastDt = 1 / 60;
   public onTreatUpdate: ((status: TreatStatusSnapshot) => void) | null = null;
@@ -3295,6 +3297,19 @@ export class KuroCatEngine {
   // Alive cat emotional state machine: curious (laser-pointer eyes), sleepy loaf (Zzz), idle fidgets, cross (airplane ears + tail desk-thump!)
   private lastInputAt = performance.now();
   private asleep = false;
+  private yarn = new YarnRound();
+  private yarnImage?: HTMLImageElement;
+  public onPetFrame?: PetFrameListener;
+
+  public setYarn(active: boolean): void {
+    this.yarn.set(active, active && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (active) this.sleepAmount = 0;
+    if (active && !this.yarnImage) {
+      this.yarnImage = new Image();
+      this.yarnImage.src = new URL('./petPopover/art/yarn.svg', import.meta.url).href;
+    }
+    this.wakeAction(performance.now());
+  }
   private sleepAmount = 0;
   private breathPhase = 0;
   private tailDriftPhase = 0;
@@ -3453,7 +3468,8 @@ export class KuroCatEngine {
     this.fpsCap = cap === 30 ? 30 : cap === 60 ? 60 : 0;
   }
 
-  public setEyeGazeMode(mode: 'screen' | 'window'): void {
+  public setEyeGazeMode(mode: 'screen' | 'window', follow = true): void {
+    this.followMouse = follow;
     this.eyeGazeMode = mode === 'window' ? 'window' : 'screen';
   }
 
@@ -4251,6 +4267,7 @@ export class KuroCatEngine {
   }
 
   private computePacingTier(now: number): RenderPacingTier {
+    if (this.yarn.current) return 'action';
     const wakeElapsed = now - this.wakeAt;
     const peekTransitioning =
       this.peekPreviewEdge !== 'none'
@@ -4501,8 +4518,10 @@ export class KuroCatEngine {
     this.lastTime = now;
     this.lastRenderMs = now;
     this.lastRenderPerfMs = workStart;
+    this.yarn.advance(dt * 1000);
     this.update(dt, now);
     this.render();
+    this.onPetFrame?.(this.asleep, this.yarn.current, dt * 1000);
     this.onAfterRender?.();
 
     if (this.rafId !== frameId) return;
@@ -4857,6 +4876,14 @@ export class KuroCatEngine {
     this.isCross = false;
     this.annoy = 0;
     this.curiousUntil = -10000;
+    // A command replaces both the delayed pet reward and any ongoing
+    // knead. Ordinary pointer/key wake-ups still use the natural cooldown.
+    if (this.hadHeartyPet || this.kneadAmount > 0 || this.idleAct?.kind === 'knead') {
+      catAudio.interruptPurr();
+    }
+    this.hadHeartyPet = false;
+    this.petEndedAt = -10000;
+    this.kneadAmount = this.kneadPhase = 0;
     this.idleAct = null;
     this.boopUntil = -10000;
     this.boopAmount = 0;
@@ -4865,9 +4892,8 @@ export class KuroCatEngine {
     this.dizzyAmount = 0;
     this.petEnergy = 0;
     this.squintAmount = 0;
-    this.isBlinking = false;
-    this.blinkProgress = 0;
-    this.nextBlinkAt = 2.8;
+    // Keep the independent blink cycle. Its deadline uses engine uptime,
+    // so resetting it to an absolute 2.8s forces a blink on every command.
     this.chinScratchEnergy = 0;
     this.chinAmount = 0;
     this.tailYowlStartAt = -10000;
@@ -6590,6 +6616,7 @@ export class KuroCatEngine {
     if (
       isCatMode &&
       !this.agentThinking &&
+      !this.yarn.current &&
       !this.idleAct &&
       !this.asleep &&
       !this.privacyMode &&
@@ -6854,6 +6881,7 @@ export class KuroCatEngine {
       }
     }
 
+    if (!this.followMouse) gx = gy = 0;
     const wakeElapsed = (now - this.wakeAt) / 1000;
     const wakeShake =
       wakeElapsed >= 0 && wakeElapsed < 0.55
@@ -7312,6 +7340,10 @@ export class KuroCatEngine {
       targetGazeX = targetGazeX * (1 - w) + thinkGx * w;
       targetGazeY = targetGazeY * (1 - w) + thinkGy * w;
     }
+    if (this.yarn.current && !this.privacyMode) {
+      targetGazeX = this.yarn.current.x;
+      targetGazeY = 0.96 - this.yarn.current.lift * 0.22;
+    }
     this.eyeLookX = Math.max(-1.05, Math.min(1.05, this.eyeXSpring.step(targetGazeX, dt)));
     this.eyeLookY = Math.max(-1.05, Math.min(1.05, this.eyeYSpring.step(targetGazeY, dt)));
 
@@ -7339,7 +7371,9 @@ export class KuroCatEngine {
           this.spineLean * (8.0 * faceAgility) +
           this.typingSway * (9.2 * faceAgility) +
           pureTypingGlance * 1.8;
-    this.faceTurnX = this.faceTurnSpring.step(targetFaceTurn, dt);
+    this.faceTurnX = this.faceTurnSpring.step(
+      this.yarn.current && !this.privacyMode ? this.yarn.current.x * 11 : targetFaceTurn, dt,
+    );
 
     for (const anim of this.keyAnims.values()) {
       if (!anim.pressed && anim.pressAmount > 0) {
@@ -7349,6 +7383,20 @@ export class KuroCatEngine {
 
     this.updatePaw(this.leftPaw, dt, now);
     this.updatePaw(this.rightPaw, dt, now);
+    const ball = this.yarn.current;
+    if (ball && !this.privacyMode) {
+      // Ball radius 24 + paw radius 15. Both endpoints share the same
+      // coordinate system as the cat, independent of desk and window scale.
+      for (const paw of [this.leftPaw, this.rightPaw]) {
+        const reach = ball[paw.side];
+        const side = paw.side === 'left' ? -1 : 1;
+        paw.idleWeight = paw.curlWeight = 0;
+        const lift = Math.sin(Math.PI * reach);
+        paw.pos.x = this.catCenterX + side * (32 + 64 * reach + 39 * lift);
+        paw.pos.y = this.catBaseY - 22 - 54 * lift;
+        paw.impactSquash = 0.52 * reach;
+      }
+    }
 
     if (this.isAnimeSprite2DBreed()) {
       // DaFeiYu / AnimeChibi already stepped fishing2dHook above (before stepFishing)
@@ -8559,6 +8607,14 @@ export class KuroCatEngine {
       }
     }
 
+    const ball = this.yarn.current;
+    if (ball && !this.privacyMode && this.yarnImage?.naturalWidth) {
+      ctx.save();
+      ctx.translate(this.catCenterX + ball.x * 62, this.catBaseY - 22 - ball.lift * 20);
+      ctx.rotate(ball.x * 62 / 24);
+      ctx.drawImage(this.yarnImage, -24, -24, 48, 48);
+      ctx.restore();
+    }
     if (!pawsCoverCollar) {
       drawCollarNameTag();
     }

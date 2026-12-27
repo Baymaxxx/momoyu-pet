@@ -154,6 +154,7 @@ class CatAudio {
         ? Math.max(0, Math.min(1, volume >= 10 && volume <= 100 ? volume / 100 : volume))
         : 0.55;
     this.masterVolume = normalized;
+    if (this.isEffectivelyMuted()) this.stopPopoverFoley();
     this.syncOutputGain();
     if (this.isEffectivelyMuted()) {
       this.setPurrIntensity(0);
@@ -166,6 +167,7 @@ class CatAudio {
   public setMuted(muted: boolean): void {
     const next = Boolean(muted);
     this.muted = next;
+    if (next) this.stopPopoverFoley();
     this.syncOutputGain();
     if (this.isEffectivelyMuted()) {
       this.setPurrIntensity(0);
@@ -215,8 +217,18 @@ class CatAudio {
    * still reports `running` (with a frozen `currentTime`) or stuck `suspended`. Rebuilding on
    * fresh activity or wake brings audio back reliably without restarting KuroCat (#119).
    */
-  private attachDeviceWatcher(): void {
-    if (!this.deviceWatcherAttached) {
+  private attachDeviceWatcher(ctx: AudioContext): void {
+    // Registering MediaDevices.devicechange in WKWebView can stall both
+    // windows for seconds, even after addEventListener has returned. Listen
+    // to this output only where supported. State/clock recovery stays active.
+    const mac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform || navigator.userAgent);
+    if (mac) {
+      if ('onsinkchange' in ctx) {
+        ctx.addEventListener('sinkchange', () => {
+          if (this.ctx === ctx) this.scheduleRebuild();
+        });
+      }
+    } else if (!this.deviceWatcherAttached) {
       try {
         const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
         if (media && typeof media.addEventListener === 'function') {
@@ -429,6 +441,17 @@ class CatAudio {
     }
   }
 
+  /** A new explicit action supersedes petting, including a pending buffer decode. */
+  public interruptPurr(): void {
+    this.currentIntensity = 0;
+    this.stopPurrSource();
+    if (this.purrGain && this.ctx) {
+      const now = this.ctx.currentTime;
+      this.purrGain.gain.cancelScheduledValues(now);
+      this.purrGain.gain.setValueAtTime(0, now);
+    }
+  }
+
   private stopPurrSource(): void {
     this.clearPurrStopTimer();
     const src = this.purrSource;
@@ -448,6 +471,7 @@ class CatAudio {
   }
 
   private teardownGraph(): void {
+    this.stopPopoverFoley();
     const ctx = this.ctx;
     this.clearIdleCloseTimer();
     this.clearRareBufferSweepTimer();
@@ -531,10 +555,10 @@ class CatAudio {
     }
   }
 
-  private ensureAudioContext(): AudioContext | null {
+  private ensureAudioContext(explicitFeedback = false): AudioContext | null {
     if (
       this.isEffectivelyMuted() ||
-      (!this.enabled && !this.idlePurrEnabled && !this.typingSoundEnabled) ||
+      (!explicitFeedback && !this.enabled && !this.idlePurrEnabled && !this.typingSoundEnabled) ||
       typeof window === 'undefined'
     ) {
       return null;
@@ -564,7 +588,7 @@ class CatAudio {
         const state = watched.state as string;
         if (state === 'closed' || state === 'interrupted') this.scheduleRebuild();
       };
-      this.attachDeviceWatcher();
+      this.attachDeviceWatcher(watched);
     }
     const ctx = this.ctx;
     if ((ctx.state as string) === 'closed') return null;
@@ -1305,7 +1329,29 @@ class CatAudio {
    */
   public playSoftLand(): void {
     const ctx = this.getReadyContext();
+    if (ctx) this.softLand(ctx, this.getMasterOutput(ctx));
+  }
+
+  // User-initiated tactile feedback uses the master bus. Never enable ambient
+  // sounds, typing or vocalizations just because the user clicked an action.
+  private popoverOutput?: GainNode;
+
+  public stopPopoverFoley(): void {
+    this.popoverOutput?.disconnect();
+    this.popoverOutput = undefined;
+  }
+
+  public playPopoverFoley(action: 'pet' | 'ball'): void {
+    this.stopPopoverFoley();
+    const ctx = this.ensureAudioContext(true);
     if (!ctx) return;
+    const out = this.popoverOutput = ctx.createGain();
+    out.connect(this.getMasterOutput(ctx));
+    if (action === 'pet' && this.enabled) this.purrChirp(ctx, out);
+    else this.softLand(ctx, out, action === 'pet' ? 0.72 : 1);
+  }
+
+  private softLand(ctx: AudioContext, output: AudioNode, weight = 1): void {
 
     try {
       const t0 = ctx.currentTime + 0.005;
@@ -1315,10 +1361,10 @@ class CatAudio {
       osc.frequency.setValueAtTime(165, t0);
       osc.frequency.exponentialRampToValueAtTime(88, t0 + 0.095);
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(0.08, t0 + 0.012);
+      g.gain.linearRampToValueAtTime(0.08 * weight, t0 + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11);
       osc.connect(g);
-      g.connect(this.getMasterOutput(ctx));
+      g.connect(output);
       osc.start(t0);
       osc.stop(t0 + 0.125);
       osc.onended = () => {
@@ -2427,11 +2473,13 @@ class CatAudio {
    */
   public playTsunderePurrChirp(): void {
     const ctx = this.getReadyContext();
-    if (!ctx) return;
+    if (ctx) this.purrChirp(ctx, this.getMasterOutput(ctx));
+  }
+
+  private purrChirp(ctx: AudioContext, out: AudioNode): void {
     try {
       const t0 = ctx.currentTime + 0.006;
       const dur = 0.24;
-      const out = this.getMasterOutput(ctx);
       const carrier = ctx.createOscillator();
       const lfo = ctx.createOscillator();
       const lfoGain = ctx.createGain();

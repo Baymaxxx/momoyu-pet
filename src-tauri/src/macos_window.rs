@@ -158,6 +158,18 @@ fn bottom_right_frame(visible: NSRect, size: NSSize) -> NSRect {
     )
 }
 
+/// Keep the user's key window unchanged. Tao's show() also requests key status.
+pub(crate) fn show_pet_popover(window: &WebviewWindow) -> bool {
+    let popup = window.clone();
+    run_on_main_sync(window.app_handle(), move |_| {
+        with_native_window(&popup, |_, native| {
+            // A fading closed panel otherwise lingers over the restored host.
+            native.setAnimationBehavior(objc2_app_kit::NSWindowAnimationBehavior::None);
+            native.orderFrontRegardless();
+        }).is_some()
+    }).unwrap_or(false)
+}
+
 pub fn place(window: &WebviewWindow, preferred: Option<&str>) -> bool {
     crate::bubble_headroom::collapse_for_resize_on_main_thread(window.app_handle());
     let placed = with_native_window(window, |mtm, native| {

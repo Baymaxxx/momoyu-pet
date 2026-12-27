@@ -32,6 +32,9 @@ html.win7-ulw-mode .kc-crown-choice-inner {
   animation: none;
 }
 
+/* The portrait takes over only after all of its layers have decoded. */
+body.pet-popover-active { opacity: 0 !important; pointer-events: none; }
+
 .pet-stage {
   position: fixed;
   left: var(--bubble-pad-left, 0px);
