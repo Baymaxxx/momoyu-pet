@@ -186,7 +186,7 @@ export class SystemReactionCoordinator {
   private catId: ReactionCatId = 'ragdoll';
   private active: ActiveReactionState | null = null;
   private activeBubble: string | null = null;
-  private lastTriggeredMs = new Map<SystemReactionOp, number>();
+  private lastReceivedMs = new Map<SystemReactionOp, number>();
   private saveHits: number[] = [];
   private undoHits: number[] = [];
   private readonly hooks: CoordinatorHooks;
@@ -250,7 +250,7 @@ export class SystemReactionCoordinator {
   public rejection(op: SystemReactionOp, nowMs: number, bypassCooldown = false): string | null {
     if (!this.enabled) return 'disabled';
     if (this.hooks.isBlocked()) return 'blocked_by_higher_priority';
-    const last = this.lastTriggeredMs.get(op);
+    const last = this.lastReceivedMs.get(op);
     if (!bypassCooldown && last !== undefined && nowMs - last < getReactionCooldownMs(op)) {
       return 'cooldown';
     }
@@ -264,10 +264,13 @@ export class SystemReactionCoordinator {
   public tryTrigger(
     payload: SystemOpPayload,
     nowMs: number,
-    options?: { bypassCooldown?: boolean; forceBubble?: boolean; replacePresented?: boolean },
+    options?: { bypassCooldown?: boolean; forceBubble?: boolean; replacePresented?: boolean; receivedAtMs?: number },
   ): CoordinatorDecision {
     const op = payload.op;
-    const reason = this.rejection(op, nowMs, options?.bypassCooldown);
+    // Cooldown belongs to input time. A queued reaction still gets its
+    // full playback duration and a fresh priority check when actually drawn.
+    const receivedAtMs = options?.receivedAtMs ?? nowMs;
+    const reason = this.rejection(op, receivedAtMs, options?.bypassCooldown);
     if (reason) return { accepted: false, reason };
     const count = Math.max(1, Math.min(99_999, Math.round(payload.count ?? 1)));
 
@@ -300,7 +303,7 @@ export class SystemReactionCoordinator {
     };
 
     this.active = reaction;
-    this.lastTriggeredMs.set(op, nowMs);
+    this.lastReceivedMs.set(op, receivedAtMs);
     if (!bubbleText) this.clearBubble();
     if (bubbleText) {
       this.activeBubble = bubbleText;

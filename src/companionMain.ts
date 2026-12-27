@@ -1355,11 +1355,38 @@ resetChat.addEventListener('click', () => {
   changeChatAppearance({ style: 'regular' });
 });
 
+// CSS breakpoints follow page zoom. The window toggle follows native points:
+// 720 pt at 200% is still an expanded window with a 360 CSS px layout.
+let panelScale = window.devicePixelRatio || 1;
+function expandedPanel(): boolean {
+  return window.innerWidth * window.devicePixelRatio / panelScale >= 620;
+}
+
+function syncPanelSizeButton(): void {
+  const expanded = expandedPanel();
+  sizeChat.title = expanded ? '收回紧凑窗口 (344px)' : '展开双栏宽屏 (720px)';
+  sizeChat.setAttribute('aria-label', sizeChat.title);
+  sizeChat.setAttribute('aria-pressed', String(expanded));
+  sizeChat.classList.toggle('soft-active', expanded);
+}
+
+if (isTauriDesktopEnv()) {
+  const win = getCurrentWindow();
+  const applyScale = (factor: number) => {
+    if (Number.isFinite(factor) && factor > 0) {
+      panelScale = factor;
+      syncPanelSizeButton();
+    }
+  };
+  void win.scaleFactor().then(applyScale).catch(() => {});
+  void win.onScaleChanged(({ payload }) => applyScale(payload.scaleFactor)).catch(() => {});
+}
+
 sizeChat.addEventListener('click', async () => {
   if (!isTauriDesktopEnv()) return;
   try {
     const win = getCurrentWindow();
-    const goingWide = !wideLayout();
+    const goingWide = !expandedPanel();
     const target = goingWide
       ? new LogicalSize(Math.min(screen.availWidth - 32, 720), Math.min(screen.availHeight - 32, 576))
       : new LogicalSize(344, 576);
@@ -1382,10 +1409,8 @@ function syncConversationLayout(): void {
   resetChat.hidden = !inChat || chatAppearance.style === 'regular';
   sizeChat.hidden = !isTauriDesktopEnv();
   if (!sizeChat.hidden) {
-    sizeChat.title = wideLayout() ? '收回紧凑窗口 (344px)' : '展开双栏宽屏 (720px)';
-    sizeChat.setAttribute('aria-label', sizeChat.title);
+    syncPanelSizeButton();
     sizeChat.innerHTML = icon('panel', 15);
-    sizeChat.classList.toggle('soft-active', wideLayout());
   }
   if (!room || !wideLayout()) {
     conversationList.hide();

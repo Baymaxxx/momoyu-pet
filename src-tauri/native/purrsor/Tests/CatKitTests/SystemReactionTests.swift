@@ -122,6 +122,59 @@ import Testing
     private let point = Vec2(101, 202)
     private let ops: [SysopReactionOp] = [.fileCopy, .fileCut, .filePaste, .fileTrash, .fileDeletePerm, .screenshot, .trashEmpty]
 
+    @Test func lateSuccessorStillDrawsGoldBeforeTheSameHandoff() throws {
+        for op in [SysopReactionOp.filePaste, .fileDeletePerm] {
+            for delay in [0, 1, 2] {
+                for count in [0, 1, 6] {
+                    var cat = Cat(at: point), playback = SysopPlayback()
+                    playback.trigger(op, count: 1, at: 0, on: &cat)
+                    let dt: Float = 1 / 60
+                    // Frames before arrival ran at 1x, then a long queue runs at 1.45x.
+                    let handoff = delay + Int(ceil((0.28 * 60 - Double(delay)) / (count == 6 ? 1.45 : 1)))
+                    var goldFrames = 0
+                    for i in 0...handoff {
+                        let now = Double(i) / 60
+                        if i == delay {
+                            let successors = [.screenshot] + ops.filter { $0 != op && $0 != .screenshot }
+                            for next in successors.prefix(count) {
+                                playback.trigger(next, count: 1, at: now, on: &cat)
+                            }
+                        }
+                        playback.step(dt, at: now, on: &cat)
+                        cat.step(dt, pointer: point)
+                        if i == handoff && count > 0 {
+                            #expect(playback.state.activeOp == .screenshot)
+                            break
+                        }
+                        #expect(playback.state.activeOp == op)
+                        if count == 0 {
+                            #expect(playback.state.propProgress == playback.state.elapsed / playback.state.duration)
+                        }
+                        // Sample the actual gold fill in the expected star region
+                        // (BGRA premultiplied), not the prop's active flag.
+                        let at = cat.frame.landmarks
+                        let center = op == .filePaste ? at.frontLeft + Vec2(0.92, -0.38)
+                                                      : at.frontRight + Vec2(2.15, -0.48)
+                        let c = try #require(CGContext.canvas(width: 32, height: 32))
+                        c.translateBy(x: 16, y: 16)
+                        c.scaleBy(x: 48, y: 48)
+                        c.translateBy(x: -CGFloat(center.x), y: -CGFloat(center.y))
+                        SysopReactionRenderer.draw(playback.state, on: cat.frame, in: c)
+                        let data = try #require(c.data).assumingMemoryBound(to: UInt8.self)
+                        let gold = stride(from: 0, to: 32 * c.bytesPerRow, by: 4).filter {
+                            data[$0 + 3] > 85 && Int(data[$0 + 2]) - Int(data[$0]) > 58 &&
+                            Int(data[$0 + 1]) - Int(data[$0]) > 36
+                        }
+                        if gold.count > 8 { goldFrames += 1 }
+                        playback.presented(dt)
+                    }
+                    if count > 0 { #expect(goldFrames >= 2) }
+                    else { #expect(goldFrames == 0) }
+                }
+            }
+        }
+    }
+
     @Test func sameTickBatchHasDistinctDrawnBeatsAndClearsEachPaperCorner() throws {
         var cat = Cat(at: point), playback = SysopPlayback()
         let dt: Float = 1 / 60

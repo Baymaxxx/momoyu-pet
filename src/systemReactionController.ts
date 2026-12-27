@@ -107,7 +107,7 @@ export class SystemReactionController {
   private playbackRate = 1.0;
   // One display beat per distinct monitor event. The seven operations fit
   // in a single bounded batch, including the longer first dig at 340 ms.
-  private pending: { payload: SystemOpPayload; options?: TriggerOptions; expires: number }[] = [];
+  private pending: { payload: SystemOpPayload; options?: TriggerOptions; receivedAtMs: number }[] = [];
   private displayed = 0;
   private frameDt = 0;
   private elapsed = 0;
@@ -198,7 +198,7 @@ export class SystemReactionController {
       if (this.active?.op === payload.op || this.pending.some(p => p.payload.op === payload.op)) return false;
       if (!this.presented || this.pending.length) {
         if (this.pending.length >= 6 || this.coordinator.rejection(payload.op, now, options?.bypassCooldown)) return false;
-        this.pending.push({ payload, options, expires: now + 2200 });
+        this.pending.push({ payload, options, receivedAtMs: now });
         return true;
       }
     }
@@ -206,11 +206,11 @@ export class SystemReactionController {
   }
 
   private dropExpired(now: number): void {
-    while (this.pending.length && this.pending[0].expires <= now) this.pending.shift();
+    while (this.pending.length && this.pending[0].receivedAtMs + 2200 <= now) this.pending.shift();
   }
 
-  private play(payload: SystemOpPayload, options: TriggerOptions | undefined, now: number, replacePresented: boolean): boolean {
-    const decision = this.coordinator.tryTrigger(payload, now, { ...options, replacePresented });
+  private play(payload: SystemOpPayload, options: TriggerOptions | undefined, now: number, replacePresented: boolean, receivedAtMs = now): boolean {
+    const decision = this.coordinator.tryTrigger(payload, now, { ...options, replacePresented, receivedAtMs });
     if (!decision.accepted || !decision.reaction) {
       return false;
     }
@@ -426,8 +426,8 @@ export class SystemReactionController {
       const now = performance.now();
       this.dropExpired(now);
       if (this.presented && this.pending.length) {
-        const { payload, options } = this.pending.shift()!;
-        if (!this.play(payload, options, now, true)) this.pending.length = 0;
+        const { payload, options, receivedAtMs } = this.pending.shift()!;
+        if (!this.play(payload, options, now, true, receivedAtMs)) this.pending.length = 0;
       }
     }
     const state = this.active;

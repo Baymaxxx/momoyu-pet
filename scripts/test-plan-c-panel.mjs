@@ -161,3 +161,51 @@ test('compact header reflows before zoomed controls collide and keeps the resize
   assert.match(compact, /@media \(max-width: 210px\)[\s\S]*\.cp-dual-spot\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
   assert.match(read('src/ui/companion/controls.css'), /\.cp-resize-corner\.ne\s*\{[^}]*clip-path:\s*polygon/);
 });
+
+test('native size toggle tracks screen scale independently of zoom, viewport layout and manual resize', async () => {
+  const main = read('src/companionMain.ts');
+  const start = main.indexOf('let panelScale');
+  const end = main.indexOf('function syncConversationLayout', start);
+  assert.ok(start > 0 && end > start);
+  const code = transformSync(main.slice(start, end), { loader: 'ts' }).code;
+  let resize, changeScale;
+  const screen = { availWidth: 1920, availHeight: 1080 };
+  const window = { innerWidth: 344, devicePixelRatio: 1 };
+  const win = {
+    scaleFactor: async () => 1,
+    onScaleChanged: async f => { changeScale = f; },
+    setSize: async target => { win.width = target.width; },
+  };
+  const button = {
+    classList: { toggle() {} },
+    addEventListener: (event, f) => { if (event === 'click') resize = f; },
+    setAttribute(key, val) { this[key] = val; },
+  };
+  const sync = new Function('window', 'screen', 'sizeChat', 'win', `
+    const getCurrentWindow = () => win, isTauriDesktopEnv = () => true, activeView = 'friends';
+    class LogicalSize { constructor(width) { this.width = width; } }
+    ${code}
+    return syncPanelSizeButton;
+  `)(window, screen, button, win);
+  await Promise.resolve();
+  for (const scaleFactor of [1, 2, 1.5]) {
+    changeScale({ payload: { scaleFactor } });
+    for (const zoom of [1, 1.25, 1.5, 2, 1]) {
+      window.devicePixelRatio = scaleFactor * zoom;
+      for (const width of [344, 720, 344, 680, 510]) {
+        window.innerWidth = Math.floor(width / zoom);
+        sync();
+        assert.equal(button['aria-label'], button.title);
+        assert.equal(button['aria-pressed'], String(width >= 620));
+        await resize();
+        assert.equal(win.width, width >= 620 ? 344 : 720);
+      }
+    }
+  }
+  const css = read('src/companion.css');
+  const edge = Number(read('src/ui/companion/controls.css').match(/\.cp-resize-edge\.n\s*\{[^}]*height: (\d+)px/)[1]);
+  const compact = css.slice(css.lastIndexOf('@media (max-width: 260px)'));
+  assert.ok(Number(compact.match(/\.cp-sub-hdr\s*\{[^}]*padding: (\d+)px/)[1]) > edge);
+  const short = css.slice(css.indexOf('@media (max-height: 450px)'));
+  assert.ok((Number(short.match(/\.cp-header\s*\{ height: (\d+)px/)[1]) - 28) / 2 > edge);
+});

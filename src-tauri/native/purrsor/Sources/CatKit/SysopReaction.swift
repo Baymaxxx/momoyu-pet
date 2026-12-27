@@ -47,15 +47,18 @@ public struct SysopReactionState: Equatable, Sendable {
     public var count: Int = 1
     public var elapsed: Float = 0
     public var duration: Float = 0
-    // On a short beat, the landing sparkle and distant star would otherwise
-    // first appear after replacement. Fit just these props into the beat.
-    fileprivate var compressed = false
+    // Anchor the remaining prop motion at the instant a successor queues,
+    // even between ticks. The landing and distant stars must appear before
+    // handoff without skipping ahead on arrival or changing the cat's clock.
+    fileprivate static let shortBeat: Float = 0.28
+    fileprivate var compressFrom: Float?
     var propProgress: Float {
         guard duration > 0 else { return 0 }
         let u = elapsed / duration
-        if compressed && activeOp == .fileDeletePerm { return min(1, u * 2.5) }
-        if compressed && activeOp == .filePaste { return min(1, u * 1.6) }
-        return max(0, min(1, u))
+        guard let start = compressFrom, start < Self.shortBeat else { return max(0, min(1, u)) }
+        let target: Float = activeOp == .fileDeletePerm ? 0.70 : 0.53
+        let fraction = min(1, max(0, (elapsed - start) / (Self.shortBeat - start)))
+        return min(1, u + fraction * (target - Self.shortBeat / duration))
     }
     /// Mini kraft paper corner carried near the cat after `file_copy`/`file_cut` (up to 5.0s or until the next operation).
     public var carryTimeLeft: Float = 0
@@ -85,7 +88,7 @@ public struct SysopReactionState: Equatable, Sendable {
         self.count = clampedCount
         elapsed = 0
         duration = op.duration(count: clampedCount)
-        compressed = false
+        compressFrom = nil
 
         switch op {
         case .fileCopy:
@@ -134,7 +137,7 @@ public struct SysopPlayback: Sendable {
 
     // Match the 2D pet. Sand first flies at 340 ms, the other props appear earlier.
     private var ready: Bool {
-        state.activeOp == nil || displayed >= (state.activeOp == .fileTrash ? 0.40 : 0.28)
+        state.activeOp == nil || displayed >= (state.activeOp == .fileTrash ? 0.40 : SysopReactionState.shortBeat)
     }
 
     public mutating func trigger(_ op: SysopReactionOp, count: Int, at now: Double, on cat: inout Cat) {
@@ -168,7 +171,10 @@ public struct SysopPlayback: Sendable {
         // Match the desktop controller. Advance only the prop, never the
         // cat's gesture clock. Keep single events and normal pairs at 1x.
         let burst = state.activeOp == .saveBurst || state.activeOp == .undoBurst
-        if state.elapsed == 0 { state.compressed = pending.count > 1 && !burst }
+        if !pending.isEmpty, state.compressFrom == nil,
+           state.activeOp == .fileDeletePerm || state.activeOp == .filePaste {
+            state.compressFrom = state.elapsed
+        }
         frameRateScale = pending.count > 1 && !burst ? 1.45 : 1
         state.step(dt * frameRateScale)
     }

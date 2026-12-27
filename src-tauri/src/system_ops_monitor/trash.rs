@@ -1,6 +1,6 @@
 //! APFS counts all immediate children in st_nlink, including Finder metadata.
-//! Counting alone cannot distinguish a deletion from Put Back. Watch removal
-//! flags only for the lifetime of a Finder request, never enumerate entries.
+//! Counting alone cannot distinguish a deletion from Put Back. Observe direct
+//! removals only during a Finder request, without enumerating entries.
 use super::SystemOpKind;
 use std::ffi::{c_char, c_void, CString};
 use std::fs::symlink_metadata;
@@ -89,25 +89,21 @@ impl Tracker {
             self.initial = None;
             return None;
         };
-        let start = self.initial.as_mut()?;
-        // A marker created during a drain is neither an arrival nor a
-        // removal. Account for it even if the raw directory size is flat.
-        let new_markers =
-            (current.entries - current.items).saturating_sub(previous.entries - previous.items);
-        start.entries = start.entries.saturating_add(new_markers);
+        let start = self.initial?;
+        // The stream and snapshot both exclude regular Finder markers.
+        // A transient marker can appear AND disappear between two polls.
         if current.items != 0 {
             return None;
         }
-        let start = *start;
-        if previous.items != 0 && removed < start.entries - current.entries {
+        if previous.items != 0 && removed < start.items {
             // A directory sample may precede the corresponding OS callback.
             // Reconcile once on the next normal poll, never on a timer alone.
             return None;
         }
         self.initial = None;
-        // Require evidence for every disappeared entry, including a metadata
-        // file if it was deleted too. Never include it in the visible count.
-        (start.entries - current.entries == removed).then_some((
+        // Every original item needs a distinct direct removal. Extra
+        // evidence could be a replacement during the same sampling interval.
+        (start.items == removed).then_some((
             SystemOpKind::TrashEmpty,
             start.items.min(u32::MAX as u64) as u32,
         ))
@@ -220,7 +216,11 @@ mod tests {
         assert_eq!(t.observe(sample(3, 1), Some(3)), Some((TrashEmpty, 3)));
         assert_eq!(t.observe(sample(5, 1), None), Some((FileTrash, 2)));
         t.begin();
-        assert_eq!(t.observe(sample(2, 0), Some(3)), Some((TrashEmpty, 2)));
+        // The two ordinary removals count, the marker removal does not.
+        assert_eq!(t.observe(sample(2, 0), Some(2)), Some((TrashEmpty, 2)));
+        assert_eq!(t.observe(sample(5, 1), None), Some((FileTrash, 2)));
+        t.begin();
+        assert_eq!(t.observe(sample(2, 0), Some(3)), None); // excess real removals
     }
 
     #[test]
@@ -298,6 +298,50 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn recursive_events_only_prove_their_own_top_level_removals() {
+        use std::{fs, os::unix::fs::symlink, thread, time::Duration};
+        let root = std::env::temp_dir().join(format!("momoyu-tree-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let mut m = Monitor::default();
+        assert_eq!(m.poll(&root, 0, 0).unwrap(), None);
+        let folder = root.join("one");
+        let nested = folder.join("inside");
+        fs::create_dir(&folder).unwrap();
+        fs::create_dir(&nested).unwrap();
+        fs::File::create_new(nested.join(".hidden")).unwrap();
+        fs::File::create_new(folder.join("child")).unwrap();
+        fs::File::create_new(root.join("one-more")).unwrap();
+        symlink("one", root.join(".link")).unwrap();
+        assert_eq!(m.poll(&root, 0, 1).unwrap(), Some((FileTrash, 3)));
+        assert_eq!(m.poll(&root, 8000, 2).unwrap(), None);
+        assert_eq!(m.deadline(), 8000);
+        fs::remove_file(nested.join(".hidden")).unwrap();
+        fs::remove_dir(&nested).unwrap();
+        fs::remove_file(folder.join("child")).unwrap();
+        fs::remove_file(root.join(".link")).unwrap();
+        // Wait for an actual callback, not a fixed delivery delay. The three
+        // descendant events must not prove a removal of their parent.
+        let await_count = |m: &Monitor, expected| {
+            let watch = m.watch.as_ref().unwrap();
+            for _ in 0..100 {
+                if watch.count() == Some(expected) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            assert_eq!(watch.count(), Some(expected));
+        };
+        await_count(&m, 1);
+        assert_eq!(m.poll(&root, 8000, 2100).unwrap(), None);
+        fs::remove_dir(&folder).unwrap();
+        fs::remove_file(root.join("one-more")).unwrap();
+        await_count(&m, 3);
+        assert_eq!(m.poll(&root, 8000, 4200).unwrap(), Some((TrashEmpty, 3)));
+        assert_eq!(m.poll(&root, 8000, 4600).unwrap(), None);
+        fs::remove_dir(&root).unwrap();
     }
 
     #[test]

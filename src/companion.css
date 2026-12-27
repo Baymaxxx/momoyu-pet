@@ -1074,7 +1074,8 @@ details[open] > :not(summary) { animation: ui-enter 180ms var(--ui-ease); }
   .cp-tabs { position: absolute; top: 8px; left: calc(50% - 156px); margin: 0; width: 312px; z-index: 6; }
 }
 @media (max-height: 450px) {
-  .cp-header { height: 40px; min-height: 40px; }
+  /* Leave the 7px resize strip and a rounding margin outside button hits. */
+  .cp-header { height: 46px; min-height: 46px; }
   .cp-body { padding-top: 6px; }
 }
 
@@ -1112,7 +1113,7 @@ progress.cp-faction-fill, progress.cp-mile-fill { width: 100%; border: 0; accent
   .cp-header-acts { margin-left: auto; max-width: 100%; flex-wrap: wrap; justify-content: flex-end; }
   .cp-tab .ui-icon { display: none; }
   .cp-tabs { margin-bottom: 4px; }
-  .cp-sub-hdr { padding: 4px 8px; gap: 2px 6px; flex-wrap: wrap; height: auto; }
+  .cp-sub-hdr { padding: 9px 8px 4px; gap: 2px 6px; flex-wrap: wrap; height: auto; }
   .cp-sub-title { order: 1; width: 100%; text-align: center; }
   .cp-profile { flex-wrap: wrap; padding: 8px; gap: 6px; }
   .cp-profile-copy { flex-basis: 118px; max-width: 100%; }

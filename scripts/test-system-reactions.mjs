@@ -94,6 +94,24 @@ test('enforces per-op cooldowns cleanly', async () => {
   assert.equal(ctrl.tryTrigger({ op: 'file_copy', count: 3 }, 3501).accepted, true);
 });
 
+test('queued monitor cooldown starts at local receipt, while playback and priority use the live state', async () => {
+  const { SystemReactionCoordinator } = await loadCore();
+  const ops = ['file_copy', 'file_cut', 'file_paste', 'file_trash', 'file_delete_perm', 'screenshot', 'trash_empty'];
+  for (const op of ops) {
+    let blocked = true;
+    const c = new SystemReactionCoordinator({ isBlocked: () => blocked });
+    const input = { op, ts: 999999 };
+    assert.equal(c.tryTrigger(input, 1366, { receivedAtMs: 0 }).reason, 'blocked_by_higher_priority');
+    blocked = false;
+    const first = c.tryTrigger(input, 1366, { receivedAtMs: 0 });
+    assert.equal(first.reaction.startedAtMs, 1366);
+    c.finishActive();
+    const cooldown = ['trash_empty', 'screenshot'].includes(op) ? 3000 : 2500;
+    assert.equal(c.tryTrigger(input, cooldown + 200, { receivedAtMs: cooldown - 1 }).reason, 'cooldown');
+    assert.ok(c.tryTrigger(input, cooldown + 201, { receivedAtMs: cooldown }).accepted);
+  }
+});
+
 test('detects Cmd/Ctrl+S and Cmd/Ctrl+Z >= 3 hits in 3s with independent 15s cooldown', async () => {
   const { SystemReactionCoordinator } = await loadCore();
   const bubbles = [];
@@ -330,6 +348,34 @@ test('OS batches draw each pose before replacement, discard stale work and never
         assert.deepEqual([...drawn.keys()], ['file_copy']);
       } else {
         assert.equal(drawn.size, 0, mode);
+      }
+      c.cancel();
+    }
+
+    // Monitor payload timestamps are not the local monotonic clock. At
+    // 3.9s between inputs the late slots used to miss every other batch.
+    for (const order of [ops, [...ops].reverse()]) {
+      let hook;
+      const engine = { setSystemReactionHook(h) { hook = h; }, isBusyForSystemReaction: () => false };
+      const c = new SystemReactionController({ getEngine2D: () => engine });
+      const rc = renderContext();
+      for (let round = 0; round < 8; ++round) {
+        const start = round * 3900;
+        now = start;
+        for (const op of order) assert.ok(c.trigger({ op, ts: 1, count: 12 }), op + ' round ' + round);
+        const painted = [];
+        for (let frame = 1; frame < 234; ++frame) {
+          now = start + frame * 1000 / 60;
+          hook?.step(1 / 60);
+          hook?.drawForeground(rc);
+          const op = c.getActiveOp();
+          if (op && op !== painted.at(-1)) {
+            painted.push(op);
+            assert.ok(frame <= 85, 'seventh must start within the existing frame budget');
+          }
+        }
+        assert.deepEqual(painted, order);
+        assert.equal(c.isActive(), false);
       }
       c.cancel();
     }
