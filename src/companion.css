@@ -51,13 +51,25 @@ small { font-size: var(--ui-note); }
   display: flex;
   flex-direction: column;
   background: var(--glass-bg);
-  backdrop-filter: blur(28px) saturate(170%);
-  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
   overflow: hidden;
   isolation: isolate;
   border-radius: var(--ui-window);
   border: 1px solid var(--glass-border);
   box-shadow: inset 0 0 0 1px var(--glass-ring);
+}
+/* On macOS native Tauri, AppKit NSVisualEffectView renders hardware frosted glass behind the WebView.
+   Disable redundant CSS full-viewport backdrop-filter to eliminate double-blur GPU overhead & resize jank. */
+:root[data-native-vibrancy="1"] .companion-shell {
+  background: var(--glass-bg-vibrancy);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.companion-shell[data-resizing="1"] *,
+.companion-shell[data-resizing="1"] *::before,
+.companion-shell[data-resizing="1"] *::after {
+  transition-duration: 0s !important;
 }
 @supports not (backdrop-filter: blur(1px)) {
   .companion-shell { background: var(--cp-paper); }
@@ -275,6 +287,7 @@ small { font-size: var(--ui-note); }
   overflow-y: auto; overflow-x: hidden;
   padding: 0 var(--ui-inset) 12px;
   gap: 10px; outline: none;
+  contain: layout style;
   scrollbar-width: thin;
   scrollbar-color: var(--cp-scroll) transparent;
 }
@@ -674,6 +687,7 @@ small { font-size: var(--ui-note); }
   color: var(--cp-ink);
   box-shadow: 0 2px 8px var(--glass-amber-soft);
 }
+.cp-breed.is-locked { opacity: .64; }
 .cp-breed i {
   position: absolute; top: 4px; right: 4px;
   background: var(--glass-soft);
@@ -821,6 +835,8 @@ details[open] > :not(summary) { animation: ui-enter 180ms var(--ui-ease); }
 .cp-spot-open { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
 .cp-spot-top .cp-switch { position: relative; z-index: 2; }
 .cp-spot-tile:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(15, 23, 42, .08); }
+.cp-spot-open:focus-visible { outline: 2px solid var(--glass-amber-solid); outline-offset: -2px; }
+.cp-tool-card.is-clickable:focus-visible { outline: 2px solid var(--glass-amber-solid); outline-offset: -2px; border-radius: 10px; }
 .cp-spot-warm { background: var(--glass-spot-warm); }
 .cp-spot-cool { background: var(--glass-spot-cool); }
 .cp-spot-top {
@@ -919,6 +935,7 @@ details[open] > :not(summary) { animation: ui-enter 180ms var(--ui-ease); }
   justify-content: center;
   cursor: none;
 }
+.cp-cursor-pad:focus-visible { outline: 2px solid var(--glass-amber-solid); outline-offset: -2px; }
 .cp-cursor-pad-hint {
   position: absolute;
   left: 10px; right: 10px; bottom: 9px;

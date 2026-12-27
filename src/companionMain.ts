@@ -457,6 +457,7 @@ const pluginRuntime = new PluginModuleRuntime();
 let busyPluginId: string | null = null;
 let stampTrack: UnlockTrack = 'invite';
 let selectedPeerId: string | null = null;
+let splitLoadedPeerId: string | null = null;
 let editingAliasPeerId: string | null = null;
 let roomMessages: ChatMessage[] = [];
 let coachMessages: ChatMessage[] = [
@@ -1990,8 +1991,10 @@ async function loadRoomMessages(peerId: string): Promise<void> {
       operation: 'history',
       payload: { petId: peerId },
     });
-    if (sequence !== historySequence || selectedPeerId !== peerId || activeView !== 'room') return;
+    const inActiveChatView = activeView === 'room' || (activeView === 'friends' && wideLayout());
+    if (sequence !== historySequence || selectedPeerId !== peerId || !inActiveChatView) return;
     roomMessages = Array.isArray(res?.messages) ? res.messages : [];
+    splitLoadedPeerId = peerId;
     const latest = roomMessages[roomMessages.length - 1];
     if (latest?.id) {
       void invoke('social_rpc', { operation: 'read', payload: { petId: peerId, through: latest.id } }).catch(() => {});
@@ -2533,9 +2536,38 @@ function renderFriendsHub(): void {
     else if (event.key === 'Escape') cancelRename();
   });
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-enter-room]').forEach((btn) => {
-    btn.addEventListener('click', () => openFriendRoom(btn.dataset.enterRoom || ''));
+    btn.addEventListener('click', () => {
+      const pid = btn.dataset.enterRoom || '';
+      if (useSplit && pid) {
+        if (pid !== selectedPeerId) {
+          selectedPeerId = pid;
+          roomMessages = [];
+          splitLoadedPeerId = null;
+          void loadRoomMessages(pid);
+          renderFriendsHub();
+        }
+        return;
+      }
+      openFriendRoom(pid);
+    });
   });
   if (useSplit && splitPeer) {
+    if (splitPeer.id !== COACH_PEER_ID && splitLoadedPeerId !== splitPeer.id) {
+      splitLoadedPeerId = splitPeer.id;
+      void loadRoomMessages(splitPeer.id);
+    }
+    bodyEl.querySelectorAll<HTMLElement>('[data-friend-card]').forEach((card) => {
+      card.addEventListener('click', (ev) => {
+        if ((ev.target as HTMLElement | null)?.closest('button, input')) return;
+        const pid = card.dataset.friendCard || '';
+        if (!pid || pid === selectedPeerId) return;
+        selectedPeerId = pid;
+        roomMessages = [];
+        splitLoadedPeerId = null;
+        void loadRoomMessages(pid);
+        renderFriendsHub();
+      });
+    });
     const splitBox = document.getElementById('cp-split-chat-box');
     if (splitBox) splitBox.scrollTop = splitBox.scrollHeight;
     document.getElementById('btn-split-open-full')?.addEventListener('click', () => {
@@ -3533,7 +3565,7 @@ function renderCatsGallery(): void {
           const meta = getBreedMeta(cat.id);
           const locked = !!meta.unlockRewardId && !isRewardUnlocked(prog, meta.unlockRewardId);
           const selected = settings.catBreed === cat.id;
-          return `<button type="button" class="cp-breed" data-pick-breed="${cat.id}" aria-pressed="${selected}" title="${esc(meta.unlockHint || meta.vibe)}">
+          return `<button type="button" class="cp-breed ${locked ? 'is-locked' : ''}" data-pick-breed="${cat.id}" aria-pressed="${selected}" title="${esc(meta.unlockHint || meta.vibe)}">
             ${renderCatPortraitSvg(cat.id, 42, selected ? settings.collarColor || 'none' : 'none', { syncMine: selected, framing: 'bust' })}
             <span>${esc(cat.label)}</span>
             ${locked || selected ? `<i>${icon(locked ? 'lock' : 'check', 11)}</i>` : ''}
@@ -3970,9 +4002,10 @@ async function triggerInvitePostcardPoster(): Promise<void> {
 
 function renderAddFriendView(): void {
   const myId = home?.profile.id || summary?.petId || '正在生成…';
+  const addBackLabel = getViewLabel(peekReturnView('friends'));
   bodyEl.innerHTML = `
     <div class="cp-sub-hdr" data-tauri-drag-region>
-      <button type="button" class="cp-sub-back" id="btn-add-back">${icon('back', 15)}搭子</button>
+      <button type="button" class="cp-sub-back" id="btn-add-back">${icon('back', 15)}${esc(addBackLabel)}</button>
       <span class="cp-sub-title">邀请搭子</span>
       <span class="cp-sub-spacer" aria-hidden="true"></span>
     </div>
@@ -3997,8 +4030,7 @@ function renderAddFriendView(): void {
   `;
 
   document.getElementById('btn-add-back')?.addEventListener('click', () => {
-    activeView = 'friends';
-    renderView();
+    popSubview('friends');
   });
   document.getElementById('btn-gen-postcard')?.addEventListener('click', () => void triggerInvitePostcardPoster());
   document.getElementById('btn-copy-invite-link')?.addEventListener('click', async () => {
@@ -4105,9 +4137,10 @@ function renderSettingsView(): void {
   const passportOpen = Boolean(settingsSectionsExpanded.passport);
   const obsOpen = Boolean(settingsSectionsExpanded.obs);
 
+  const settingsBackLabel = getViewLabel(peekReturnView('toolbox'));
   bodyEl.innerHTML = `
     <div class="cp-sub-hdr" data-tauri-drag-region>
-      <button type="button" class="cp-sub-back" id="btn-set-back">${icon('back', 15)}返回</button>
+      <button type="button" class="cp-sub-back" id="btn-set-back">${icon('back', 15)}${esc(settingsBackLabel)}</button>
       <span class="cp-sub-title">设置</span>
       <span class="cp-sub-spacer" aria-hidden="true"></span>
     </div>
@@ -4176,8 +4209,11 @@ function renderSettingsView(): void {
         <button type="button" class="cp-switch ${settings.autoHideOnMeeting !== false ? 'on' : ''}" id="sw-auto-hide-meeting"></button>
       </div>
 
-      <div class="cp-ctrl-row">
-        <span>桌面操作小反应</span>
+      <div class="cp-ctrl-row" id="row-system-op-reactions">
+        <div class="cp-ctrl-copy">
+          <strong>桌面操作小反应</strong>
+          <small>复制粘贴、截屏、清空废纸篓等 7 项互动彩蛋</small>
+        </div>
         <button type="button" class="cp-switch ${settings.systemOpReactionsEnabled !== false ? 'on' : ''}" id="sw-system-op-reactions"></button>
       </div>
 
@@ -4481,8 +4517,7 @@ function renderSettingsView(): void {
   });
 
   document.getElementById('btn-set-back')?.addEventListener('click', () => {
-    activeView = previousView;
-    renderView();
+    popSubview('toolbox');
   });
   document.getElementById('btn-settings-community-entry')?.addEventListener('click', () => {
     communitySheet.open('wish');
@@ -4555,9 +4590,7 @@ function renderSettingsView(): void {
   bindCursorStudio(
     reason => showToast(`打开光标试玩台失败：${reason}`, true),
     () => {
-      cursorOrigin = 'settings';
-      activeView = 'cursor';
-      renderView();
+      pushSubview('cursor');
     },
   );
   document.getElementById('sw-cat-cursor')?.addEventListener('click', async (event) => {
@@ -4781,9 +4814,9 @@ function commitToolboxOrder(nextOrder: string[]): void {
   renderToolboxListOnly();
 }
 
-let cursorOrigin: 'settings' | 'toolbox' = 'toolbox';
 let cursorPreviewSizePct = 50;
 let cursorPreviewBreed = 'ragdoll';
+let cursorPreviewTouched = false;
 
 async function toggleCatCursorPlugin(): Promise<void> {
   if (busyPluginId) return;
@@ -4897,7 +4930,7 @@ function buildToolboxListHtml(): string {
       const isEquipped = pluginSnapshot.enabled.includes(item.id);
       const faultReason = pluginSnapshot.faulted[item.id];
       const isBusy = busyPluginId === item.id;
-      const installedOta = pluginSnapshot.installedOta[item.id];
+      const installedOta = pluginSnapshot.installedOta?.[item.id];
       const hasOtaUpdate = Boolean(
         isEquipped &&
           item.delivery === 'signed-ota' &&
@@ -5046,16 +5079,17 @@ function wireToolboxDragReorder(container: HTMLElement): void {
 function wireToolboxCardEvents(container: HTMLElement): void {
   const openSquareFromToolbox = () => {
     trackEvent('tab_switch', { tab: 'square', source: 'toolbox' });
-    activeView = 'square';
-    renderView();
+    pushSubview('square');
   };
+  const openCursorFromToolbox = () => {
+    if (!cursorPreviewTouched && settings.catBreed) {
+      cursorPreviewBreed = settings.catBreed;
+    }
+    pushSubview('cursor');
+  };
+  // The full-card targets are native buttons. The switch and restore controls are siblings.
   container.querySelector<HTMLButtonElement>('#cp-tb-square-card')?.addEventListener('click', openSquareFromToolbox);
-  container.querySelector<HTMLButtonElement>('#cp-tb-cursor-card')?.addEventListener('click', () => {
-    cursorOrigin = 'toolbox';
-    previousView = 'toolbox';
-    activeView = 'cursor';
-    renderView();
-  });
+  container.querySelector<HTMLButtonElement>('#cp-tb-cursor-card')?.addEventListener('click', openCursorFromToolbox);
   container.querySelector<HTMLButtonElement>('#sw-tb-cursor')?.addEventListener('click', (e) => {
     e.stopPropagation();
     void toggleCatCursorPlugin();
@@ -5114,14 +5148,23 @@ function wireToolboxCardEvents(container: HTMLElement): void {
   }
 
   container.querySelectorAll<HTMLElement>('[data-open-plugin-card]').forEach((card) => {
-    card.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement | null)?.closest('button')) return;
+    card.setAttribute('tabindex', '0');
+    const openPlugin = () => {
       const id = card.dataset.openPluginCard || '';
       if (!id) return;
       trackEvent('plugin_open', { pluginId: id });
       activePluginId = id;
-      activeView = 'plugin';
-      renderView();
+      pushSubview('plugin');
+    };
+    card.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement | null)?.closest('button')) return;
+      openPlugin();
+    });
+    card.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if ((e.target as HTMLElement | null)?.closest('button')) return;
+      e.preventDefault();
+      openPlugin();
     });
   });
 
@@ -5463,7 +5506,7 @@ function renderCursorPlaygroundView(): void {
   const isMac = scope === 'macos';
   const cursorFault = pluginSnapshot.faulted[CURSOR_ID];
   const cursorOn = pluginSnapshot.enabled.includes(CURSOR_ID) && !cursorFault;
-  const backLabel = cursorOrigin === 'settings' ? '设置' : '百宝箱';
+  const backLabel = getViewLabel(peekReturnView('toolbox'));
 
   bodyEl.innerHTML = `
     <div class="cp-sub-hdr" data-tauri-drag-region>
@@ -5472,7 +5515,7 @@ function renderCursorPlaygroundView(): void {
       <button type="button" class="cp-switch ${cursorOn ? 'on' : ''}" id="sw-cursor-sub" role="switch" aria-checked="${cursorOn}" aria-label="开关全局猫咪光标" ${busyPluginId === CURSOR_ID ? 'disabled' : ''}></button>
     </div>
 
-    <div class="cp-cursor-pad" id="cp-cursor-pad">
+    <div class="cp-cursor-pad" id="cp-cursor-pad" tabindex="0" role="button" aria-label="光标试玩区，移动鼠标或按空格试玩">
       <span class="cp-cursor-pad-hint">把鼠标移到这里试滑，点击小猫会蹦一下</span>
       <div class="cp-pad-follower" id="cp-pad-follower">
         ${renderCatPortraitSvg(cursorPreviewBreed, 40, 'none', { framing: 'bust' })}
@@ -5522,8 +5565,7 @@ function renderCursorPlaygroundView(): void {
   `;
 
   document.getElementById('btn-cursor-back')?.addEventListener('click', () => {
-    activeView = cursorOrigin;
-    renderView();
+    popSubview('toolbox');
   });
   document.getElementById('sw-cursor-sub')?.addEventListener('click', () => {
     void toggleCatCursorPlugin();
@@ -5537,6 +5579,11 @@ function renderCursorPlaygroundView(): void {
     const scale = (0.72 + ((pct - 25) / 125) * 0.72).toFixed(2);
     follower.style.setProperty('scale', scale);
   };
+  const triggerPadHop = () => {
+    if (!follower) return;
+    follower.classList.add('is-hop');
+    window.setTimeout(() => follower.classList.remove('is-hop'), 160);
+  };
   applyPreviewSize(cursorPreviewSizePct);
 
   pad?.addEventListener('mousemove', (ev) => {
@@ -5545,10 +5592,12 @@ function renderCursorPlaygroundView(): void {
     follower.style.left = `${ev.clientX - rect.left}px`;
     follower.style.top = `${ev.clientY - rect.top}px`;
   });
-  pad?.addEventListener('mousedown', () => {
-    if (!follower) return;
-    follower.classList.add('is-hop');
-    window.setTimeout(() => follower.classList.remove('is-hop'), 160);
+  pad?.addEventListener('mousedown', triggerPadHop);
+  pad?.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      triggerPadHop();
+    }
   });
 
   const sizeRange = document.getElementById('cp-cursor-size-range') as HTMLInputElement | null;
@@ -5578,6 +5627,7 @@ function renderCursorPlaygroundView(): void {
     btn.addEventListener('click', () => {
       const id = btn.dataset.curBreed || 'ragdoll';
       cursorPreviewBreed = id;
+      cursorPreviewTouched = true;
       showToast('已切换预览指针小猫');
       renderCursorPlaygroundView();
       bodyAvatarScope.hydrate(bodyEl, resolveCompanionAvatarOptions);
@@ -5766,15 +5816,13 @@ function renderSquareView(): void {
     getMyFriendCode: () => home?.profile.id || summary?.petId || null,
     getActiveTryOn: () => loadSquareTryOnState(),
     onBackToToolbox: () => {
-      activeView = resolveSafeCompanionView('toolbox');
-      renderView();
+      popSubview('toolbox');
     },
     onApplyTryOn: handleApplySquareTryOn,
     onRestoreLook: handleRestoreSquareTryOn,
     onPassCard: (friendCode: string, displayName: string) => {
       pendingAddFriendCode = friendCode;
-      activeView = 'add';
-      renderView();
+      pushSubview('add');
       showToast(`已为你填好「${displayName}」的串门码，点添加即可互加搭子`);
     },
     onOpenExternal: (url: string) => {
@@ -5904,16 +5952,19 @@ tabsNav.addEventListener('keydown', (event) => {
   tabs[next].focus();
 });
 tabFriendsBtn.addEventListener('click', () => {
+  viewStack.length = 0;
   activeView = 'friends';
   trackEvent('tab_switch', { tab: 'friends' });
   renderView();
 });
 tabCatsBtn.addEventListener('click', () => {
+  viewStack.length = 0;
   activeView = 'cats';
   trackEvent('tab_switch', { tab: 'cats' });
   renderView();
 });
 tabToolboxBtn.addEventListener('click', () => {
+  viewStack.length = 0;
   activeView = 'toolbox';
   trackEvent('tab_switch', { tab: 'toolbox' });
   renderView();
@@ -5928,10 +5979,86 @@ btnGlobalTryonRestore?.addEventListener('click', () => {
   void handleRestoreSquareTryOn();
 });
 let previousView: CompanionViewId = 'toolbox';
-btnSettings.addEventListener('click', () => {
-  if (activeView !== 'settings' && activeView !== 'cursor') previousView = activeView;
-  activeView = activeView === 'settings' ? previousView : 'settings';
+const viewStack: CompanionViewId[] = [];
+const VIEW_LABELS: Record<CompanionViewId, string> = {
+  friends: '搭子',
+  cats: '我的猫',
+  toolbox: '百宝箱',
+  square: '猫咪广场',
+  cursor: '猫咪光标',
+  settings: '设置',
+  add: '邀请搭子',
+  room: '聊天',
+  'group-room': '群聊',
+  stamps: '成长',
+  plugin: '小道具',
+};
+function getViewLabel(view: CompanionViewId): string {
+  return VIEW_LABELS[view] || '返回';
+}
+function peekReturnView(fallback: CompanionViewId = 'toolbox'): CompanionViewId {
+  if (viewStack.length > 0) return viewStack[viewStack.length - 1];
+  if (previousView !== activeView) return previousView;
+  return resolveSafeCompanionView(fallback);
+}
+function pushSubview(next: CompanionViewId): void {
+  if (activeView !== next) {
+    if (viewStack[viewStack.length - 1] !== activeView) {
+      viewStack.push(activeView);
+      if (viewStack.length > 8) viewStack.shift();
+    }
+    previousView = activeView;
+  }
+  activeView = resolveSafeCompanionView(next, activePluginId);
   renderView();
+}
+function popSubview(fallback: CompanionViewId = 'toolbox'): void {
+  let target: CompanionViewId | undefined;
+  while (viewStack.length > 0) {
+    const popped = viewStack.pop()!;
+    if (popped !== activeView) {
+      target = popped;
+      break;
+    }
+  }
+  if (!target) {
+    target = previousView !== activeView ? previousView : resolveSafeCompanionView(fallback);
+  }
+  previousView = viewStack.length > 0 ? viewStack[viewStack.length - 1] : resolveSafeCompanionView(fallback);
+  activeView = resolveSafeCompanionView(target, activePluginId);
+  renderView();
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || event.defaultPrevented) return;
+  const activeEl = document.activeElement as HTMLElement | null;
+  if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')) {
+    return;
+  }
+  if (document.querySelector('.cp-sq-drawer-mask, .cp-group-backdrop, .cp-comm-backdrop, .cp-sticker-popover:not(.hidden)')) {
+    return;
+  }
+  const openMove = document.querySelector<HTMLElement>('.cp-moves:not([hidden])');
+  if (openMove) return;
+  const isPoppable =
+    activeView === 'settings' ||
+    activeView === 'square' ||
+    activeView === 'cursor' ||
+    activeView === 'plugin' ||
+    activeView === 'add' ||
+    activeView === 'stamps' ||
+    (!wideLayout() && (activeView === 'room' || activeView === 'group-room'));
+  if (!isPoppable) return;
+  event.preventDefault();
+  popSubview(activeView === 'room' || activeView === 'group-room' || activeView === 'add' ? 'friends' : 'toolbox');
+});
+
+btnSettings.addEventListener('click', () => {
+  if (activeView === 'settings' || (activeView === 'cursor' && peekReturnView() === 'settings')) {
+    popSubview('toolbox');
+    return;
+  }
+  pushSubview('settings');
 });
 btnClose.addEventListener('click', () => {
   closeCompanionWindowAction();
@@ -6100,10 +6227,11 @@ async function triggerManualUpdateAction(): Promise<void> {
   }
 }
 
-// Live 1s heartbeat ONLY ticks enabled & loaded plugins (zero overhead when none equipped!)
+// Live 1s heartbeat ONLY ticks enabled & loaded plugins (zero overhead when none equipped or window hidden!)
 window.setInterval(() => {
   for (const id of pluginSnapshot.enabled) {
     if (!isToolboxPluginVisible(id)) continue;
+    if (document.hidden) break;
     if (!isPluginRolledOut(id)) continue;
     if (pluginSnapshot.faulted[id]) continue;
     const mod = pluginRuntime.getLoaded(id);
@@ -6116,6 +6244,10 @@ window.setInterval(() => {
 
 // Boot Sequence (SWR 0ms first paint + parallel IPC + non-blocking plugin hydration)
 async function boot(): Promise<void> {
+  const isMacPlatform = /mac/i.test(navigator.platform || navigator.userAgent);
+  if (isTauriDesktopEnv() && isMacPlatform) {
+    document.documentElement.dataset.nativeVibrancy = '1';
+  }
   let bootInitialized = false;
   initAppleTheme(() => {
     syncNativeWindowTheme();
@@ -6125,13 +6257,25 @@ async function boot(): Promise<void> {
   chatAppearance = loadChatAppearance();
   bootInitialized = true;
   let lastWideState = wideLayout();
+  let resizeRafId: number | null = null;
+  let resizeIdleTimer: number | null = null;
   window.addEventListener('resize', () => {
-    const nowWide = wideLayout();
-    syncConversationLayout();
-    if (nowWide !== lastWideState) {
-      lastWideState = nowWide;
-      if (activeView === 'friends') renderView();
-    }
+    shellEl.dataset.resizing = '1';
+    if (resizeIdleTimer !== null) window.clearTimeout(resizeIdleTimer);
+    resizeIdleTimer = window.setTimeout(() => {
+      resizeIdleTimer = null;
+      delete shellEl.dataset.resizing;
+    }, 120);
+    if (resizeRafId !== null) return;
+    resizeRafId = window.requestAnimationFrame(() => {
+      resizeRafId = null;
+      const nowWide = wideLayout();
+      syncConversationLayout();
+      if (nowWide !== lastWideState) {
+        lastWideState = nowWide;
+        if (activeView === 'friends') renderView();
+      }
+    });
   });
   if (!FEATURE_FLAGS.headerPinButton) {
     companionPinned = false;
@@ -6141,7 +6285,6 @@ async function boot(): Promise<void> {
   // Wire 8 edge/corner window resize handles:
   // - macOS: Rust polls NSEvent::mouseLocation() + pressedMouseButtons() at ~80Hz (works even outside window bounds)
   // - Windows/Linux: native Tauri startResizeDragging (with pointermove fallback)
-  const isMacPlatform = /mac/i.test(navigator.platform || navigator.userAgent);
   document.querySelectorAll<HTMLElement>('[data-resize]').forEach((handle) => {
     handle.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
@@ -6578,6 +6721,13 @@ async function boot(): Promise<void> {
         }
       } catch {}
       const tab = ev.payload?.tab;
+      if (tab === 'settings') {
+        if (activeView === 'cursor' && peekReturnView() === 'settings') popSubview();
+        else pushSubview('settings');
+        return;
+      }
+      viewStack.length = 0;
+      previousView = tab === 'add' || tab === 'room' ? 'friends' : 'toolbox';
       if (tab && tab.startsWith('plugin:')) {
         const pid = tab.slice('plugin:'.length);
         if (pid && isToolboxPluginVisible(pid) && isPluginRolledOut(pid) && pluginSnapshot.enabled.includes(pid)) {
@@ -6592,10 +6742,7 @@ async function boot(): Promise<void> {
       else if (tab === 'square') activeView = resolveSafeCompanionView('square');
       else if (tab === 'toolbox') activeView = resolveSafeCompanionView('toolbox');
       else if (tab === 'stamps') activeView = resolveSafeCompanionView('stamps');
-      else if (tab === 'settings') {
-        if (activeView !== 'settings' && activeView !== 'cursor') previousView = activeView;
-        activeView = 'settings';
-      } else if (tab === 'room' && ev.payload?.peerId) {
+      else if (tab === 'room' && ev.payload?.peerId) {
         openFriendRoom(ev.payload.peerId);
         return;
       } else {
@@ -6718,6 +6865,7 @@ async function boot(): Promise<void> {
     const qChat = qp.get('chat') || legacyChatStyle(qTheme);
     if (qTheme && MOMOYU_THEME_OPTIONS.some(theme => theme.id === qTheme)) {
       saveAndBroadcastAppleTheme(qTheme as AppleThemePreference);
+      syncNativeWindowTheme();
     }
     if (isChatStyle(qChat)) {
       chatAppearance = { ...chatAppearance, style: qChat };
@@ -6835,9 +6983,7 @@ async function boot(): Promise<void> {
       renderView();
     },
     openCursor: () => {
-      cursorOrigin = 'toolbox';
-      activeView = 'cursor';
-      renderView();
+      pushSubview('cursor');
     },
     getSquareTryOnState: () => loadSquareTryOnState(),
     restoreSquareTryOn: () => handleRestoreSquareTryOn(),
