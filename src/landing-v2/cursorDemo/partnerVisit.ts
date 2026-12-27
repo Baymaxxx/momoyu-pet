@@ -98,7 +98,7 @@ export class PartnerVisitController {
         <div class="cd-visit-stage-wrap" id="cd-visit-stage" aria-label="双猫跨屏串门互动舞台">
           <canvas id="cd-visit-canvas"></canvas>
           <div class="cd-stage-tip" id="cd-visit-tip">
-            点下方按钮请搭子串门、递冰美式、捣蛋拍飞，或连点/敲键盘一起双猫同频狂打
+            点下方按钮请串门、递冰美式、捣蛋拍飞或双猫狂打
           </div>
         </div>
       </div>
@@ -374,13 +374,13 @@ export class PartnerVisitController {
     if (this.state.mischiefActive) {
       this.mischiefBtn.textContent = '💥 点我一爪拍飞！';
       this.mischiefBtn.classList.add('is-alert');
-      this.stageHintEl.textContent = '捣蛋猫正在抢键盘！直接点舞台里的捣蛋猫或点「一爪拍飞」把它弹飞！';
+      this.stageHintEl.textContent = '捣蛋猫正在抢键盘！点舞台捣蛋猫或「一爪拍飞」把它弹飞！';
     } else {
       this.mischiefBtn.textContent = '😈 捣蛋抢键盘';
       this.mischiefBtn.classList.remove('is-alert');
       this.stageHintEl.textContent = this.state.syncActive
-        ? '双猫同频倒计时中！快速点击舞台或敲击任意字母键，冲刺碰爪连击！'
-        : '点下方按钮请搭子串门、递冰美式、捣蛋拍飞，或开启双猫同频狂打';
+        ? '连点舞台或敲键盘，冲刺双猫碰爪连击！'
+        : '点下方按钮请串门、递冰美式、捣蛋拍飞或双猫狂打';
     }
 
     this.syncBtn.classList.toggle('is-active', this.state.syncActive);
@@ -425,8 +425,8 @@ export class PartnerVisitController {
     ctx.fillStyle = '#f2f9ff';
     ctx.fillRect(splitX, 0, w - splitX, h);
 
-    // Subtle desk horizon bands
-    const deskY = h * 0.72;
+    // Subtle desk horizon bands (roomy vertical spacing for cat -> keyboard -> name badge -> tip)
+    const deskY = compact ? h * 0.65 : h * 0.68;
     ctx.fillStyle = '#f7e9c9';
     ctx.fillRect(0, deskY, splitX, h - deskY);
     ctx.fillStyle = '#ddeefb';
@@ -446,7 +446,7 @@ export class PartnerVisitController {
     ctx.lineWidth = this.state.mode !== 'idle' ? 3 : 2;
     ctx.beginPath();
     ctx.moveTo(splitX, 16);
-    ctx.lineTo(splitX, h - 40);
+    ctx.lineTo(splitX, h - 46);
     ctx.stroke();
     ctx.restore();
 
@@ -477,12 +477,13 @@ export class PartnerVisitController {
     // Mini keyboards on both desks
     const hostBaseX = w * 0.24;
     const partnerBaseX = w * 0.76;
-    const kbY = deskY + 12;
+    const kbY = deskY + 8;
+    const badgeY = kbY + 24;
     drawMiniKeyboard(ctx, hostBaseX, kbY, kbWidth, this.hostKeyPulse > 0.1 ? this.hostKeyIdx : -1, 'cream');
     drawMiniKeyboard(ctx, partnerBaseX, kbY, kbWidth, this.partnerKeyPulse > 0.1 ? this.partnerKeyIdx : -1, 'sky');
 
     // Compute cat positions & emotions per mode
-    const baseCatY = deskY - 38 * catScale;
+    const baseCatY = deskY - 42 * catScale;
     let hostX = hostBaseX;
     let hostY = baseCatY;
     let hostEmotion: CatEmotion = 'normal';
@@ -562,7 +563,7 @@ export class PartnerVisitController {
       partnerScaleY = 1 - this.partnerKeyPulse * 0.06;
     }
 
-    // Draw Host Cat
+    // Draw Host Cat (name badge neatly placed below keyboard so it never overlaps keycaps)
     drawPictureBookCat(ctx, {
       x: hostX,
       y: hostY,
@@ -576,6 +577,7 @@ export class PartnerVisitController {
       scaleX: hostScaleX,
       scaleY: hostScaleY,
       label: `${hostMeta.name}（我）`,
+      labelY: badgeY,
     });
 
     // Draw Partner Cat
@@ -594,6 +596,7 @@ export class PartnerVisitController {
       scaleX: partnerScaleX,
       scaleY: partnerScaleY,
       label: `${partnerMeta.name}（搭子）`,
+      labelY: this.state.mode === 'slapped' ? undefined : badgeY,
     });
 
     // Props & interactive overlays

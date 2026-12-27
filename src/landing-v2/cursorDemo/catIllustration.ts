@@ -27,6 +27,7 @@ export interface CatDrawOptions {
   sunglasses?: boolean;
   scarf?: boolean;
   label?: string;
+  labelY?: number;
   alpha?: number;
 }
 
@@ -509,15 +510,15 @@ export function drawPictureBookCat(ctx: CanvasRenderingContext2D, opts: CatDrawO
 
   ctx.restore();
 
-  // Optional crisp name badge below paws
+  // Optional crisp name badge below paws or custom Y (e.g. neatly below keyboard)
   if (opts.label) {
     ctx.save();
     ctx.font = '800 12px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
     const textW = ctx.measureText(opts.label).width;
     const pillW = textW + 18;
     const bx = opts.x - pillW / 2;
-    const by = opts.y + 52 * s;
-    ctx.fillStyle = 'rgba(255, 253, 245, 0.94)';
+    const by = opts.labelY ?? opts.y + 52 * s;
+    ctx.fillStyle = 'rgba(255, 253, 245, 0.96)';
     ctx.strokeStyle = '#242537';
     ctx.lineWidth = 2;
     ctx.beginPath();

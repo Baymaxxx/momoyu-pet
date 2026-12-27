@@ -88,7 +88,7 @@ export class CatSwitchFxController {
         <div class="cd-switch-stage-wrap" id="cd-switch-stage" aria-label="换猫与换猫特效演示舞台">
           <canvas id="cd-switch-canvas"></canvas>
           <div class="cd-stage-tip" id="cd-switch-hint">
-            点任意猫咪立即触发换猫动画，三猫/大橘还会同步更新全页光标主角猫
+            点任意猫咪触发换猫特效，三猫与大橘同步全页小猫
           </div>
         </div>
       </div>
@@ -372,9 +372,11 @@ export class CatSwitchFxController {
     const compact = w < 560;
     const catScale = compact ? 0.96 : 1.18;
     const cx = w * 0.5;
-    const deskY = h * 0.74;
+    const deskY = compact ? h * 0.65 : h * 0.69;
     const baseCatY = deskY - 46 * catScale;
     const kbWidth = compact ? Math.min(200, w * 0.58) : 256;
+    const kbY = deskY + 8;
+    const labelY = kbY + 24;
 
     // Warm cream spotlight stage backdrop
     const grad = ctx.createRadialGradient(cx, h * 0.44, 16, cx, h * 0.48, Math.max(w, h) * 0.62);
@@ -404,12 +406,12 @@ export class CatSwitchFxController {
     }
 
     // Center mechanical keyboard
-    drawMiniKeyboard(ctx, cx, deskY + 12, kbWidth, this.keyPulse > 0.1 ? this.keyIdx : -1, 'cream');
+    drawMiniKeyboard(ctx, cx, kbY, kbWidth, this.keyPulse > 0.1 ? this.keyIdx : -1, 'cream');
 
     if (this.state.animating) {
       this.renderTransitionEffect(ctx, w, h, cx, baseCatY, catScale);
     } else {
-      this.renderStandingCat(ctx, w, h, cx, baseCatY, catScale);
+      this.renderStandingCat(ctx, w, h, cx, baseCatY, catScale, labelY);
     }
   }
 
@@ -420,6 +422,7 @@ export class CatSwitchFxController {
     cx: number,
     baseCatY: number,
     catScale: number,
+    labelY: number,
   ): void {
     const meta = getSwitchCatMeta(this.state.currentCatId);
     const isNap = this.state.poseMode === 'nap';
@@ -448,6 +451,7 @@ export class CatSwitchFxController {
       scaleX: sx,
       scaleY: sy,
       label: isPeek ? undefined : `${meta.name} · ${meta.subtitle}`,
+      labelY,
     });
 
     if (isNap) {

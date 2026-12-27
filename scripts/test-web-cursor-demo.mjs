@@ -274,6 +274,10 @@ test('试玩台四模式完整接入且严守文案与合规红线', () => {
   assert.match(demoSrc, /data-cd-tab="visit"/);
   assert.match(demoSrc, /data-cd-tab="switch"/);
   assert.match(demoSrc, /data-cd-tab="skeleton"/);
+  // 防止页签高亮与拍飞告警按钮因背景渐变出现视觉错位/浅底白字，以及移动端提示条截断
+  assert.doesNotMatch(demoCss, /\.cd-tab\s*\{[^}]*transition:[^;]*background/);
+  assert.match(demoCss, /\.cd-action-btn\.is-mischief\.is-alert\s*\{[^}]*background:\s*#d9381e/);
+  assert.match(demoCss, /@media\s*\(max-width:\s*759px\)[\s\S]*\.cd-stage-tip\s*\{[^}]*white-space:\s*normal/);
 
   const forbidden = ['办公', '摸鱼工具', '老板键', '上班隐藏', '情绪应用商店'];
   const targets = [

@@ -117,7 +117,7 @@ html.momoyu-cursor-roam * {
   font-weight: 850;
   color: #4b4c60;
   white-space: nowrap;
-  transition: background 0.16s, color 0.16s, box-shadow 0.16s;
+  transition: transform 0.12s ease;
 }
 
 .cd-tab.is-active {
@@ -1032,7 +1032,7 @@ html.momoyu-cursor-roam * {
   font-size: 13px;
   font-weight: 850;
   color: var(--ink);
-  transition: transform 0.13s ease, background 0.13s ease, border-color 0.13s ease, box-shadow 0.13s ease;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
 .cd-pill-btn small {
@@ -1070,7 +1070,7 @@ html.momoyu-cursor-roam * {
   color: var(--ink);
   text-align: center;
   white-space: nowrap;
-  transition: transform 0.13s ease, background 0.13s ease, box-shadow 0.13s ease;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
 .cd-action-btn:hover {
@@ -1086,12 +1086,20 @@ html.momoyu-cursor-roam * {
 .cd-action-btn.is-gold,
 .cd-action-btn.is-active {
   background: var(--gold);
+  color: var(--ink);
 }
 
 .cd-action-btn.is-mischief.is-alert {
-  background: var(--orange);
-  color: #fff;
+  background: #d9381e;
+  color: #ffffff;
+  border-color: var(--ink);
+  text-shadow: 0 1px 0 rgba(36, 37, 55, 0.35);
   animation: cdAlertPulse 0.7s ease-in-out infinite alternate;
+}
+
+.cd-action-btn.is-mischief.is-alert:hover {
+  background: #c02e16;
+  color: #ffffff;
 }
 
 @keyframes cdAlertPulse {
@@ -1120,7 +1128,7 @@ html.momoyu-cursor-roam * {
   border: 2px solid rgba(36, 37, 55, 0.28);
   background: #fffdf7;
   text-align: left;
-  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
 .cd-switch-cat-btn:hover {
@@ -1623,6 +1631,15 @@ html.momoyu-cursor-roam * {
   }
   .cd-stage-tip {
     font-size: 11.5px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.35;
+    border-radius: 12px;
+    padding: 5px 10px;
+    max-width: calc(100% - 16px);
+    width: max-content;
+    overflow: visible;
+    text-overflow: clip;
   }
   .cd-cta-foot {
     padding: 14px;
