@@ -20,10 +20,14 @@ impl Spring {
 #[derive(Default)]
 pub struct Motion {
     last: Option<(u64, f64, f64)>,
+    logical_x: f64,
+    logical_y: f64,
     active: u64,
     speed: Spring,
     step: f64,
+    running: bool,
     left: bool,
+    facing_x: f64,
     reversing: bool,
     turn_x: f64,
     turn_at: u64,
@@ -35,6 +39,7 @@ pub struct Motion {
     pressed: u8,
     release: u64,
     drag: Option<(f64, f64)>,
+    dragging: bool,
     roll: u64,
     meow: Option<(u64, usize)>,
     reaction: Option<(&'static str, u64, u64)>,
@@ -44,6 +49,7 @@ pub struct Motion {
 pub struct Input {
     pub x: f64,
     pub y: f64,
+    pub dpi: u32,
     pub buttons: u8, // left, right, middle
     pub scroll: bool,
     pub busy: bool,
@@ -62,7 +68,13 @@ impl Motion {
     pub fn trigger_system_reaction(&mut self, now: u64, op: &'static str, count: u32) {
         self.active = now;
         let dur = match op {
-            "trash_empty" => if count >= 10 { 1700 } else { 1400 },
+            "trash_empty" => {
+                if count >= 10 {
+                    1700
+                } else {
+                    1400
+                }
+            }
             "file_copy" | "file_cut" => 950,
             "file_paste" => 650,
             "file_trash" | "file_delete_perm" => 750,
@@ -76,21 +88,30 @@ impl Motion {
 
     pub fn frame(&mut self, now: u64, i: Input) -> usize {
         let Input {
-            x,
-            y,
+            x: physical_x,
+            y: physical_y,
+            dpi,
             buttons,
             scroll,
             busy,
         } = i;
-        let (last, px, py) = self.last.replace((now, x, y)).unwrap_or_else(|| {
+        let sample = (now, physical_x, physical_y);
+        let (last, px, py) = self.last.replace(sample).unwrap_or_else(|| {
             self.active = now;
-            self.turn_x = x;
-            (now, x, y)
+            sample
         });
+        // The virtual desktop is in physical pixels, possibly with a negative
+        // origin. Scaling absolute coordinates would invent a leap at a seam.
+        let scale = if dpi == 0 { 1. } else { 96. / dpi as f64 };
+        let dx = (physical_x - px) * scale;
+        let dy = (physical_y - py) * scale;
+        self.logical_x += dx;
+        self.logical_y += dy;
+        let (x, y) = (self.logical_x, self.logical_y);
         let dt = (now - last).clamp(1, 100) as f64 / 1000.;
-        let dx = x - px;
-        let dist = dx.hypot(y - py);
+        let dist = dx.hypot(dy);
         let speed = self.speed.step((dist / dt).min(2400.), dt);
+        self.running = speed > if self.running { 390. } else { 480. };
         let quiet = now - self.active;
         if dist > 0.2 || buttons != 0 || scroll || busy {
             if quiet >= 9000 {
@@ -104,8 +125,14 @@ impl Motion {
             }
             self.active = now;
         }
-        if dx.abs() > 0.5 {
-            self.left = dx < 0.;
+        // Ignore tiny reversals while moving vertically or stopping, but let
+        // several small steps in the same direction add up to a real turn.
+        if dx != 0. {
+            let towards_left = dx < 0.;
+            if self.left == towards_left || (x - self.facing_x).abs() >= 2. {
+                self.left = towards_left;
+                self.facing_x = x;
+            }
             let reverse = (x < self.turn_x) != self.reversing;
             if reverse && (x - self.turn_x).abs() >= 15. {
                 if now - self.turn_at > 290 {
@@ -128,28 +155,29 @@ impl Motion {
                 self.turn_x = x;
             }
         }
-        // A hardware slider is itself a drag. Show its level while held.
+        if scroll && now >= self.roll {
+            self.roll = now + 420;
+        }
+        // Track the button even when a volume bubble covers the pose. Once
+        // dragging, returning to the anchor must not produce a second click.
+        if buttons & 1 != 0 {
+            let (sx, sy) = *self.drag.get_or_insert((x, y));
+            self.dragging |= (x - sx).hypot(y - sy) > 5.;
+        } else {
+            self.drag = None;
+            self.dragging = false;
+        }
+        if buttons != 0 {
+            self.release = if self.dragging { 0 } else { now + 125 };
+            self.pressed = buttons;
+        }
         if let Some((start, stage)) = self.meow {
             if now - start < 650 {
                 return 36 + stage;
             }
         }
-        if scroll && now >= self.roll {
-            self.roll = now + 420;
-        }
-        if buttons != 0 {
-            self.release = now + 125;
-            self.pressed = buttons;
-            if buttons & 1 != 0 {
-                let (sx, sy) = *self.drag.get_or_insert((x, y));
-                if (x - sx).hypot(y - sy) > 5. {
-                    return 13;
-                }
-            } else {
-                self.drag = None;
-            }
-        } else {
-            self.drag = None;
+        if self.dragging {
+            return 13;
         }
         if self.release > now {
             return match self.pressed {
@@ -191,7 +219,13 @@ impl Motion {
                             20 + ((elapsed / 140) % 4) as usize
                         }
                     }
-                    "save_burst" => if (elapsed / 130) % 2 == 0 { 10 } else { 12 },
+                    "save_burst" => {
+                        if (elapsed / 130) % 2 == 0 {
+                            10
+                        } else {
+                            12
+                        }
+                    }
                     "undo_burst" => 24 + ((elapsed / 120) % 3) as usize,
                     _ => 20,
                 };
@@ -219,10 +253,10 @@ impl Motion {
             return 31;
         }
         if speed > 12. {
-            self.step += dt * if speed > 480. { 15. } else { 8. };
+            self.step += dt * (6. + speed / 65.).min(16.);
             return 2
                 + (if self.left { 38 } else { 0 })
-                + (if speed > 480. { 4 } else { 0 })
+                + (if self.running { 4 } else { 0 })
                 + self.step as usize % 4;
         }
         match now - self.active {
@@ -300,6 +334,88 @@ impl Volume {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_gesture_at_different_scales_has_the_same_gait_and_drag() {
+        fn replay(dpi: u32) -> Vec<usize> {
+            let scale = dpi as f64 / 96.;
+            let mut motion = Motion::default();
+            let mut input = Input {
+                dpi,
+                ..Input::default()
+            };
+            let mut frames = Vec::new();
+            for n in 0..20 {
+                input.x = -2400. + 6. * n as f64 * scale;
+                frames.push(motion.frame(n * 20, input));
+            }
+            assert!((2..6).contains(frames.last().unwrap()));
+            let anchor = input.x;
+            for (n, delta) in [0., 4., 7., 0.].into_iter().enumerate() {
+                input.buttons = 1;
+                input.x = anchor + scale * delta;
+                frames.push(motion.frame(400 + 20 * n as u64, input));
+            }
+            assert_eq!(&frames[20..], &[10, 10, 13, 13]);
+            input.buttons = 0;
+            assert!(!matches!(motion.frame(480, input), 10 | 13));
+            frames
+        }
+        let expected = replay(96);
+        for dpi in [120, 144, 168, 192, 240, 288] {
+            assert_eq!(replay(dpi), expected, "{dpi} dpi");
+        }
+    }
+
+    #[test]
+    fn negative_monitor_seam_and_volume_slider_preserve_the_press() {
+        let mut motion = Motion::default();
+        let mut input = Input {
+            x: -1921.,
+            y: -900.,
+            dpi: 96,
+            buttons: 1,
+            ..Input::default()
+        };
+        assert_eq!(motion.frame(0, input), 10);
+        input.dpi = 192;
+        input.x = -1919.;
+        assert_eq!(motion.frame(16, input), 10);
+        assert!(!motion.running);
+        motion.vocalize(20, 0.6);
+        input.y += 14.;
+        assert_eq!(motion.frame(32, input), 38);
+        input.y -= 14.;
+        assert_eq!(motion.frame(680, input), 13);
+        motion.vocalize(700, 0.8);
+        input.buttons = 0;
+        motion.frame(716, input);
+        input.buttons = 1;
+        input.x += 40.;
+        assert_eq!(motion.frame(1400, input), 10);
+    }
+
+    #[test]
+    fn tiny_reversals_and_threshold_noise_keep_the_gait_stable() {
+        let mut motion = Motion::default();
+        let mut input = Input {
+            dpi: 192,
+            ..Input::default()
+        };
+        motion.frame(0, input);
+        for n in 1..=36 {
+            input.x += if n <= 18 { 24. } else { 18. };
+            let frame = motion.frame(n * 20, input);
+            if n >= 10 {
+                assert!((6..10).contains(&frame));
+            }
+        }
+        input.x -= 1.;
+        assert!((2..10).contains(&motion.frame(740, input)));
+        input.x -= 4.;
+        assert!((40..48).contains(&motion.frame(760, input)));
+    }
+
     #[test]
     fn quiet_devices_and_one_sound_per_gesture() {
         let mut v = Volume::default();

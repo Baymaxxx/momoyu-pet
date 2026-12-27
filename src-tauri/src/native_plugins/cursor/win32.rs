@@ -1,7 +1,7 @@
 //! Keep all owned GDI/USER handles local to their creating thread. The shared
 //! IDC_ARROW handle must never be destroyed or passed to SetSystemCursor.
-use super::{dimensions, motion::Input};
-use image::{imageops, RgbaImage};
+use super::{dimensions, fallback_dpi, motion::Input, render_bgra};
+use image::RgbaImage;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
@@ -61,10 +61,10 @@ pub(super) fn enable_per_monitor_dpi_awareness() {
             }
         }
         if let Some(proc) = GetProcAddress(hmod, b"SetProcessDPIAware\0".as_ptr()) {
-            let set_aware: SetProcessDpiAwareFn =
-                std::mem::transmute::<*const std::ffi::c_void, SetProcessDpiAwareFn>(
-                    proc as *const std::ffi::c_void,
-                );
+            let set_aware: SetProcessDpiAwareFn = std::mem::transmute::<
+                *const std::ffi::c_void,
+                SetProcessDpiAwareFn,
+            >(proc as *const std::ffi::c_void);
             let _ = set_aware();
         }
     }
@@ -91,12 +91,35 @@ fn arrow() -> HCURSOR {
 }
 
 pub fn current_stamp() -> Result<u64> {
-    stamp(arrow())
+    Ok(current_signature()?.stamp)
+}
+
+pub(super) fn current_signature() -> Result<CursorSignature> {
+    signature(arrow())
+}
+
+pub(super) struct CursorSignature {
+    pub stamp: u64,
+    width: i32,
+    height: i32,
+    bits: u16,
+    hot_x: u32,
+    hot_y: u32,
+}
+
+impl std::fmt::Display for CursorSignature {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}×{}，{} 位，热点 ({}, {})",
+            self.width, self.height, self.bits, self.hot_x, self.hot_y
+        )
+    }
 }
 
 // LoadCursor keeps returning the same shared handle when its contents change.
 // Compare the image and hotspot instead, including monochrome/custom arrows.
-fn stamp(handle: HCURSOR) -> Result<u64> {
+fn signature(handle: HCURSOR) -> Result<CursorSignature> {
     unsafe {
         let mut icon: ICONINFO = zeroed();
         if handle.is_null() || GetIconInfo(handle, &mut icon) == 0 {
@@ -127,7 +150,19 @@ fn stamp(handle: HCURSOR) -> Result<u64> {
             return Err("无法确认箭头归属".into());
         }
         buf.hash(&mut hash);
-        Ok(hash.finish())
+        Ok(CursorSignature {
+            stamp: hash.finish(),
+            width: header.bmWidth,
+            // Monochrome cursors stack the AND and XOR masks vertically.
+            height: if color.0.is_null() {
+                header.bmHeight / 2
+            } else {
+                header.bmHeight
+            },
+            bits: header.bmBitsPixel,
+            hot_x: icon.xHotspot,
+            hot_y: icon.yHotspot,
+        })
     }
 }
 
@@ -145,7 +180,11 @@ impl Cursor {
     }
 
     pub fn stamp(&self) -> Result<u64> {
-        stamp(self.0)
+        Ok(self.signature()?.stamp)
+    }
+
+    pub(super) fn signature(&self) -> Result<CursorSignature> {
+        signature(self.0)
     }
 
     pub fn apply(&self) -> Result<()> {
@@ -177,15 +216,8 @@ impl Cursor {
     }
 
     pub fn render(sheet: &RgbaImage, row: usize, col: usize, dpi: u32) -> Result<Self> {
-        let (side, hot) = dimensions(dpi, unsafe { GetSystemMetrics(SM_CXCURSOR) });
-        let index = (row * 48 + col) as u32;
-        let tile = imageops::crop_imm(sheet, index % 8 * 128, index / 8 * 128, 128, 128);
-        let mut frame = imageops::resize(&*tile, side, side, imageops::FilterType::Triangle);
-        for pixel in frame.pixels_mut() {
-            let [r, g, b, a] = pixel.0;
-            let premultiply = |c: u8| ((c as u16 * a as u16 + 127) / 255) as u8;
-            pixel.0 = [premultiply(b), premultiply(g), premultiply(r), a];
-        }
+        let (side, hot) = dimensions(dpi);
+        let frame = render_bgra(sheet, row, col, side);
         unsafe {
             let mut info: BITMAPINFO = zeroed();
             info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
@@ -288,7 +320,7 @@ impl Focus {
     }
 }
 
-pub fn visible_arrow(focus: &mut Focus) -> Option<(u32, Input)> {
+pub fn visible_arrow(focus: &mut Focus) -> Option<Input> {
     unsafe {
         let mut cursor: CURSORINFO = zeroed();
         cursor.cbSize = size_of::<CURSORINFO>() as u32;
@@ -339,14 +371,17 @@ pub fn visible_arrow(focus: &mut Focus) -> Option<(u32, Input)> {
         if display.is_null() {
             return None;
         }
-        Some((
-            crate::windows_display::monitor_dpi_x(display),
-            Input {
-                x: cursor.ptScreenPos.x as f64,
-                y: cursor.ptScreenPos.y as f64,
-                buttons: buttons(),
-                ..Input::default()
-            },
-        ))
+        // Resolve one value for both the raster and the motion thresholds.
+        let dpi = match crate::windows_display::monitor_dpi_x(display) {
+            0 => fallback_dpi(GetSystemMetrics(SM_CXCURSOR)),
+            dpi => dpi,
+        };
+        Some(Input {
+            dpi,
+            x: cursor.ptScreenPos.x as f64,
+            y: cursor.ptScreenPos.y as f64,
+            buttons: buttons(),
+            ..Input::default()
+        })
     }
 }

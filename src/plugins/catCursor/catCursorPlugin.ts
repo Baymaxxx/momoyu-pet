@@ -13,7 +13,10 @@ const plugin: MomoyuPluginModule = {
     const isMac = cursorScope() === 'macos';
     const hint = isMac
       ? '内置 9 款白描边贴纸小动物（黑米/花卷/奶盖 + 橘猫/棕狗/巴哥犬/腊肠狗/小仓鼠/小灰兔），默认 50% 大小，支持 25%–150% 实时调节。按 ⌃⌥⌘P 暂用系统箭头，按 ⌃⌥⌘K 一键退出并恢复原生指针。'
-      : '使用系统箭头的窗口游戏也能试。遇到自绘、隐藏、锁定或全屏时保留游戏指针。';
+      : '窗口游戏使用系统箭头时也能玩。遇到自绘、隐藏、锁定或全屏时，小猫会暂时退场。';
+    const gestures = isMac
+      ? '圆点中心精准命中点击。左键、右键各伸一爪，中键双扑；支持拖动伸长、滚轮翻滚、轻摇呼噜、猛摇眩晕与调音量仰头喵叫。'
+      : '用左上角的箭头尖点击。按住左键拖动，小猫会抓住毛线球。滚动滚轮看它翻个跟头，调节音量听它喵一声。';
     const macActions = isMac
       ? `<div style="display:flex;gap:8px;flex-wrap:wrap">
           <button type="button" class="cp-btn-primary" id="btn-plugin-open-studio" style="flex:1;min-width:150px">打开光标试玩台与外观</button>
@@ -33,7 +36,7 @@ const plugin: MomoyuPluginModule = {
           }).join('')}
         </div>
         ${macActions}
-        <div style="font-size:13px;line-height:1.65">圆点中心精准命中点击。左键、右键各伸一爪，中键双扑；支持拖动伸长、滚轮翻滚、轻摇呼噜、猛摇眩晕与调音量仰头喵叫。<br>${hint}</div>
+        <div style="font-size:13px;line-height:1.65">${gestures}<br>${hint}</div>
         <small>在设置或托盘菜单中关闭「全局猫咪光标」，即刻恢复系统原指针。</small>
       </div>`;
     container.querySelector('.cp-back-btn')?.addEventListener('click', host.ui.goBackToToolbox);

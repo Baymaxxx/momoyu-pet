@@ -21,6 +21,8 @@ async function loadTsModule(relPath) {
     write: false,
     format: 'esm',
     platform: 'node',
+    // A bundled plugin resolves its own atlas relative to the source, not the test data URL.
+    define: { 'import.meta.url': JSON.stringify(new URL('../' + relPath, import.meta.url).href) },
     loader: { '.webp': 'dataurl' },
     plugins: [
       {
@@ -201,6 +203,10 @@ test('cat-cursor toolbox badge and subtitles adapt honestly between Windows and 
   try {
     const reg = await loadTsModule('src/plugins/registry.ts');
     const order = await loadTsModule('src/plugins/toolboxOrder.ts');
+    const { renderCursorSwitch } = await loadTsModule('src/plugins/catCursor/settings.ts');
+    const { default: cursor } = await loadTsModule('src/plugins/catCursor/catCursorPlugin.ts');
+    const container = { innerHTML: '', querySelector: () => null };
+    const host = { pet: { getContext: () => ({ breed: 'heimi' }) }, ui: {} };
     const emptySnap = {
       isStorePackaged: false,
       otaPluginsAllowed: true,
@@ -220,8 +226,20 @@ test('cat-cursor toolbox badge and subtitles adapt honestly between Windows and 
     const winShort = order.getToolboxShortSubtitle(winItem);
     assert.match(winShort, /系统箭头/);
     assert.doesNotMatch(winShort, /9\s*款贴纸|试玩/);
+    window.__TAURI_INTERNALS__ = {};
+    const winSwitch = renderCursorSwitch(emptySnap, false);
+    assert.match(winSwitch, /保留文本和缩放指针/);
+    assert.doesNotMatch(winSwitch, /试玩台|⌃⌥⌘/);
+    cursor.renderView(container, host);
+    assert.match(container.innerHTML, /箭头尖/);
+    assert.match(container.innerHTML, /自绘、隐藏、锁定或全屏/);
+    assert.doesNotMatch(container.innerHTML, /圆点中心|试玩台/);
 
     setPlatform('MacIntel');
+    assert.match(renderCursorSwitch(emptySnap, false), /打开(?:光标)?试玩台/);
+    cursor.renderView(container, host);
+    assert.match(container.innerHTML, /圆点中心/);
+    assert.doesNotMatch(container.innerHTML, /箭头尖/);
     const macItem = reg.buildMergedToolboxCatalog(emptySnap).find((x) => x.id === 'cat-cursor');
     assert.ok(macItem);
     assert.equal(macItem.badge, '9款贴纸风');
@@ -229,6 +247,7 @@ test('cat-cursor toolbox badge and subtitles adapt honestly between Windows and 
     const macShort = order.getToolboxShortSubtitle(macItem);
     assert.match(macShort, /9款贴纸小动物/);
   } finally {
+    delete window.__TAURI_INTERNALS__;
     if (prevNavDesc) {
       Object.defineProperty(globalThis, 'navigator', prevNavDesc);
     } else {

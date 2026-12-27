@@ -82,7 +82,7 @@ export function getToolboxShortSubtitle(
   platform?: string,
 ): string {
   if (item.id === CURSOR_ID && isWindowsCursorPlatform(platform)) {
-    return '三猫跟着系统箭头跑，抓挠翻滚喵叫';
+    return '三猫跟着系统箭头跑';
   }
   return TOOLBOX_SHORT_SUBTITLES[item.id] || item.subtitle;
 }

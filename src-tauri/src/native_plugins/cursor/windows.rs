@@ -1,5 +1,6 @@
 use super::win32::{
-    current_stamp, enable_per_monitor_dpi_awareness, visible_arrow, Cursor, Focus,
+    current_signature, current_stamp, enable_per_monitor_dpi_awareness, visible_arrow, Cursor,
+    Focus,
 };
 use super::{
     audio_win,
@@ -268,7 +269,8 @@ impl Session {
     fn replace(&mut self, next: Option<&Cursor>) -> Result<()> {
         self.verify()?;
         if let Some(next) = next {
-            let stamp = next.stamp()?;
+            let expected = next.signature()?;
+            let stamp = expected.stamp;
             if stamp == 0 {
                 return Err("无法识别指针图案".into());
             }
@@ -277,13 +279,15 @@ impl Session {
                 .map_err(|_| "指针保护已断开")?;
             next.apply()?;
             self.installed = Some(stamp);
-            let actual = current_stamp()?;
-            if actual != stamp {
+            let actual = current_signature()?;
+            if actual.stamp != stamp {
                 // Some drivers normalize the supplied bitmap. Do not keep a
                 // cursor we could not identify consistently across processes.
                 self.original.restore()?;
                 self.installed = None;
-                return Err("系统转换了指针格式，已恢复".into());
+                return Err(format!(
+                    "系统指针回读不一致，已恢复原指针（提交 {expected}，回读 {actual}）"
+                ));
             }
         } else if self.installed.is_some() {
             self.original.restore()?;
@@ -381,7 +385,7 @@ fn run(app: &AppHandle, stop: mpsc::Receiver<()>) -> Result<()> {
             if response.silence {
                 sound.silence();
             }
-            if let Some(v) = response.bubble {
+            if let Some(v) = response.bubble.filter(|_| display.is_some()) {
                 motion.vocalize(now, v);
             }
             if response.sound {
@@ -393,9 +397,9 @@ fn run(app: &AppHandle, stop: mpsc::Receiver<()>) -> Result<()> {
                 motion.trigger_system_reaction(now, op, count);
             }
         }
-        let next = display.map(|(dpi, mut input)| {
+        let next = display.map(|mut input| {
             input.scroll = scroll != wheel;
-            (coat, motion.frame(now, input), dpi)
+            (coat, motion.frame(now, input), input.dpi)
         });
         if motion.take_purr() && audibly_ready && gain > 0. && display.is_some() {
             sound.play(super::PURR, gain);

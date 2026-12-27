@@ -73,6 +73,10 @@ windows = { version = "0.58", features = [
 webview2-com = "0.39"
 windows-core = "0.62"
 
+[dev-dependencies]
+# Exercise the Windows cursor rasterizer on non-Windows test hosts too.
+image = { version = "0.25", default-features = false, features = ["png"] }
+
 [profile.release]
 panic = "abort"
 codegen-units = 1

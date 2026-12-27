@@ -23,7 +23,7 @@ pub(super) use macos::{
     on_pause_guard, on_settings_updated, on_system_reaction, open_studio, set_enabled, stop,
 };
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 const SHEET: &[u8] = include_bytes!("../../../../src/plugins/catCursor/cats.png");
 #[cfg(windows)]
 const VOICE: &[u8] = include_bytes!("../../../../src/plugins/catCursor/meow.wav");
@@ -73,13 +73,34 @@ pub(super) fn row(breed: &str) -> usize {
 }
 
 #[cfg(any(windows, test))]
-fn dimensions(dpi: u32, fallback: i32) -> (u32, u32) {
-    let size = if dpi == 0 {
-        (fallback.clamp(16, 96) * 2) as u32
-    } else {
-        ((dpi.clamp(48, 288) * 2 + 1) / 3).clamp(32, 192)
-    };
+fn fallback_dpi(cursor_width: i32) -> u32 {
+    // Windows' default arrow is 32 pixels at 96 DPI.
+    cursor_width.clamp(16, 96) as u32 * 3
+}
+
+#[cfg(any(windows, test))]
+fn dimensions(dpi: u32) -> (u32, u32) {
+    let size = (dpi.clamp(48, 288) * 2 + 1) / 3;
     (size, (size * 3 + 32) / 64)
+}
+
+#[cfg(any(windows, test))]
+fn render_bgra(sheet: &image::RgbaImage, row: usize, col: usize, side: u32) -> image::RgbaImage {
+    use image::imageops;
+    let index = (row * 48 + col) as u32;
+    let mut tile = imageops::crop_imm(sheet, index % 8 * 128, index / 8 * 128, 128, 128).to_image();
+    // Filter premultiplied channels so transparent pixels cannot darken the
+    // white edge around the tip at fractional scales. Win32 wants BGRA.
+    for pixel in tile.pixels_mut() {
+        let [r, g, b, a] = pixel.0;
+        let premultiply = |c: u8| ((c as u16 * a as u16 + 127) / 255) as u8;
+        pixel.0 = [premultiply(b), premultiply(g), premultiply(r), a];
+    }
+    if side == 128 {
+        tile
+    } else {
+        imageops::resize(&tile, side, side, imageops::FilterType::Triangle)
+    }
 }
 
 // A crash can occur on either side of SetSystemCursor. Arm the guard *before*
@@ -113,15 +134,11 @@ pub(super) enum GuardHandshakeFailure {
 #[cfg(any(windows, test))]
 pub(super) fn format_guard_handshake_error(failure: GuardHandshakeFailure) -> String {
     match failure {
-        GuardHandshakeFailure::Timeout => {
-            "等待指针恢复保护就绪超时（2s），已保留原指针".into()
-        }
+        GuardHandshakeFailure::Timeout => "等待指针恢复保护就绪超时（2s），已保留原指针".into(),
         GuardHandshakeFailure::EarlyExit(Some(code)) => {
             format!("指针恢复保护进程提前退出（退出码 {code}），已保留原指针")
         }
-        GuardHandshakeFailure::EarlyExit(None) => {
-            "指针恢复保护进程提前退出，已保留原指针".into()
-        }
+        GuardHandshakeFailure::EarlyExit(None) => "指针恢复保护进程提前退出，已保留原指针".into(),
         GuardHandshakeFailure::StampMismatch { expected, actual } => {
             format!(
                 "指针恢复保护初始指纹不匹配（主进程 {expected:016x} / 守护 {actual:016x}），已保留原指针"
@@ -147,23 +164,40 @@ mod tests {
             (144, (96, 5)),
             (192, (128, 6)),
             (288, (192, 9)),
-            (0, (96, 5)),
+            (fallback_dpi(48), (96, 5)),
+            (fallback_dpi(64), (128, 6)),
         ] {
-            assert_eq!(dimensions(dpi, 48), expected);
+            assert_eq!(dimensions(dpi), expected);
         }
     }
 
     #[test]
     fn all_cursor_frames_have_the_same_visible_tip() {
-        let sheet = tauri::image::Image::from_bytes(include_bytes!(
-            "../../../../src/plugins/catCursor/cats.png"
-        ))
-        .unwrap();
-        assert_eq!((sheet.width(), sheet.height()), (1024, 2304));
-        for n in 0..144 {
-            let pixel = ((n / 8 * 128 + 6) * 1024 + n % 8 * 128 + 6) * 4;
-            assert!(sheet.rgba()[pixel + 3] > 225, "frame {n} transparent tip");
+        let sheet = image::load_from_memory(SHEET).unwrap().into_rgba8();
+        assert_eq!(sheet.dimensions(), (1024, 2304));
+        for dpi in [96, 120, 144, 168, 192] {
+            let (side, hot) = dimensions(dpi);
+            for n in 0..144 {
+                let frame = render_bgra(&sheet, n / 48, n % 48, side);
+                assert_eq!(frame.dimensions(), (side, side));
+                let alpha = frame.get_pixel(hot, hot)[3];
+                assert!(alpha > 225, "{dpi} dpi, frame {n}, tip alpha {alpha}");
+            }
         }
+    }
+
+    #[test]
+    fn translucent_edges_are_premultiplied_before_filtering() {
+        let mut sheet = image::RgbaImage::new(128, 128);
+        for y in 0..128 {
+            for x in 0..64 {
+                sheet.put_pixel(x, y, image::Rgba([255, 0, 0, 255]));
+            }
+        }
+        let frame = render_bgra(&sheet, 0, 0, 80);
+        let [b, g, r, a] = frame.get_pixel(39, 40).0;
+        assert!((1..255).contains(&a));
+        assert_eq!([b, g, r], [0, 0, a]);
     }
 
     #[test]
@@ -184,7 +218,8 @@ mod tests {
         let timeout = format_guard_handshake_error(GuardHandshakeFailure::Timeout);
         assert!(timeout.contains("超时"));
 
-        let exit_with_code = format_guard_handshake_error(GuardHandshakeFailure::EarlyExit(Some(1)));
+        let exit_with_code =
+            format_guard_handshake_error(GuardHandshakeFailure::EarlyExit(Some(1)));
         assert!(exit_with_code.contains("提前退出"));
         assert!(exit_with_code.contains("退出码 1"));
 
