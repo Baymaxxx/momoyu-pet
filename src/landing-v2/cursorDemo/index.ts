@@ -50,6 +50,7 @@ export interface CursorDemoApi {
   emptyTrash(): number;
   getDeskState(): ReturnType<DesktopDeskController['getStateSummary']>;
   triggerVisitAction(action: PartnerVisitAction): void;
+  sendVisitPhrase(phraseId: string): void;
   slapMischiefCat(): boolean;
   hitSyncCombo(): number;
   getVisitState(): ReturnType<PartnerVisitController['getStateSummary']>;
@@ -57,6 +58,7 @@ export interface CursorDemoApi {
   setSwitchEffect(pref: SwitchEffectPref): void;
   toggleSwitchAccessory(slot: SwitchAccessorySlot): boolean;
   setSwitchPoseMode(mode: SwitchPoseMode): SwitchPoseMode;
+  seekSwitchComedy(sec: number | null): void;
   getSwitchState(): ReturnType<CatSwitchFxController['getStateSummary']>;
   getState(): {
     animalId: string;
@@ -656,7 +658,6 @@ export async function mountCursorDemo(
       setRoamMode(false);
     }
     toolbarEl.hidden = tab === 'visit' || tab === 'switch';
-    partnerVisit.setActive(tab === 'visit');
     rootEl.querySelectorAll<HTMLButtonElement>('[data-cd-tab]').forEach((btn) => {
       const active = btn.dataset.cdTab === tab;
       btn.classList.toggle('is-active', active);
@@ -665,6 +666,8 @@ export async function mountCursorDemo(
     rootEl.querySelectorAll<HTMLElement>('[data-cd-panel]').forEach((panel) => {
       panel.hidden = panel.dataset.cdPanel !== tab;
     });
+    partnerVisit.setActive(tab === 'visit');
+    catSwitchFx.setActive(tab === 'switch');
   }
 
   function selectClip(clipId: string) {
@@ -1398,6 +1401,7 @@ export async function mountCursorDemo(
     emptyTrash: () => desk.emptyTrash(),
     getDeskState: () => desk.getStateSummary(),
     triggerVisitAction: (action) => partnerVisit.triggerAction(action),
+    sendVisitPhrase: (phraseId) => partnerVisit.sendPhrase(phraseId),
     slapMischiefCat: () => partnerVisit.slapMischief(),
     hitSyncCombo: () => partnerVisit.hitSync(),
     getVisitState: () => partnerVisit.getStateSummary(),
@@ -1405,6 +1409,7 @@ export async function mountCursorDemo(
     setSwitchEffect: (pref) => catSwitchFx.setEffectPref(pref),
     toggleSwitchAccessory: (slot) => catSwitchFx.toggleAccessory(slot),
     setSwitchPoseMode: (mode) => catSwitchFx.setPoseMode(mode),
+    seekSwitchComedy: (sec) => catSwitchFx.seekComedyForPreview(sec),
     getSwitchState: () => catSwitchFx.getStateSummary(),
     getState: () => ({
       animalId: activeAnimalId,

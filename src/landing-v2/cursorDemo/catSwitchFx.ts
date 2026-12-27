@@ -1,10 +1,21 @@
-// 浏览器「换猫与换猫特效」在线试玩舞台（桌面同款纸箱打包/泰山压顶 + 烟雾噗通/毛线球/星光闪现）
+// 浏览器「✨ 换猫特效」在线试玩舞台（100% 复用桌面端 KuroCatEngine + LiveCatAvatar + fx-packs/v1 真实高清 WebP 与 MP3 拟音）
 
+import { KuroCatEngine } from '../../catEngine';
+import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from '../../catSkins';
+import { catAudio } from '../../audio';
+import { FxAtlasPlayer } from '../../fxAtlas/fxAtlasPlayer';
+import { HandoverComedyPlayer } from '../../fxAtlas/handoverComedyGags';
+import type { HandoverGagId } from '../../fxAtlas/types';
+import { LiveCatAvatarScope } from '../../social/liveCatAvatar';
+import { drawAccessories2D } from '../../wardrobeAccessories';
+import { createEmptyLoadout, type AccessoryLoadout } from '../../wardrobeTypes';
 import {
   CONCRETE_SWITCH_EFFECTS,
   SWITCH_CATS,
   SWITCH_EFFECT_OPTIONS,
   createSwitchFxState,
+  cycleSwitchKeyboardTheme,
+  finishSwitchFx,
   getSwitchCatMeta,
   getSwitchEffectMeta,
   pickNextSwitchCatId,
@@ -20,14 +31,10 @@ import {
   type SwitchPoseMode,
 } from './catSwitchFxCore.js';
 import {
-  drawComicBubble,
-  drawMiniKeyboard,
-  drawParcelBox,
-  drawPictureBookCat,
-  drawStarburst,
-  playSynthesizedFxSound,
-  type CatEmotion,
-} from './catIllustration';
+  getLandingFxCache,
+  loadLandingFxCatalog,
+  prewarmLandingFxPacks,
+} from './fxRuntime';
 import type { CursorSoundPlayer } from './audio';
 
 export interface CatSwitchFxControllerOptions {
@@ -38,36 +45,53 @@ export interface CatSwitchFxControllerOptions {
   onSyncCursorAnimal: (animalId: string) => void;
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const easeOutCubic = (t: number) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
-const easeOutBack = (t: number) => {
-  const p = clamp(t, 0, 1);
-  const c1 = 1.70158;
-  const c3 = c1 + 1;
-  return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2);
-};
+function getSkinById(id: string): CatSkinConfig {
+  return DEFAULT_BUILTIN_CATS.find((c) => c.id === id) ?? DEFAULT_BUILTIN_CATS[0];
+}
 
 export class CatSwitchFxController {
   private readonly root: HTMLElement;
   private readonly opts: CatSwitchFxControllerOptions;
   private readonly state: SwitchFxState;
 
+  private readonly stageWrap: HTMLElement;
   private readonly canvas: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D | null;
   private readonly statusTextEl: HTMLElement;
   private readonly effectHintEl: HTMLElement;
+  private readonly catalogMetaEl: HTMLElement;
   private readonly syncBadgeEl: HTMLElement;
+  private readonly muteBtn: HTMLButtonElement;
+  private readonly fxBadgeEl: HTMLElement;
+  private readonly loadingBadgeEl: HTMLElement;
+  private readonly bubbleEl: HTMLElement;
+  private readonly namePillEl: HTMLElement;
 
-  private clock = 0;
-  private tapPurrTimer = 0;
-  private keyPulse = 0;
-  private keyIdx = 0;
+  private readonly fxCache = getLandingFxCache();
+  private readonly fxPlayer: FxAtlasPlayer;
+  private readonly comedyPlayer: HandoverComedyPlayer;
+  private readonly avatarScope = new LiveCatAvatarScope();
+
+  private engine: KuroCatEngine | null = null;
+  private resizeObserver: ResizeObserver | null = null;
+  private active = false;
+  private mounted = false;
+  private playSeq = 0;
+  private accPopStartMs = -1;
+  private sfxMuted = false;
+  private catalogPackCount = 0;
+  private lastPlaybackMode: 'idle' | 'comedy_webp' | 'atlas_49f' | 'engine_duel' = 'idle';
+  private lastLoadedFxFiles: string[] = [];
+  private keyReleases = new Map<number, number>();
+  private shakeTimer = 0;
+  private bubbleHideTimer = 0;
 
   constructor(container: HTMLElement, opts: CatSwitchFxControllerOptions) {
     this.root = container;
     this.opts = opts;
     this.state = createSwitchFxState(opts.initialCatId ?? 'black');
+
+    this.fxPlayer = new FxAtlasPlayer({ cache: this.fxCache });
+    this.comedyPlayer = new HandoverComedyPlayer({ cache: this.fxCache });
 
     this.root.innerHTML = `
       <div class="cd-stage-frame cd-switch-frame">
@@ -80,23 +104,44 @@ export class CatSwitchFxController {
             </div>
           </div>
           <div class="cd-stage-bar-actions">
-            <span class="cd-switch-sync-badge" id="cd-switch-sync-badge">已同步全页小猫</span>
-            <button type="button" class="cd-roam-btn is-active" id="cd-switch-replay">✨ 体验换猫特效</button>
+            <span class="cd-switch-sync-badge" id="cd-switch-sync-badge">已同步主角猫</span>
+            <button type="button" class="cd-reset-btn" id="cd-switch-mute" aria-pressed="false" title="换猫特效拟音开关">🔊 音效开</button>
+            <button type="button" class="cd-roam-btn is-active" id="cd-switch-replay">🎲 随机换猫大招</button>
           </div>
         </div>
 
-        <div class="cd-switch-stage-wrap" id="cd-switch-stage" aria-label="换猫与换猫特效演示舞台">
-          <canvas id="cd-switch-canvas"></canvas>
+        <div class="cd-switch-stage-wrap cd-authentic-stage" id="cd-switch-stage" aria-label="摸摸鱼桌面同款真实换猫特效舞台">
+          <div class="cd-authentic-backdrop" aria-hidden="true">
+            <div class="cd-authentic-sunbeam"></div>
+            <div class="cd-authentic-desk"></div>
+          </div>
+
+          <div class="cd-authentic-canvas-box">
+            <canvas id="cd-switch-canvas" class="cd-authentic-canvas"></canvas>
+          </div>
+
+          <div class="cd-fx-live-badge" id="cd-switch-fx-badge" hidden></div>
+          <div class="cd-fx-loading-pill" id="cd-switch-loading" hidden>
+            <span class="cd-fx-spinner" aria-hidden="true"></span>
+            <span>加载桌面高清 WebP 特效中…</span>
+          </div>
+
+          <div class="cd-authentic-bubble" id="cd-switch-bubble" role="status"></div>
+          <div class="cd-authentic-nameplate" id="cd-switch-nameplate"></div>
+
           <div class="cd-stage-tip" id="cd-switch-hint">
-            点任意猫咪触发换猫特效，三猫与大橘同步全页小猫
+            点下方真猫头像切换并触发高清 WebP 大招 · 也能敲键盘或摸猫头
           </div>
         </div>
       </div>
 
       <div class="cd-switch-controls">
         <div class="cd-switch-row">
-          <span class="cd-visit-group-label">换一只猫</span>
-          <div class="cd-switch-cats" role="radiogroup" aria-label="选择要切换的小猫">
+          <div class="cd-switch-row-head">
+            <span class="cd-visit-group-label">换一只真猫</span>
+            <small class="cd-switch-row-sub">三猫与大橘同步联动全页 3D 贴纸小猫</small>
+          </div>
+          <div class="cd-switch-cats" role="radiogroup" aria-label="选择要切换的真实猫咪">
             ${SWITCH_CATS.map(
               (c) => `
               <button
@@ -107,8 +152,9 @@ export class CatSwitchFxController {
                 data-switch-cat="${c.id}"
                 title="${c.tagline}"
               >
-                <span class="cd-sw-cat-dot" data-sw-dot="${c.id}" aria-hidden="true"></span>
-                <span>
+                ${c.isOfficialTrio ? '<span class="cd-cat-trio-tag">三猫</span>' : ''}
+                <span class="cd-live-avatar-slot" data-switch-avatar="${c.id}" aria-hidden="true"></span>
+                <span class="cd-switch-cat-copy">
                   <b>${c.name}</b>
                   <small>${c.subtitle}</small>
                 </span>
@@ -120,10 +166,10 @@ export class CatSwitchFxController {
         <div class="cd-switch-bottom-grid">
           <div class="cd-switch-fx-card">
             <div class="cd-switch-card-head">
-              <strong>换猫出场特效</strong>
-              <small id="cd-switch-fx-desc">每次换猫随机抽取一种出场大招</small>
+              <strong>桌面真实换猫大招</strong>
+              <small id="cd-switch-catalog-meta">连接 fx-packs/v1 高清资源中…</small>
             </div>
-            <div class="cd-switch-fx-pills" role="radiogroup" aria-label="选择换猫特效风格">
+            <div class="cd-switch-fx-pills" role="radiogroup" aria-label="选择真实桌面换猫特效">
               ${SWITCH_EFFECT_OPTIONS.map(
                 (fx) => `
                 <button
@@ -137,18 +183,21 @@ export class CatSwitchFxController {
                 </button>`,
               ).join('')}
             </div>
+            <div class="cd-switch-fx-desc" id="cd-switch-fx-desc"></div>
           </div>
 
           <div class="cd-switch-style-card">
             <div class="cd-switch-card-head">
-              <strong>小装扮 & 桌角姿态</strong>
-              <small>实时叠加在当前小猫身上</small>
+              <strong>真实配饰 & 桌角姿态</strong>
+              <small>桌面端原版渲染器实时叠加</small>
             </div>
             <div class="cd-switch-style-pills">
-              <button type="button" class="cd-pill-btn" data-switch-acc="sunglasses" aria-pressed="false">🕶️ 戴墨镜</button>
-              <button type="button" class="cd-pill-btn" data-switch-acc="scarf" aria-pressed="false">🧣 暖冬围巾</button>
-              <button type="button" class="cd-pill-btn is-active" data-switch-pose="normal" aria-pressed="true">🐾 在岗拍键</button>
-              <button type="button" class="cd-pill-btn" data-switch-pose="nap" aria-pressed="false">💤 蜷缩打盹</button>
+              <button type="button" class="cd-pill-btn" data-switch-acc="sunglasses" aria-pressed="false">🕶️ 墨镜</button>
+              <button type="button" class="cd-pill-btn" data-switch-acc="headphones" aria-pressed="false">🎧 耳机</button>
+              <button type="button" class="cd-pill-btn" data-switch-acc="scarf" aria-pressed="false">🧣 围巾</button>
+              <button type="button" class="cd-pill-btn" id="cd-switch-kb-theme">⌨️ 奶油白键盘</button>
+              <button type="button" class="cd-pill-btn is-active" data-switch-pose="normal" aria-pressed="true">🐾 在岗</button>
+              <button type="button" class="cd-pill-btn" data-switch-pose="nap" aria-pressed="false">💤 打盹</button>
               <button type="button" class="cd-pill-btn" data-switch-pose="peek" aria-pressed="false">👀 贴边探头</button>
             </div>
           </div>
@@ -156,14 +205,35 @@ export class CatSwitchFxController {
       </div>
     `;
 
+    this.stageWrap = this.root.querySelector<HTMLElement>('#cd-switch-stage')!;
     this.canvas = this.root.querySelector<HTMLCanvasElement>('#cd-switch-canvas')!;
-    this.ctx = this.canvas.getContext('2d');
     this.statusTextEl = this.root.querySelector<HTMLElement>('#cd-switch-status')!;
     this.effectHintEl = this.root.querySelector<HTMLElement>('#cd-switch-fx-desc')!;
+    this.catalogMetaEl = this.root.querySelector<HTMLElement>('#cd-switch-catalog-meta')!;
     this.syncBadgeEl = this.root.querySelector<HTMLElement>('#cd-switch-sync-badge')!;
+    this.muteBtn = this.root.querySelector<HTMLButtonElement>('#cd-switch-mute')!;
+    this.fxBadgeEl = this.root.querySelector<HTMLElement>('#cd-switch-fx-badge')!;
+    this.loadingBadgeEl = this.root.querySelector<HTMLElement>('#cd-switch-loading')!;
+    this.bubbleEl = this.root.querySelector<HTMLElement>('#cd-switch-bubble')!;
+    this.namePillEl = this.root.querySelector<HTMLElement>('#cd-switch-nameplate')!;
 
     this.bindEvents();
     this.syncUi();
+  }
+
+  public setActive(next: boolean): void {
+    this.active = next;
+    if (next) {
+      this.ensureMounted();
+      this.engine?.resize();
+      this.engine?.start();
+      prewarmLandingFxPacks();
+      void this.ensureCatalogReady();
+    } else {
+      this.fxPlayer.stopAllAudio();
+      this.comedyPlayer.stopAllAudio();
+      this.engine?.stop();
+    }
   }
 
   public syncExternalCat(animalId: string): void {
@@ -176,36 +246,23 @@ export class CatSwitchFxController {
     this.state.animating = false;
     this.state.progress = 1;
     const meta = getSwitchCatMeta(this.state.currentCatId);
-    this.state.statusText = `${meta.name}在岗 · 点击其他小猫触发换猫动画`;
+    this.state.bubbleText = meta.greetLine;
+    this.state.statusText = `${meta.name}在岗 · 点任意小猫触发真实换猫动画`;
+    if (this.engine) {
+      this.applyStandingCat(this.state.currentCatId);
+    }
     this.syncUi();
   }
 
   public switchTo(targetCatId?: string, explicitEffect?: SwitchEffectPref): ConcreteSwitchEffectId {
     this.opts.onUnlockSound();
-    const resolvedTarget =
-      targetCatId && targetCatId !== this.state.currentCatId
-        ? targetCatId
-        : targetCatId ?? pickNextSwitchCatId(this.state.currentCatId);
-    const res = triggerCatSwitch(this.state, resolvedTarget, explicitEffect);
+    this.ensureMounted();
+    const res = triggerCatSwitch(this.state, targetCatId, explicitEffect);
     if (res.cursorAnimalId) {
       this.opts.onSyncCursorAnimal(res.cursorAnimalId);
     }
-
-    const vol = Math.max(0.26, this.opts.getVolume() / 100);
-    const muted = this.opts.sound.isMuted;
-    const fxSoundMap: Record<ConcreteSwitchEffectId, 'box' | 'pancake' | 'poof' | 'yarn' | 'star'> = {
-      box_shove: 'box',
-      pancake_drop: 'pancake',
-      smoke_poof: 'poof',
-      yarn_roll: 'yarn',
-      star_flash: 'star',
-    };
-    playSynthesizedFxSound(fxSoundMap[res.effectId], muted, vol);
-    window.setTimeout(() => {
-      void this.opts.sound.play('meow', { volume: vol, pitch: 1.06 });
-    }, 240);
-
     this.syncUi();
+    void this.playRealSwitchFx(res.fromCatId, res.toCatId, res.effectId);
     return res.effectId;
   }
 
@@ -216,25 +273,42 @@ export class CatSwitchFxController {
 
   public toggleAccessory(slot: SwitchAccessorySlot): boolean {
     this.opts.onUnlockSound();
+    this.ensureMounted();
     const next = toggleSwitchAccessory(this.state, slot);
-    playSynthesizedFxSound('star', this.opts.sound.isMuted, Math.max(0.2, this.opts.getVolume() / 100));
+    this.applyAccessoriesToEngine();
+    if (!this.isEffectMuted()) {
+      void this.opts.sound.play('meow', {
+        volume: Math.max(0.2, this.opts.getVolume() / 100),
+        pitch: 1.08,
+      });
+    }
+    this.flashBubble(this.state.bubbleText, 2400);
     this.syncUi();
     return next;
   }
 
   public setPoseMode(mode: SwitchPoseMode): SwitchPoseMode {
     this.opts.onUnlockSound();
+    this.ensureMounted();
     const next = setSwitchPoseMode(this.state, mode);
-    if (next === 'nap') {
-      void this.opts.sound.play('purr', { volume: Math.max(0.22, this.opts.getVolume() / 100) });
-    } else {
-      void this.opts.sound.play('meow', { volume: Math.max(0.22, this.opts.getVolume() / 100) });
+    this.applyPoseToEngine(next);
+    if (!this.isEffectMuted()) {
+      void this.opts.sound.play(next === 'nap' ? 'purr' : 'meow', {
+        volume: Math.max(0.22, this.opts.getVolume() / 100),
+      });
     }
+    this.flashBubble(this.state.bubbleText, 2600);
     this.syncUi();
     return next;
   }
 
+  public seekComedyForPreview(sec: number | null): void {
+    this.comedyPlayer.seekTo(sec);
+  }
+
   public getStateSummary() {
+    const comedySnap = this.comedyPlayer.getSnapshot();
+    const atlasSlots = this.fxPlayer.getActiveSlots();
     return {
       currentCatId: this.state.currentCatId,
       fromCatId: this.state.fromCatId,
@@ -242,24 +316,369 @@ export class CatSwitchFxController {
       effectPref: this.state.effectPref,
       activeEffectId: this.state.activeEffectId,
       animating: this.state.animating,
+      loadingFx: this.state.loadingFx,
       progress: this.state.progress,
       switchCount: this.state.switchCount,
       accessories: { ...this.state.accessories },
+      keyboardTheme: this.state.keyboardTheme,
       poseMode: this.state.poseMode,
+      engineReady: Boolean(this.engine),
+      catalogPackCount: this.catalogPackCount,
+      lastPlaybackMode: this.lastPlaybackMode,
+      lastLoadedFxFiles: [...this.lastLoadedFxFiles],
+      comedyActive: comedySnap.active,
+      comedyPhase: comedySnap.phase,
+      activeAtlasSlots: atlasSlots.map((s) => ({
+        packId: s.packId,
+        frameIndex: s.frameIndex,
+        frameCount: s.frameCount,
+      })),
     };
   }
 
-  public stepAndRender(dt: number, dpr: number): void {
-    this.clock += dt;
-    const wasAnimating = this.state.animating;
-    stepSwitchFx(this.state, dt * 1000);
-    if (wasAnimating && !this.state.animating) {
-      this.syncUi();
+  public stepAndRender(dt: number, _dpr: number): void {
+    if (!this.active) return;
+    if (!this.mounted) {
+      this.ensureMounted();
+      this.engine?.start();
     }
-    if (this.tapPurrTimer > 0) this.tapPurrTimer = Math.max(0, this.tapPurrTimer - dt);
-    if (this.keyPulse > 0) this.keyPulse = Math.max(0, this.keyPulse - dt * 5);
 
-    this.render(dpr);
+    if (this.shakeTimer > 0) {
+      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      if (this.shakeTimer <= 0) {
+        this.stageWrap.classList.remove('is-fx-shaking');
+      }
+    }
+
+    // Keep state progress synced with real players (or fallback timer if offline)
+    if (this.state.animating) {
+      const comedySnap = this.comedyPlayer.getSnapshot();
+      const atlasSnap = this.fxPlayer.getSnapshot('handover');
+      if (comedySnap.active) {
+        this.state.progress = comedySnap.progress01;
+        this.state.elapsedMs = comedySnap.elapsedSec * 1000;
+        if (comedySnap.isHitStop) {
+          this.triggerStageShake(0.24);
+        }
+      } else if (atlasSnap && !atlasSnap.finished) {
+        this.state.progress = atlasSnap.progress01;
+        if (atlasSnap.isHitStopped) {
+          this.triggerStageShake(0.2);
+        }
+      } else if (!this.state.loadingFx && !this.engine?.isHandoverDuelActive()) {
+        const wasAnimating = this.state.animating;
+        stepSwitchFx(this.state, dt * 1000);
+        if (wasAnimating && !this.state.animating) {
+          this.syncUi();
+        }
+      }
+    }
+  }
+
+  private ensureMounted(): void {
+    if (this.mounted) return;
+    this.mounted = true;
+
+    const engine = new KuroCatEngine(this.canvas, {
+      embedded: false,
+      allowDeepSleepFreeze: false,
+    });
+    engine.setKeyboardConfig('65', 'viewer', true);
+    engine.setMechanical65Theme(this.state.keyboardTheme);
+    engine.setMouseVisible(true);
+    engine.showKeyBubbles = false;
+    engine.setEyeGazeMode('window');
+    this.updateEngineScale(engine);
+
+    engine.onRenderFxBehindKeyboard = (ctx, logicalW, logicalH) => {
+      const nowMs = performance.now();
+      this.fxPlayer.step(nowMs);
+      this.comedyPlayer.step(nowMs);
+      this.fxPlayer.renderLayer(ctx, 'behind-kb', logicalW, logicalH);
+    };
+
+    engine.onRenderFxFrontKeyboard = (ctx, logicalW, logicalH) => {
+      this.fxPlayer.renderLayer(ctx, 'front-kb', logicalW, logicalH);
+      this.comedyPlayer.render(ctx, logicalW, logicalH);
+    };
+
+    engine.onAfterRender = () => {
+      if (!this.state.accessories.scarf) return;
+      if (engine.isHandoverDuelActive() || engine.isFxAtlasHostHidden()) return;
+      const ctx = this.canvas.getContext('2d');
+      if (!ctx) return;
+      const nowMs = performance.now();
+      const loadout: AccessoryLoadout = {
+        ...createEmptyLoadout(),
+        neck: 'winter-scarf',
+      };
+      if (this.accPopStartMs > 0) {
+        const t = Math.max(0, Math.min(1, (nowMs - this.accPopStartMs) / 320));
+        if (t >= 1) {
+          this.accPopStartMs = -1;
+        } else {
+          const c1 = 1.70158;
+          const c3 = c1 + 1;
+          const popScale = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+          const cx = this.canvas.width * 0.5;
+          const cy = this.canvas.height * 0.36;
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, t * 1.4);
+          ctx.translate(cx, cy);
+          ctx.scale(popScale, popScale);
+          ctx.translate(-cx, -cy);
+          drawAccessories2D(ctx, engine, loadout, nowMs / 1000, false, false);
+          ctx.restore();
+          return;
+        }
+      }
+      drawAccessories2D(ctx, engine, loadout, nowMs / 1000, false, false);
+    };
+
+    this.engine = engine;
+    this.applyStandingCat(this.state.currentCatId);
+    this.applyAccessoriesToEngine();
+    this.applyPoseToEngine(this.state.poseMode);
+    this.mountLiveAvatars();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => {
+        if (!this.engine) return;
+        this.updateEngineScale(this.engine);
+        this.engine.resize();
+      });
+      this.resizeObserver.observe(this.stageWrap);
+    }
+
+    void this.ensureCatalogReady();
+  }
+
+  private updateEngineScale(engine: KuroCatEngine): void {
+    const w = this.stageWrap.clientWidth || 640;
+    engine.setRenderScale(w < 520 ? 1.04 : 1.12);
+  }
+
+  private mountLiveAvatars(): void {
+    this.avatarScope.disposeAll();
+    const slots = this.root.querySelectorAll<HTMLElement>('[data-switch-avatar]');
+    const compact = window.innerWidth < 520;
+    const sizeCss = compact ? 42 : 48;
+    for (const slot of slots) {
+      const breedId = slot.dataset.switchAvatar || 'black';
+      const btn = slot.closest<HTMLElement>('button');
+      this.avatarScope.mount(slot, {
+        breedId,
+        sizeCss,
+        framing: 'head',
+        interactive: true,
+        interactionTarget: btn,
+      });
+    }
+  }
+
+  private async ensureCatalogReady(): Promise<void> {
+    const catalog = await loadLandingFxCatalog(4500);
+    if (catalog) {
+      this.catalogPackCount = catalog.packs.length;
+      const gagCount = catalog.comedyGags ? Object.keys(catalog.comedyGags).length : 0;
+      const audioCount = catalog.audioCount ?? catalog.audio?.length ?? 0;
+      this.catalogMetaEl.textContent = `已接入 fx-packs/v1 · ${gagCount} 套喜剧 + ${catalog.packs.length} 套 WebP + ${audioCount} 条拟音`;
+    } else {
+      this.catalogMetaEl.textContent = '离线模式 · 使用内置桌面换猫演练';
+    }
+  }
+
+  private isEffectMuted(): boolean {
+    return this.sfxMuted || this.opts.sound.isMuted;
+  }
+
+  private applyStandingCat(catId: string): void {
+    if (!this.engine) return;
+    const skin = getSkinById(catId);
+    this.engine.setCatAppearance(catId, skin);
+  }
+
+  private applyAccessoriesToEngine(): void {
+    if (!this.engine) return;
+    this.engine.setSunglassesVisible(this.state.accessories.sunglasses);
+    this.engine.setHeadphones(this.state.accessories.headphones);
+  }
+
+  private applyPoseToEngine(mode: SwitchPoseMode): void {
+    if (!this.engine) return;
+    if (mode === 'peek') {
+      this.engine.triggerWakeDemo();
+      this.engine.setPeekEdge('left');
+    } else if (mode === 'nap') {
+      this.engine.setPeekEdge('none');
+      this.engine.triggerSleepDemo();
+    } else {
+      this.engine.setPeekEdge('none');
+      this.engine.triggerWakeDemo();
+    }
+  }
+
+  private triggerStageShake(sec: number): void {
+    this.shakeTimer = Math.max(this.shakeTimer, sec);
+    this.stageWrap.classList.add('is-fx-shaking');
+  }
+
+  private flashBubble(text: string, durationMs = 2800): void {
+    this.state.bubbleText = text;
+    this.bubbleEl.textContent = text;
+    this.bubbleEl.classList.remove('is-pop');
+    void this.bubbleEl.offsetWidth;
+    this.bubbleEl.classList.add('is-pop');
+    window.clearTimeout(this.bubbleHideTimer);
+    this.bubbleHideTimer = window.setTimeout(() => {
+      this.bubbleEl.classList.remove('is-pop');
+    }, durationMs);
+  }
+
+  private async playRealSwitchFx(
+    fromCatId: string,
+    toCatId: string,
+    effectId: ConcreteSwitchEffectId,
+  ): Promise<void> {
+    const seq = ++this.playSeq;
+    const engine = this.engine;
+    if (!engine) return;
+
+    this.fxPlayer.stop('handover');
+    this.comedyPlayer.stop();
+    engine.cancelHandoverDuel();
+    engine.setPeekEdge('none');
+    engine.triggerWakeDemo();
+
+    const effectMeta = getSwitchEffectMeta(effectId);
+    const fromSkin = getSkinById(fromCatId);
+    const toSkin = getSkinById(toCatId);
+    const vol = Math.max(0.32, Math.min(1, this.opts.getVolume() / 100));
+    const muted = this.isEffectMuted();
+
+    this.state.loadingFx = true;
+    this.fxBadgeEl.textContent = `${effectMeta.shortLabel} · ${effectMeta.badge}`;
+    this.fxBadgeEl.hidden = false;
+    this.loadingBadgeEl.hidden = false;
+    this.syncUi();
+
+    // Ensure real standing cat is ready underneath for zero-seam landing
+    this.applyStandingCat(toCatId);
+    this.applyAccessoriesToEngine();
+
+    const onLandingComplete = () => {
+      if (seq !== this.playSeq) return;
+      engine.setFxAtlasHandoverActive(false);
+      this.accPopStartMs = performance.now();
+      engine.triggerHappyDemo(1500);
+      finishSwitchFx(this.state);
+      this.fxBadgeEl.hidden = true;
+      this.loadingBadgeEl.hidden = true;
+      this.flashBubble(effectMeta.enterBubble, 3200);
+      if (!this.isEffectMuted()) {
+        void this.opts.sound.play('meow', {
+          volume: Math.max(0.22, this.opts.getVolume() / 100),
+          pitch: 1.06,
+        });
+      }
+      this.syncUi();
+    };
+
+    if (effectMeta.kind === 'comedy_gag') {
+      const gagId: HandoverGagId = effectId === 'pancake_drop' ? 'pancake_drop' : 'box_shove';
+      const started = await this.comedyPlayer.start({
+        gagId,
+        fromSkin,
+        toSkin,
+        sfxMuted: muted,
+        sfxVolume: vol,
+        timeoutMs: 6500,
+        onReady: () => {
+          if (seq !== this.playSeq) return;
+          this.state.loadingFx = false;
+          this.loadingBadgeEl.hidden = true;
+          this.lastPlaybackMode = 'comedy_webp';
+          this.lastLoadedFxFiles = [
+            effectMeta.sfxFile,
+            gagId === 'box_shove' ? 'assets/gag-box-kicking.atlas.webp' : `assets/gag-drop-pose-${toCatId}.webp`,
+          ];
+          engine.setFxAtlasHandoverActive(true);
+          this.syncUi();
+        },
+        onComplete: onLandingComplete,
+      });
+
+      if (seq !== this.playSeq) return;
+      if (started) return;
+    } else if (effectMeta.kind === 'atlas_pack' && effectMeta.packId) {
+      const catalog = await loadLandingFxCatalog(5000);
+      if (seq !== this.playSeq) return;
+      const pack = catalog?.packs.find((p) => p.packId === effectMeta.packId) ?? null;
+      if (pack) {
+        const bmpRes = await this.fxCache.loadPackBitmap(pack, {
+          timeoutMs: 6500,
+          slotKey: 'switch-handover',
+        });
+        if (seq !== this.playSeq) return;
+        if (bmpRes.ok && bmpRes.bitmap) {
+          this.state.loadingFx = false;
+          this.loadingBadgeEl.hidden = true;
+          this.lastPlaybackMode = 'atlas_49f';
+          this.lastLoadedFxFiles = [pack.atlasFile, ...(pack.sfxFile ? [pack.sfxFile] : [])];
+          engine.setFxAtlasHandoverActive(true);
+          this.fxPlayer.play({
+            slotId: 'handover',
+            pack,
+            bitmap: bmpRes.bitmap,
+            sfxMuted: muted,
+            sfxVolume: vol,
+            fadeOutMs: 140,
+            onComplete: onLandingComplete,
+          });
+          this.syncUi();
+          return;
+        }
+      }
+    }
+
+    // Offline graceful fallback: use KuroCatEngine's native desktop handover duel (never stick figures!)
+    if (seq !== this.playSeq) return;
+    this.state.loadingFx = false;
+    this.loadingBadgeEl.hidden = true;
+    this.lastPlaybackMode = 'engine_duel';
+    engine.setFxAtlasHandoverActive(false);
+    const emptyAcc = createEmptyLoadout();
+    engine.startHandoverDuel({
+      fromSkin,
+      toSkin,
+      fromAccessories: emptyAcc,
+      toAccessories: emptyAcc,
+      playSound: !muted,
+      playbackRate: 1.5,
+      onComplete: onLandingComplete,
+    });
+    this.syncUi();
+  }
+
+  private tapRealKey(vk: number): void {
+    const engine = this.engine;
+    if (!engine) return;
+    engine.onKeyDown(vk, false, true);
+    if (!this.isEffectMuted()) {
+      catAudio.setMuted(false);
+      catAudio.playKeyDown(vk);
+    }
+    const prev = this.keyReleases.get(vk);
+    if (prev) window.clearTimeout(prev);
+    this.keyReleases.set(
+      vk,
+      window.setTimeout(() => {
+        engine.onKeyUp(vk);
+        if (!this.isEffectMuted()) {
+          catAudio.playKeyUp(vk);
+        }
+      }, 90),
+    );
   }
 
   private bindEvents(): void {
@@ -274,9 +693,13 @@ export class CatSwitchFxController {
       btn.addEventListener('click', () => {
         const pref = btn.dataset.switchFx as SwitchEffectPref;
         this.setEffectPref(pref);
-        // Immediately preview the clicked concrete effect with next cat
         if (pref !== 'random') {
-          this.switchTo(pickNextSwitchCatId(this.state.currentCatId), pref);
+          const meta = getSwitchEffectMeta(pref);
+          if (meta.kind === 'atlas_pack' && meta.winnerCatId) {
+            this.switchTo(undefined, pref);
+          } else {
+            this.switchTo(pickNextSwitchCatId(this.state.currentCatId), pref);
+          }
         }
       });
     });
@@ -287,28 +710,79 @@ export class CatSwitchFxController {
       });
     });
 
+    this.root.querySelector<HTMLButtonElement>('#cd-switch-kb-theme')?.addEventListener('click', () => {
+      this.opts.onUnlockSound();
+      this.ensureMounted();
+      const theme = cycleSwitchKeyboardTheme(this.state);
+      this.engine?.setKeyboardConfig('65', 'viewer', theme !== 'dark');
+      this.engine?.setMechanical65Theme(theme);
+      this.flashBubble(this.state.bubbleText, 2400);
+      this.syncUi();
+    });
+
     this.root.querySelectorAll<HTMLButtonElement>('[data-switch-pose]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.setPoseMode(btn.dataset.switchPose as SwitchPoseMode);
       });
     });
 
+    this.muteBtn.addEventListener('click', () => {
+      this.sfxMuted = !this.sfxMuted;
+      if (this.sfxMuted) {
+        this.fxPlayer.stopAllAudio();
+        this.comedyPlayer.stopAllAudio();
+      }
+      this.syncUi();
+    });
+
     this.root.querySelector<HTMLButtonElement>('#cd-switch-replay')?.addEventListener('click', () => {
       this.switchTo(pickNextSwitchCatId(this.state.currentCatId));
     });
 
-    this.canvas.parentElement!.addEventListener('pointerdown', (e) => {
+    // Real KuroCatEngine eye gaze & interactive paw/pet response
+    this.stageWrap.addEventListener('pointermove', (e) => {
+      if (!this.engine || !this.active) return;
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      this.engine.onGlobalMouseMove(e.clientX / Math.max(1, window.innerWidth), e.clientY / Math.max(1, window.innerHeight));
+      this.engine.onWindowCursor(
+        (e.clientX - rect.left) / rect.width,
+        (e.clientY - rect.top) / rect.height,
+        this.engine.hitTestCatZoneAtClientPoint(e.clientX, e.clientY) !== null,
+      );
+    });
+
+    this.stageWrap.addEventListener('pointerdown', (e) => {
       if ((e.target as HTMLElement | null)?.closest('button')) return;
       this.opts.onUnlockSound();
+      this.ensureMounted();
+      if (!this.engine || this.state.animating) return;
       if (this.state.poseMode === 'nap') {
         this.setPoseMode('normal');
         return;
       }
-      this.tapPurrTimer = 0.85;
-      this.keyPulse = 1;
-      this.keyIdx = (this.keyIdx + 3) % 16;
-      const vol = Math.max(0.24, this.opts.getVolume() / 100);
-      void this.opts.sound.play('meow', { volume: vol });
+      const keyHit = this.engine.hitTestKeyAtClientPoint(e.clientX, e.clientY);
+      if (keyHit?.vkCodes?.[0]) {
+        this.tapRealKey(keyHit.vkCodes[0]);
+      } else {
+        this.engine.onCatTapAtClientPoint(e.clientX, e.clientY);
+        this.tapRealKey(Math.random() > 0.5 ? 70 : 74);
+        if (!this.isEffectMuted()) {
+          void this.opts.sound.play('meow', { volume: Math.max(0.2, this.opts.getVolume() / 100) });
+        }
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (!this.active || !this.engine || this.state.animating) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      if ((e.target as HTMLElement | null)?.closest('input, textarea, select')) return;
+      if (!/^(Key[A-Z]|Digit[0-9]|Space|Enter|Backspace)$/.test(e.code)) return;
+      e.preventDefault();
+      if (this.state.poseMode === 'nap') {
+        this.setPoseMode('normal');
+      }
+      this.tapRealKey(e.keyCode || 32);
     });
   }
 
@@ -318,9 +792,26 @@ export class CatSwitchFxController {
     this.syncBadgeEl.textContent = catMeta.cursorAnimalId
       ? `已同步主角猫 · ${catMeta.name}`
       : `桌面端免费解锁 · ${catMeta.name}`;
+    this.namePillEl.textContent = `${catMeta.name} · ${catMeta.subtitle}`;
+    this.bubbleEl.textContent = this.state.bubbleText;
+    this.bubbleEl.classList.toggle('is-hidden', this.state.animating && this.state.progress < 0.72);
+
+    this.muteBtn.textContent = this.sfxMuted ? '🔇 静音' : '🔊 音效开';
+    this.muteBtn.setAttribute('aria-pressed', String(this.sfxMuted));
 
     const optMeta = SWITCH_EFFECT_OPTIONS.find((o) => o.id === this.state.effectPref);
     this.effectHintEl.textContent = optMeta?.hint ?? '';
+
+    const kbBtn = this.root.querySelector<HTMLButtonElement>('#cd-switch-kb-theme');
+    if (kbBtn) {
+      const kbLabel =
+        this.state.keyboardTheme === 'matcha'
+          ? '⌨️ 抹茶拿铁键盘'
+          : this.state.keyboardTheme === 'dark'
+            ? '⌨️ 胡桃黑键盘'
+            : '⌨️ 奶油白键盘';
+      kbBtn.textContent = kbLabel;
+    }
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-switch-cat]').forEach((btn) => {
       const on = btn.dataset.switchCat === this.state.currentCatId;
@@ -346,413 +837,6 @@ export class CatSwitchFxController {
       btn.classList.toggle('is-active', on);
       btn.setAttribute('aria-pressed', String(on));
     });
-  }
-
-  private render(dpr: number): void {
-    if (!this.ctx) return;
-    const wrap = this.canvas.parentElement;
-    if (!wrap) return;
-    const w = wrap.clientWidth;
-    const h = wrap.clientHeight;
-    if (w < 60 || h < 60) return;
-
-    const targetW = Math.ceil(w * dpr);
-    const targetH = Math.ceil(h * dpr);
-    if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
-      this.canvas.width = targetW;
-      this.canvas.height = targetH;
-      this.canvas.style.width = `${w}px`;
-      this.canvas.style.height = `${h}px`;
-    }
-
-    const ctx = this.ctx;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-
-    const compact = w < 560;
-    const catScale = compact ? 0.96 : 1.18;
-    const cx = w * 0.5;
-    const deskY = compact ? h * 0.65 : h * 0.69;
-    const baseCatY = deskY - 46 * catScale;
-    const kbWidth = compact ? Math.min(200, w * 0.58) : 256;
-    const kbY = deskY + 8;
-    const labelY = kbY + 24;
-
-    // Warm cream spotlight stage backdrop
-    const grad = ctx.createRadialGradient(cx, h * 0.44, 16, cx, h * 0.48, Math.max(w, h) * 0.62);
-    grad.addColorStop(0, '#fffef7');
-    grad.addColorStop(1, '#f8edd2');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-
-    // Desk mat strip
-    ctx.fillStyle = '#f2dfb8';
-    ctx.fillRect(0, deskY, w, h - deskY);
-    ctx.strokeStyle = 'rgba(36, 37, 55, 0.22)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, deskY);
-    ctx.lineTo(w, deskY);
-    ctx.stroke();
-
-    // Subtle decorative edge screen frame when in peek mode
-    if (this.state.poseMode === 'peek' && !this.state.animating) {
-      ctx.save();
-      ctx.fillStyle = '#242537';
-      ctx.fillRect(0, 0, 18, h);
-      ctx.fillStyle = '#ffcf45';
-      ctx.fillRect(15, 0, 3, h);
-      ctx.restore();
-    }
-
-    // Center mechanical keyboard
-    drawMiniKeyboard(ctx, cx, kbY, kbWidth, this.keyPulse > 0.1 ? this.keyIdx : -1, 'cream');
-
-    if (this.state.animating) {
-      this.renderTransitionEffect(ctx, w, h, cx, baseCatY, catScale);
-    } else {
-      this.renderStandingCat(ctx, w, h, cx, baseCatY, catScale, labelY);
-    }
-  }
-
-  private renderStandingCat(
-    ctx: CanvasRenderingContext2D,
-    w: number,
-    _h: number,
-    cx: number,
-    baseCatY: number,
-    catScale: number,
-    labelY: number,
-  ): void {
-    const meta = getSwitchCatMeta(this.state.currentCatId);
-    const isNap = this.state.poseMode === 'nap';
-    const isPeek = this.state.poseMode === 'peek';
-
-    const drawX = isPeek ? 36 * catScale : cx;
-    const drawY = isPeek ? baseCatY - 22 : isNap ? baseCatY + 14 : baseCatY;
-    const rot = isPeek ? 0.28 : 0;
-    const sx = isNap ? 1.12 : 1;
-    const sy = isNap ? 0.84 : 1;
-    const emotion: CatEmotion = this.tapPurrTimer > 0 ? 'happy' : isNap ? 'nap' : 'normal';
-
-    drawPictureBookCat(ctx, {
-      x: drawX,
-      y: drawY,
-      scale: catScale,
-      breed: this.state.currentCatId,
-      emotion,
-      sunglasses: this.state.accessories.sunglasses,
-      scarf: this.state.accessories.scarf,
-      leftPawLift: this.keyPulse * (this.keyIdx % 2 === 0 ? 1 : 0),
-      rightPawLift: this.keyPulse * (this.keyIdx % 2 === 1 ? 1 : 0),
-      tailPhase: this.clock * (isNap ? 1.6 : 4.0),
-      bob: Math.sin(this.clock * (isNap ? 1.8 : 3.2)) * (isNap ? 1.4 : 2.8),
-      rotation: rot,
-      scaleX: sx,
-      scaleY: sy,
-      label: isPeek ? undefined : `${meta.name} · ${meta.subtitle}`,
-      labelY,
-    });
-
-    if (isNap) {
-      // Animated floating Zzz
-      ctx.save();
-      ctx.fillStyle = '#242537';
-      ctx.font = '900 18px ui-rounded, system-ui, sans-serif';
-      for (let i = 0; i < 3; i++) {
-        const phase = (this.clock * 0.7 + i * 0.33) % 1;
-        ctx.globalAlpha = 1 - phase;
-        ctx.fillText('Z', drawX + 38 + phase * 26 + i * 8, drawY - 46 - phase * 42);
-      }
-      ctx.restore();
-    }
-
-    drawComicBubble(
-      ctx,
-      clamp(isPeek ? drawX + 110 : drawX, 110, w - 110),
-      drawY - 82 * catScale,
-      this.state.bubbleText,
-      Math.min(280, w - 44),
-      '#fffdf6',
-    );
-  }
-
-  private renderTransitionEffect(
-    ctx: CanvasRenderingContext2D,
-    w: number,
-    h: number,
-    cx: number,
-    baseCatY: number,
-    catScale: number,
-  ): void {
-    const t = this.state.progress;
-    const fx = this.state.activeEffectId;
-    const fxMeta = getSwitchEffectMeta(fx);
-    const fromId = this.state.fromCatId;
-    const toId = this.state.toCatId;
-
-    if (fx === 'box_shove') {
-      // Phase 1 (0..0.35): box drops over old cat; Phase 2 (0.35..0.68): new cat struts in & kicks box off; Phase 3 (0.68..1): new cat settles
-      if (t < 0.36) {
-        const dropT = easeOutCubic(t / 0.28);
-        drawPictureBookCat(ctx, {
-          x: cx,
-          y: baseCatY,
-          scale: catScale,
-          breed: fromId,
-          emotion: 'shock',
-        });
-        drawParcelBox(ctx, cx, lerp(-70, baseCatY - 8, dropT), 108 * catScale, 96 * catScale, Math.sin(t * 48) * 0.05);
-      } else {
-        const kickT = clamp((t - 0.36) / 0.42, 0, 1);
-        const boxX = lerp(cx, w + 120, easeOutCubic(kickT));
-        const boxY = baseCatY - 8 - Math.sin(kickT * Math.PI) * 34;
-        if (kickT < 0.95) {
-          drawParcelBox(ctx, boxX, boxY, 106 * catScale, 94 * catScale, kickT * 0.7);
-        }
-        const enterT = easeOutBack(clamp((t - 0.34) / 0.34, 0, 1));
-        const newX = lerp(cx - 170, cx, enterT);
-        drawPictureBookCat(ctx, {
-          x: newX,
-          y: baseCatY - Math.sin(clamp((t - 0.34) / 0.34, 0, 1) * Math.PI) * 28,
-          scale: catScale,
-          breed: toId,
-          emotion: 'proud',
-          sunglasses: this.state.accessories.sunglasses,
-          scarf: this.state.accessories.scarf,
-          rightPawLift: t < 0.58 ? 1 : 0,
-        });
-        if (t > 0.38 && t < 0.62) {
-          drawStarburst(ctx, cx + 44, baseCatY - 12, 34, '踢飞!', '#ff7645');
-        }
-      }
-    } else if (fx === 'pancake_drop') {
-      // Phase 1 (0..0.38): old cat looks up shocked, new cat falls from sky; Phase 2 (0.38..1): old cat flattened & scoots off, new cat bounces proud
-      if (t < 0.38) {
-        const fallT = clamp(t / 0.38, 0, 1);
-        const fallEase = fallT * fallT;
-        drawPictureBookCat(ctx, {
-          x: cx,
-          y: baseCatY,
-          scale: catScale,
-          breed: fromId,
-          emotion: 'shock',
-        });
-        drawPictureBookCat(ctx, {
-          x: cx,
-          y: lerp(-90, baseCatY - 18, fallEase),
-          scale: catScale,
-          breed: toId,
-          emotion: 'proud',
-          sunglasses: this.state.accessories.sunglasses,
-          scarf: this.state.accessories.scarf,
-          scaleX: 0.9,
-          scaleY: 1.15,
-        });
-      } else {
-        const landT = clamp((t - 0.38) / 0.62, 0, 1);
-        // Shockwave rings
-        if (landT < 0.45) {
-          const ringR = lerp(24, 150, landT / 0.45);
-          ctx.save();
-          ctx.strokeStyle = `rgba(255, 94, 52, ${1 - landT / 0.45})`;
-          ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.ellipse(cx, baseCatY + 38 * catScale, ringR, ringR * 0.28, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-        }
-        // Old cat squashed into flat cat-pancake scooting right
-        const scootX = lerp(cx + 12, w + 90, easeOutCubic(clamp((landT - 0.12) / 0.88, 0, 1)));
-        if (scootX < w + 70) {
-          drawPictureBookCat(ctx, {
-            x: scootX,
-            y: baseCatY + 26 * catScale,
-            scale: catScale,
-            breed: fromId,
-            emotion: 'dizzy',
-            scaleX: 1.48,
-            scaleY: 0.28,
-          });
-        }
-        // New cat elastic bounce recovery
-        const bounce = easeOutBack(clamp(landT / 0.32, 0, 1));
-        drawPictureBookCat(ctx, {
-          x: cx,
-          y: baseCatY,
-          scale: catScale,
-          breed: toId,
-          emotion: 'proud',
-          sunglasses: this.state.accessories.sunglasses,
-          scarf: this.state.accessories.scarf,
-          scaleX: lerp(1.32, 1, bounce),
-          scaleY: lerp(0.72, 1, bounce),
-        });
-        if (landT < 0.32) {
-          drawStarburst(ctx, cx - 58, baseCatY - 40, 34, '咚!!', '#ffcf45');
-        }
-      }
-    } else if (fx === 'smoke_poof') {
-      const swap = t >= 0.45;
-      const bounce = swap ? easeOutBack(clamp((t - 0.45) / 0.38, 0, 1)) : 1 - t * 0.5;
-      drawPictureBookCat(ctx, {
-        x: cx,
-        y: baseCatY,
-        scale: catScale,
-        breed: swap ? toId : fromId,
-        emotion: swap ? 'happy' : 'shock',
-        sunglasses: swap ? this.state.accessories.sunglasses : false,
-        scarf: swap ? this.state.accessories.scarf : false,
-        scaleX: clamp(bounce, 0.35, 1.25),
-        scaleY: clamp(bounce, 0.35, 1.25),
-      });
-      // Fluffy multi-puff cartoon smoke clouds
-      const cloudPhase = Math.sin(clamp(t / 0.85, 0, 1) * Math.PI);
-      if (cloudPhase > 0.02) {
-        const puffs = 7;
-        for (let i = 0; i < puffs; i++) {
-          const angle = (Math.PI * 2 * i) / puffs + t * 2.2;
-          const dist = 16 + t * 68;
-          const pr = (26 + (i % 3) * 8) * cloudPhase;
-          ctx.save();
-          ctx.globalAlpha = clamp(cloudPhase * 0.95, 0, 1);
-          ctx.fillStyle = i % 2 === 0 ? '#fffdf7' : '#ffe9ae';
-          ctx.strokeStyle = '#242537';
-          ctx.lineWidth = 2.4;
-          ctx.beginPath();
-          ctx.arc(cx + Math.cos(angle) * dist, baseCatY - 12 + Math.sin(angle) * dist * 0.72, pr, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-        }
-        if (t > 0.28 && t < 0.65) {
-          drawStarburst(ctx, cx, baseCatY - 62, 32, '噗通!', '#ffcf45');
-        }
-      }
-    } else if (fx === 'yarn_roll') {
-      const rollX = lerp(-60, w + 80, easeOutCubic(t));
-      const bumped = rollX > cx - 18;
-      if (!bumped) {
-        drawPictureBookCat(ctx, {
-          x: cx,
-          y: baseCatY,
-          scale: catScale,
-          breed: fromId,
-          emotion: 'shock',
-        });
-      } else {
-        const oldOut = clamp((t - 0.32) / 0.4, 0, 1);
-        if (oldOut < 0.95) {
-          drawPictureBookCat(ctx, {
-            x: lerp(cx, w + 90, oldOut),
-            y: baseCatY - Math.sin(oldOut * Math.PI) * 50,
-            scale: catScale * 0.88,
-            breed: fromId,
-            emotion: 'dizzy',
-            rotation: oldOut * 1.8,
-            alpha: 1 - oldOut,
-          });
-        }
-        const newIn = easeOutBack(clamp((t - 0.36) / 0.42, 0, 1));
-        drawPictureBookCat(ctx, {
-          x: lerp(-70, cx, newIn),
-          y: baseCatY - Math.sin(clamp((t - 0.36) / 0.42, 0, 1) * Math.PI) * 44,
-          scale: catScale,
-          breed: toId,
-          emotion: 'happy',
-          sunglasses: this.state.accessories.sunglasses,
-          scarf: this.state.accessories.scarf,
-        });
-      }
-      // Rolling giant coral yarn ball + ribbon trail
-      ctx.save();
-      ctx.strokeStyle = '#ff6b42';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(0, baseCatY + 26);
-      ctx.quadraticCurveTo(rollX * 0.5, baseCatY + 12 + Math.sin(t * 20) * 8, rollX, baseCatY + 16);
-      ctx.stroke();
-      ctx.translate(rollX, baseCatY + 8);
-      ctx.rotate(t * 14);
-      ctx.fillStyle = '#ff6b42';
-      ctx.strokeStyle = '#242537';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, 30, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = '#ffd580';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.arc(0, 0, 20, 0.3, 2.5);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, 0, 13, 3.1, 5.6);
-      ctx.stroke();
-      ctx.restore();
-    } else {
-      // star_flash
-      const swap = t >= 0.46;
-      const enterScale = swap ? easeOutBack(clamp((t - 0.46) / 0.38, 0, 1)) : 1 - t * 0.35;
-      drawPictureBookCat(ctx, {
-        x: cx,
-        y: baseCatY,
-        scale: catScale,
-        breed: swap ? toId : fromId,
-        emotion: swap ? 'happy' : 'normal',
-        sunglasses: swap ? this.state.accessories.sunglasses : false,
-        scarf: swap ? this.state.accessories.scarf : false,
-        scaleX: clamp(enterScale, 0.35, 1.25),
-        scaleY: clamp(enterScale, 0.35, 1.25),
-      });
-      // Expanding golden ring + orbiting sparkles
-      const ringAlpha = Math.sin(clamp(t, 0, 1) * Math.PI);
-      ctx.save();
-      ctx.strokeStyle = `rgba(255, 195, 45, ${ringAlpha})`;
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.arc(cx, baseCatY - 14, 24 + t * 118, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.font = '22px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      for (let i = 0; i < 8; i++) {
-        const a = (Math.PI * 2 * i) / 8 + t * 5.2;
-        const r = 34 + Math.sin(t * Math.PI) * 86;
-        ctx.globalAlpha = ringAlpha;
-        ctx.fillText(i % 2 === 0 ? '✨' : '⭐', cx + Math.cos(a) * r, baseCatY - 16 + Math.sin(a) * r * 0.78);
-      }
-      ctx.restore();
-    }
-
-    if (t > 0.56) {
-      drawComicBubble(
-        ctx,
-        clamp(cx, 110, w - 110),
-        baseCatY - 84 * catScale,
-        this.state.bubbleText,
-        Math.min(280, w - 44),
-        '#ffcf45',
-      );
-    }
-
-    // Effect name badge placed cleanly at top-left so center drop VFX never collides
-    ctx.save();
-    const tagText = `${fxMeta.badge} · ${fxMeta.label}`;
-    ctx.font = '900 12.5px "PingFang SC", system-ui, sans-serif';
-    const tw = ctx.measureText(tagText).width + 22;
-    ctx.fillStyle = '#ffcf45';
-    ctx.strokeStyle = '#242537';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.roundRect(14, 12, tw, 26, 13);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#242537';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(tagText, 25, 25.5);
-    ctx.restore();
   }
 }
 

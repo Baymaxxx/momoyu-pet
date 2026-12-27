@@ -142,6 +142,22 @@ export default defineConfig({
   base: './',
   root: path.resolve(__dirname, 'momoyu-web'),
   publicDir: false,
+  server: {
+    proxy: {
+      '/fx-packs': {
+        target: 'https://momoyu.dianmm.site',
+        changeOrigin: true,
+      },
+    },
+  },
+  preview: {
+    proxy: {
+      '/fx-packs': {
+        target: 'https://momoyu.dianmm.site',
+        changeOrigin: true,
+      },
+    },
+  },
   plugins: [mirrorOfflinePluginRuntimes(), mirrorLandingStaticFiles(), landingHtml()],
   build: {
     outDir: path.resolve(__dirname, 'dist-landing'),
