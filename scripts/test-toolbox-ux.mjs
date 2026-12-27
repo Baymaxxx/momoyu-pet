@@ -26,7 +26,7 @@ async function loadTsModule(relPath) {
       {
         name: 'stub-tauri-and-plugins',
         setup(build) {
-          build.onResolve({ filter: /^@tauri-apps\/api\/|^\.\/(workdayMoneyDrawerPlugin|roomLayoutSimPlugin|catHabitRpgPlugin|warmReceiptMakerPlugin|warmCardStudioPlugin|travelFrogPlugin|lunchWheelPlugin|focusTimerPlugin|catImageStudioPlugin|paperPdfWorkshopPlugin|deskMusicStagePlugin)$/ }, (args) => ({
+          build.onResolve({ filter: /^@tauri-apps\/api\/|^\.\/(catCursor\/catCursorPlugin|workdayMoneyDrawerPlugin|roomLayoutSimPlugin|catHabitRpgPlugin|warmReceiptMakerPlugin|warmCardStudioPlugin|travelFrogPlugin|lunchWheelPlugin|focusTimerPlugin|catImageStudioPlugin|paperPdfWorkshopPlugin|deskMusicStagePlugin)$/ }, (args) => ({
             path: args.path,
             namespace: 'stub',
           }));
@@ -186,4 +186,93 @@ test('renderCatPortraitSvg marks dark-coat breeds and renders centered bottom be
   assert.match(ragdollHtml, /cp-cat-portrait/);
   assert.doesNotMatch(ragdollHtml, /is-dark-coat/);
   assert.doesNotMatch(ragdollHtml, /cp-cat-bell-dot/);
+});
+
+test('cat-cursor toolbox badge and subtitles adapt honestly between Windows and macOS', async () => {
+  installLocalStorageMock();
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const setPlatform = (platform) => {
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { platform },
+      configurable: true,
+      writable: true,
+    });
+  };
+  try {
+    const reg = await loadTsModule('src/plugins/registry.ts');
+    const order = await loadTsModule('src/plugins/toolboxOrder.ts');
+    const emptySnap = {
+      isStorePackaged: false,
+      otaPluginsAllowed: true,
+      enabled: [],
+      installedOta: {},
+      faulted: {},
+      remoteCatalog: [],
+      catalogVersion: null,
+    };
+
+    setPlatform('Win32');
+    const winItem = reg.buildMergedToolboxCatalog(emptySnap).find((x) => x.id === 'cat-cursor');
+    assert.ok(winItem);
+    assert.equal(winItem.badge, '桌面互动');
+    assert.match(winItem.subtitle, /黑米\/花卷\/奶盖/);
+    assert.doesNotMatch(winItem.subtitle, /9\s*款贴纸/);
+    const winShort = order.getToolboxShortSubtitle(winItem);
+    assert.match(winShort, /系统箭头/);
+    assert.doesNotMatch(winShort, /9\s*款贴纸|试玩/);
+
+    setPlatform('MacIntel');
+    const macItem = reg.buildMergedToolboxCatalog(emptySnap).find((x) => x.id === 'cat-cursor');
+    assert.ok(macItem);
+    assert.equal(macItem.badge, '9款贴纸风');
+    assert.match(macItem.subtitle, /9 款贴纸小动物/);
+    const macShort = order.getToolboxShortSubtitle(macItem);
+    assert.match(macShort, /9款贴纸小动物/);
+  } finally {
+    if (prevNavDesc) {
+      Object.defineProperty(globalThis, 'navigator', prevNavDesc);
+    } else {
+      delete globalThis.navigator;
+    }
+  }
+});
+
+test('cursor entry limits the studio and recovery hints to supported platforms', async () => {
+  const beforeWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const beforeNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const snap = { enabled: [], faulted: {} };
+  try {
+    const { renderCursorSwitch } = await loadTsModule('src/plugins/catCursor/settings.ts');
+    const { cursorScope } = await loadTsModule('src/plugins/windowEffects.ts');
+    for (const [platform, native, search, expected] of [
+      ['Win32', true, '', 'system'], ['MacIntel', true, '', 'macos'],
+      ['Linux', true, '', null], ['MacIntel', false, '', null],
+      ['Linux', false, '?mockTauri=1', 'macos'], ['Win32', false, '?mockTauri=1', 'system'],
+    ]) {
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { platform } });
+      globalThis.window = { location: { search }, ...(native && { __TAURI_INTERNALS__: {} }) };
+      assert.equal(cursorScope(), expected);
+      const html = renderCursorSwitch(snap, false);
+      if (!expected) {
+        assert.equal(html, '');
+        continue;
+      }
+      assert.match(html, /id="sw-cat-cursor"[^>]*aria-checked="false"/);
+      if (expected === 'system') {
+        assert.match(html, /系统箭头/);
+        assert.doesNotMatch(html, /试玩台|9 款|⌃⌥⌘|btn-open-cursor-studio/);
+      } else {
+        assert.match(html, /btn-open-cursor-studio/);
+        assert.match(html, /⌃⌥⌘K/);
+      }
+      const failed = renderCursorSwitch({ enabled: ['cat-cursor'], faulted: { 'cat-cursor': '<unsafe>' } }, false);
+      assert.match(failed, /重试/);
+      assert.doesNotMatch(failed, /<unsafe>|aria-checked="true"/);
+    }
+  } finally {
+    for (const [key, desc] of [['window', beforeWindow], ['navigator', beforeNav]]) {
+      if (desc) Object.defineProperty(globalThis, key, desc);
+      else delete globalThis[key];
+    }
+  }
 });

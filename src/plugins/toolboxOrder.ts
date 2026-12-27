@@ -1,5 +1,6 @@
 import { loadPluginKv, savePluginKv } from './registry';
 import type { ToolboxPluginMeta } from './types';
+import { CURSOR_ID, isWindowsCursorPlatform } from './windowEffects';
 
 export const TOOLBOX_CUSTOM_ORDER_STORAGE_KEY = 'momoyu_toolbox_custom_order_v1';
 export const TOOLBOX_CUSTOM_ORDER_KV_ID = 'toolbox-order';
@@ -76,7 +77,13 @@ export const TOOLBOX_FOCUS_BADGES: Readonly<Record<string, string>> = {
   'desk-music-stage': '新玩法',
 };
 
-export function getToolboxShortSubtitle(item: Pick<ToolboxPluginMeta, 'id' | 'subtitle'>): string {
+export function getToolboxShortSubtitle(
+  item: Pick<ToolboxPluginMeta, 'id' | 'subtitle'>,
+  platform?: string,
+): string {
+  if (item.id === CURSOR_ID && isWindowsCursorPlatform(platform)) {
+    return '三猫跟着系统箭头跑，抓挠翻滚喵叫';
+  }
   return TOOLBOX_SHORT_SUBTITLES[item.id] || item.subtitle;
 }
 

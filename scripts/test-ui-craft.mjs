@@ -31,7 +31,11 @@ test('主导航、右上设置与高级项各有唯一入口', () => {
   assert.match(companion, /open_cat_studio_window', \{ tab \}/);
   assert.match(companion, /clickThroughLocked: false/);
   assert.match(companion, /tab === 'add'\) activeView = 'add'/);
-  assert.match(companion, /tab === 'settings'\) \{\s*if \(activeView !== 'settings'\) previousView = activeView/);
+  assert.match(companion, /tab === 'settings'\) \{\s*if \(activeView !== 'settings' && activeView !== 'cursor'\) previousView = activeView/);
+  assert.doesNotMatch(menu, /id="btn-header-cursor"/);
+  assert.match(companion, /<button [^>]*id="cp-tb-cursor-card"[^>]*title="\$\{cursorTitle\}" aria-label="\$\{cursorTitle\}"[^>]*><\/button>/);
+  assert.match(companion, /activeView === 'cursor' && cursorScope\(\) !== 'macos'\) \{\s*previousView = 'toolbox';\s*activeView = cursorScope\(\) === 'system' \? 'settings' : 'toolbox'/);
+  assert.match(companion, /'btn-cursor-back'[\s\S]*?activeView = cursorOrigin;/);
   assert.match(companion, /listen<AppSettings>\('kuro-settings'/);
 });
 

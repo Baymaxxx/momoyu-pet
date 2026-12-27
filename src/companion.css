@@ -803,6 +803,8 @@ details[open] > :not(summary) { animation: ui-enter 180ms var(--ui-ease); }
 .cp-dual-spot.is-single { grid-template-columns: 1fr; }
 
 .cp-spot-tile {
+  position: relative;
+  min-width: 0;
   border-radius: var(--ui-radius);
   padding: 10px 11px;
   display: flex;
@@ -816,6 +818,8 @@ details[open] > :not(summary) { animation: ui-enter 180ms var(--ui-ease); }
   color: var(--cp-ink);
   transition: transform 150ms ease, box-shadow 150ms ease;
 }
+.cp-spot-open { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+.cp-spot-top .cp-switch { position: relative; z-index: 2; }
 .cp-spot-tile:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(15, 23, 42, .08); }
 .cp-spot-warm { background: var(--glass-spot-warm); }
 .cp-spot-cool { background: var(--glass-spot-cool); }

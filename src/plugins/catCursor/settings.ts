@@ -22,18 +22,18 @@ export function renderCursorSwitch(snapshot: PluginSystemSnapshot, busy: boolean
   const fault = snapshot.faulted[CURSOR_ID];
   const on = snapshot.enabled.includes(CURSOR_ID) && !fault;
   const hint = fault
-    ? `已暂停（${fault}），点击重试`
+    ? '光标已暂停，打开开关重试'
     : scope === 'macos'
       ? '9 款贴纸猫 · ⌃⌥⌘P 暂停 / ⌃⌥⌘K 退出'
-      : '系统箭头和使用它的窗口游戏';
+      : '黑米、花卷或奶盖跟随系统箭头，关闭后恢复原指针';
 
-  const studioRow = `<button type="button" class="cp-ctrl-row cp-cursor-open-row" id="btn-open-cursor-studio" ${busy ? 'disabled' : ''}>
+  const studioRow = scope === 'macos' ? `<button type="button" class="cp-ctrl-row cp-cursor-open-row" id="btn-open-cursor-studio" ${busy ? 'disabled' : ''}>
     <span class="cp-ctrl-copy">
       <strong>打开光标试玩台</strong>
       <small>调节大小 25%–150%、切换 9 款贴纸小动物</small>
     </span>
     ${icon('next', 14)}
-  </button>`;
+  </button>` : '';
 
   const voiceRow = on
     ? `<div class="cp-ctrl-row" id="cat-cursor-voice">
@@ -45,7 +45,7 @@ export function renderCursorSwitch(snapshot: PluginSystemSnapshot, busy: boolean
   </div>`
     : '';
 
-  return `<h2 class="cp-section-title">全局猫咪光标（v0.6.6）</h2>
+  return `<h2 class="cp-section-title">全局猫咪光标</h2>
   <section class="cp-settings-block" id="cp-settings-cursor-card">
     <div class="cp-ctrl-row" id="cat-cursor-row">
       <div class="cp-ctrl-copy">

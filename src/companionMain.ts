@@ -718,7 +718,6 @@ const panelFootEl = document.getElementById('cp-panel-foot') as HTMLElement | nu
 const footStatusEl = document.getElementById('cp-foot-status') as HTMLElement | null;
 const footHotkeyEl = document.getElementById('cp-foot-hotkey') as HTMLElement | null;
 const btnPin = document.getElementById('btn-header-pin') as HTMLButtonElement | null;
-const btnHeaderCursor = document.getElementById('btn-header-cursor') as HTMLButtonElement | null;
 const btnDnd = document.getElementById('btn-header-dnd') as HTMLButtonElement;
 const btnSettings = document.getElementById('btn-header-settings') as HTMLButtonElement;
 const btnClose = document.getElementById('btn-header-close') as HTMLButtonElement;
@@ -1229,10 +1228,6 @@ function renderChrome(): void {
   }
   if (trustStripEl) {
     trustStripEl.classList.toggle('hidden', !FEATURE_FLAGS.trustStrip);
-  }
-  if (btnHeaderCursor) {
-    // Plan C promotes Cat Cursor into the Toolbox C-position spotlight tile & Settings top card.
-    btnHeaderCursor.classList.add('hidden');
   }
   btnDnd.innerHTML = dndOn ? ATELIER_ICONS.bellOff : ATELIER_ICONS.bell;
   btnDnd.title = dndOn ? '免打扰已开启（点击恢复桌面来访）' : '开启免打扰（暂停桌面来访弹窗）';
@@ -4560,7 +4555,7 @@ function renderSettingsView(): void {
   bindCursorStudio(
     reason => showToast(`打开光标试玩台失败：${reason}`, true),
     () => {
-      previousView = 'settings';
+      cursorOrigin = 'settings';
       activeView = 'cursor';
       renderView();
     },
@@ -4786,6 +4781,7 @@ function commitToolboxOrder(nextOrder: string[]): void {
   renderToolboxListOnly();
 }
 
+let cursorOrigin: 'settings' | 'toolbox' = 'toolbox';
 let cursorPreviewSizePct = 50;
 let cursorPreviewBreed = 'ragdoll';
 
@@ -4817,12 +4813,14 @@ function buildToolboxSquareCardHtml(): string {
   const cursorFault = pluginSnapshot.faulted[CURSOR_ID];
   const cursorOn = pluginSnapshot.enabled.includes(CURSOR_ID) && !cursorFault;
   const cursorSub = cursorFault
-    ? '已暂停 · 点击重试'
+    ? '已暂停 · 打开开关重试'
     : scope === 'macos'
       ? (cursorOn ? '9款贴纸指针 · 已开' : '9款贴纸指针 · 已关')
-      : (cursorOn ? '桌面猫咪指针 · 已开' : '桌面猫咪指针 · 已关');
+      : (cursorOn ? '跟随系统箭头 · 已开' : '跟随系统箭头 · 已关');
+  const cursorTitle = scope === 'macos' ? '打开猫咪光标预览' : '前往全局猫咪光标设置';
   const cursorTileHtml = scope
-    ? `<div class="cp-spot-tile cp-spot-cool" id="cp-tb-cursor-card" role="button" tabindex="0">
+    ? `<div class="cp-spot-tile cp-spot-cool">
+         <button type="button" class="cp-spot-open" id="cp-tb-cursor-card" title="${cursorTitle}" aria-label="${cursorTitle}" aria-describedby="cp-tb-cursor-status"></button>
          <div class="cp-spot-top">
            <div class="cp-spot-cats" aria-hidden="true">
              ${renderCatPortraitSvg(cursorPreviewBreed, 34, 'none', { framing: 'bust' })}
@@ -4831,13 +4829,14 @@ function buildToolboxSquareCardHtml(): string {
          </div>
          <div>
            <div class="cp-spot-title">猫咪光标</div>
-           <div class="cp-spot-sub">${esc(cursorSub)}</div>
+           <div class="cp-spot-sub" id="cp-tb-cursor-status">${esc(cursorSub)}</div>
          </div>
        </div>`
     : '';
   return `
     <section class="cp-dual-spot ${scope ? '' : 'is-single'}">
-      <div class="cp-spot-tile cp-spot-warm" id="cp-tb-square-card" data-open-square-card="1" role="button" tabindex="0">
+      <div class="cp-spot-tile cp-spot-warm">
+        <button class="cp-spot-open" type="button" id="cp-tb-square-card" data-open-square-card="1" aria-label="打开猫咪广场"></button>
         <div class="cp-spot-top">
           <div class="cp-spot-cats" aria-hidden="true">
             ${renderCatPortraitSvg('orange-tabby', 34, 'none', { framing: 'bust' })}
@@ -5050,12 +5049,9 @@ function wireToolboxCardEvents(container: HTMLElement): void {
     activeView = 'square';
     renderView();
   };
-  container.querySelector<HTMLElement>('#cp-tb-square-card')?.addEventListener('click', (e) => {
-    if ((e.target as HTMLElement | null)?.closest('button')) return;
-    openSquareFromToolbox();
-  });
-  container.querySelector<HTMLElement>('#cp-tb-cursor-card')?.addEventListener('click', (e) => {
-    if ((e.target as HTMLElement | null)?.closest('#sw-tb-cursor')) return;
+  container.querySelector<HTMLButtonElement>('#cp-tb-square-card')?.addEventListener('click', openSquareFromToolbox);
+  container.querySelector<HTMLButtonElement>('#cp-tb-cursor-card')?.addEventListener('click', () => {
+    cursorOrigin = 'toolbox';
     previousView = 'toolbox';
     activeView = 'cursor';
     renderView();
@@ -5467,7 +5463,7 @@ function renderCursorPlaygroundView(): void {
   const isMac = scope === 'macos';
   const cursorFault = pluginSnapshot.faulted[CURSOR_ID];
   const cursorOn = pluginSnapshot.enabled.includes(CURSOR_ID) && !cursorFault;
-  const backLabel = previousView === 'settings' ? '设置' : '百宝箱';
+  const backLabel = cursorOrigin === 'settings' ? '设置' : '百宝箱';
 
   bodyEl.innerHTML = `
     <div class="cp-sub-hdr" data-tauri-drag-region>
@@ -5526,7 +5522,7 @@ function renderCursorPlaygroundView(): void {
   `;
 
   document.getElementById('btn-cursor-back')?.addEventListener('click', () => {
-    activeView = previousView === 'settings' ? 'settings' : resolveSafeCompanionView('toolbox');
+    activeView = cursorOrigin;
     renderView();
   });
   document.getElementById('sw-cursor-sub')?.addEventListener('click', () => {
@@ -5810,6 +5806,10 @@ function renderSquareView(): void {
 
 function renderView(): void {
   prog = loadProgression();
+  if (activeView === 'cursor' && cursorScope() !== 'macos') {
+    previousView = 'toolbox';
+    activeView = cursorScope() === 'system' ? 'settings' : 'toolbox';
+  }
   const safeView = resolveSafeCompanionView(activeView, activePluginId);
   if (safeView !== activeView) {
     activeView = safeView;
@@ -5928,18 +5928,8 @@ btnGlobalTryonRestore?.addEventListener('click', () => {
   void handleRestoreSquareTryOn();
 });
 let previousView: CompanionViewId = 'toolbox';
-btnHeaderCursor?.addEventListener('click', () => {
-  if (cursorScope() === 'macos') {
-    void openCursorStudio('playground').catch((err) => {
-      showToast(`打开光标试玩台失败：${String(err)}`, true);
-    });
-  } else {
-    activeView = 'settings';
-    renderView();
-  }
-});
 btnSettings.addEventListener('click', () => {
-  if (activeView !== 'settings') previousView = activeView;
+  if (activeView !== 'settings' && activeView !== 'cursor') previousView = activeView;
   activeView = activeView === 'settings' ? previousView : 'settings';
   renderView();
 });
@@ -6603,7 +6593,7 @@ async function boot(): Promise<void> {
       else if (tab === 'toolbox') activeView = resolveSafeCompanionView('toolbox');
       else if (tab === 'stamps') activeView = resolveSafeCompanionView('stamps');
       else if (tab === 'settings') {
-        if (activeView !== 'settings') previousView = activeView;
+        if (activeView !== 'settings' && activeView !== 'cursor') previousView = activeView;
         activeView = 'settings';
       } else if (tab === 'room' && ev.payload?.peerId) {
         openFriendRoom(ev.payload.peerId);
@@ -6845,7 +6835,7 @@ async function boot(): Promise<void> {
       renderView();
     },
     openCursor: () => {
-      previousView = 'toolbox';
+      cursorOrigin = 'toolbox';
       activeView = 'cursor';
       renderView();
     },

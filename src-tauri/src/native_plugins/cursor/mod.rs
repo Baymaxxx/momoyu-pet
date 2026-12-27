@@ -100,6 +100,34 @@ impl Ownership {
     }
 }
 
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum GuardHandshakeFailure {
+    Timeout,
+    EarlyExit(Option<i32>),
+    StampMismatch { expected: u64, actual: u64 },
+}
+
+#[cfg(any(windows, test))]
+pub(super) fn format_guard_handshake_error(failure: GuardHandshakeFailure) -> String {
+    match failure {
+        GuardHandshakeFailure::Timeout => {
+            "等待指针恢复保护就绪超时（2s），已保留原指针".into()
+        }
+        GuardHandshakeFailure::EarlyExit(Some(code)) => {
+            format!("指针恢复保护进程提前退出（退出码 {code}），已保留原指针")
+        }
+        GuardHandshakeFailure::EarlyExit(None) => {
+            "指针恢复保护进程提前退出，已保留原指针".into()
+        }
+        GuardHandshakeFailure::StampMismatch { expected, actual } => {
+            format!(
+                "指针恢复保护初始指纹不匹配（主进程 {expected:016x} / 守护 {actual:016x}），已保留原指针"
+            )
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,5 +175,26 @@ mod tests {
         guard.arm(33);
         assert!(!guard.owns(11));
         assert!(guard.owns(22) && guard.owns(33));
+    }
+
+    #[test]
+    fn guard_handshake_errors_distinguish_timeout_exit_and_mismatch() {
+        let timeout = format_guard_handshake_error(GuardHandshakeFailure::Timeout);
+        assert!(timeout.contains("超时"));
+
+        let exit_with_code = format_guard_handshake_error(GuardHandshakeFailure::EarlyExit(Some(1)));
+        assert!(exit_with_code.contains("提前退出"));
+        assert!(exit_with_code.contains("退出码 1"));
+
+        let exit_plain = format_guard_handshake_error(GuardHandshakeFailure::EarlyExit(None));
+        assert!(exit_plain.contains("提前退出"));
+
+        let mismatch = format_guard_handshake_error(GuardHandshakeFailure::StampMismatch {
+            expected: 0x0123_4567_89ab_cdef,
+            actual: 0xfedc_ba98_7654_3210,
+        });
+        assert!(mismatch.contains("指纹不匹配"));
+        assert!(mismatch.contains("0123456789abcdef"));
+        assert!(mismatch.contains("fedcba9876543210"));
     }
 }

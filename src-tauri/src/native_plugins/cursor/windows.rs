@@ -1,9 +1,14 @@
-use super::win32::{current_stamp, visible_arrow, Cursor, Focus};
+use super::win32::{
+    current_stamp, enable_per_monitor_dpi_awareness, visible_arrow, Cursor, Focus,
+};
 use super::{
     audio_win,
     motion::{Motion, Volume},
 };
-use super::{row, sanitize_system_reaction_op, voice_enabled, Ownership, ID, SHEET};
+use super::{
+    format_guard_handshake_error, row, sanitize_system_reaction_op, voice_enabled,
+    GuardHandshakeFailure, Ownership, ID, SHEET,
+};
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -95,6 +100,7 @@ pub(crate) fn stop() {
 // kill-on-close job. It has its OWN copy of the user's cursor. A broken pipe
 // (including TerminateProcess on the pet) is the signal to check ownership.
 pub(crate) fn guard() -> i32 {
+    enable_per_monitor_dpi_awareness();
     let Ok(original) = Cursor::save() else {
         return 1;
     };
@@ -149,40 +155,103 @@ struct Session {
     pipe: ChildStdin,
 }
 
-impl Session {
-    fn start() -> Result<Self> {
-        let original = Cursor::save()?;
-        let initial = original.stamp()?;
-        let mut guard = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
+fn spawn_guard() -> Result<Child> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let launch = |flags| {
+        Command::new(&exe)
             .arg(GUARD_ARG)
-            .creation_flags(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB)
+            .creation_flags(flags)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|e| format!("无法启动指针恢复保护：{e}"))?;
-        let pipe = guard.stdin.take().ok_or("恢复管道不可用")?;
-        let mut ready = guard.stdout.take().ok_or("无法确认恢复保护")?;
+    };
+    match launch(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB) {
+        Ok(child) => Ok(child),
+        Err(err) if err.kind() == std::io::ErrorKind::PermissionDenied => {
+            launch(CREATE_NO_WINDOW).map_err(|e| format!("无法启动指针恢复保护：{e}"))
+        }
+        Err(err) => Err(format!("无法启动指针恢复保护：{err}")),
+    }
+}
+
+impl Session {
+    fn start() -> Result<Self> {
+        let original = Cursor::save()?;
+        let initial = original.stamp()?;
+        let mut guard = spawn_guard()?;
+        let Some(pipe) = guard.stdin.take() else {
+            let _ = guard.kill();
+            let _ = guard.wait();
+            return Err("恢复管道不可用".into());
+        };
+        let Some(mut ready) = guard.stdout.take() else {
+            drop(pipe);
+            let _ = guard.kill();
+            let _ = guard.wait();
+            return Err("无法确认恢复保护".into());
+        };
         let (tx, rx) = mpsc::sync_channel(1);
-        thread::Builder::new()
+        if let Err(err) = thread::Builder::new()
             .name("cursor-ready".into())
             .spawn(move || {
                 let mut buf = [0; 8];
-                if ready.read_exact(&mut buf).is_ok() {
-                    let _ = tx.send(u64::from_le_bytes(buf));
-                }
+                let res = ready.read_exact(&mut buf).map(|_| u64::from_le_bytes(buf));
+                let _ = tx.send(res);
             })
-            .map_err(|e| e.to_string())?;
-        if rx.recv_timeout(Duration::from_secs(2)) != Ok(initial) {
-            return Err("恢复保护未就绪，保留原指针".into());
+        {
+            drop(pipe);
+            let _ = guard.kill();
+            let _ = guard.wait();
+            return Err(err.to_string());
         }
-        Ok(Self {
-            original,
-            initial,
-            installed: None,
-            guard,
-            pipe,
-        })
+        match rx.recv_timeout(Duration::from_secs(2)) {
+            Ok(Ok(received)) if received == initial => Ok(Self {
+                original,
+                initial,
+                installed: None,
+                guard,
+                pipe,
+            }),
+            Ok(Ok(received)) => {
+                drop(pipe);
+                let _ = guard.kill();
+                let _ = guard.wait();
+                Err(format_guard_handshake_error(
+                    GuardHandshakeFailure::StampMismatch {
+                        expected: initial,
+                        actual: received,
+                    },
+                ))
+            }
+            Ok(Err(_)) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                drop(pipe);
+                let mut exit_code = None;
+                for _ in 0..5 {
+                    if let Ok(Some(status)) = guard.try_wait() {
+                        exit_code = status.code();
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(10));
+                }
+                if exit_code.is_none() {
+                    let _ = guard.kill();
+                    exit_code = guard.wait().ok().and_then(|status| status.code());
+                } else {
+                    let _ = guard.kill();
+                    let _ = guard.wait();
+                }
+                Err(format_guard_handshake_error(
+                    GuardHandshakeFailure::EarlyExit(exit_code),
+                ))
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                drop(pipe);
+                let _ = guard.kill();
+                let _ = guard.wait();
+                Err(format_guard_handshake_error(GuardHandshakeFailure::Timeout))
+            }
+        }
     }
 
     fn verify(&mut self) -> Result<()> {
