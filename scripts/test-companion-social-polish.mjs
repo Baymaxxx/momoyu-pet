@@ -336,3 +336,15 @@ test('group list, friend list, buddy list pane, and footer prevent vertical squi
   assert.doesNotMatch(seasideCss, /\.cp-friend-list\s*\{\s*gap:\s*10px;/);
   assert.match(seasideCss, /:root\[data-momoyu-theme="seaside"\]\s+\.cp-panel-foot\s*\{[^}]*padding-bottom:\s*10px;/);
 });
+
+test('segmented tab slider suppresses cold-start ghost slide and aligns across all 3 tabs', () => {
+  const compCss = read('src/companion.css');
+  const mainSrc = read('src/companionMain.ts');
+
+  assert.match(compCss, /\.cp-tabs:not\(\[data-ready="1"\]\)::before\s*\{\s*transition:\s*none;/);
+  assert.match(compCss, /\.cp-tabs\[data-active="friends"\]::before\s*\{\s*transform:\s*translateX\(0\);/);
+  assert.match(compCss, /\.cp-tabs\[data-active="cats"\]::before\s*\{\s*transform:\s*translateX\(100%\);/);
+  assert.match(compCss, /\.cp-tabs\[data-active="toolbox"\]::before\s*\{\s*transform:\s*translateX\(200%\);/);
+  assert.match(mainSrc, /const v = qp\.get\('view'\) \|\| qp\.get\('tab'\);/);
+  assert.match(mainSrc, /tabsNav\.dataset\.ready = '1';/);
+});

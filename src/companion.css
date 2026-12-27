@@ -214,9 +214,14 @@ small { font-size: var(--ui-note); }
   border-radius: 8.5px;
   background: var(--glass-seg-pill);
   box-shadow: 0 1px 3px rgba(15, 23, 42, .12), 0 0 0 0.5px rgba(15, 23, 42, .04);
+  transform: translateX(0);
   transition: transform var(--ui-slide), opacity var(--ui-press);
   pointer-events: none;
 }
+.cp-tabs:not([data-ready="1"])::before {
+  transition: none;
+}
+.cp-tabs[data-active="friends"]::before { transform: translateX(0); }
 .cp-tabs[data-active="cats"]::before { transform: translateX(100%); }
 .cp-tabs[data-active="toolbox"]::before { transform: translateX(200%); }
 .cp-tabs[data-active="settings"]::before { opacity: 0; }

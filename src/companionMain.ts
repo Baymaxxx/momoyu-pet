@@ -412,7 +412,7 @@ let homeHydrated = Boolean(home);
 let activeView: CompanionViewId = (() => {
   try {
     const qp = new URLSearchParams(window.location.search);
-    const v = qp.get('view');
+    const v = qp.get('view') || qp.get('tab');
     const hashRaw = window.location.hash ? window.location.hash.replace(/^#/, '') : '';
     const candidate = v || (hashRaw.startsWith('plugin:') ? 'plugin' : hashRaw) || 'toolbox';
     const hashPluginId = hashRaw.startsWith('plugin:') ? hashRaw.slice('plugin:'.length) : qp.get('plugin');
@@ -7191,6 +7191,12 @@ async function boot(): Promise<void> {
       renderView();
     }
   } catch {}
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      tabsNav.dataset.ready = '1';
+    });
+  });
 
   if (groupApi.getAuthTicket()) {
     void groupChatCtrl.refreshGroups();
