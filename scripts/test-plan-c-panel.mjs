@@ -69,11 +69,16 @@ test('Companion Panel preserves 7-sysop toggle, multi-level return stack, keyboa
   const html = read('menu.html');
   const libRs = read('src-tauri/src/lib.rs');
 
-  // Header cat pill, global try-on bar, and whisper footer
+  // Header cat pill, global try-on bar, whisper footer, and bottom-right corner update pill
   assert.ok(html.includes('id="header-cat-pill"'));
   assert.ok(html.includes('id="cp-tryon-strip"'));
   assert.ok(html.includes('id="btn-global-tryon-restore"'));
   assert.ok(html.includes('id="cp-panel-foot"'));
+  assert.ok(html.includes('id="btn-home-update-corner"'));
+  assert.match(html, /class="cp-foot-update-btn hidden"[\s\S]*?id="btn-home-update-corner"/);
+  assert.ok(main.includes("const btnHomeUpdateCorner = document.getElementById('btn-home-update-corner')"));
+  assert.ok(main.includes("btnHomeUpdateCorner?.addEventListener('click'"));
+  assert.match(read('src/ui/companion/controls.css'), /\.cp-resize-corner\.se\s*\{[^}]*clip-path:\s*polygon/);
 
   // Dual spotlight cards & cursor playground
   assert.ok(main.includes('id="cp-tb-square-card"'));

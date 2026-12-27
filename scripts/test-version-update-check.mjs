@@ -386,3 +386,141 @@ test('direct install update preserves full UpdateInfo payload, switches action t
   );
   assert.equal(mod.sanitizeDomesticReleaseUrl(''), 'https://momoyu.dianmm.site/');
 });
+
+test('overlay home corner update button stays hidden when up-to-date and syncs across available, staged, busy, and retry states', async () => {
+  const mod = await loadUpdateModel();
+
+  // 1. Quiet default: up-to-date hides corner button
+  const quiet = mod.deriveUpdateControlState({
+    busy: 'none',
+    hotStatus: makeHotStatus({ nativeVersion: '0.6.7' }),
+    pendingUpdate: mod.normalizeUpdateInfo({
+      currentVersion: '0.6.7',
+      latestVersion: '0.6.7',
+      hasUpdate: false,
+    }),
+    contentPack: null,
+    feedback: null,
+  });
+  assert.equal(quiet.cornerVisible, false);
+  assert.equal(quiet.cornerLabel, '');
+
+  // 2. Store-managed app keeps corner button hidden even if native metadata reports hasUpdate
+  const storeQuiet = mod.deriveUpdateControlState({
+    busy: 'none',
+    hotStatus: makeHotStatus({ nativeVersion: '0.6.7', isStorePackaged: true, webOtaAllowed: false }),
+    pendingUpdate: mod.normalizeUpdateInfo({
+      currentVersion: '0.6.7',
+      latestVersion: '0.6.8',
+      hasUpdate: true,
+      installKind: 'windows-msix-store',
+    }),
+    contentPack: null,
+    feedback: null,
+  });
+  assert.equal(storeQuiet.cornerVisible, false);
+
+  // 3. Background checking with no update keeps corner button hidden
+  const quietChecking = mod.deriveUpdateControlState({
+    busy: 'checking',
+    hotStatus: makeHotStatus({ nativeVersion: '0.6.7' }),
+    pendingUpdate: null,
+    contentPack: null,
+    feedback: null,
+  });
+  assert.equal(quietChecking.cornerVisible, false);
+
+  // 4. Native new version shows compact corner capsule with version & syncs action with settings button
+  const nativeInfo = mod.normalizeUpdateInfo({
+    currentVersion: '0.6.7',
+    latestVersion: '0.6.8',
+    hasUpdate: true,
+    downloadUrl: 'https://momoyu.dianmm.site/downloads/Momoyu_0.6.8_macos.dmg',
+    releaseUrl: 'https://momoyu.dianmm.site/',
+    installKind: 'macos-dmg',
+  });
+  const nativeAvail = mod.deriveUpdateControlState({
+    busy: 'none',
+    hotStatus: makeHotStatus({ nativeVersion: '0.6.7' }),
+    pendingUpdate: nativeInfo,
+    contentPack: null,
+    feedback: null,
+  });
+  assert.equal(nativeAvail.cornerVisible, true);
+  assert.equal(nativeAvail.cornerLabel, '更新 v0.6.8');
+  assert.equal(nativeAvail.cornerTone, 'accent');
+  assert.equal(nativeAvail.action, 'install-update');
+  assert.equal(nativeAvail.settingsButtonLabel, '立即更新');
+  assertNoBannedCopy('nativeAvail.cornerLabel', nativeAvail.cornerLabel);
+  assertNoBannedCopy('nativeAvail.cornerTitle', nativeAvail.cornerTitle);
+
+  // 5. Clicking corner button enters downloading state (disabled & synced with settings)
+  const downloading = mod.deriveUpdateControlState({
+    busy: 'downloading',
+    hotStatus: makeHotStatus({ nativeVersion: '0.6.7' }),
+    pendingUpdate: nativeInfo,
+    contentPack: null,
+    feedback: { kind: 'native-update', message: '正在下载 v0.6.8 安装包…', tone: 'accent' },
+  });
+  assert.equal(downloading.cornerVisible, true);
+  assert.equal(downloading.disabled, true);
+  assert.equal(downloading.cornerLabel, '下载中…');
+  assert.equal(downloading.settingsButtonLabel, '下载中…');
+  assert.equal(downloading.cornerTone, 'accent');
+
+  // 6. Failed download surfaces synchronized retry state on both corner and settings buttons
+  const retryNative = mod.deriveUpdateControlState({
+    busy: 'none',
+    hotStatus: makeHotStatus({ nativeVersion: '0.6.7' }),
+    pendingUpdate: nativeInfo,
+    contentPack: null,
+    feedback: { kind: 'error', message: '自动下载未成功，已为你打开国内官网下载页', tone: 'error' },
+  });
+  assert.equal(retryNative.cornerVisible, true);
+  assert.equal(retryNative.disabled, false);
+  assert.equal(retryNative.action, 'install-update');
+  assert.equal(retryNative.cornerLabel, '重试更新');
+  assert.equal(retryNative.settingsButtonLabel, '重试更新');
+  assert.equal(retryNative.cornerTone, 'error');
+  assert.equal(retryNative.feedbackTone, 'error');
+
+  // 7. Staged Layer B small update shows refresh pill & supports applying / retry states without geek copy
+  const stagedReady = mod.deriveUpdateControlState({
+    busy: 'none',
+    hotStatus: makeHotStatus({ nativeVersion: '0.6.7', stagedWebVersion: '0.6.7-hot.1' }),
+    pendingUpdate: null,
+    contentPack: null,
+    feedback: null,
+  });
+  assert.equal(stagedReady.cornerVisible, true);
+  assert.equal(stagedReady.action, 'apply-staged');
+  assert.equal(stagedReady.cornerLabel, '刷新生效');
+  assert.equal(stagedReady.settingsButtonLabel, '刷新生效');
+  assertNoBannedCopy('stagedReady.cornerLabel', stagedReady.cornerLabel);
+  assertNoBannedCopy('stagedReady.cornerTitle', stagedReady.cornerTitle);
+
+  const applying = mod.deriveUpdateControlState({
+    busy: 'applying',
+    hotStatus: makeHotStatus({ nativeVersion: '0.6.7', stagedWebVersion: '0.6.7-hot.1' }),
+    pendingUpdate: null,
+    contentPack: null,
+    feedback: null,
+  });
+  assert.equal(applying.cornerVisible, true);
+  assert.equal(applying.disabled, true);
+  assert.equal(applying.cornerLabel, '刷新生效中…');
+  assert.equal(applying.settingsButtonLabel, '刷新生效中…');
+
+  const retryStaged = mod.deriveUpdateControlState({
+    busy: 'none',
+    hotStatus: makeHotStatus({ nativeVersion: '0.6.7', stagedWebVersion: '0.6.7-hot.1' }),
+    pendingUpdate: null,
+    contentPack: null,
+    feedback: { kind: 'error', message: '暂时未能应用小更新，请重启后再试', tone: 'error' },
+  });
+  assert.equal(retryStaged.cornerVisible, true);
+  assert.equal(retryStaged.action, 'apply-staged');
+  assert.equal(retryStaged.cornerLabel, '重试刷新');
+  assert.equal(retryStaged.settingsButtonLabel, '重试刷新');
+  assert.equal(retryStaged.cornerTone, 'error');
+});

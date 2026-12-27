@@ -718,6 +718,7 @@ const btnGlobalTryonRestore = document.getElementById('btn-global-tryon-restore'
 const panelFootEl = document.getElementById('cp-panel-foot') as HTMLElement | null;
 const footStatusEl = document.getElementById('cp-foot-status') as HTMLElement | null;
 const footHotkeyEl = document.getElementById('cp-foot-hotkey') as HTMLElement | null;
+const btnHomeUpdateCorner = document.getElementById('btn-home-update-corner') as HTMLButtonElement | null;
 const btnPin = document.getElementById('btn-header-pin') as HTMLButtonElement | null;
 const btnDnd = document.getElementById('btn-header-dnd') as HTMLButtonElement;
 const btnSettings = document.getElementById('btn-header-settings') as HTMLButtonElement;
@@ -1285,17 +1286,6 @@ function renderChrome(): void {
   if (activeView !== 'friends') bodyEl.classList.remove('friends-split-mode');
   bodyEl.classList.toggle('is-sub-body', isPushedSubview);
 
-  if (panelFootEl && footStatusEl && footHotkeyEl) {
-    panelFootEl.classList.toggle('hidden', isPushedSubview);
-    const scalePct = scaleToSliderPct(settings.scale ?? DEFAULT_PET_SCALE);
-    const moodText = dndOn || settings.soundMuted ? '静音陪伴' : '在线';
-    footStatusEl.textContent = `${myCatDisplayName}${moodText} · 桌面缩放 ${scalePct}%`;
-    const hotkeyText = formatShortcutDisplay(settings.bossHotkey, 'Ctrl+Shift+H');
-    footHotkeyEl.innerHTML = hotkeyText === '已关闭'
-      ? ''
-      : `<kbd>${esc(hotkeyText)}</kbd><span>隐藏或恢复</span>`;
-  }
-
   const ctrl = deriveUpdateControlState({
     busy: updateBusyMode,
     hotStatus,
@@ -1304,6 +1294,32 @@ function renderChrome(): void {
     feedback: updateFeedback,
     enabledPluginCount: getVisibleEnabledPluginIds(pluginSnapshot.enabled).length,
   });
+
+  if (panelFootEl && footStatusEl && footHotkeyEl) {
+    panelFootEl.classList.toggle('hidden', isPushedSubview);
+    const scalePct = scaleToSliderPct(settings.scale ?? DEFAULT_PET_SCALE);
+    const moodText = dndOn || settings.soundMuted ? '静音陪伴' : '在线';
+    footStatusEl.textContent = `${myCatDisplayName}${moodText} · 桌面缩放 ${scalePct}%`;
+    const hotkeyText = formatShortcutDisplay(settings.bossHotkey, 'Ctrl+Shift+H');
+    const showCornerUpdate = !isPushedSubview && ctrl.cornerVisible;
+    footHotkeyEl.classList.toggle('hidden', showCornerUpdate);
+    footHotkeyEl.innerHTML = hotkeyText === '已关闭'
+      ? ''
+      : `<kbd>${esc(hotkeyText)}</kbd><span>隐藏或恢复</span>`;
+    if (btnHomeUpdateCorner) {
+      btnHomeUpdateCorner.classList.toggle('hidden', !showCornerUpdate);
+      btnHomeUpdateCorner.disabled = ctrl.disabled;
+      btnHomeUpdateCorner.dataset.tone = ctrl.cornerTone;
+      btnHomeUpdateCorner.dataset.action = ctrl.action;
+      btnHomeUpdateCorner.dataset.busy = updateBusyMode;
+      btnHomeUpdateCorner.title = ctrl.cornerTitle || ctrl.feedbackText;
+      btnHomeUpdateCorner.setAttribute('aria-label', ctrl.cornerTitle || ctrl.cornerLabel);
+      btnHomeUpdateCorner.innerHTML = showCornerUpdate
+        ? `<span class="cp-foot-update-dot" aria-hidden="true"></span><span class="cp-foot-update-label">${esc(ctrl.cornerLabel)}</span>`
+        : '';
+    }
+  }
+
   btnSettings.classList.toggle('has-badge', ctrl.highlight);
   btnSettings.title = ctrl.highlight ? '设置 · 有可用更新' : '设置';
   syncConversationLayout();
@@ -6129,6 +6145,9 @@ btnSettings.addEventListener('click', () => {
 btnClose.addEventListener('click', () => {
   closeCompanionWindowAction();
 });
+btnHomeUpdateCorner?.addEventListener('click', () => {
+  void triggerManualUpdateAction();
+});
 function refreshUpdateViews(): void {
   renderChrome();
   if (activeView === 'settings') {
@@ -7056,6 +7075,46 @@ async function boot(): Promise<void> {
     },
     getSquareTryOnState: () => loadSquareTryOnState(),
     restoreSquareTryOn: () => handleRestoreSquareTryOn(),
+    setPreviewUpdateState: (patch: {
+      appVersion?: string;
+      hotStatus?: HotUpdateStatus | null;
+      pendingUpdate?: RawUpdateInfo | null;
+      busy?: 'none' | 'checking' | 'applying' | 'downloading';
+      feedback?: UpdateCheckFeedback | null;
+    }) => {
+      if (isTauriDesktopEnv()) return;
+      if (typeof patch.appVersion === 'string') {
+        appVersion = cleanVersionString(patch.appVersion, appVersion);
+      }
+      if ('hotStatus' in patch) {
+        hotStatus = patch.hotStatus ?? null;
+      }
+      if ('pendingUpdate' in patch) {
+        pendingUpdate = patch.pendingUpdate ? normalizeUpdateInfo(patch.pendingUpdate) : null;
+      }
+      if (patch.busy) {
+        updateBusyMode = patch.busy;
+      }
+      if ('feedback' in patch) {
+        updateFeedback = patch.feedback ?? null;
+      }
+      refreshUpdateViews();
+    },
+    getUpdateState: () => ({
+      appVersion,
+      busy: updateBusyMode,
+      hotStatus,
+      pendingUpdate,
+      feedback: updateFeedback,
+      control: deriveUpdateControlState({
+        busy: updateBusyMode,
+        hotStatus,
+        pendingUpdate,
+        contentPack: hotContentPack,
+        feedback: updateFeedback,
+        enabledPluginCount: getVisibleEnabledPluginIds(pluginSnapshot.enabled).length,
+      }),
+    }),
   };
 
   void invoke('companion_menu_ready').catch(() => {});

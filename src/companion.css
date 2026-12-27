@@ -306,7 +306,8 @@ small { font-size: var(--ui-note); }
 
 /* ==================== Bottom Whisper Status Bar ==================== */
 .cp-panel-foot {
-  padding: 6px 15px 9px;
+  padding: 5px 15px 8px;
+  min-height: 36px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -316,17 +317,92 @@ small { font-size: var(--ui-note); }
   flex-shrink: 0;
   border-top: 1px solid var(--glass-line);
 }
-.cp-panel-foot span {
+.cp-panel-foot > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.cp-foot-right {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  min-width: 0;
 }
 .cp-foot-keys {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
+}
+.cp-foot-update-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--glass-amber-soft);
+  color: var(--glass-amber);
+  box-shadow: inset 0 0 0 1px var(--glass-amber-soft);
+  font-size: var(--ui-note);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.cp-foot-update-btn:hover:not(:disabled) {
+  background: var(--glass-amber-solid);
+  color: #ffffff;
+  box-shadow: 0 2px 8px var(--glass-amber-soft);
+}
+.cp-foot-update-btn:hover:not(:disabled) .cp-foot-update-dot {
+  background: #ffffff;
+}
+.cp-foot-update-btn[data-tone="error"] {
+  background: var(--cp-red-soft);
+  color: var(--cp-red);
+  box-shadow: inset 0 0 0 1px var(--cp-red-soft);
+}
+.cp-foot-update-btn[data-tone="error"] .cp-foot-update-dot {
+  background: var(--cp-red);
+}
+.cp-foot-update-btn[data-tone="error"]:hover:not(:disabled) {
+  background: var(--cp-red);
+  color: #ffffff;
+  box-shadow: 0 2px 8px var(--cp-red-soft);
+}
+.cp-foot-update-btn[data-tone="muted"] {
+  background: var(--glass-soft);
+  color: var(--cp-ink-2);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+}
+.cp-foot-update-btn[data-tone="muted"] .cp-foot-update-dot {
+  background: var(--cp-ink-2);
+}
+.cp-foot-update-btn:disabled {
+  opacity: .78;
+}
+.cp-foot-update-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--glass-amber-solid);
+  flex-shrink: 0;
+}
+.cp-foot-update-btn[data-busy="downloading"] .cp-foot-update-dot,
+.cp-foot-update-btn[data-busy="applying"] .cp-foot-update-dot {
+  animation: cp-update-pulse 1.1s ease-in-out infinite;
+}
+.cp-foot-update-label {
+  display: inline-block;
+  line-height: 1;
+}
+@keyframes cp-update-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .4; transform: scale(.78); }
 }
 .cp-panel-foot kbd,
 .cp-kbd {

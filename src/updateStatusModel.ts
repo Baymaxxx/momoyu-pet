@@ -102,6 +102,10 @@ export interface UpdateControlState {
   highlight: boolean;
   settingsButtonLabel: string;
   footerButtonLabel: string;
+  cornerVisible: boolean;
+  cornerLabel: string;
+  cornerTone: UpdateTone;
+  cornerTitle: string;
   feedbackText: string;
   feedbackTone: UpdateTone;
 }
@@ -369,70 +373,104 @@ export function deriveUpdateControlState(input: DeriveControlInput): UpdateContr
   const { busy, hotStatus, pendingUpdate, contentPack, feedback } = input;
   const storeManaged = isStoreManagedApp(hotStatus, pendingUpdate);
   const pluginCount = Math.max(0, input.enabledPluginCount ?? 0);
+  const hasStagedUpdate = Boolean(hotStatus?.stagedWebVersion);
+  const hasNativeUpdate = Boolean(!storeManaged && pendingUpdate?.hasUpdate && pendingUpdate.latestVersion);
+  const hasPendingActionableUpdate = hasStagedUpdate || hasNativeUpdate;
 
   if (busy === 'downloading') {
+    const msg = feedback?.message || '正在下载最新版本，请稍候…';
     return {
       action: 'none',
       disabled: true,
       highlight: true,
       settingsButtonLabel: '下载中…',
       footerButtonLabel: '下载中…',
-      feedbackText: feedback?.message || '正在下载最新版本，请稍候…',
+      cornerVisible: true,
+      cornerLabel: '下载中…',
+      cornerTone: 'accent',
+      cornerTitle: msg,
+      feedbackText: msg,
       feedbackTone: 'accent',
     };
   }
 
   if (busy === 'applying') {
+    const msg = '正在刷新应用最新小更新…';
     return {
       action: 'none',
       disabled: true,
       highlight: true,
       settingsButtonLabel: '刷新生效中…',
       footerButtonLabel: '刷新生效中…',
-      feedbackText: '正在刷新应用最新小更新…',
+      cornerVisible: true,
+      cornerLabel: '刷新生效中…',
+      cornerTone: 'accent',
+      cornerTitle: msg,
+      feedbackText: msg,
       feedbackTone: 'accent',
     };
   }
 
   if (busy === 'checking') {
+    const msg = '正在检查最新主程序与小更新…';
     return {
       action: 'none',
       disabled: true,
       highlight: false,
       settingsButtonLabel: '检查中…',
       footerButtonLabel: '检查中…',
-      feedbackText: '正在检查最新主程序与小更新…',
+      cornerVisible: hasPendingActionableUpdate,
+      cornerLabel: hasPendingActionableUpdate ? '检查中…' : '',
+      cornerTone: 'muted',
+      cornerTitle: hasPendingActionableUpdate ? msg : '',
+      feedbackText: msg,
       feedbackTone: 'muted',
     };
   }
 
-  if (hotStatus?.stagedWebVersion) {
+  if (hasStagedUpdate) {
+    const isRetry = feedback?.kind === 'error';
+    const msg = isRetry
+      ? feedback.message
+      : feedback?.kind === 'staged-update'
+        ? feedback.message
+        : '已同步最新小更新，点击「刷新生效」或重启后生效';
     return {
       action: 'apply-staged',
       disabled: false,
       highlight: true,
-      settingsButtonLabel: '刷新生效',
-      footerButtonLabel: '小更新 · 刷新生效',
-      feedbackText:
-        feedback?.kind === 'staged-update'
-          ? feedback.message
-          : '已同步最新小更新，点击「刷新生效」或重启后生效',
-      feedbackTone: 'accent',
+      settingsButtonLabel: isRetry ? '重试刷新' : '刷新生效',
+      footerButtonLabel: isRetry ? '重试刷新' : '小更新 · 刷新生效',
+      cornerVisible: true,
+      cornerLabel: isRetry ? '重试刷新' : '刷新生效',
+      cornerTone: isRetry ? 'error' : 'accent',
+      cornerTitle: msg,
+      feedbackText: msg,
+      feedbackTone: isRetry ? 'error' : 'accent',
     };
   }
 
-  if (!storeManaged && pendingUpdate?.hasUpdate && pendingUpdate.latestVersion) {
+  if (hasNativeUpdate && pendingUpdate) {
     const ver = cleanVersionString(pendingUpdate.latestVersion);
     const directInstall = canDirectInstallUpdate(hotStatus, pendingUpdate);
+    const isRetry = feedback?.kind === 'error';
+    const msg = isRetry
+      ? feedback.message
+      : feedback?.kind === 'native-update'
+        ? feedback.message
+        : `发现新版本 v${ver}，前往更新`;
     return {
       action: directInstall ? 'install-update' : 'open-release',
       disabled: false,
       highlight: true,
-      settingsButtonLabel: directInstall ? '立即更新' : '前往更新',
-      footerButtonLabel: `新版 v${ver} →`,
-      feedbackText:
-        feedback?.kind === 'native-update' ? feedback.message : `发现新版本 v${ver}，前往更新`,
-      feedbackTone: 'accent',
+      settingsButtonLabel: isRetry ? '重试更新' : (directInstall ? '立即更新' : '前往更新'),
+      footerButtonLabel: isRetry ? '重试更新' : `新版 v${ver} →`,
+      cornerVisible: true,
+      cornerLabel: isRetry ? '重试更新' : `更新 v${ver}`,
+      cornerTone: isRetry ? 'error' : 'accent',
+      cornerTitle: isRetry ? msg : `发现新版本 v${ver}，点击${directInstall ? '立即更新' : '前往更新'}`,
+      feedbackText: msg,
+      feedbackTone: isRetry ? 'error' : 'accent',
     };
   }
 
@@ -443,6 +481,10 @@ export function deriveUpdateControlState(input: DeriveControlInput): UpdateContr
       highlight: false,
       settingsButtonLabel: feedback.kind === 'error' ? '重试检查' : '检查更新',
       footerButtonLabel: storeManaged ? '商店自动更新 ✓' : '检查更新',
+      cornerVisible: false,
+      cornerLabel: '',
+      cornerTone: 'muted',
+      cornerTitle: '',
       feedbackText: feedback.message,
       feedbackTone: feedback.tone,
     };
@@ -457,6 +499,10 @@ export function deriveUpdateControlState(input: DeriveControlInput): UpdateContr
     highlight: false,
     settingsButtonLabel: '检查更新',
     footerButtonLabel: storeManaged ? '商店自动更新 ✓' : '检查更新',
+    cornerVisible: false,
+    cornerLabel: '',
+    cornerTone: 'muted',
+    cornerTitle: '',
     feedbackText: hasContentSync
       ? `已领用 ${pluginCount} 件小道具 · 已同步最新体验`
       : `已领用 ${pluginCount} 件小道具`,

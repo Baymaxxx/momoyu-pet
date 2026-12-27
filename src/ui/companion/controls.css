@@ -206,12 +206,12 @@
 .cp-resize-corner { width: 22px; height: 22px; }
 .cp-resize-corner.nw { top: 0; left: 0; cursor: nwse-resize; }
 .cp-resize-corner.ne { top: 0; right: 0; cursor: nesw-resize; }
-/* Leave the inside of each top corner to the header controls. The two
+/* Leave the inside of each corner to panel controls. The two
    7px strips meet the existing resize edges without a dead zone. */
 .cp-resize-corner.nw { clip-path: polygon(0 0, 100% 0, 100% 7px, 7px 7px, 7px 100%, 0 100%); }
 .cp-resize-corner.ne { clip-path: polygon(0 0, 100% 0, 100% 100%, 15px 100%, 15px 7px, 0 7px); }
-.cp-resize-corner.sw { bottom: 0; left: 0; cursor: nesw-resize; }
-.cp-resize-corner.se { bottom: 0; right: 0; cursor: nwse-resize; }
+.cp-resize-corner.sw { bottom: 0; left: 0; cursor: nesw-resize; clip-path: polygon(0 0, 7px 0, 7px 15px, 100% 15px, 100% 100%, 0 100%); }
+.cp-resize-corner.se { bottom: 0; right: 0; cursor: nwse-resize; clip-path: polygon(15px 0, 100% 0, 100% 100%, 0 100%, 0 15px, 15px 15px); }
 .cp-resize-corner.se::after {
   content: "";
   position: absolute; right: 5px; bottom: 5px; width: 8px; height: 8px;
