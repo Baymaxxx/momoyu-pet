@@ -198,12 +198,16 @@
 }
 
 @media (max-width: 260px) {
-  /* A long title or an active try-on must leave room to scroll the list. */
   .cp-sq-list { margin-inline: calc(var(--ui-inset) * -1); padding-inline: var(--ui-inset); }
   .cp-sq-toolbar {
-    margin: 0 calc(var(--ui-inset) * -1); padding: 0 var(--ui-inset) 6px;
-    max-height: 72%; overflow-y: auto; gap: 6px;
+    /* The header's 48px minimum is shorter than its two rows. Size tracks
+       to their content before scrolling, so filters never cover the title.
+       Reserve space for the list even with a wrapped try-on message. */
+    grid-auto-rows: max-content;
+    margin: 0 calc(var(--ui-inset) * -1); padding: 0 var(--ui-inset) 4px;
+    max-height: calc(100% - 48px); overflow-y: auto; gap: 6px;
   }
+  .cp-sq-tryon-bar { padding: 4px 6px; row-gap: 4px; }
   .cp-sq-subbar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 9px 9px 5px; gap: 2px 6px;

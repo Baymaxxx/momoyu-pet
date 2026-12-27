@@ -68,7 +68,7 @@ async function verify(page, origin) {
     await page.mouse.move(1, 1);
     await page.waitForTimeout(route.startsWith('index.') ? 1150 : 900);
   }
-  async function capture(name, theme, chat = null) {
+  async function capture(name, theme, chat = null, squareTitle = undefined) {
     await page.mouse.move(1, 1);
     await page.waitForTimeout(name.endsWith('-stage') ? 390 : 220);
     const info = await page.evaluate(() => {
@@ -84,7 +84,7 @@ async function verify(page, origin) {
     assert(info.theme === theme && info.chat === chat, name + ' 主题不一致 ' + JSON.stringify(info));
     assert(info.overflow <= 1, name + ' 横向溢出 ' + info.overflow);
     const image = await page.screenshot({ path: name + '.png', scale: 'css', fullPage: false });
-    shots.push({ name, path: image.nextAction.path, ...info });
+    shots.push({ name, path: image.nextAction.path, ...info, squareTitle });
   }
   for (const variant of ['light', 'dark', 'seaside', 'blue', 'green']) {
     const chat = variant === 'blue' || variant === 'green' ? variant : 'regular';
@@ -190,6 +190,81 @@ async function verify(page, origin) {
         `广场 ${width} ${step} 布局错误 ${JSON.stringify(geom)}`);
     }
   }
+  // At 344 pt / 200% the extra restore row used to compress the header.
+  // The toolbar could report zero overflow while a title glyph selected a breed.
+  for (const theme of ['light', 'dark']) {
+    await open(menu('square', theme, 'regular'), 172, 288);
+    const selection = () => page.evaluate(() => ({
+      wearing: Boolean(document.querySelector('#btn-sq-restore-look')),
+      breed: document.querySelector('.cp-sq-pill.active')?.dataset.sqBreed,
+      cards: [...document.querySelectorAll('.cp-sq-breed-tag')].map(el => el.textContent.trim()),
+    }));
+    const initial = await selection();
+    assert(!initial.wearing && initial.breed === 'all' && new Set(initial.cards).size > 1, '广场初始筛选异常');
+    const checkTitle = async (stage) => {
+      const layout = await page.evaluate(() => {
+        const title = document.querySelector('.cp-sq-page-title');
+        const header = title.parentElement.getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(title);
+        const lines = [...text.getClientRects()].map(r => [r.x, r.y, r.width, r.height]);
+        const pills = [...document.querySelectorAll('[data-sq-breed]')];
+        const filters = Math.min(...pills.map(el => el.getBoundingClientRect().top));
+        const edges = pills.every(el => {
+          const r = el.getBoundingClientRect();
+          return [r.top + 1.5, r.bottom - 1.5].every(y => el.contains(document.elementFromPoint(r.x + r.width / 2, y)));
+        });
+        const bottom = title.getBoundingClientRect().bottom;
+        const last = lines[lines.length - 1];
+        const visibleList = document.querySelector('.cp-sq-list').getBoundingClientRect().height;
+        return { lines, edges, bottom, header: header.bottom, filters,
+          visibleList, boundary: [last[0] + last[2] / 2, last[1] + last[3] - 1] };
+      });
+      const name = theme + '-square-' + stage;
+      await capture(name, theme, null, layout);
+      for (const [x, y] of [[66.75, 58.25], layout.boundary]) {
+        const hit = await page.evaluate(([x, y]) => {
+          const title = document.querySelector('.cp-sq-page-title');
+          title.dataset.clicked = 'no';
+          title.addEventListener('click', () => { title.dataset.clicked = 'yes'; }, { once: true });
+          return title.contains(document.elementFromPoint(x, y));
+        }, [x, y]);
+        await page.mouse.click(x, y);
+        const after = await selection();
+        const clicked = await page.evaluate(() => document.querySelector('.cp-sq-page-title').dataset.clicked === 'yes');
+        assert(hit && clicked && after.breed === 'all' && after.cards.length === initial.cards.length,
+          name + ' 标题误选 ' + JSON.stringify({ x, y, hit, clicked, breed: after.breed, layout }));
+      }
+      assert(layout.edges && layout.bottom <= layout.header && layout.header < layout.filters && layout.visibleList >= 48,
+        name + ' 标题、品种行或列表区域异常 ' + JSON.stringify(layout));
+    };
+    await checkTitle('before');
+    await click('[data-sq-tryon]');
+    await page.waitForFunction(() => document.querySelector('#btn-sq-restore-look'), null, opts);
+    try {
+      await checkTitle('wearing');
+      await page.evaluate(() => {
+        document.querySelector('.cp-sq-page-title').textContent = '猫咪广场的超长标题测试，第二行也要完整';
+      });
+      await checkTitle('long');
+      const edge = await page.evaluate(() => {
+        const r = document.querySelector('[data-sq-breed="ragdoll"]').getBoundingClientRect();
+        return [r.left + r.width / 2, r.top + 1.5];
+      });
+      await page.mouse.click(...edge);
+      const filtered = await selection();
+      assert(filtered.breed === 'ragdoll' && filtered.cards.length && filtered.cards.every(b => b === '布偶'),
+        '品种按钮上沿未切换到布偶');
+      await page.locator('[data-sq-breed="all"]').focus(opts);
+      await page.keyboard.press('Enter');
+      const all = await selection();
+      assert(all.breed === 'all' && all.cards.length === initial.cards.length, '键盘未恢复全部品种');
+    } finally {
+      await click('#btn-sq-restore-look');
+      await page.waitForFunction(() => !document.querySelector('#btn-sq-restore-look, .cp-sq-card.is-wearing'), null, opts);
+    }
+    await checkTitle('restored');
+  }
   await open(menu('room', 'light', 'blue'), 860, 620);
   assert(requests.length === 0, '本地样例触发了非本机请求 ' + [...new Set(requests)].slice(0, 5).join(' / '));
   assert(errors.length === 0, errors.join(' / '));
@@ -208,6 +283,12 @@ try {
     return { name, ...size };
   });
   writeFileSync(join(dir, 'results.json'), JSON.stringify({ ...checks, views }, null, 2) + '\n');
+  if (process.platform === 'darwin') {
+    const probe = fileURLToPath(new URL('./verify-square-title.swift', import.meta.url));
+    const ink = spawnSync('swift', [probe, dir], { encoding: 'utf8', timeout: 30000 });
+    if (ink.status !== 0) throw ink.error || new Error(ink.stderr || '广场标题像素检查失败');
+    console.log(ink.stdout.trim());
+  }
   console.log('检查通过。截图 ' + shots.length + ' 张，目录 ' + dir);
   console.log('页面异常 ' + checks.pageErrors + '，非本机请求 ' + checks.externalRequests
     + '，浏览器消息通道提示 ' + checks.browserNotices.length + '。');
