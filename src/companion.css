@@ -47,7 +47,9 @@ small { font-size: var(--ui-note); }
   --ui-control: 9px;
   --ui-inset: 14px;
   position: relative;
+  width: 100%;
   height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   background: var(--glass-bg);
@@ -299,21 +301,23 @@ small { font-size: var(--ui-note); }
 .cp-body.room-mode { overflow: hidden; gap: 0; padding: 0; }
 .cp-body.toolbox-mode, .cp-body.square-mode { overflow: hidden; }
 .cp-body.is-sub-body { padding-top: 0; }
-.cp-body::-webkit-scrollbar, .cp-chat-box::-webkit-scrollbar, .cp-tb-list-host::-webkit-scrollbar { width: 5px; }
-.cp-body::-webkit-scrollbar-thumb, .cp-chat-box::-webkit-scrollbar-thumb, .cp-tb-list-host::-webkit-scrollbar-thumb {
+.cp-body::-webkit-scrollbar, .cp-chat-box::-webkit-scrollbar, .cp-tb-list-host::-webkit-scrollbar, .cp-buddy-list-pane::-webkit-scrollbar { width: 5px; }
+.cp-body::-webkit-scrollbar-thumb, .cp-chat-box::-webkit-scrollbar-thumb, .cp-tb-list-host::-webkit-scrollbar-thumb, .cp-buddy-list-pane::-webkit-scrollbar-thumb {
   background: var(--cp-scroll); border-radius: 999px;
 }
 
 /* ==================== Bottom Whisper Status Bar ==================== */
 .cp-panel-foot {
-  padding: 5px 15px 8px;
+  padding: 6px 15px 9px;
   min-height: 36px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   font-size: var(--ui-note);
+  line-height: 1.3;
   color: var(--cp-ink-2);
+  flex: none;
   flex-shrink: 0;
   border-top: 1px solid var(--glass-line);
 }
@@ -416,6 +420,7 @@ small { font-size: var(--ui-note); }
 
 /* ==================== Grouped Glass Surfaces & Buttons ==================== */
 .cp-page-head, .cp-sec-head, .cp-row { justify-content: space-between; gap: 8px; }
+.cp-page-head, .cp-sec-head, .cp-section-title { flex-shrink: 0; }
 .cp-section-title, .cp-sec-head {
   font-size: var(--ui-note);
   color: var(--cp-ink-2);
@@ -525,6 +530,9 @@ small { font-size: var(--ui-note); }
   gap: 10px;
   min-width: 0;
 }
+.cp-buddy-list-pane > * {
+  flex-shrink: 0;
+}
 .cp-buddy-preview-pane {
   display: none;
 }
@@ -532,6 +540,7 @@ small { font-size: var(--ui-note); }
 .cp-friend-list {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   background: var(--glass-elev);
   border: 1px solid var(--glass-line);
   border-radius: var(--ui-radius);
@@ -546,6 +555,7 @@ small { font-size: var(--ui-note); }
 }
 .cp-friend-card, .cp-group-card {
   cursor: pointer;
+  flex-shrink: 0;
   min-width: 0;
   padding: 9px 12px;
   background: transparent;
@@ -603,6 +613,7 @@ small { font-size: var(--ui-note); }
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
+  flex-shrink: 0;
 }
 .cp-invite-banner-copy { flex: 1; min-width: 0; }
 .cp-invite-banner-copy strong {
@@ -650,18 +661,26 @@ small { font-size: var(--ui-note); }
     flex-direction: row;
     gap: 0;
     height: 100%;
+    min-height: 0;
   }
   .cp-body.friends-split-mode .cp-buddy-list-pane {
     width: 268px;
+    height: 100%;
+    min-height: 0;
     flex-shrink: 0;
-    padding: 4px 12px 12px;
+    padding: 4px 12px 14px;
     border-right: 1px solid var(--glass-line);
     overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: var(--cp-scroll) transparent;
   }
   .cp-body.friends-split-mode .cp-buddy-preview-pane {
     display: flex;
     flex-direction: column;
     flex: 1;
+    height: 100%;
+    min-height: 0;
     min-width: 0;
     background: var(--glass-elev);
   }
@@ -1159,6 +1178,124 @@ details[open] > :not(summary) { animation: ui-enter 180ms var(--ui-ease); }
 .cp-center-note { padding: 24px 12px; font-size: var(--ui-note); text-align: center; color: var(--cp-ink-2); }
 .cp-invitation { text-align: center; align-items: center; gap: 6px; }
 .cp-invitation .cp-quick-2 { margin-top: 10px; width: 100%; }
+
+/* Invite Postcard Preview Modal (with attached invite link) */
+.cp-copy-scratch {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.cp-postcard-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 75;
+  padding: 14px;
+  background: rgba(24, 18, 14, 0.44);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cp-postcard-sheet {
+  width: 100%;
+  max-width: 344px;
+  max-height: 100%;
+  border-radius: 18px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(30px) saturate(170%);
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  color: var(--cp-ink);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, .24);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: ui-enter 180ms var(--ui-ease);
+}
+.cp-postcard-sheet-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 13px 8px;
+  border-bottom: 1px solid var(--glass-line);
+  flex-shrink: 0;
+}
+.cp-postcard-sheet-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.cp-postcard-sheet-title strong {
+  font-size: var(--ui-body);
+  font-weight: 700;
+  color: var(--cp-ink);
+}
+.cp-postcard-sheet-body {
+  padding: 10px 13px 13px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 0;
+}
+.cp-postcard-preview-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 13px;
+  background: var(--glass-soft);
+  border: 1px solid var(--glass-line);
+}
+.cp-postcard-preview-img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: 10px;
+  box-shadow: 0 6px 18px rgba(39, 32, 27, .14);
+}
+.cp-postcard-link-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--glass-elev);
+  border: 1px solid var(--glass-line);
+}
+.cp-postcard-link-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--ui-note);
+  font-weight: 600;
+  color: var(--cp-ink-2);
+}
+.cp-postcard-link-input {
+  width: 100%;
+  flex: none;
+  height: 30px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--ui-note);
+  color: var(--cp-ink);
+  cursor: text;
+}
+.cp-postcard-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.cp-postcard-share-btn {
+  width: 100%;
+  min-height: 33px;
+}
 .cp-avatar-wrap + .cp-friend-copy { min-width: 0; }
 .cp-version-details summary, .cp-card .cp-btn { font-size: var(--ui-note); }
 .cp-quiet-mode-row { font-size: var(--ui-body); }

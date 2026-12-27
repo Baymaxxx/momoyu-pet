@@ -1,4 +1,4 @@
-import { posterInvite, INVITE_PAGE } from './inviteLink';
+import { formatPostcardInviteLines, posterInvite, INVITE_PAGE } from './inviteLink';
 /**
  * Warm Editorial Atelier Postcard & Weekly Report PNG Generator (900x1200).
  * Uses real hand-painted watercolor cat & stamp assets + ISO/IEC 18004 scannable QR codes
@@ -62,12 +62,20 @@ function rrect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.closePath();
 }
 
-function loadImage(src: string): Promise<HTMLImageElement | null> {
+function loadImage(src: string, timeoutMs = 3000): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
+    let settled = false;
+    const done = (val: HTMLImageElement | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(val);
+    };
+    const timer = window.setTimeout(() => done(null), timeoutMs);
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    img.onload = () => done(img);
+    img.onerror = () => done(null);
     img.src = src;
   });
 }
@@ -371,23 +379,40 @@ export async function generateInvitePostcardBlob(opts: InvitePostcardOptions): P
   ctx.setLineDash([]);
 
   // Bottom Left Info + Right REAL Scannable QR Code
+  const qrUrl = posterInvite(opts.inviteUrl || INVITE_PAGE);
   ctx.textAlign = 'left';
   ctx.fillStyle = '#27201b';
-  ctx.font = '800 29px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('扫码免填码 · 3 秒牵手串门', 110, 912);
+  ctx.font = '800 27px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('扫码或打开链接 · 3 秒牵手串门', 108, 892, 466);
 
   ctx.fillStyle = '#76695e';
-  ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText(`搭子 ID：${opts.petId}`, 110, 956);
-  ctx.fillText('Mac / Windows 跨桌面双猫实时互动', 110, 996);
-  ctx.fillText('微信扫码可先预览 · 电脑打开直接装', 110, 1036);
+  ctx.font = '600 21px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText(`搭子 ID：${opts.petId}`, 108, 932, 466);
+  ctx.fillText('Mac / Windows 跨桌面双猫实时互动', 108, 966, 466);
 
-  ctx.fillStyle = '#e46835';
-  ctx.font = '700 21px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  const shortDisplay = opts.inviteUrl.replace(/^https?:\/\//, '').slice(0, 38);
-  ctx.fillText(shortDisplay, 110, 1084);
+  // Dedicated readable invite link pill on the postcard itself
+  ctx.fillStyle = '#faf3e8';
+  ctx.strokeStyle = 'rgba(228, 104, 53, 0.30)';
+  ctx.lineWidth = 1.5;
+  rrect(ctx, 108, 990, 466, 98, 16);
+  ctx.fill();
+  ctx.stroke();
 
-  drawRealQrCode(ctx, w - 306, 864, 200, posterInvite(opts.inviteUrl || INVITE_PAGE));
+  ctx.fillStyle = '#8b7b6c';
+  ctx.font = '700 16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText('专属邀请链接', 126, 1018);
+
+  const linkLines = formatPostcardInviteLines(qrUrl, 34);
+  ctx.fillStyle = '#c84f22';
+  ctx.font = '700 18px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  if (linkLines.length === 1) {
+    ctx.fillText(linkLines[0], 126, 1056, 430);
+  } else {
+    ctx.fillText(linkLines[0], 126, 1046, 430);
+    ctx.fillText(linkLines[1], 126, 1072, 430);
+  }
+
+  drawRealQrCode(ctx, w - 306, 864, 200, qrUrl);
   ctx.fillStyle = '#8b7b6c';
   ctx.textAlign = 'center';
   ctx.font = '600 16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
@@ -827,16 +852,27 @@ export async function generateSavingsReportBlob(opts: SavingsReportOptions): Pro
   });
 }
 
-/** Copy PNG blob directly to OS clipboard when supported; falls back to instant PNG download. */
-export async function copyOrDownloadPoster(blob: Blob, filename: string): Promise<'copied' | 'downloaded'> {
+/** Best-effort copy PNG blob directly to OS clipboard without falling back to a download. */
+export async function copyPosterImageOnly(blob: Blob, timeoutMs = 1500): Promise<boolean> {
   try {
     if (navigator.clipboard && 'write' in navigator.clipboard && typeof ClipboardItem !== 'undefined') {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-      return 'copied';
+      const writePromise = navigator.clipboard
+        .write([new ClipboardItem({ 'image/png': blob })])
+        .then(() => true)
+        .catch(() => false);
+      const timeoutPromise = new Promise<boolean>((resolve) => {
+        window.setTimeout(() => resolve(false), timeoutMs);
+      });
+      return await Promise.race([writePromise, timeoutPromise]);
     }
   } catch {
-    // WKWebView / WebView2 may restrict clipboard image write -> fall back to download cleanly
+    // WKWebView / WebView2 may restrict clipboard image write
   }
+  return false;
+}
+
+/** Triggers a clean PNG file download for the generated poster blob. */
+export function downloadPosterBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -845,5 +881,13 @@ export async function copyOrDownloadPoster(blob: Blob, filename: string): Promis
   a.click();
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/** Copy PNG blob directly to OS clipboard when supported; falls back to instant PNG download. */
+export async function copyOrDownloadPoster(blob: Blob, filename: string): Promise<'copied' | 'downloaded'> {
+  if (await copyPosterImageOnly(blob)) {
+    return 'copied';
+  }
+  downloadPosterBlob(blob, filename);
   return 'downloaded';
 }

@@ -1,5 +1,11 @@
 import { rememberStudioTab } from './ui/studioEntry';
-import { canonicalInvite, INVITE_PAGE } from './social/inviteLink';
+import { buildInvitePostcardShareText, canonicalInvite, INVITE_PAGE } from './social/inviteLink';
+import {
+  insertNewlineAtCaret,
+  isModEnterNewline,
+  isPlainEnterSend,
+  resetComposerAfterSend,
+} from './social/chatComposer';
 import { icon, type IconName } from './ui/icons';
 import {
   bindDesktopPreferences, desktopPreferencesChanged, renderDesktopPreferences, type DesktopPreferences,
@@ -151,6 +157,8 @@ import {
 import { trackEvent } from './analytics/telemetry';
 import {
   copyOrDownloadPoster,
+  copyPosterImageOnly,
+  downloadPosterBlob,
   generateInvitePostcardBlob,
   generateWeeklyReportBlob,
 } from './social/posterGenerator';
@@ -2414,9 +2422,12 @@ function renderFriendsHub(): void {
           <button type="button" class="cp-chat-tool" data-split-act="sync_typing">${icon('bolt', 13)}<span>同频打字</span></button>
           <button type="button" class="cp-chat-tool" data-split-act="offer">${icon('fish', 13)}<span>投喂贴贴</span></button>
         </div>
-        <form class="cp-composer" id="cp-split-composer">
-          <textarea class="cp-input" id="cp-split-input" rows="1" maxlength="160" aria-label="输入消息" placeholder="发消息或点上方互动，Enter 发送">${esc(roomDrafts.get(splitPeer.id) || '')}</textarea>
-          <button type="submit" class="cp-send-btn" id="btn-split-send">发送</button>
+        <form class="cp-composer cp-chat-composer" id="cp-split-composer">
+          <textarea class="cp-input" id="cp-split-input" rows="3" maxlength="160" aria-label="输入消息" placeholder="发消息或点上方互动">${esc(roomDrafts.get(splitPeer.id) || '')}</textarea>
+          <div class="cp-composer-foot">
+            <span class="cp-composer-hint">Enter 发送 · Shift+Enter 换行</span>
+            <button type="submit" class="cp-send-btn" id="btn-split-send" ${(roomDrafts.get(splitPeer.id) || '').trim() ? '' : 'disabled'}>发送</button>
+          </div>
         </form>
       </div>
     `;
@@ -2626,14 +2637,32 @@ function renderFriendsHub(): void {
     });
     const splitForm = document.getElementById('cp-split-composer');
     const splitInput = document.getElementById('cp-split-input') as HTMLTextAreaElement | null;
+    const splitSendBtn = document.getElementById('btn-split-send') as HTMLButtonElement | null;
+    const syncSplitComposerUi = () => {
+      const val = splitInput?.value || '';
+      if (val) roomDrafts.set(splitPeer.id, val);
+      else roomDrafts.delete(splitPeer.id);
+      if (splitSendBtn) splitSendBtn.disabled = !val.trim();
+    };
+    syncSplitComposerUi();
+    splitInput?.addEventListener('compositionstart', () => { splitInput.dataset.composing = '1'; });
+    splitInput?.addEventListener('compositionend', () => {
+      delete splitInput.dataset.composing;
+      syncSplitComposerUi();
+    });
     splitInput?.addEventListener('input', () => {
-      roomDrafts.set(splitPeer.id, splitInput.value);
+      syncSplitComposerUi();
     });
     splitInput?.addEventListener('keydown', (ev) => {
-      if (ev.isComposing || ev.keyCode === 229) return;
-      if (ev.key === 'Enter' && !ev.shiftKey) {
+      const composing = Boolean(splitInput.dataset.composing);
+      if (isModEnterNewline(ev, composing)) {
         ev.preventDefault();
-        splitForm?.dispatchEvent(new Event('submit', { cancelable: true }));
+        if (insertNewlineAtCaret(splitInput)) syncSplitComposerUi();
+        return;
+      }
+      if (isPlainEnterSend(ev, composing)) {
+        ev.preventDefault();
+        splitSendBtn?.click();
       }
     });
     splitForm?.addEventListener('submit', (ev) => {
@@ -2641,9 +2670,13 @@ function renderFriendsHub(): void {
       const val = (splitInput?.value || '').trim();
       if (!val) return;
       roomDrafts.delete(splitPeer.id);
-      if (splitInput) splitInput.value = '';
+      resetComposerAfterSend(splitInput, true);
+      syncSplitComposerUi();
       void sendAction(splitPeer, 'whisper', val).then(() => {
-        if (activeView === 'friends') renderFriendsHub();
+        if (activeView === 'friends') {
+          renderFriendsHub();
+          (document.getElementById('cp-split-input') as HTMLTextAreaElement | null)?.focus();
+        }
       });
     });
   }
@@ -2789,9 +2822,12 @@ function renderFriendRoom(): void {
       <div class="cp-moves cp-replies" id="cp-replies" role="group" aria-label="快捷回复" hidden>
         ${quickReplies.map(q => `<button data-quick-msg="${esc(q)}">${esc(q)}</button>`).join('')}
       </div>
-      <form class="cp-composer" id="cp-whisper-form">
-        <textarea class="cp-input" id="cp-whisper-input" data-peer="${esc(peer.id)}" rows="2" maxlength="160" aria-label="输入消息" placeholder="输入消息">${esc(roomDrafts.get(peer.id) || '')}</textarea>
-        <button type="submit" class="cp-send-btn" id="btn-room-send">发送</button>
+      <form class="cp-composer cp-chat-composer" id="cp-whisper-form">
+        <textarea class="cp-input" id="cp-whisper-input" data-peer="${esc(peer.id)}" rows="3" maxlength="160" aria-label="输入消息" placeholder="输入消息">${esc(roomDrafts.get(peer.id) || '')}</textarea>
+        <div class="cp-composer-foot">
+          <span class="cp-composer-hint">Enter 发送 · Shift+Enter 换行</span>
+          <button type="submit" class="cp-send-btn" id="btn-room-send">发送</button>
+        </div>
       </form>
     </div>`;
 
@@ -2999,14 +3035,14 @@ function renderFriendRoom(): void {
   });
   inputEl?.addEventListener('keydown', (e: Event) => {
     const ke = e as KeyboardEvent;
-    if (
-      inputEl instanceof HTMLTextAreaElement &&
-      ke.key === 'Enter' &&
-      !ke.shiftKey &&
-      !ke.metaKey &&
-      !ke.ctrlKey &&
-      !ke.isComposing && !inputEl.dataset.composing
-    ) {
+    if (!(inputEl instanceof HTMLTextAreaElement)) return;
+    const composing = Boolean(inputEl.dataset.composing);
+    if (isModEnterNewline(ke, composing)) {
+      ke.preventDefault();
+      if (insertNewlineAtCaret(inputEl)) syncRoomComposerUi();
+      return;
+    }
+    if (isPlainEnterSend(ke, composing)) {
       ke.preventDefault();
       roomSendBtn?.click();
     }
@@ -3015,9 +3051,13 @@ function renderFriendRoom(): void {
     e.preventDefault();
     const val = (inputEl?.value || '').trim();
     if (!val) return;
-    if (inputEl) inputEl.value = '';
+    if (inputEl instanceof HTMLTextAreaElement) {
+      resetComposerAfterSend(inputEl, true);
+    } else if (inputEl) {
+      inputEl.value = '';
+      inputEl.focus();
+    }
     syncRoomComposerUi();
-    inputEl?.focus();
     void sendAction(peer, 'whisper', val);
   });
 
@@ -4016,19 +4056,172 @@ function enrichInviteUrl(raw: string): string {
   return qs ? `${base}${sep}${qs}${hash}` : rawUrl;
 }
 
-async function triggerInvitePostcardPoster(): Promise<void> {
+interface GeneratedInvitePostcardState {
+  blob: Blob;
+  objectUrl: string;
+  inviteUrl: string;
+  shareText: string;
+  petId: string;
+  copiedOnGenerate: boolean;
+}
+
+let generatedInvitePostcard: GeneratedInvitePostcardState | null = null;
+let invitePostcardBackdropEl: HTMLDivElement | null = null;
+let invitePostcardBusy = false;
+
+async function copyTextFallback(text: string): Promise<boolean> {
   try {
-    let inviteUrl = INVITE_PAGE;
-    try {
-      const res = await invoke<{ link?: string }>('social_rpc', { operation: 'invite', payload: {} });
-      if (res?.link) inviteUrl = enrichInviteUrl(res.link);
-    } catch {}
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.className = 'cp-copy-scratch';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function closeInvitePostcardPreview(): void {
+  if (generatedInvitePostcard?.objectUrl) {
+    URL.revokeObjectURL(generatedInvitePostcard.objectUrl);
+  }
+  generatedInvitePostcard = null;
+  if (invitePostcardBackdropEl) {
+    invitePostcardBackdropEl.classList.add('hidden');
+    invitePostcardBackdropEl.innerHTML = '';
+  }
+}
+
+function openInvitePostcardPreview(state: GeneratedInvitePostcardState): void {
+  if (generatedInvitePostcard?.objectUrl && generatedInvitePostcard.objectUrl !== state.objectUrl) {
+    URL.revokeObjectURL(generatedInvitePostcard.objectUrl);
+  }
+  generatedInvitePostcard = state;
+
+  if (!invitePostcardBackdropEl) {
+    const backdrop = document.createElement('div');
+    backdrop.id = 'cp-postcard-backdrop';
+    backdrop.className = 'cp-postcard-backdrop hidden';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    backdrop.setAttribute('aria-label', '邀请明信片预览');
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) closeInvitePostcardPreview();
+    });
+    shellEl.appendChild(backdrop);
+    invitePostcardBackdropEl = backdrop;
+  }
+
+  const badgeText = state.copiedOnGenerate ? '已复制图片 · 已附带链接' : '明信片已生成 · 已附带链接';
+  invitePostcardBackdropEl.classList.remove('hidden');
+  invitePostcardBackdropEl.innerHTML = `
+    <div class="cp-postcard-sheet" id="cp-postcard-sheet">
+      <div class="cp-postcard-sheet-top">
+        <div class="cp-postcard-sheet-title">
+          <strong>邀请明信片</strong>
+          <span class="cp-stamp green">${esc(badgeText)}</span>
+        </div>
+        <button type="button" class="cp-group-close-btn" id="btn-postcard-close" aria-label="关闭明信片预览">${icon('close', 15)}</button>
+      </div>
+      <div class="cp-postcard-sheet-body">
+        <div class="cp-postcard-preview-frame">
+          <img class="cp-postcard-preview-img" src="${state.objectUrl}" alt="邀请明信片预览" />
+        </div>
+        <div class="cp-postcard-link-box">
+          <div class="cp-postcard-link-head">
+            <span>附带邀请链接</span>
+            <button type="button" class="cp-link-btn" id="btn-postcard-copy-link">${icon('copy', 13)}复制链接</button>
+          </div>
+          <input type="text" readonly class="cp-input cp-postcard-link-input" id="cp-postcard-link-input" aria-label="附带邀请链接" value="${esc(state.inviteUrl)}" />
+        </div>
+        <div class="cp-postcard-actions">
+          <button type="button" class="cp-btn primary cp-postcard-share-btn" id="btn-postcard-copy-share">${icon('copy', 14)}复制邀请文案（含链接）</button>
+          <div class="cp-quick-2">
+            <button type="button" class="cp-btn" id="btn-postcard-copy-img">${icon('postcard', 14)}复制图片</button>
+            <button type="button" class="cp-btn" id="btn-postcard-save-img">保存图片</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  invitePostcardBackdropEl.querySelector('#btn-postcard-close')?.addEventListener('click', () => {
+    closeInvitePostcardPreview();
+  });
+  const linkInput = invitePostcardBackdropEl.querySelector<HTMLInputElement>('#cp-postcard-link-input');
+  linkInput?.addEventListener('click', () => {
+    linkInput.select();
+  });
+  invitePostcardBackdropEl.querySelector('#btn-postcard-copy-link')?.addEventListener('click', async () => {
+    const ok = await copyTextFallback(state.inviteUrl);
+    trackEvent('invite_copy', { via: 'postcard_link' });
+    showToast(ok ? '邀请链接已复制，发给搭子打开即可互加！' : '请全选复制上方邀请链接', !ok);
+  });
+  invitePostcardBackdropEl.querySelector('#btn-postcard-copy-share')?.addEventListener('click', async () => {
+    const ok = await copyTextFallback(state.shareText);
+    trackEvent('invite_copy', { via: 'postcard_share_text' });
+    showToast(ok ? '已复制带链接邀请文案，可直接和明信片一起发给好友！' : '复制失败，请手动复制上方邀请链接', !ok);
+  });
+  invitePostcardBackdropEl.querySelector('#btn-postcard-copy-img')?.addEventListener('click', async () => {
+    const mode = await copyOrDownloadPoster(state.blob, `momoyu-invite-${Date.now()}.png`);
+    showToast(
+      mode === 'copied'
+        ? '已复制明信片图片，可直接粘贴发送！'
+        : '当前环境不支持直接复制图片，已为你保存明信片 PNG！',
+    );
+  });
+  invitePostcardBackdropEl.querySelector('#btn-postcard-save-img')?.addEventListener('click', () => {
+    downloadPosterBlob(state.blob, `momoyu-invite-${Date.now()}.png`);
+    showToast('已保存 900×1200 暖纸邀请明信片 PNG！');
+  });
+}
+
+async function resolveInviteUrlForShare(): Promise<string> {
+  const myId = (home?.profile.id || summary?.petId || '').trim();
+  const fallbackUrl =
+    !isTauriDesktopEnv() && myId && myId !== '正在生成…'
+      ? enrichInviteUrl(`${INVITE_PAGE}#preview-${myId}`)
+      : enrichInviteUrl(INVITE_PAGE);
+  if (!isTauriDesktopEnv()) {
+    return fallbackUrl;
+  }
+  try {
+    const res = await invoke<{ link?: string }>('social_rpc', { operation: 'invite', payload: {} });
+    if (res?.link) {
+      return enrichInviteUrl(res.link);
+    }
+  } catch {}
+  return fallbackUrl;
+}
+
+async function triggerInvitePostcardPoster(): Promise<void> {
+  if (invitePostcardBusy) return;
+  invitePostcardBusy = true;
+  const genBtn = document.getElementById('btn-gen-postcard') as HTMLButtonElement | null;
+  const prevBtnHtml = genBtn?.innerHTML ?? '';
+  if (genBtn) {
+    genBtn.disabled = true;
+    genBtn.textContent = '生成中…';
+  }
+  try {
+    const inviteUrl = await resolveInviteUrlForShare();
     const meta = getBreedMeta(settings.catBreed);
+    const petName = home?.profile.name || summary?.petName || '摸摸鱼';
+    const petId = home?.profile.id || summary?.petId || 'MOMOYU';
     const blob = await generateInvitePostcardBlob({
       cat: {
         breedId: settings.catBreed,
         breedName: meta.name,
-        petName: home?.profile.name || summary?.petName || '摸摸鱼',
+        petName,
         moodText: (home?.profile.mood || '摸鱼中').replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, ''),
         collarColor: settings.collarColor,
         sunglasses: prog.equipped.sunglasses,
@@ -4036,12 +4229,28 @@ async function triggerInvitePostcardPoster(): Promise<void> {
         crown: prog.equipped.crown,
       },
       inviteUrl,
-      petId: home?.profile.id || summary?.petId || 'MOMOYU',
+      petId,
     });
-    const mode = await copyOrDownloadPoster(blob, `momoyu-invite-${Date.now()}.png`);
-    showToast(mode === 'copied' ? '已生成 900×1200 暖纸明信片并复制，直接 Cmd+V 发群里！' : '已保存 900×1200 暖纸邀请明信片 PNG！');
+    const copiedOnGenerate = await copyPosterImageOnly(blob);
+    const shareText = buildInvitePostcardShareText({ petName, inviteUrl, petId });
+    const objectUrl = URL.createObjectURL(blob);
+    openInvitePostcardPreview({
+      blob,
+      objectUrl,
+      inviteUrl,
+      shareText,
+      petId,
+      copiedOnGenerate,
+    });
+    trackEvent('invite_postcard_generated', { copied: copiedOnGenerate });
   } catch (e) {
     showToast(`生成明信片失败：${String(e)}`, true);
+  } finally {
+    invitePostcardBusy = false;
+    if (genBtn && genBtn.isConnected) {
+      genBtn.disabled = false;
+      genBtn.innerHTML = prevBtnHtml;
+    }
   }
 }
 
@@ -5938,6 +6147,9 @@ function renderView(): void {
   if (switchedView && activeView !== 'group-room') {
     groupChatCtrl.disposeMentionPopover();
   }
+  if (switchedView && activeView !== 'add') {
+    closeInvitePostcardPreview();
+  }
   bodyAvatarScope.disposeAll();
   renderChrome();
   renderAutostartNudge();
@@ -6113,11 +6325,16 @@ function popSubview(fallback: CompanionViewId = 'toolbox'): void {
 
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || event.defaultPrevented) return;
+  if (invitePostcardBackdropEl && !invitePostcardBackdropEl.classList.contains('hidden')) {
+    event.preventDefault();
+    closeInvitePostcardPreview();
+    return;
+  }
   const activeEl = document.activeElement as HTMLElement | null;
   if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')) {
     return;
   }
-  if (document.querySelector('.cp-sq-drawer-mask, .cp-group-backdrop, .cp-comm-backdrop, .cp-sticker-popover:not(.hidden)')) {
+  if (document.querySelector('.cp-sq-drawer-mask, .cp-group-backdrop, .cp-comm-backdrop, .cp-postcard-backdrop:not(.hidden), .cp-sticker-popover:not(.hidden)')) {
     return;
   }
   const openMove = document.querySelector<HTMLElement>('.cp-moves:not([hidden])');

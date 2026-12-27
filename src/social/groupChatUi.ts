@@ -1,4 +1,11 @@
 import { icon } from '../ui/icons';
+import {
+  insertNewlineAtCaret,
+  isImeComposingKey,
+  isModEnterNewline,
+  isPlainEnterSend,
+  resetComposerAfterSend,
+} from './chatComposer';
 import type { CatSkinConfig } from '../catSkins';
 import type { AccessoryLoadout } from '../wardrobeTypes';
 import { chatDisplayName, type ChatAppearance } from '../imSkinMeta';
@@ -949,9 +956,12 @@ export class GroupChatController {
           ${showMentions ? `<button type="button" class="cp-chat-tool" id="btn-group-mention" title="提及成员" aria-label="提及成员" aria-controls="cp-mention-popover">${icon('mention')}</button>` : ''}
           ${GROUP_SIGNAL_ITEMS.map(item => `<button type="button" class="cp-chat-tool" data-group-signal="${item.key}" title="${item.label}" aria-label="${item.label}" ${onCooldown ? 'disabled' : ''}>${icon(item.icon)}</button>`).join('')}
         </div>
-        <form class="cp-composer" id="cp-group-composer-form">
-          <textarea class="cp-input" id="cp-group-msg-input" placeholder="发消息，输入 @ 提及成员" aria-label="群消息" aria-controls="cp-mention-popover" aria-autocomplete="list" rows="1" maxlength="200" autocomplete="off" ${detail ? '' : 'disabled'}>${escGroupHtml(draft)}</textarea>
-          <button type="submit" class="cp-send-btn" id="btn-group-send" ${draft.trim() ? '' : 'disabled'}>发送</button>
+        <form class="cp-composer cp-chat-composer" id="cp-group-composer-form">
+          <textarea class="cp-input" id="cp-group-msg-input" placeholder="发消息，输入 @ 提及成员" aria-label="群消息" aria-controls="cp-mention-popover" aria-autocomplete="list" rows="3" maxlength="200" autocomplete="off" ${detail ? '' : 'disabled'}>${escGroupHtml(draft)}</textarea>
+          <div class="cp-composer-foot">
+            <span class="cp-composer-hint">Enter 发送 · Shift+Enter 换行</span>
+            <button type="submit" class="cp-send-btn" id="btn-group-send" ${draft.trim() ? '' : 'disabled'}>发送</button>
+          </div>
         </form>
       </div>`;
 
@@ -1312,7 +1322,8 @@ export class GroupChatController {
     inputEl?.addEventListener('click', refreshMentionFromInput);
     inputEl?.addEventListener('keydown', (e: Event) => {
       const ke = e as KeyboardEvent;
-      if (ke.isComposing || ke.keyCode === 229) return;
+      const composing = Boolean(inputEl.dataset.composing);
+      if (isImeComposingKey(ke, composing)) return;
       if (this.mentionOpen) {
         const list = getMentionCandidates(this.mentionQuery);
         if (list.length > 0) {
@@ -1337,7 +1348,15 @@ export class GroupChatController {
           }
         }
       }
-      if (ke.key === 'Enter' && !ke.shiftKey && !ke.metaKey && !ke.ctrlKey && !ke.altKey) {
+      if (isModEnterNewline(ke, composing)) {
+        ke.preventDefault();
+        if (insertNewlineAtCaret(inputEl)) {
+          syncGroupComposerUi();
+          refreshMentionFromInput();
+        }
+        return;
+      }
+      if (isPlainEnterSend(ke, composing)) {
         ke.preventDefault();
         // click also submits the form on Safari 13, which lacks requestSubmit().
         sendBtn?.click();
@@ -1356,7 +1375,7 @@ export class GroupChatController {
         this.deps.showToast('消息过长，请精简后再发送');
         return;
       }
-      inputEl.value = '';
+      resetComposerAfterSend(inputEl, true);
       syncGroupComposerUi();
       closeMention();
 
