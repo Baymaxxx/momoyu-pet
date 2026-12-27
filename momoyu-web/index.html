@@ -104,14 +104,13 @@
           <nav>
             <a href="#play">在线撸猫</a>
             <a href="#cursor-demo">
-              小动物光标
+              核心试玩
               <b>新</b>
             </a>
             <a href="#tools">
               免费工具
               <b>8</b>
             </a>
-            <a href="#life">桌宠日常</a>
           </nav>
           <a class="git" href="https://github.com/Baymaxxx/momoyu-pet" aria-label="GitHub 开源仓库">
             <svg viewBox="0 0 24 24" width="23" fill="currentColor">
@@ -136,18 +135,11 @@
               </div>
               <button id="accept">迎战 →</button>
             </aside>
-            <div class="hero-eyebrow-row">
-              <div class="eyebrow">
-                <i data-art="heart"></i>
-                免费开源的桌面小猫
-                <span>·</span>
-                Mac / Windows
-              </div>
-              <a class="cursor-spotlight" href="#cursor-demo">
-                <span class="cs-pill">v0.6.7 全页试玩</span>
-                <span class="cs-text">小猫已跟着鼠标走 · 下滑玩文件夹互动</span>
-                <span class="cs-arrow" aria-hidden="true">↓</span>
-              </a>
+            <div class="eyebrow">
+              <i data-art="heart"></i>
+              免费开源的桌面小猫
+              <span>·</span>
+              Mac / Windows
             </div>
             <h1>
               上班带只猫，<br />
@@ -158,10 +150,6 @@
               <button id="start" class="key gold">
                 <i data-art="game"></i>
                 <span>5 秒手速挑战</span>
-              </button>
-              <button id="badge" class="key">
-                <i data-art="card"></i>
-                晒工牌
               </button>
             </div>
             <div id="quick" aria-label="下载桌宠">
@@ -219,11 +207,11 @@
           </div>
         </div>
       </section>
-      <section id="cursor-demo" class="wrap" aria-label="全局小动物光标在线实时试玩台">
+      <section id="cursor-demo" class="wrap" aria-label="摸摸鱼核心能力浏览器在线试玩台">
         <div class="cd-loading-shell">
-          <span class="cd-loading-pill">v0.6.7 全新能力 · 零下载在线试玩</span>
-          <h2>把鼠标变成一只活小猫</h2>
-          <p>正在唤醒黑米、花卷、奶盖等 9 只贴纸小动物与互动桌面文件夹……</p>
+          <span class="cd-loading-pill">v0.6.7 核心能力 · 零下载在线试玩</span>
+          <h2>文件夹互动、搭子串门、换猫特效，网页直接玩</h2>
+          <p>正在唤醒桌面文件夹、双猫跨屏串门与换猫特效舞台……</p>
         </div>
       </section>
       <section id="vinyl-showcase" class="wrap vinyl-banner" aria-label="摸摸鱼 IP 2.0 盲盒 3D 系列预览">
@@ -263,41 +251,6 @@
         </div>
         <p>点开就用 · 免安装 · 加载后断网也能用 · 文件不上传</p>
         <div id="grid"></div>
-      </section>
-      <section id="life">
-        <div class="wrap block">
-          <h2>
-            <i data-art="heart"></i>
-            装进电脑，猫就住下了
-          </h2>
-          <div class="diary">
-            <article>
-              <div class="pals"></div>
-              <h3>隔着两块屏幕，也能碰爪</h3>
-              <p>
-                Mac 和 Windows 互相串门。给搭子递冰美式，或来一局 60 秒双猫同频狂打。捣蛋猫抢键盘？一爪拍飞。
-              </p>
-              <a href="./invite/">接受好友邀请 ↗</a>
-            </article>
-            <article>
-              <div class="photos"></div>
-              <h3>13 款小道具，想用再领</h3>
-              <p>
-                领个背包，等猫寄回旅行明信片。也可以打卡、倒数下班。不领的道具安静收在抽屉里，绝不打扰桌面。
-              </p>
-              <button id="next">换一张明信片 ↻</button>
-            </article>
-            <article>
-              <div class="helper"></div>
-              <h3>会帮忙，也会看眼色</h3>
-              <p>
-                拖张图喂给猫，或一键压缩剪贴板图片，合并 PDF
-                也能在本机搞定。平时贴着屏幕边缘探头，投屏自动躲，还能用老板键秒藏。
-              </p>
-              <a id="try" href="#play">回工位演练躲猫 ↑</a>
-            </article>
-          </div>
-        </div>
       </section>
       <section id="get" class="wrap block">
         <i data-art="cat"></i>
@@ -347,32 +300,6 @@
         <a class="momoyu-icp-link" data-momoyu-icp href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">%MOMOYU_ICP_NUMBER%</a>
       </div>
     </footer>
-    <dialog aria-label="我的摸鱼工牌">
-      <div class="result">
-        <img id="print" alt="摸鱼工牌，长按保存" />
-        <div class="edit">
-          <button class="close" aria-label="关闭">×</button>
-          <h2>你的摸鱼工牌</h2>
-          <p id="summary"></p>
-          <label>
-            工牌昵称
-            <input id="name" placeholder="匿名打工人" maxlength="10" autocomplete="off" />
-          </label>
-          <div class="motto">
-            <label for="quote">今日工位爆梗宣言</label>
-            <button id="shuffle">换一句爆梗 ↻</button>
-          </div>
-          <input id="quote" maxlength="18" placeholder="自己写一句，最多 18 字" autocomplete="off" />
-          <a id="save" download="摸摸鱼工牌.png" class="key gold">
-            <i data-art="down"></i>
-            保存工牌 PNG
-          </a>
-          <button class="key" id="copy">复制战绩，发群挑战</button>
-          <button id="again">再来一局 ↻</button>
-          <small>手机可长按图片保存 · 仅在本机生成</small>
-        </div>
-      </div>
-    </dialog>
     <div id="toast" role="status"></div>
   </body>
 </html>

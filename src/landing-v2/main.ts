@@ -2,11 +2,7 @@ import './style.css';
 import type { KuroCatEngine } from '../catEngine';
 import type { GuestCatStage } from '../social/guestCatStage';
 import { playWarmAtelierSound } from '../social/warmSound';
-import {
-  ATELIER_PROP_ART as props,
-  ATELIER_TOOL_ART as items,
-} from '../social/catIcons';
-import { home, nextLevel, rank, seconds, type RecordCard } from './scoring';
+import { home, nextLevel, rank, seconds } from './scoring';
 import { icon } from '../landing-astra/icons';
 import { seaside } from '../landing-astra/scene';
 import {
@@ -143,13 +139,6 @@ el('grid').innerHTML = tools
   })
   .join('');
 
-const postcards = Object.values(
-  import.meta.glob<string>('../assets/atelier/postcards/*.webp', {
-    eager: true,
-    query: '?url',
-    import: 'default',
-  })
-);
 type LiveAvatarMod = typeof import('../social/liveCatAvatar');
 let liveAvatarModPromise: Promise<LiveAvatarMod> | null = null;
 function loadLiveAvatarMod(): Promise<LiveAvatarMod> {
@@ -158,98 +147,6 @@ function loadLiveAvatarMod(): Promise<LiveAvatarMod> {
   }
   return liveAvatarModPromise;
 }
-
-type SceneEntry = { kind: 'img'; src: string } | { kind: 'cat'; breed: 'ragdoll' | 'calico' | 'black' };
-const diaryAvatarHandles: Array<import('../social/liveCatAvatar').LiveCatAvatarHandle> = [];
-
-// Native lazy loading can fetch 1,250+ px ahead, including both large postcards.
-const photos = document.querySelector('.photos')!;
-const scenes = new Map<Element, SceneEntry[]>([
-  [
-    document.querySelector('.pals')!,
-    [
-      { kind: 'cat', breed: 'calico' },
-      { kind: 'img', src: props.coffee },
-      { kind: 'cat', breed: 'black' },
-    ],
-  ],
-  [
-    document.querySelector('.helper')!,
-    [
-      { kind: 'img', src: items.lamp },
-      { kind: 'cat', breed: 'ragdoll' },
-      { kind: 'img', src: props.fish },
-    ],
-  ],
-  [
-    photos,
-    [
-      { kind: 'img', src: postcards[0] },
-      { kind: 'img', src: postcards[1] },
-      { kind: 'img', src: items.backpack },
-    ],
-  ],
-]);
-function mountScene(target: Element) {
-  const entries = scenes.get(target);
-  if (!entries) return;
-  const pendingCats: Array<{ canvas: HTMLCanvasElement; breed: 'ragdoll' | 'calico' | 'black' }> = [];
-  for (const entry of entries) {
-    if (entry.kind === 'img') {
-      const img = new Image();
-      img.alt = '';
-      img.loading = 'lazy';
-      img.decoding = 'async';
-      img.src = entry.src;
-      target.append(img);
-    } else {
-      const canvas = document.createElement('canvas');
-      canvas.className = 'diary-live-cat';
-      canvas.width = 112;
-      canvas.height = 112;
-      canvas.setAttribute('aria-hidden', 'true');
-      target.append(canvas);
-      pendingCats.push({ canvas, breed: entry.breed });
-    }
-  }
-  if (pendingCats.length > 0) {
-    void loadLiveAvatarMod().then((mod) => {
-      for (const item of pendingCats) {
-        diaryAvatarHandles.push(
-          mod.mountLiveCatAvatar(item.canvas, {
-            breedId: item.breed,
-            sizeCss: 112,
-            framing: 'head',
-            interactive: true,
-          }),
-        );
-      }
-    });
-  }
-  scenes.delete(target);
-  artObserver.unobserve(target);
-}
-const artObserver = new IntersectionObserver(entries => {
-  for (const {target, isIntersecting} of entries) {
-    if (isIntersecting) mountScene(target);
-  }
-}, {rootMargin: '200px'});
-scenes.forEach((_, scene) => artObserver.observe(scene));
-let city = 1;
-on('next', () => {
-  mountScene(photos);
-  city = (city + 1) % postcards.length;
-  const front = photos.children[1] as HTMLImageElement;
-  (photos.children[0] as HTMLImageElement).src = front.src;
-  front.src = postcards[city];
-  front.animate(
-    [
-      { opacity: 0.35, translate: '0 -8px' },
-      { opacity: 1, translate: '0 0' },
-    ],
-    { duration: 320 }
-  );
-});
 
 const play = el('play'),
   actor = el('actor'),
@@ -319,24 +216,10 @@ const breeds = [
   ['calico', '花卷（三花）'],
   ['black', '黑米（小黑）'],
 ] as const;
-const dialog = document.querySelector('dialog')!;
-const nickname = el<HTMLInputElement>('name');
 const tip = el('tip');
 if (!touch) tip.textContent = '不用下载，按任意字母键或点小猫就能玩';
 const intro = tip.textContent;
 
-const quotes = [
-  '表面改需求，实则跟猫贴贴',
-  '冰美式已到位，老板请绕行',
-  '工资照领，猫猫照撸',
-  '欢迎串门，拍飞概不负责',
-  'PPT 没写完，先撸两爪再说',
-  '键盘敲得响，下班跑得快',
-  '电脑可以卡，摸鱼节奏不能乱',
-  '这班我来上，工资归猫粮',
-];
-const quote = el<HTMLInputElement>('quote');
-quote.value = quotes[0];
 function clean(text: string | null, limit: number) {
   return Array.from((text ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim())
     .slice(0, limit).join('');
@@ -349,7 +232,7 @@ const timedRelay = params.get('mode') !== 'free';
 let target: number | null = null;
 const adoptCatParam = params.get('cat');
 const adoptIndex = adoptCatParam ? breeds.findIndex(([id]) => id === adoptCatParam) : -1;
-const adoptName = clean(params.get('name'), nickname.maxLength);
+const adoptName = clean(params.get('name'), 10);
 let isAdoptWelcome = false;
 if (score && /^\d{1,7}$/.test(score)) {
   const [id, breed] = breeds.find(([id]) => id === adoptCatParam) ?? breeds[0];
@@ -360,7 +243,7 @@ if (score && /^\d{1,7}$/.test(score)) {
   pendingRelayPortrait = { img: portrait, id };
   const mode = !timedRelay ? '累计' : params.has('score') ? seconds + ' 秒' : '上局';
   relay.querySelector('strong')!.textContent = `${name} · ${mode}拍了 ${Number(score)} 爪`;
-  relay.querySelector('p')!.textContent = clean(params.get('quote'), quote.maxLength) || '轮到你了，敢来接爪吗？';
+  relay.querySelector('p')!.textContent = clean(params.get('quote'), 18) || '轮到你了，敢来接爪吗？';
   relay.hidden = false;
   trackBadgeShare('challenge_visit', {
     mode: timedRelay ? 'timed' : 'free',
@@ -371,7 +254,6 @@ if (score && /^\d{1,7}$/.test(score)) {
   isAdoptWelcome = true;
   const [id, breed] = breeds[adoptIndex];
   const petName = adoptName || breed;
-  if (adoptName) nickname.value = adoptName;
   const portrait = relay.querySelector('img')!;
   portrait.alt = breed;
   pendingRelayPortrait = { img: portrait, id };
@@ -505,10 +387,8 @@ window.addEventListener('resize', () => {
 (window as unknown as Record<string, unknown>).__MOMOYU_LANDING_LIVE_AVATARS__ = {
   getStats: () => ({
     breedCount: breedAvatarButtons.filter((b) => b.handle !== null).length,
-    diaryCount: diaryAvatarHandles.length,
-    activeRunningCount:
-      breedAvatarButtons.filter((b) => b.handle?.isRunning()).length +
-      diaryAvatarHandles.filter((h) => h.isRunning()).length,
+    diaryCount: 0,
+    activeRunningCount: breedAvatarButtons.filter((b) => b.handle?.isRunning()).length,
   }),
 };
 let visible = true;
@@ -659,7 +539,7 @@ function hit(vk: number) {
   move.onfinish = () => fx.remove();
 }
 window.addEventListener('pointermove', (e) => {
-  if (hidden || dialog.open || !visible) return;
+  if (hidden || !visible) return;
   if (!engine) {
     cursor = e;
     wake();
@@ -691,7 +571,6 @@ actor.onpointerdown = (e) => {
 };
 window.addEventListener('keydown', (e) => {
   if (
-    dialog.open ||
     e.metaKey ||
     e.ctrlKey ||
     e.altKey ||
@@ -739,7 +618,6 @@ function conceal(value: boolean) {
 }
 on('boss', () => conceal(!hidden));
 on('back', () => conceal(false));
-on('try', () => conceal(true));
 on('audio', () => {
   sound = !sound;
   live?.catAudio.setMuted(!sound);
@@ -833,11 +711,28 @@ function tick() {
     const finalPoints = points;
     cancelRound();
     chime('unlock');
+    engine?.triggerHappyDemo(1800);
+    const title = rank({
+      timed: true,
+      score: finalPoints,
+      id: breeds[active][0],
+      breed: breeds[active][1],
+      portraits: [],
+    });
+    const duelNote =
+      target !== null
+        ? finalPoints > target
+          ? ' · 超越搭子！'
+          : finalPoints === target
+            ? ' · 打成平手！'
+            : ` · 差 ${target - finalPoints} 爪`
+        : '';
+    say(`${seconds} 秒拍了 ${finalPoints} 爪 · ${title}${duelNote}`, 4200);
+    showToast(`${seconds} 秒 ${finalPoints} 爪 · ${title}${duelNote}`);
     trackBadgeShare('challenge_done', {
       score: finalPoints,
       cat: breeds[active][0],
     });
-    showCard(true);
   }
 }
 function start() {
@@ -863,69 +758,20 @@ function start() {
   tick();
 }
 on('start', start);
-on('again', () => {
-  dialog.close();
-  start();
-});
-on('badge', () => showCard(false));
-document.querySelector<HTMLButtonElement>('.close')!.onclick = () => dialog.close();
-dialog.onclick = (e) => {
-  if (e.target === dialog) dialog.close();
-};
-let record: RecordCard;
-let makeCard: typeof import('./card').makeCard;
-const getName = () => clean(nickname.value, nickname.maxLength) || '匿名打工人';
-const getQuote = () => clean(quote.value, quote.maxLength) || quotes[0];
-function draw() {
-  const url = makeCard(record, getName(), getQuote());
-  el<HTMLImageElement>('print').src = url;
-  el<HTMLAnchorElement>('save').href = url;
-}
-async function showCard(timed: boolean) {
-  let liveMod: LiveAvatarMod;
-  try {
-    liveMod = await loadLiveAvatarMod();
-  } catch {
-    say('工牌还没加载好，请再试一次');
-    return;
-  }
-  const portraits = breeds.map(([id]) => {
-    const img = new Image();
-    img.src = liveMod.renderLiveCatPortraitDataUrl(id, { sizePx: 320, framing: 'head' });
-    return img;
-  });
-  portraits.unshift(...portraits.splice(active, 1));
-  const [id, breed] = breeds[active];
-  record = { timed, score: timed ? points : total, id, breed, portraits };
-  el('summary').textContent = (timed ? seconds + ' 秒 ' : '自由敲键 ') + record.score + ' 爪 · ' + rank(record);
-  if (timed && target !== null)
-    el('summary').textContent +=
-      ' · ' + (points > target ? '赢啦！' : points === target ? '平手！' : '差 ' + (target - points) + ' 爪');
-  el('again').textContent = timed ? '再来一局 ↻' : `挑战 ${seconds} 秒手速 →`;
-  try {
-    const [mod] = await Promise.all([import('./card'), ...portraits.map(img => img.decode())]);
-    makeCard = mod.makeCard;
-  } catch {
-    say('工牌还没加载好，请再试一次');
-    return;
-  }
-  draw();
-  dialog.showModal();
-  dialog.scrollTop = 0;
-}
-nickname.oninput = quote.oninput = draw;
-on('shuffle', () => {
-  const pool = quotes.filter((q) => q !== getQuote());
-  quote.value = pool[Math.floor(Math.random() * pool.length)];
-  draw();
-});
+
 let toastTimer = 0;
+function showToast(message: string) {
+  const toast = el('toast');
+  toast.textContent = message;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (toast.textContent = ''), 2400);
+}
 async function copy(value: string) {
   try {
     await navigator.clipboard.writeText(value);
   } catch {
     const field = document.createElement('textarea');
-    (dialog.open ? dialog : document.body).append(field);
+    document.body.append(field);
     field.value = value;
     field.select();
     const ok = document.execCommand('copy');
@@ -935,11 +781,7 @@ async function copy(value: string) {
       return;
     }
   }
-  const toast = el('toast');
-  (dialog.open ? dialog : document.body).append(toast);
-  toast.textContent = '复制好了，去粘贴吧！';
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (toast.textContent = ''), 2000);
+  showToast('复制好了，去粘贴吧！');
 }
 function buildHomeShareUrl(): string {
   if (!inboundHomeSrc) return home;
@@ -960,31 +802,6 @@ on('quickCopy', () => {
     ...(inboundHomeSrc ? { src: inboundHomeSrc } : {}),
   });
   void copy(buildHomeShareUrl());
-});
-el<HTMLAnchorElement>('save').addEventListener('click', () => {
-  if (!record) return;
-  trackBadgeShare('save_card', {
-    timed: record.timed,
-    score: record.score,
-    cat: record.id,
-  });
-});
-on('copy', () => {
-  const url = new URL(home);
-  url.search = new URLSearchParams({
-    name: getName(),
-    score: String(record.score),
-    cat: record.id,
-    quote: getQuote(),
-    mode: record.timed ? 'timed' : 'free',
-  }).toString();
-  const result = record.timed ? seconds + ' 秒拍了' : '累计拍了';
-  trackBadgeShare('copy_link', {
-    timed: record.timed,
-    score: record.score,
-    cat: record.id,
-  });
-  copy(`${getName()}和${record.breed}${result} ${record.score} 爪！「${getQuote()}」敢来接爪吗？👉 ${url.href}`);
 });
 
 // 懒加载「全局小动物光标 · 在线实时试玩台」，保持首页初始 JS 严格在预算内；

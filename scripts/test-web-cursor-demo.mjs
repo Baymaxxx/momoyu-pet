@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 官网「全局小动物光标 · 在线实时试玩台」与迷你桌面文件夹互动专项单测（纯 Node，不启动任何浏览器）
+ * 官网核心试玩台（桌面文件夹 / 搭子串门 / 换猫特效 / 动作图鉴）与 4 项精简移除专项单测（纯 Node）
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -15,17 +15,46 @@ import {
   popFileOutOfContainer,
   refillTrashInState,
 } from '../src/landing-v2/cursorDemo/desktopDeskCore.js';
+import {
+  VISIT_BREEDS,
+  VISIT_SYNC_DURATION_MS,
+  createPartnerVisitState,
+  hitSyncCombo,
+  selectVisitPartner,
+  setVisitHostBreed,
+  slapMischiefCat,
+  stepPartnerVisit,
+  triggerVisitAction,
+} from '../src/landing-v2/cursorDemo/partnerVisitCore.js';
+import {
+  CONCRETE_SWITCH_EFFECTS,
+  SWITCH_CATS,
+  createSwitchFxState,
+  setSwitchEffectPref,
+  setSwitchPoseMode,
+  stepSwitchFx,
+  toggleSwitchAccessory,
+  triggerCatSwitch,
+} from '../src/landing-v2/cursorDemo/catSwitchFxCore.js';
 
 const root = path.resolve(import.meta.dirname, '..');
-const catalogSrc = fs.readFileSync(path.join(root, 'src/landing-v2/cursorDemo/catalog.ts'), 'utf8');
-const demoSrc = fs.readFileSync(path.join(root, 'src/landing-v2/cursorDemo/index.ts'), 'utf8');
-const demoCss = fs.readFileSync(path.join(root, 'src/landing-v2/cursorDemo/cursorDemo.css'), 'utf8');
-const deskSrc = fs.readFileSync(path.join(root, 'src/landing-v2/cursorDemo/desktopDesk.ts'), 'utf8');
-const deskCoreSrc = fs.readFileSync(path.join(root, 'src/landing-v2/cursorDemo/desktopDeskCore.js'), 'utf8');
-const landingMainSrc = fs.readFileSync(path.join(root, 'src/landing-v2/main.ts'), 'utf8');
-const audioSrc = fs.readFileSync(path.join(root, 'src/landing-v2/cursorDemo/audio.ts'), 'utf8');
-const engineSrc = fs.readFileSync(path.join(root, 'src/landing-v2/cursorDemo/purrsorEngine.js'), 'utf8');
-const homeHtml = fs.readFileSync(path.join(root, 'momoyu-web/index.html'), 'utf8');
+const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+
+const catalogSrc = read('src/landing-v2/cursorDemo/catalog.ts');
+const demoSrc = read('src/landing-v2/cursorDemo/index.ts');
+const demoCss = read('src/landing-v2/cursorDemo/cursorDemo.css');
+const deskSrc = read('src/landing-v2/cursorDemo/desktopDesk.ts');
+const deskCoreSrc = read('src/landing-v2/cursorDemo/desktopDeskCore.js');
+const visitSrc = read('src/landing-v2/cursorDemo/partnerVisit.ts');
+const visitCoreSrc = read('src/landing-v2/cursorDemo/partnerVisitCore.js');
+const switchSrc = read('src/landing-v2/cursorDemo/catSwitchFx.ts');
+const switchCoreSrc = read('src/landing-v2/cursorDemo/catSwitchFxCore.js');
+const illustrationSrc = read('src/landing-v2/cursorDemo/catIllustration.ts');
+const landingMainSrc = read('src/landing-v2/main.ts');
+const landingStyleCss = read('src/landing-v2/style.css');
+const audioSrc = read('src/landing-v2/cursorDemo/audio.ts');
+const engineSrc = read('src/landing-v2/cursorDemo/purrsorEngine.js');
+const homeHtml = read('momoyu-web/index.html');
 
 test('9 只贴纸小动物完整齐全，且摸摸鱼官方三猫黑米/花卷/奶盖排在最前', () => {
   const petIds = new Set(purrsorData.pets.map((p) => p.id));
@@ -69,22 +98,36 @@ test('动作与骨骼图鉴包含全部 16 个动作、八方向和 0.25x/0.5x/1
   assert.match(demoSrc, /min="25" max="150" step="5" value="50"/);
 });
 
-test('官网默认开启全页试玩、具备移动端与减少动效保护，且浮钮层级与舞台分离不遮挡猫咪', () => {
+test('图 1/2/3/4 四项冗余元素已彻底移除，同时保留默认全页试玩与 Esc/顶栏退出', () => {
+  // 图 1：彻底移除右上角悬浮提醒条 .cursor-roam-dock
+  assert.doesNotMatch(demoSrc, /cursor-roam-dock/);
+  assert.doesNotMatch(demoCss, /cursor-roam-dock/);
+
+  // 图 2：彻底移除首屏「晒工牌」按钮、弹窗与生成代码
+  assert.doesNotMatch(homeHtml, /id="badge"|晒工牌|<dialog/);
+  assert.doesNotMatch(landingMainSrc, /showCard|makeCard|on\('badge'/);
+  assert.doesNotMatch(landingStyleCss, /#badge\b|dialog::backdrop/);
+  assert.equal(fs.existsSync(path.join(root, 'src/landing-v2/card.ts')), false, 'card.ts 应已彻底移除');
+
+  // 图 3：彻底移除首屏提醒胶囊 .cursor-spotlight
+  assert.doesNotMatch(homeHtml, /cursor-spotlight|小猫已跟着鼠标走/);
+  assert.doesNotMatch(landingStyleCss, /\.cursor-spotlight/);
+
+  // 图 4：彻底移除「装进电脑，猫就住下了」静态引导区块 #life
+  assert.doesNotMatch(homeHtml, /id="life"|装进电脑，猫就住下了|href="#life"/);
+  assert.doesNotMatch(landingMainSrc, /postcards|mountScene|diaryAvatarHandles/);
+  assert.doesNotMatch(landingStyleCss, /#life\b|\.diary\b/);
+
+  // 保留桌面端默认开启全页试玩、移动端/减少动效保护、Esc 退出与顶栏开关
   assert.match(landingMainSrc, /const shouldAutoRoam\s*=/);
   assert.match(landingMainSrc, /!touch/);
   assert.match(landingMainSrc, /prefers-reduced-motion: reduce/);
   assert.match(landingMainSrc, /loadCursorDemo\(true\)/);
-
   assert.match(demoSrc, /if \(options\.autoRoam && webglReady\)/);
   assert.match(demoSrc, /clearStagePetLayer\(\)/);
   assert.match(demoSrc, /clearRoamPetLayer\(\)/);
-  assert.match(demoSrc, /class="cd-stage-bar"/);
-  assert.match(demoSrc, /cursor-roam-dock/);
+  assert.match(demoSrc, /id="cd-roam-toggle"/);
   assert.match(demoSrc, /e\.key === 'Escape' && roamMode/);
-
-  const roamLayerZ = Number(demoCss.match(/\.cursor-roam-layer\s*\{[\s\S]*?z-index:\s*(\d+)/)?.[1]);
-  const roamDockZ = Number(demoCss.match(/\.cursor-roam-dock\s*\{[\s\S]*?z-index:\s*(\d+)/)?.[1]);
-  assert.ok(roamLayerZ > roamDockZ, `roamLayer (${roamLayerZ}) 必须高于 roamDock (${roamDockZ}) 避免遮挡小猫`);
 });
 
 test('迷你桌面文件夹、文件拖拽收纳、取出与清空废纸篓状态机流转正确', () => {
@@ -127,23 +170,136 @@ test('迷你桌面文件夹、文件拖拽收纳、取出与清空废纸篓状�
   assert.ok(trash.children.length >= 2);
 });
 
-test('试玩台与首屏亮点入口严守纯情绪价值文案红线，且对齐 v0.6.7 与相对三源下载', () => {
+test('搭子串门试玩：请串门/派串门/递冰美式/喂猫条/捣蛋拍飞/双猫同频连击全链路流转正确', () => {
+  assert.ok(VISIT_BREEDS.length >= 4);
+  const st = createPartnerVisitState('black', 'calico');
+  assert.equal(st.hostBreed, 'black');
+  assert.equal(st.partnerBreed, 'calico');
+
+  // 切换主机猫不会与搭子猫撞车
+  setVisitHostBreed(st, 'calico');
+  assert.equal(st.hostBreed, 'calico');
+  assert.notEqual(st.partnerBreed, 'calico');
+
+  // 选搭子猫自动触发跨屏串门
+  selectVisitPartner(st, 'ragdoll');
+  assert.equal(st.partnerBreed, 'ragdoll');
+  assert.equal(st.mode, 'visiting');
+  assert.equal(st.visitCount, 1);
+
+  // 请串门 & 派猫去串门
+  triggerVisitAction(st, 'dispatch');
+  assert.equal(st.direction, 'outgoing');
+  assert.equal(st.mode, 'visiting');
+  triggerVisitAction(st, 'invite');
+  assert.equal(st.direction, 'incoming');
+
+  // 递冰美式 & 投喂猫条
+  triggerVisitAction(st, 'coffee');
+  assert.equal(st.mode, 'coffee');
+  assert.equal(st.coffeeCount, 1);
+  triggerVisitAction(st, 'treat');
+  assert.equal(st.mode, 'treat');
+  assert.equal(st.treatCount, 1);
+
+  // 捣蛋抢键盘 → 一爪拍飞
+  assert.equal(slapMischiefCat(st).hit, false);
+  triggerVisitAction(st, 'mischief');
+  assert.equal(st.mischiefActive, true);
+  const slapRes = slapMischiefCat(st);
+  assert.equal(slapRes.hit, true);
+  assert.equal(slapRes.slapCount, 1);
+  assert.equal(st.mischiefActive, false);
+  assert.equal(st.mode, 'slapped');
+
+  // 双猫同频狂打连击 + 里程碑 + 倒计时结算
+  triggerVisitAction(st, 'sync');
+  assert.equal(st.syncActive, true);
+  let milestoneHit = false;
+  for (let i = 0; i < 6; i++) {
+    const res = hitSyncCombo(st);
+    if (res.milestone) milestoneHit = true;
+  }
+  assert.equal(st.syncCombo, 6);
+  assert.equal(st.syncBestCombo, 6);
+  assert.equal(milestoneHit, true);
+
+  stepPartnerVisit(st, VISIT_SYNC_DURATION_MS + 100);
+  assert.equal(st.syncActive, false);
+  assert.equal(st.mode, 'visiting');
+});
+
+test('换猫与换猫特效试玩：6 只猫咪、5 套特效动画流转、墨镜/围巾装扮与打盹/贴边姿态正确', () => {
+  assert.ok(SWITCH_CATS.length >= 6);
+  assert.deepEqual(
+    SWITCH_CATS.slice(0, 3).map((c) => c.id),
+    ['black', 'calico', 'ragdoll'],
+  );
+  assert.equal(CONCRETE_SWITCH_EFFECTS.length, 5);
+
+  const st = createSwitchFxState('black');
+  assert.equal(st.currentCatId, 'black');
+  assert.equal(st.animating, false);
+
+  setSwitchEffectPref(st, 'box_shove');
+  const sw1 = triggerCatSwitch(st, 'calico');
+  assert.equal(sw1.fromCatId, 'black');
+  assert.equal(sw1.toCatId, 'calico');
+  assert.equal(sw1.effectId, 'box_shove');
+  assert.equal(sw1.cursorAnimalId, 'calico');
+  assert.equal(st.animating, true);
+  assert.equal(st.switchCount, 1);
+
+  stepSwitchFx(st, 5000);
+  assert.equal(st.animating, false);
+  assert.equal(st.progress, 1);
+  assert.equal(st.currentCatId, 'calico');
+
+  // 随机特效不重复上一次且能覆盖其余大招
+  setSwitchEffectPref(st, 'random');
+  const sw2 = triggerCatSwitch(st, 'ragdoll', undefined, () => 0.1);
+  assert.notEqual(sw2.effectId, 'box_shove');
+  assert.equal(sw2.cursorAnimalId, 'ragdoll');
+
+  // 墨镜 / 围巾装扮与打盹 / 贴边探头姿态
+  assert.equal(toggleSwitchAccessory(st, 'sunglasses'), true);
+  assert.equal(toggleSwitchAccessory(st, 'scarf'), true);
+  assert.equal(setSwitchPoseMode(st, 'nap'), 'nap');
+  assert.equal(setSwitchPoseMode(st, 'peek'), 'peek');
+  assert.equal(setSwitchPoseMode(st, 'normal'), 'normal');
+});
+
+test('试玩台四模式完整接入且严守文案与合规红线', () => {
+  assert.match(demoSrc, /data-cd-tab="playground"/);
+  assert.match(demoSrc, /data-cd-tab="visit"/);
+  assert.match(demoSrc, /data-cd-tab="switch"/);
+  assert.match(demoSrc, /data-cd-tab="skeleton"/);
+
   const forbidden = ['办公', '摸鱼工具', '老板键', '上班隐藏', '情绪应用商店'];
-  for (const word of forbidden) {
-    assert.ok(!catalogSrc.includes(word), `catalog.ts 不应出现禁用词: ${word}`);
-    assert.ok(!demoSrc.includes(word), `cursorDemo/index.ts 不应出现禁用词: ${word}`);
-    assert.ok(!deskSrc.includes(word), `desktopDesk.ts 不应出现禁用词: ${word}`);
-    assert.ok(!deskCoreSrc.includes(word), `desktopDeskCore.js 不应出现禁用词: ${word}`);
+  const targets = [
+    ['catalog.ts', catalogSrc],
+    ['index.ts', demoSrc],
+    ['desktopDesk.ts', deskSrc],
+    ['desktopDeskCore.js', deskCoreSrc],
+    ['partnerVisit.ts', visitSrc],
+    ['partnerVisitCore.js', visitCoreSrc],
+    ['catSwitchFx.ts', switchSrc],
+    ['catSwitchFxCore.js', switchCoreSrc],
+    ['catIllustration.ts', illustrationSrc],
+  ];
+  for (const [name, content] of targets) {
+    for (const word of forbidden) {
+      assert.ok(!content.includes(word), `${name} 不应出现禁用词: ${word}`);
+    }
   }
-  const spotlightMatch = homeHtml.match(/<a class="cursor-spotlight"[\s\S]*?<\/a>/);
-  assert.ok(spotlightMatch, '首屏缺少 cursor-spotlight 入口');
-  for (const word of forbidden) {
-    assert.ok(!spotlightMatch[0].includes(word), `首屏亮点入口不应出现禁用词: ${word}`);
-  }
+  assert.ok(!homeHtml.includes('情绪应用商店'), 'index.html 严禁出现情绪应用商店');
+  assert.ok(!landingMainSrc.includes('情绪应用商店'), 'main.ts 严禁出现情绪应用商店');
+
   assert.match(homeHtml, /id="cursor-demo"/);
   assert.match(homeHtml, /Momoyu_0\.6\.7_macos\.dmg/);
   assert.match(homeHtml, /Momoyu_0\.6\.7_windows_x64\.zip/);
   assert.match(homeHtml, /Momoyu_0\.6\.7_x64-setup\.exe/);
   assert.match(homeHtml, /data-momoyu-icp/);
   assert.doesNotMatch(audioSrc, /data:audio\/[^;]+;base64/);
+  assert.doesNotMatch(illustrationSrc, /data:audio\/[^;]+;base64/);
 });

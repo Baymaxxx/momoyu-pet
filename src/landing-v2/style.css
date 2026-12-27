@@ -346,7 +346,6 @@ h1 span {
 #relay:not([hidden]) + .eyebrow {
   visibility: hidden;
 }
-#print:not([src]),
 #relay[hidden] img {
   display: none;
 }
@@ -612,7 +611,7 @@ h1 span {
   text-shadow: 1px 2px var(--ink);
 }
 .away :is(#bubble, #actor, .shadow, #breeds),
-.racing :is(#bubble, #breeds, .controls, #badge) {
+.racing :is(#bubble, #breeds, .controls) {
   display: none;
 }
 .block {
@@ -726,91 +725,8 @@ h2 sup {
   top: 8px;
   font-weight: 750;
 }
-#life {
-  background: linear-gradient(#faf6ef, #f7f1e5);
-  border-block: 1px solid #e7d8bf;
-}
-#life h2,
 #get h2 {
   justify-content: center;
-}
-.diary {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5%;
-  margin: 25px 0 0;
-}
-.diary article {
-  display: flex;
-  flex-direction: column;
-  align-items: start;
-}
-.diary article > div {
-  display: flex;
-  height: 184px;
-  margin: 8px 0 22px;
-  background: linear-gradient(160deg, #fff8df, #fae5ce);
-  border: 9px solid #fffefa;
-  border-bottom-width: 17px;
-  border-radius: 5px;
-  outline: 1px solid #d8c7aa;
-  box-shadow: 0 5px 0 #9a764413, 0 9px 16px #67451a12;
-  width: 100%;
-  justify-content: center;
-  align-items: center;
-}
-.diary img,
-.diary canvas.diary-live-cat {
-  width: 39%;
-  filter: drop-shadow(0 5px 2px #89592f1c);
-}
-.diary canvas.diary-live-cat {
-  width: 112px;
-  height: 112px;
-  aspect-ratio: 1 / 1;
-  flex-shrink: 0;
-}
-.pals img:nth-child(2),
-.helper img:last-child {
-  width: 22%;
-  transform: translateY(22%) rotate(10deg);
-  margin: 0 -5%;
-  z-index: 1;
-}
-.helper img:first-child {
-  width: 30%;
-}
-.photos {
-  position: relative;
-}
-.photos img:not(:last-child) {
-  background: white;
-  position: absolute;
-  width: 51%;
-  padding: 6px 6px 13px;
-  transform: translateX(-17%) rotate(-10deg);
-}
-.photos img:nth-child(2) {
-  transform: translate(12%, 6%) rotate(6deg);
-}
-.photos img:last-child {
-  width: 25%;
-  position: absolute;
-  bottom: 4px;
-  right: 5%;
-}
-h3 {
-  font-size: 22px;
-  font-weight: 850;
-}
-.diary p {
-  margin-bottom: 20px;
-}
-.diary a,
-.diary button {
-  margin-top: auto;
-  font-weight: 800;
-  border-bottom: 2px solid;
 }
 #get {
   text-align: center;
@@ -879,99 +795,6 @@ footer b {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-dialog {
-  border: 3px solid;
-  border-radius: 25px;
-  background: var(--paper);
-  color: var(--ink);
-  padding: 0;
-  box-shadow: 0 7px var(--ink);
-  width: min(810px, 95vw);
-  max-width: none;
-  max-height: 94dvh;
-}
-dialog::backdrop {
-  background: #112338a8;
-  backdrop-filter: blur(7px);
-}
-.result {
-  display: flex;
-  align-items: center;
-  padding: 28px;
-  gap: 32px;
-}
-#print {
-  width: 53%;
-  border: 2px solid;
-  border-radius: 14px;
-  box-shadow: 0 4px #252537;
-}
-.edit {
-  flex: 1;
-  text-align: center;
-}
-.close {
-  position: absolute;
-  right: 18px;
-  top: 8px;
-  font-size: 34px;
-  line-height: 1;
-}
-.edit h2 {
-  font-size: 30px;
-  justify-content: center;
-}
-.edit p {
-  margin-top: 6px;
-}
-.edit label {
-  display: block;
-  font-size: 14px;
-  text-align: left;
-  font-weight: bold;
-  margin: 15px 0 0;
-}
-.motto {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 14px;
-}
-.motto label {
-  margin: 0;
-}
-#shuffle {
-  font-size: 14px;
-  font-weight: 750;
-  color: #ad3c1d;
-  padding: 4px 0;
-}
-#shuffle:hover {
-  text-decoration: underline;
-}
-input {
-  margin-top: 6px;
-  min-width: 0;
-  width: 100%;
-  padding: 11px;
-  font-size: 16px;
-  border: 2px solid;
-  border-radius: 10px;
-}
-.edit .key {
-  width: 100%;
-  margin-top: 14px;
-  font-size: 16px;
-  min-height: 49px;
-}
-#again {
-  margin: 21px auto 9px;
-  font-weight: 800;
-}
-.edit small {
-  display: block;
-  color: #636371;
-}
 #toast:not(:empty) {
   position: fixed;
   bottom: 10%;
@@ -1028,8 +851,7 @@ input {
 }
 @media (max-width: 990px) {
   .brand span,
-  .git,
-  nav a:last-child {
+  .git {
     display: none;
   }
   .pitch {
@@ -1100,15 +922,6 @@ input {
   #grid a {
     gap: 18px;
     padding: 20px;
-  }
-  .diary {
-    gap: 3%;
-  }
-  h3 {
-    font-size: 18px;
-  }
-  .diary p {
-    font-size: 14px;
   }
 }
 @media (max-width: 759px) {
@@ -1352,26 +1165,6 @@ input {
   #grid b {
     font-size: 15px;
   }
-  .diary {
-    display: block;
-    margin-top: 10px;
-  }
-  .diary article {
-    max-width: 390px;
-    margin: auto;
-  }
-  .diary article > div {
-    height: 188px;
-    margin: 24px auto 16px;
-  }
-  .diary p {
-    font-size: 15px;
-    margin-bottom: 10px;
-  }
-  .diary a,
-  .diary button {
-    font-size: 14px;
-  }
   #copyUrl {
     display: flex;
     margin: 20px auto;
@@ -1395,57 +1188,6 @@ input {
   }
   footer b {
     flex-basis: 100%;
-  }
-  dialog {
-    width: min(94%, 430px);
-    border-radius: 18px;
-  }
-  .result {
-    display: block;
-    padding: 15px;
-  }
-  #print {
-    width: min(74%, 32dvh);
-    max-width: 280px;
-    display: block;
-    margin: 0 auto 13px;
-  }
-  .edit h2 {
-    display: none;
-  }
-  .edit > label {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    white-space: nowrap;
-    margin: 10px 0;
-  }
-  .motto {
-    margin: 4px 0;
-  }
-  .edit p {
-    font-size: 14px;
-    font-weight: bold;
-  }
-  .edit input {
-    margin: 0;
-    padding: 8px;
-  }
-  .edit .key {
-    font-size: 14px;
-    min-height: 43px;
-    margin-top: 10px;
-  }
-  #again {
-    margin: 17px auto 6px;
-    font-size: 14px;
-  }
-  .edit small {
-    font-size: 12px;
-  }
-  .close {
-    right: 8px;
-    top: 6px;
   }
 }
 @media (max-width: 365px) {
@@ -1536,50 +1278,6 @@ input {
   padding: 0 20px;
   font-size: 16px;
 }
-.hero-eyebrow-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.cursor-spotlight {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 11px 4px 5px;
-  border-radius: 999px;
-  border: 2px solid var(--ink);
-  background: rgba(255, 253, 244, 0.96);
-  box-shadow: 0 2.5px var(--ink);
-  font-size: 12.5px;
-  font-weight: 850;
-  color: var(--ink);
-  transition: transform 0.15s ease, background 0.15s ease;
-  max-width: 100%;
-}
-.cursor-spotlight:hover {
-  transform: translateY(-2px);
-  background: #fff4c6;
-}
-.cursor-spotlight .cs-pill {
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1.5px solid var(--ink);
-  background: var(--gold);
-  font-size: 12px;
-  font-weight: 900;
-  white-space: nowrap;
-}
-.cursor-spotlight .cs-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cursor-spotlight .cs-arrow {
-  font-weight: 950;
-  color: var(--orange);
-}
 .cd-loading-shell {
   margin: 44px auto 0;
   padding: 36px 28px;
@@ -1602,15 +1300,6 @@ input {
   font-weight: 850;
 }
 @media (max-width: 759px) {
-  .hero-eyebrow-row {
-    justify-content: center;
-    gap: 8px;
-  }
-  .cursor-spotlight {
-    margin: 0 auto;
-    font-size: 12px;
-    padding: 4px 10px 4px 5px;
-  }
   .vinyl-banner {
     margin-top: 24px;
     padding: 14px;

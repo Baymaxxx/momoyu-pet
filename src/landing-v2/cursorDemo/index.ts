@@ -22,6 +22,12 @@ import type { PurrsorPet } from './purrsorData.js';
 import { CURSOR_ANIMALS, CURSOR_CLIPS, EIGHT_DIRECTIONS } from './catalog';
 import { CursorSoundPlayer } from './audio';
 import { DesktopDeskController, type DeskReactionEvent } from './desktopDesk';
+import { PartnerVisitController } from './partnerVisit';
+import { CatSwitchFxController } from './catSwitchFx';
+import type { PartnerVisitAction } from './partnerVisitCore.js';
+import type { SwitchAccessorySlot, SwitchEffectPref, SwitchPoseMode } from './catSwitchFxCore.js';
+
+export type CursorDemoTab = 'playground' | 'visit' | 'switch' | 'skeleton';
 
 export interface CursorDemoMountOptions {
   autoRoam?: boolean;
@@ -31,7 +37,7 @@ export interface CursorDemoMountOptions {
 export interface CursorDemoApi {
   selectAnimal(id: string): void;
   setSizePercent(pct: number): void;
-  setTab(tab: 'playground' | 'skeleton'): void;
+  setTab(tab: CursorDemoTab): void;
   setShowBones(show: boolean): void;
   selectClip(clipId: string): void;
   selectDirection(angle: number): void;
@@ -43,10 +49,19 @@ export interface CursorDemoApi {
   openDeskItem(id: string | null): void;
   emptyTrash(): number;
   getDeskState(): ReturnType<DesktopDeskController['getStateSummary']>;
+  triggerVisitAction(action: PartnerVisitAction): void;
+  slapMischiefCat(): boolean;
+  hitSyncCombo(): number;
+  getVisitState(): ReturnType<PartnerVisitController['getStateSummary']>;
+  triggerCatSwitch(targetCatId?: string, explicitEffect?: SwitchEffectPref): string;
+  setSwitchEffect(pref: SwitchEffectPref): void;
+  toggleSwitchAccessory(slot: SwitchAccessorySlot): boolean;
+  setSwitchPoseMode(mode: SwitchPoseMode): SwitchPoseMode;
+  getSwitchState(): ReturnType<CatSwitchFxController['getStateSummary']>;
   getState(): {
     animalId: string;
     sizePercent: number;
-    tab: 'playground' | 'skeleton';
+    tab: CursorDemoTab;
     showBones: boolean;
     clipId: string;
     heading: number;
@@ -135,17 +150,19 @@ export async function mountCursorDemo(
     <div class="cd-shell">
       <div class="cd-head">
         <div class="cd-title-col">
-          <span class="cd-badge"><span class="cd-dot" aria-hidden="true"></span>v0.6.7 全新能力 · 零下载在线试玩</span>
-          <h2>把鼠标变成一只活小猫</h2>
-          <p>全页光标默认已唤醒！9 只粗白描边贴纸小动物随心换，下方迷你桌面支持拖拽文件夹、收纳文件、清空废纸篓与拍毛线球，边逛网页边撸猫。</p>
+          <span class="cd-badge"><span class="cd-dot" aria-hidden="true"></span>v0.6.7 核心能力 · 零下载在线试玩</span>
+          <h2>文件夹、搭子串门、换猫特效，网页直接玩</h2>
+          <p>桌面端小猫默认已跟着鼠标走。切下面页签就能在线试玩桌面文件夹收纳、双猫跨屏串门拍飞、换猫出场大招与骨骼图鉴。</p>
         </div>
-        <div class="cd-tabs" role="tablist" aria-label="试玩台视图切换">
-          <button type="button" class="cd-tab is-active" role="tab" aria-selected="true" data-cd-tab="playground">互动试玩</button>
-          <button type="button" class="cd-tab" role="tab" aria-selected="false" data-cd-tab="skeleton">动作与骨骼图鉴</button>
+        <div class="cd-tabs" role="tablist" aria-label="试玩台模式切换">
+          <button type="button" class="cd-tab is-active" role="tab" aria-selected="true" data-cd-tab="playground">📁 桌面文件夹</button>
+          <button type="button" class="cd-tab" role="tab" aria-selected="false" data-cd-tab="visit">🤝 搭子串门</button>
+          <button type="button" class="cd-tab" role="tab" aria-selected="false" data-cd-tab="switch">✨ 换猫特效</button>
+          <button type="button" class="cd-tab" role="tab" aria-selected="false" data-cd-tab="skeleton">🦴 动作图鉴</button>
         </div>
       </div>
 
-      <div class="cd-toolbar">
+      <div class="cd-toolbar" id="cd-toolbar">
         <div class="cd-pets" role="radiogroup" aria-label="选择 9 只小动物">
           ${CURSOR_ANIMALS.map(
             (a, idx) => `
@@ -231,6 +248,10 @@ export async function mountCursorDemo(
         </div>
       </div>
 
+      <div class="cd-panel" data-cd-panel="visit" id="cd-visit-panel" hidden></div>
+
+      <div class="cd-panel" data-cd-panel="switch" id="cd-switch-panel" hidden></div>
+
       <div class="cd-panel" data-cd-panel="skeleton" hidden>
         <div class="cd-lab-grid">
           <div class="cd-lab-stage" id="cd-lab-stage" aria-label="动作与骨骼图鉴拆解舞台">
@@ -309,8 +330,8 @@ export async function mountCursorDemo(
 
       <div class="cd-cta-foot">
         <div class="cd-cta-copy">
-          <strong>网页里先过瘾，装上摸摸鱼 v0.6.7 全桌面随时陪你</strong>
-          <span>macOS 解锁全桌面 9 款贴纸小动物光标与试玩台，Windows 同步支持三猫全局光标（免费开源）</span>
+          <strong>网页里先过瘾，装进电脑桌角随时陪你</strong>
+          <span>Mac 与 Windows 免费开源，支持全桌面贴纸光标、跨屏搭子串门与多只猫咪换装特效</span>
         </div>
         <div class="cd-cta-actions">
           <a class="key gold" href="${primaryHref}" id="cd-cta-primary">
@@ -322,7 +343,7 @@ export async function mountCursorDemo(
     </div>
   `;
 
-  // 全页游走浮层（挂在 body，z-index 高于右下角悬浮切换坞，确保小猫与光标圆点永不被遮挡）
+  // 全页游走浮层（挂在 body，页面不再挂任何悬浮提醒条；Esc 或试玩台顶栏按钮可随时开关）
   const roamLayer = document.createElement('div');
   roamLayer.className = 'cursor-roam-layer';
   roamLayer.hidden = true;
@@ -333,26 +354,13 @@ export async function mountCursorDemo(
   roamBubbleEl.className = 'cd-zh-bubble cd-roam-bubble';
   roamBubbleEl.setAttribute('aria-hidden', 'true');
   roamLayer.append(roamCatCanvas, roamFxCanvas, roamMarkCanvas, roamBubbleEl);
-
-  // 右下角轻量悬浮控制坞（不遮挡顶部导航栏、首屏小猫、主 CTA 与试玩台猫咪）
-  const roamDock = document.createElement('div');
-  roamDock.className = 'cursor-roam-dock';
-  roamDock.setAttribute('role', 'region');
-  roamDock.setAttribute('aria-label', '全页试玩切换控制');
-  roamDock.innerHTML = `
-    <span class="cursor-roam-dock-status">
-      <i class="cursor-roam-dock-dot" aria-hidden="true"></i>
-      <span class="cursor-roam-dock-name">黑米 · 全页试玩中</span>
-    </span>
-    <button type="button" class="cursor-roam-jump" title="滑到桌面文件夹试玩区">📁 文件夹互动</button>
-    <button type="button" class="cursor-roam-exit">✕ 退出全页试玩 (Esc)</button>
-    <button type="button" class="cursor-roam-enter" hidden>🐾 开启全页试玩</button>
-  `;
-  document.body.append(roamLayer, roamDock);
+  document.body.append(roamLayer);
 
   // DOM 引用
+  const toolbarEl = rootEl.querySelector<HTMLElement>('#cd-toolbar')!;
   const stageEl = rootEl.querySelector<HTMLElement>('#cd-stage')!;
-  const stageBarEl = rootEl.querySelector<HTMLElement>('.cd-stage-bar')!;
+  const visitPanelEl = rootEl.querySelector<HTMLElement>('#cd-visit-panel')!;
+  const switchPanelEl = rootEl.querySelector<HTMLElement>('#cd-switch-panel')!;
   const yarnCanvas = rootEl.querySelector<HTMLCanvasElement>('#cd-yarn-canvas')!;
   const catCanvas = rootEl.querySelector<HTMLCanvasElement>('#cd-cat-canvas')!;
   const fxCanvas = rootEl.querySelector<HTMLCanvasElement>('#cd-fx-canvas')!;
@@ -367,12 +375,6 @@ export async function mountCursorDemo(
   const volReadoutEl = rootEl.querySelector<HTMLElement>('#cd-vol-readout')!;
   const muteBtn = rootEl.querySelector<HTMLButtonElement>('#cd-mute-btn')!;
   const meowBtn = rootEl.querySelector<HTMLButtonElement>('#cd-meow-btn')!;
-
-  const dockStatusEl = roamDock.querySelector<HTMLElement>('.cursor-roam-dock-status')!;
-  const dockNameEl = roamDock.querySelector<HTMLElement>('.cursor-roam-dock-name')!;
-  const dockJumpBtn = roamDock.querySelector<HTMLButtonElement>('.cursor-roam-jump')!;
-  const dockExitBtn = roamDock.querySelector<HTMLButtonElement>('.cursor-roam-exit')!;
-  const dockEnterBtn = roamDock.querySelector<HTMLButtonElement>('.cursor-roam-enter')!;
 
   const labStageEl = rootEl.querySelector<HTMLElement>('#cd-lab-stage')!;
   const labCatCanvas = rootEl.querySelector<HTMLCanvasElement>('#cd-lab-cat')!;
@@ -389,7 +391,7 @@ export async function mountCursorDemo(
   let activeAnimalId = CURSOR_ANIMALS[0].id;
   let activePet = resolvePetById(activeAnimalId);
   let sizePercent = 50;
-  let activeTab: 'playground' | 'skeleton' = 'playground';
+  let activeTab: CursorDemoTab = 'playground';
   let roamMode = false;
   let volume = 75;
   let meowCount = 0;
@@ -434,8 +436,7 @@ export async function mountCursorDemo(
     webglReady = true;
   } catch {
     stageEl.innerHTML =
-      '<div class="cd-fallback">当前浏览器未启用 WebGL2，下载摸摸鱼 v0.6.7 桌面端即可体验原生全局小动物光标。</div>';
-    roamDock.hidden = true;
+      '<div class="cd-fallback">当前浏览器未启用 WebGL2，可切换到「搭子串门」或「换猫特效」直接试玩，或下载摸摸鱼 v0.6.7 体验原生桌宠。</div>';
     webglReady = false;
   }
 
@@ -496,7 +497,6 @@ export async function mountCursorDemo(
   let lastVolMeowAt = 0;
   let hoverShape: 'dot' | 'target' | 'beam' | 'picture' = 'dot';
   let sectionVisible = true;
-  let stageBarVisible = false;
 
   function getAnimalMeta(id = activeAnimalId) {
     return CURSOR_ANIMALS.find((a) => a.id === id) ?? CURSOR_ANIMALS[0];
@@ -546,18 +546,6 @@ export async function mountCursorDemo(
     }, 1350);
   }
 
-  function syncDockUi() {
-    const meta = getAnimalMeta();
-    roamDock.hidden = !webglReady || stageBarVisible;
-    roamDock.classList.toggle('is-active', roamMode);
-    roamDock.classList.toggle('is-below-header', window.scrollY < 76);
-    dockStatusEl.hidden = !roamMode;
-    dockExitBtn.hidden = !roamMode;
-    dockEnterBtn.hidden = roamMode;
-    dockJumpBtn.hidden = !roamMode || stageBarVisible;
-    dockNameEl.textContent = `${meta.name} · 全页试玩中`;
-  }
-
   function updateStatusText() {
     const meta = getAnimalMeta();
     const label = CLIP_LABEL[cat.clip] ?? '正在追你';
@@ -568,7 +556,6 @@ export async function mountCursorDemo(
     } else {
       statusTextEl.textContent = `${meta.name} · ${label}`;
     }
-    syncDockUi();
   }
 
   function ensureMeasured(pet: PurrsorPet) {
@@ -616,7 +603,26 @@ export async function mountCursorDemo(
     onUnlockSound: () => sound.unlock(),
   });
 
-  function selectAnimal(id: string) {
+  // 挂载「搭子串门」双屏互动试玩舞台
+  const partnerVisit = new PartnerVisitController(visitPanelEl, {
+    initialHostBreed: activeAnimalId,
+    sound,
+    getVolume: () => volume,
+    onUnlockSound: () => sound.unlock(),
+  });
+
+  // 挂载「换猫与换猫特效」在线试玩舞台（切猫无缝同步当前全页/舞台主角猫）
+  const catSwitchFx = new CatSwitchFxController(switchPanelEl, {
+    initialCatId: activeAnimalId,
+    sound,
+    getVolume: () => volume,
+    onUnlockSound: () => sound.unlock(),
+    onSyncCursorAnimal: (animalId) => {
+      selectAnimal(animalId, { skipSwitchSync: true });
+    },
+  });
+
+  function selectAnimal(id: string, opts: { skipSwitchSync?: boolean } = {}) {
     const meta = CURSOR_ANIMALS.find((a) => a.id === id);
     if (!meta) return;
     activeAnimalId = id;
@@ -627,6 +633,12 @@ export async function mountCursorDemo(
       btn.classList.toggle('is-active', selected);
       btn.setAttribute('aria-checked', String(selected));
     });
+    if (id === 'black' || id === 'calico' || id === 'ragdoll' || id === 'orange') {
+      partnerVisit.syncHostBreed(id);
+      if (!opts.skipSwitchSync) {
+        catSwitchFx.syncExternalCat(id);
+      }
+    }
     clearBubbles();
     updateStatusText();
   }
@@ -638,11 +650,13 @@ export async function mountCursorDemo(
     syncCatScale();
   }
 
-  function setTab(tab: 'playground' | 'skeleton') {
+  function setTab(tab: CursorDemoTab) {
     activeTab = tab;
     if (tab === 'skeleton' && roamMode) {
       setRoamMode(false);
     }
+    toolbarEl.hidden = tab === 'visit' || tab === 'switch';
+    partnerVisit.setActive(tab === 'visit');
     rootEl.querySelectorAll<HTMLButtonElement>('[data-cd-tab]').forEach((btn) => {
       const active = btn.dataset.cdTab === tab;
       btn.classList.toggle('is-active', active);
@@ -791,7 +805,6 @@ export async function mountCursorDemo(
 
   function setRoamMode(active: boolean) {
     if (active === roamMode) {
-      syncDockUi();
       return;
     }
     if (active && !webglReady) return;
@@ -851,7 +864,10 @@ export async function mountCursorDemo(
   rootEl.querySelectorAll<HTMLButtonElement>('[data-cd-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       sound.unlock();
-      setTab(btn.dataset.cdTab === 'skeleton' ? 'skeleton' : 'playground');
+      const raw = btn.dataset.cdTab;
+      const next: CursorDemoTab =
+        raw === 'visit' || raw === 'switch' || raw === 'skeleton' ? raw : 'playground';
+      setTab(next);
     });
   });
 
@@ -897,22 +913,12 @@ export async function mountCursorDemo(
     sound.unlock();
     setRoamMode(!roamMode);
   });
-  dockExitBtn.addEventListener('click', () => {
-    setRoamMode(false);
-  });
-  dockEnterBtn.addEventListener('click', () => {
-    sound.unlock();
-    setRoamMode(true);
-  });
-  dockJumpBtn.addEventListener('click', () => {
-    rootEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
 
   // 捕获阶段拦截 Esc 退出全页试玩，避免与首屏 #play 的 Esc 监听冲突
   window.addEventListener(
     'keydown',
     (e) => {
-      if (e.key === 'Escape' && roamMode && !document.querySelector('dialog[open]')) {
+      if (e.key === 'Escape' && roamMode) {
         e.preventDefault();
         e.stopImmediatePropagation();
         setRoamMode(false);
@@ -1044,7 +1050,6 @@ export async function mountCursorDemo(
 
   window.addEventListener('pointerdown', (e) => {
     if (!roamMode) return;
-    if ((e.target as HTMLElement | null)?.closest('.cursor-roam-dock')) return;
     sound.unlock();
     cat.handle('press', e.button === 2 ? 'right' : 'left');
   });
@@ -1128,27 +1133,16 @@ export async function mountCursorDemo(
   cat.yard = { min: [8, 8], max: [Math.max(128, initW - 8), Math.max(128, initH - 8)] };
   cat.jump(stagePointer);
 
-  // 可见性门控（离开视口且未开全页模式时暂停 RAF，零空转能耗；舞台顶栏可见时自动隐藏右下/右上悬浮坞避免重复）
+  // 可见性门控（离开视口且未开全页模式时暂停 RAF，零空转能耗）
   if ('IntersectionObserver' in window) {
     const io = new IntersectionObserver(
       (entries) => {
         sectionVisible = entries.some((entry) => entry.isIntersecting);
-        syncDockUi();
       },
       { rootMargin: '120px' },
     );
     io.observe(rootEl);
-
-    const barIo = new IntersectionObserver(
-      (entries) => {
-        stageBarVisible = entries.some((entry) => entry.isIntersecting);
-        syncDockUi();
-      },
-      { threshold: 0.25 },
-    );
-    barIo.observe(stageBarEl);
   }
-  window.addEventListener('scroll', () => syncDockUi(), { passive: true });
 
   let lastFrameAt = performance.now();
   let lastStatusClip = '';
@@ -1362,14 +1356,21 @@ export async function mountCursorDemo(
   function tick(now: number) {
     const dt = clamp((now - lastFrameAt) / 1000, 0, 0.05);
     lastFrameAt = now;
-    if (webglReady && !document.hidden && (sectionVisible || roamMode)) {
+    if (!document.hidden && (sectionVisible || roamMode)) {
       const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
-      if (roamMode) {
+      if (webglReady && roamMode) {
         renderRoam(dt, dpr);
-      } else if (activeTab === 'playground') {
-        renderPlayground(dt, dpr);
-      } else {
-        renderSkeletonLab(dt, dpr);
+      }
+      if (sectionVisible) {
+        if (activeTab === 'playground' && webglReady && !roamMode) {
+          renderPlayground(dt, dpr);
+        } else if (activeTab === 'visit') {
+          partnerVisit.stepAndRender(dt, dpr);
+        } else if (activeTab === 'switch') {
+          catSwitchFx.stepAndRender(dt, dpr);
+        } else if (activeTab === 'skeleton' && webglReady && !roamMode) {
+          renderSkeletonLab(dt, dpr);
+        }
       }
     }
     requestAnimationFrame(tick);
@@ -1379,8 +1380,6 @@ export async function mountCursorDemo(
   if (options.autoRoam && webglReady) {
     await ensureRoamPainter();
     setRoamMode(true);
-  } else {
-    syncDockUi();
   }
 
   const api: CursorDemoApi = {
@@ -1398,6 +1397,15 @@ export async function mountCursorDemo(
     openDeskItem: (id) => desk.openItemById(id),
     emptyTrash: () => desk.emptyTrash(),
     getDeskState: () => desk.getStateSummary(),
+    triggerVisitAction: (action) => partnerVisit.triggerAction(action),
+    slapMischiefCat: () => partnerVisit.slapMischief(),
+    hitSyncCombo: () => partnerVisit.hitSync(),
+    getVisitState: () => partnerVisit.getStateSummary(),
+    triggerCatSwitch: (targetCatId, explicitEffect) => catSwitchFx.switchTo(targetCatId, explicitEffect),
+    setSwitchEffect: (pref) => catSwitchFx.setEffectPref(pref),
+    toggleSwitchAccessory: (slot) => catSwitchFx.toggleAccessory(slot),
+    setSwitchPoseMode: (mode) => catSwitchFx.setPoseMode(mode),
+    getSwitchState: () => catSwitchFx.getStateSummary(),
     getState: () => ({
       animalId: activeAnimalId,
       sizePercent,
