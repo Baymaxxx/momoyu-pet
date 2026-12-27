@@ -18,7 +18,8 @@ use tauri::{AppHandle, Manager};
 enum Control {
     OpenHome(Option<String>),
     SetPet(String),
-    SetVoice(bool),
+    SetVoice { enabled: bool, muted: bool },
+    ClearReaction,
     SetPaused(bool),
     SystemReaction(&'static str, u32),
     Stop,
@@ -92,7 +93,8 @@ fn format_control_line(cmd: &Control) -> Option<String> {
         }
         Control::OpenHome(None) => Some("open-home playground\n".to_string()),
         Control::SetPet(id) => Some(format!("pet {id}\n")),
-        Control::SetVoice(on) => Some(format!("voice {}\n", if *on { 1 } else { 0 })),
+        Control::SetVoice { enabled, muted } => Some(format!("voice {}\n", u8::from(*enabled && !*muted))),
+        Control::ClearReaction => Some("clear-reaction\n".to_string()),
         Control::SetPaused(paused) => Some(format!("pause {}\n", if *paused { 1 } else { 0 })),
         Control::SystemReaction(op, count) => Some(format!("react {op} {}\n", (*count).clamp(1, 999))),
         Control::Stop => Some("quit\n".to_string()),
@@ -153,8 +155,10 @@ pub(crate) fn on_settings_updated(app: &AppHandle, settings: &crate::config::App
                     .tx
                     .send(Control::SetPet(pet_id_for_breed(&settings.cat_breed).to_string()));
             }
-            let audible = voice_enabled() && !settings.sound_muted;
-            let _ = handle.tx.send(Control::SetVoice(audible));
+            let _ = handle.tx.send(Control::SetVoice {
+                enabled: voice_enabled(),
+                muted: settings.sound_muted,
+            });
         }
     }
     let _ = app;
@@ -166,6 +170,13 @@ pub(crate) fn on_pause_guard(_app: &AppHandle, paused: bool) {
         if !handle.worker.is_finished() {
             let _ = handle.tx.send(Control::SetPaused(paused));
         }
+    }
+}
+
+pub(crate) fn clear_cursor_reaction() {
+    let slot = WORKER.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(handle) = slot.as_ref() {
+        let _ = handle.tx.send(Control::ClearReaction);
     }
 }
 
@@ -234,13 +245,12 @@ fn ensure_started(app: &AppHandle, open_home: Option<String>) {
 
     let (tx, rx) = mpsc::channel::<Control>();
     let handle = app.clone();
-    let initial_voice = voice_enabled() && !initial_muted;
     let worker = thread::Builder::new()
         .name("momoyu-purrsor-supervisor".into())
         .spawn(move || {
             let result = supervise(
                 &helper,
-                initial_voice,
+                initial_muted,
                 initial_paused,
                 open_home,
                 rx,
@@ -271,11 +281,12 @@ fn ensure_started(app: &AppHandle, open_home: Option<String>) {
 
 fn supervise(
     helper: &Path,
-    initial_voice: bool,
+    mut muted: bool,
     initial_paused: bool,
     open_home: Option<String>,
     rx: mpsc::Receiver<Control>,
 ) -> Result<bool, String> {
+    let initial_voice = voice_enabled() && !muted;
     let mut cmd = Command::new(helper);
     cmd.arg("--managed")
         .arg("--parent-pid")
@@ -356,7 +367,7 @@ fn supervise(
         // Poll plugin KV for voice toggle changes (lightweight local JSON cache read).
         if last_kv_check.elapsed() > Duration::from_millis(600) {
             last_kv_check = Instant::now();
-            let v = voice_enabled();
+            let v = voice_enabled() && !muted;
             if v != last_voice {
                 last_voice = v;
                 let _ = stdin.write_all(format!("voice {}\n", if v { 1 } else { 0 }).as_bytes());
@@ -380,8 +391,9 @@ fn supervise(
                 return Ok(false);
             }
             Ok(cmd) => {
-                if let Control::SetVoice(v) = cmd {
-                    last_voice = v;
+                if let Control::SetVoice { enabled, muted: new_mute } = cmd {
+                    muted = new_mute;
+                    last_voice = enabled && !muted;
                 }
                 if let Some(line) = format_control_line(&cmd) {
                     let _ = stdin.write_all(line.as_bytes());
@@ -422,9 +434,14 @@ mod tests {
             Some("pet calico\n")
         );
         assert_eq!(
-            format_control_line(&Control::SetVoice(false)).as_deref(),
+            format_control_line(&Control::SetVoice { enabled: false, muted: false }).as_deref(),
             Some("voice 0\n")
         );
+        assert_eq!(
+            format_control_line(&Control::SetVoice { enabled: true, muted: true }).as_deref(),
+            Some("voice 0\n")
+        );
+        assert_eq!(format_control_line(&Control::ClearReaction).as_deref(), Some("clear-reaction\n"));
         assert_eq!(
             format_control_line(&Control::SetPaused(true)).as_deref(),
             Some("pause 1\n")

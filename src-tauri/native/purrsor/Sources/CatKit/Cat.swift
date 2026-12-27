@@ -127,6 +127,9 @@ public struct Cat {
     private var shown = Clip.idle.pose(at: 0)
     private var fade = Pose.Storage.zero, fadeAge: Float = 1
     private var takes = 0             // counts actions, so that starting the same one again also counts as a change
+    // Only the take started by a system operation may yield to a subsequent operation.
+    private var systemTake: Int?
+    public var isSystemPurring: Bool { systemTake == takes && action == .purr }
     private var composed: (Clip, Int, Bool, Bool, Bool) = (.idle, 0, false, false, false)
     private var cues: [Cue] = []
 
@@ -151,7 +154,32 @@ public struct Cat {
 
     // MARK: Events
 
+    /// The prop can still acknowledge an operation during a deliberate gesture.
+    /// Never replay a blocked pose later or interrupt the user's own purr/spin.
+    mutating func react(to op: SysopReactionOp, count: Int) {
+        guard !held, !isDragging, !isHolding, !isLoading,
+              action == nil || systemTake == takes else { return }
+        let preferred = op.preferredClip(count: count)
+        if preferred == .purr && isSystemPurring { return }
+        let clip: Clip = calm && (preferred == .roll || preferred == .spin) ? .both : preferred
+        handle(.perform(clip))
+        if action != nil { systemTake = takes }
+    }
+
+    mutating func cancelSystemAction() {
+        guard systemTake == takes else { return }
+        if isSystemPurring && cues.last == .purr { cues.removeLast() }
+        if action == .roll { rolling = 0 }
+        action = nil
+        systemTake = nil
+        takes += 1
+    }
+
     public mutating func handle(_ event: Event) {
+        switch event {
+        case .release, .loading(false): break
+        default: cancelSystemAction()
+        }
         switch event {
         case .press(let paw):
             rest = 0
@@ -210,6 +238,7 @@ public struct Cat {
 
     /// Puts the cat next to the pointer at once, for when it appears.
     public mutating func jump(to p: Vec2) {
+        cancelSystemAction()
         pointer = p
         anchor = p
         camp = p

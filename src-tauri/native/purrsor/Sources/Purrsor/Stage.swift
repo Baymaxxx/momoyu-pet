@@ -100,6 +100,7 @@ import QuartzCore
     /// Gives the real pointer back. Safe to call at any time.
     func stop() {
         pointer.show()
+        clearSystemReaction()
         link?.invalidate()
         link = nil
         overlays.forEach { $0.close() }
@@ -214,7 +215,9 @@ import QuartzCore
     /// Gives the cat the chosen look. A new shape has to be measured first, which would cost a few frames, so that happens in the background.
     private func dress() {
         let pet = preferences.pet
-        guard pet != cat.pet, !isMeasuring else { return }
+        guard pet != cat.pet else { return }
+        if pet.id != cat.pet.id { clearSystemReaction() }
+        guard !isMeasuring else { return }
         if pet.shape == cat.pet.shape { cat.pet = pet; return }
         isMeasuring = true
         Task.detached(priority: .userInitiated) {
@@ -317,7 +320,8 @@ import QuartzCore
         cat.isOverText = if case .beam = pointer.look { true } else { false }
         cat.pointerWidth = Float(laser.width(picture: picture?.width ?? 0) * pointer.size)
         cat.step(dt, pointer: Vec2(Float(p.x), Float(p.y)))
-        for cue in cat.takeCues() { sounds.play(cue) }
+        if !cat.isSystemPurring { sounds.stopSystemPurr() }
+        for cue in cat.takeCues() { sounds.play(cue, fromSystem: cat.isSystemPurring) }
         updateEffect(dt)
         sysopReaction.step(dt)
 
@@ -477,7 +481,13 @@ import QuartzCore
         guard pauses.isEmpty, let op = SysopReactionOp(rawValue: rawOp) else { return }
         set(.lively)
         presence.moved(to: Vec2(Float(at.x), Float(at.y)), at: CACurrentMediaTime())
-        sysopReaction.trigger(op, count: count)
-        cat.handle(.perform(op.preferredClip(count: count)))
+        sysopReaction.trigger(op, count: count, on: &cat)
+        if !cat.isSystemPurring { sounds.stopSystemPurr() }
+    }
+
+    func clearSystemReaction() {
+        if cat.isSystemPurring { effect = nil }
+        sysopReaction.cancel(on: &cat)
+        sounds.stopSystemPurr()
     }
 }

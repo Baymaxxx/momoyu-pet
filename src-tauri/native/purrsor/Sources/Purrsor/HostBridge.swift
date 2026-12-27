@@ -51,6 +51,7 @@ final class HostBridge: @unchecked Sendable {
         case setVoice(Bool)
         case setPaused(Bool)
         case react(String, Int)
+        case clearReaction
         case ping
         case quit
 
@@ -69,6 +70,7 @@ final class HostBridge: @unchecked Sendable {
             case "pause":
                 guard let arg else { return nil }
                 return .setPaused(arg == "1" || arg.lowercased() == "true")
+            case "clear-reaction": return .clearReaction
             case "react":
                 guard let arg else { return nil }
                 let tokens = arg.split(separator: " ", omittingEmptySubsequences: true)

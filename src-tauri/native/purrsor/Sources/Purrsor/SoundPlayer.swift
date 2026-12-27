@@ -8,6 +8,7 @@ import QuartzCore
     private var lastCall = -1
     private var lastMeowAt: CFTimeInterval = 0
     private var playing: [Cat.Cue: AVAudioPlayer] = [:]
+    private weak var systemPurr: AVAudioPlayer?
     private struct Speaker: Equatable { let pet: String, voice: Voice.Kind, purr: Voice.Purr }
     private var speaker: Speaker?
     var isOn = true { didSet { if !isOn { playing.values.forEach { $0.stop() }; playing = [:] } } }
@@ -29,7 +30,14 @@ import QuartzCore
         }
     }
 
-    func play(_ cue: Cat.Cue, bypassThrottle: Bool = false) {
+    func stopSystemPurr() {
+        guard let player = systemPurr else { return }
+        player.stop()
+        if playing[.purr] === player { playing[.purr] = nil }
+        systemPurr = nil
+    }
+
+    func play(_ cue: Cat.Cue, bypassThrottle: Bool = false, fromSystem: Bool = false) {
         let now = CACurrentMediaTime()
         if cue == .meow, !bypassThrottle, now - lastMeowAt < 0.55 { return }
         // Not the same one twice in a row, if there are others.
@@ -46,5 +54,6 @@ import QuartzCore
         #endif
         playing[cue]?.stop()
         playing[cue] = player
+        if cue == .purr { systemPurr = fromSystem ? player : nil }
     }
 }

@@ -93,6 +93,7 @@ export class SystemReactionController {
   private readonly coordinator: SystemReactionCoordinator;
 
   private active: ActiveReactionState | null = null;
+  private breed: string | undefined;
   private playbackRate = 1.0;
   private elapsed = 0;
   private duration = 1.0;
@@ -165,6 +166,9 @@ export class SystemReactionController {
   }
 
   public onCatChanged(breed: string): void {
+    if (this.breed === breed) return;
+    if (this.breed !== undefined) this.cancel();
+    this.breed = breed;
     this.coordinator.onCatChanged(breed);
   }
 
@@ -202,10 +206,10 @@ export class SystemReactionController {
     this.active = null;
     this.items.length = 0;
     this.cues.length = 0;
-    this.coordinator.finishActive();
+    this.audio.stopAll();
+    this.coordinator.cancel();
     this.opts.getEngine2D()?.setSystemReactionHook(null);
     this.clearBubbleTimer();
-    this.opts.onBubble?.(null);
   }
 
   private clearBubbleTimer(): void {
@@ -227,6 +231,8 @@ export class SystemReactionController {
   }
 
   private startReaction(state: ActiveReactionState): void {
+    // Drop even the previously scheduled tails, without touching other pet audio.
+    this.audio.stopAll();
     if (this.fallback3dTimer !== null) {
       window.clearTimeout(this.fallback3dTimer);
       this.fallback3dTimer = null;

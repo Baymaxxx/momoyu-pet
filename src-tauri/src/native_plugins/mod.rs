@@ -2,6 +2,9 @@
 //! thread at startup. Only the persisted, unfaulted registry grants a lease.
 mod cursor;
 
+#[cfg(target_os = "macos")]
+pub(crate) use cursor::clear_cursor_reaction as clear_system_reaction;
+
 #[cfg(any(windows, target_os = "macos"))]
 use tauri::AppHandle;
 

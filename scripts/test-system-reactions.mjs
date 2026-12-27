@@ -161,3 +161,92 @@ test('switching cats immediately clears leftover personality bubble and adapts c
   assert.equal(ctrl.getActiveBubble(), null);
   assert.equal(ctrl.tryTrigger({ op: 'screenshot', count: 1 }, 9000).accepted, false);
 });
+
+test('both clipboard actions yield to paste and trash, while unrelated operations stay blocked', async () => {
+  const { SystemReactionCoordinator } = await loadCore();
+  for (const first of ['file_copy', 'file_cut']) {
+    for (const next of ['file_paste', 'file_trash']) {
+      const bubbles = [];
+      const c = new SystemReactionCoordinator({
+        isBlocked: () => false, onBubbleChange: text => bubbles.push(text), random01: () => 1,
+      });
+      assert.ok(c.tryTrigger({ op: first }, 0, { forceBubble: true }).accepted);
+      assert.equal(c.tryTrigger({ op: 'screenshot' }, 440).reason, 'busy');
+      const change = c.tryTrigger({ op: next }, 620);
+      assert.equal(change.reaction?.hotSwappedFrom, first, first + ' -> ' + next);
+      assert.equal(c.getActiveReaction(625)?.op, next);
+      assert.equal(c.getActiveBubble(), null);
+      assert.equal(bubbles.at(-1), null);
+      assert.equal(c.tryTrigger({ op: next }, 650).reason, 'cooldown');
+      assert.equal(c.getActiveReaction(2100), null);
+    }
+  }
+});
+
+test('live controller replaces pose and scheduled Foley once, clears on disable and real breed changes', async () => {
+  const out = await build({
+    entryPoints: ['src/systemReactionController.ts'], bundle: true, format: 'esm',
+    write: false, platform: 'node', loader: { '.mp3': 'empty' },
+  });
+  const { SystemReactionController } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+  const oldWindow = globalThis.window;
+  const events = [];
+  let hook = null;
+  let busy = false;
+  globalThis.window = { setTimeout, clearTimeout };
+  try {
+    const engine = { setSystemReactionHook(h) { hook = h; }, isBusyForSystemReaction: () => busy };
+    const c = new SystemReactionController({
+      getEngine2D: () => engine,
+      onCursorReaction: op => events.push('forward ' + op),
+    });
+    // Observe real cue timing without creating an audio device or playing a sound.
+    c.audio = {
+      playPaperScoop: cut => events.push(cut ? 'cut' : 'copy'),
+      playPaperSlap: () => events.push('paste'),
+      playSandDig: i => events.push('dig' + i),
+      stopAll: () => events.push('stop'),
+    };
+    function tick(frames) {
+      for (let i = 0; i < frames; ++i) assert.ok(hook.step(1 / 60));
+    }
+    c.onCatChanged('black');
+    assert.ok(c.trigger({ op: 'file_copy' }));
+    tick(32);
+    assert.ok(c.trigger({ op: 'file_paste' }));
+    tick(15);
+    assert.equal(c.trigger({ op: 'file_paste' }), false);
+    assert.deepEqual(events.slice(-3), ['copy', 'stop', 'paste']);
+    c.onCatChanged('black');
+    assert.equal(c.getActiveOp(), 'file_paste');
+    c.onCatChanged('calico');
+    assert.equal(hook, null);
+    assert.equal(c.isActive(), false);
+    assert.equal(events.at(-1), 'stop');
+    busy = true;
+    assert.equal(c.trigger({ op: 'file_cut' }), false);
+    busy = false;
+    assert.ok(c.trigger({ op: 'file_cut' }));
+    tick(37);
+    assert.ok(c.trigger({ op: 'file_trash' }));
+    tick(26);
+    assert.deepEqual(events.slice(-3), ['cut', 'stop', 'dig0']);
+    c.setEnabled(false);
+    assert.equal(hook, null);
+    assert.equal(events.at(-1), 'stop');
+    assert.equal(c.trigger({ op: 'screenshot' }), false);
+    c.setEnabled(true);
+    assert.equal(c.isActive(), false);
+    assert.ok(!events.some(x => x.startsWith('forward ')), 'native monitor already forwards OS events');
+    const mods = { cmdOrCtrl: true, alt: false, shift: false };
+    c.onGlobalKeyDown(0x53, mods);
+    c.onGlobalKeyDown(0x53, mods);
+    c.setEnabled(false);
+    c.setEnabled(true);
+    assert.equal(c.onGlobalKeyDown(0x53, mods), false);
+    c.cancel();
+  } finally {
+    if (oldWindow === undefined) delete globalThis.window;
+    else globalThis.window = oldWindow;
+  }
+});

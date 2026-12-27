@@ -92,7 +92,8 @@ import Darwin
         let bridge = HostBridge(
             parentPid: launchConfig.parentPid,
             onCommand: { [weak self] cmd in
-                Task { @MainActor [weak self] in
+                // The pipe is serial. Preserve copy/paste and clear/quit order on the UI thread.
+                DispatchQueue.main.async { [weak self] in
                     self?.handleHostCommand(cmd)
                 }
             },
@@ -118,6 +119,7 @@ import Darwin
         case .openHome(let slug):
             openHome(Self.page(for: slug))
         case .setPet(let id):
+            stage?.clearSystemReaction()
             preferences.choose(Pet.named(id))
         case .setVoice(let on):
             preferences.sounds = on
@@ -125,6 +127,8 @@ import Darwin
             stage?.set(.byHand, paused)
         case .react(let op, let count):
             stage?.triggerSystemReaction(op: op, count: count)
+        case .clearReaction:
+            stage?.clearSystemReaction()
         case .ping:
             HostBridge.sendSignalLine("PONG")
         case .quit:

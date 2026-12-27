@@ -157,7 +157,10 @@ export function pickPersonalityBubble(
 }
 
 export function canHotSwap(activeOp: SystemReactionOp, nextOp: SystemReactionOp): boolean {
-  if (nextOp === 'file_paste' && (activeOp === 'file_copy' || activeOp === 'file_cut')) {
+  if (
+    (nextOp === 'file_paste' || nextOp === 'file_trash') &&
+    (activeOp === 'file_copy' || activeOp === 'file_cut')
+  ) {
     return true;
   }
   if (nextOp === 'trash_empty' && activeOp === 'file_trash') {
@@ -199,8 +202,7 @@ export class SystemReactionCoordinator {
   public setEnabled(on: boolean): void {
     this.enabled = on;
     if (!on) {
-      this.active = null;
-      this.clearBubble();
+      this.cancel();
     }
   }
 
@@ -237,6 +239,12 @@ export class SystemReactionCoordinator {
 
   public finishActive(): void {
     this.active = null;
+  }
+
+  public cancel(): void {
+    this.finishActive();
+    this.clearBubble();
+    this.saveHits.length = this.undoHits.length = 0;
   }
 
   /**
@@ -295,6 +303,7 @@ export class SystemReactionCoordinator {
 
     this.active = reaction;
     this.lastTriggeredMs.set(op, nowMs);
+    if (!bubbleText) this.clearBubble();
     if (bubbleText) {
       this.activeBubble = bubbleText;
       this.hooks.onBubbleChange?.(bubbleText);

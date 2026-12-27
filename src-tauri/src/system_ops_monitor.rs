@@ -114,7 +114,9 @@ struct PendingOp {
 /// Pure, deterministic burst-merging + per-op cooldown + suppression gate.
 #[derive(Default)]
 pub struct SystemOpGate {
-    pending: HashMap<SystemOpKind, PendingOp>,
+    // At most one pending entry for each of the seven operations. A HashMap
+    // could dispatch paste before its copy when two windows mature together.
+    pending: Vec<PendingOp>,
     last_emitted_ms: HashMap<SystemOpKind, u64>,
 }
 
@@ -144,7 +146,7 @@ impl SystemOpGate {
                 return false;
             }
         }
-        if let Some(existing) = self.pending.get_mut(&op) {
+        if let Some(existing) = self.pending.iter_mut().find(|p| p.op == op) {
             // Same source bursts (e.g. deleting 50 files in rapid succession) accumulate counts.
             // Cross-source duplicates (e.g. Finder hotkey + ~/.Trash stat) take the richer count.
             if existing.source == source {
@@ -158,16 +160,13 @@ impl SystemOpGate {
             existing.last_ts_ms = ts_ms;
             return true;
         }
-        self.pending.insert(
+        self.pending.push(PendingOp {
             op,
-            PendingOp {
-                op,
-                count: normalized_count,
-                source: source.to_string(),
-                first_at_ms: now_ms,
-                last_ts_ms: ts_ms,
-            },
-        );
+            count: normalized_count,
+            source: source.to_string(),
+            first_at_ms: now_ms,
+            last_ts_ms: ts_ms,
+        });
         true
     }
 
@@ -177,30 +176,25 @@ impl SystemOpGate {
             self.pending.clear();
             return Vec::new();
         }
-        let ready_ops: Vec<SystemOpKind> = self
-            .pending
-            .iter()
-            .filter(|(_, p)| now_ms.saturating_sub(p.first_at_ms) >= MERGE_WINDOW_MS)
-            .map(|(k, _)| *k)
-            .collect();
-
-        let mut out = Vec::with_capacity(ready_ops.len());
-        for op in ready_ops {
-            if let Some(p) = self.pending.remove(&op) {
-                if let Some(&last_ms) = self.last_emitted_ms.get(&op) {
-                    if now_ms.saturating_sub(last_ms) < op.cooldown_ms() {
-                        continue;
-                    }
-                }
-                self.last_emitted_ms.insert(op, now_ms);
-                out.push(SystemOpEvent {
-                    op: p.op,
-                    count: p.count,
-                    source: p.source,
-                    ts: p.last_ts_ms,
-                });
+        let mut out = Vec::new();
+        self.pending.retain_mut(|p| {
+            if now_ms.saturating_sub(p.first_at_ms) < MERGE_WINDOW_MS {
+                return true;
             }
-        }
+            if let Some(&last_ms) = self.last_emitted_ms.get(&p.op) {
+                if now_ms.saturating_sub(last_ms) < p.op.cooldown_ms() {
+                    return false;
+                }
+            }
+            self.last_emitted_ms.insert(p.op, now_ms);
+            out.push(SystemOpEvent {
+                op: p.op,
+                count: p.count,
+                source: std::mem::take(&mut p.source),
+                ts: p.last_ts_ms,
+            });
+            false
+        });
         out
     }
 
@@ -486,9 +480,15 @@ fn unix_ms() -> u64 {
 pub fn set_enabled(enabled: bool) {
     ENABLED.store(enabled, Ordering::Release);
     if !enabled {
-        if let Ok(mut g) = gate().lock() {
-            g.pending.clear();
-        }
+        clear_pending();
+        #[cfg(target_os = "macos")]
+        crate::native_plugins::clear_system_reaction();
+    }
+}
+
+fn clear_pending() {
+    if let Ok(mut g) = gate().lock() {
+        g.pending.clear();
     }
 }
 
@@ -498,6 +498,9 @@ pub fn is_enabled() -> bool {
 
 pub fn set_paused_guard(paused: bool) {
     PAUSED_GUARD.store(paused, Ordering::Release);
+    if paused {
+        clear_pending();
+    }
 }
 
 fn set_last_clipboard_kind(kind: ClipboardContentKind) {
@@ -535,6 +538,9 @@ fn flush_and_emit(app: &AppHandle) {
         Vec::new()
     };
     for ev in ready {
+        if is_suppressed() {
+            break;
+        }
         emit_system_op(app, ev);
     }
 }
@@ -1099,6 +1105,23 @@ mod win_monitor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coalesced_operations_keep_arrival_order_even_on_the_same_tick() {
+        use SystemOpKind::*;
+        for (first, next) in [(FileCopy, FilePaste), (FileCut, FileTrash), (FileTrash, TrashEmpty)] {
+            let mut gate = SystemOpGate::new();
+            for op in [first, next, first] {
+                assert!(gate.submit(op, 1, "keys", 10, 100, false));
+            }
+            assert!(gate.flush_ready(359, false).is_empty());
+            let events = gate.flush_ready(360, false);
+            assert_eq!(events.iter().map(|e| (e.op, e.count)).collect::<Vec<_>>(),
+                       vec![(first, 2), (next, 1)]);
+            assert!(!gate.has_pending());
+            assert!(!gate.submit(next, 1, "keys", 361, 501, false));
+        }
+    }
 
     #[test]
     fn merges_burst_events_within_350ms_into_single_count() {

@@ -57,6 +57,18 @@ public struct SysopReactionState: Equatable, Sendable {
         activeOp != nil || carryTimeLeft > 0.01
     }
 
+    /// One live prop and at most one matching pose. A duplicate must not rewind either.
+    public mutating func trigger(_ op: SysopReactionOp, count: Int, on cat: inout Cat) {
+        guard activeOp != op else { return }
+        trigger(op, count: count)
+        cat.react(to: op, count: self.count)
+    }
+
+    public mutating func cancel(on cat: inout Cat) {
+        self = Self()
+        cat.cancelSystemAction()
+    }
+
     public mutating func trigger(_ op: SysopReactionOp, count: Int) {
         let clampedCount = max(1, min(999, count))
         activeOp = op

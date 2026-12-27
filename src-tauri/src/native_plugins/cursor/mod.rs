@@ -17,6 +17,8 @@ mod motion;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
+pub(crate) use macos::clear_cursor_reaction;
+#[cfg(target_os = "macos")]
 pub(super) use macos::{
     on_pause_guard, on_settings_updated, on_system_reaction, open_studio, set_enabled, stop,
 };
