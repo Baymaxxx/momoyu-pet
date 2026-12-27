@@ -22,15 +22,17 @@ export function renderCursorSwitch(snapshot: PluginSystemSnapshot, busy: boolean
   const fault = snapshot.faulted[CURSOR_ID];
   const on = snapshot.enabled.includes(CURSOR_ID) && !fault;
   const hint = fault
-    ? '光标已暂停，打开开关重试'
+    ? scope === 'macos' && fault.includes('macOS 14')
+      ? '需要 macOS 14 或更高版本'
+      : '光标已暂停，打开开关重试'
     : scope === 'macos'
-      ? '9 款贴纸猫 · ⌃⌥⌘P 暂停 / ⌃⌥⌘K 退出'
+      ? '9 款小动物 · ⌃⌥⌘P 暂停 / ⌃⌥⌘K 退出'
       : '黑米、花卷或奶盖跟随系统箭头，关闭后恢复原指针';
 
   const studioRow = scope === 'macos' ? `<button type="button" class="cp-ctrl-row cp-cursor-open-row" id="btn-open-cursor-studio" ${busy ? 'disabled' : ''}>
     <span class="cp-ctrl-copy">
       <strong>打开光标试玩台</strong>
-      <small>调节大小 25%–150%、切换 9 款贴纸小动物</small>
+      <small>在面板内试滑，前往原生试玩台设置桌面外观</small>
     </span>
     ${icon('next', 14)}
   </button>` : '';

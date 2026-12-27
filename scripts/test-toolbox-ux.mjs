@@ -264,6 +264,9 @@ test('cursor entry limits the studio and recovery hints to supported platforms',
       } else {
         assert.match(html, /btn-open-cursor-studio/);
         assert.match(html, /⌃⌥⌘K/);
+        assert.match(html, /9 款小动物/);
+        const unsupported = renderCursorSwitch({ enabled: [], faulted: { 'cat-cursor': '全局猫咪光标需要 macOS 14 及以上系统' } }, false);
+        assert.match(unsupported, /需要 macOS 14/);
       }
       const failed = renderCursorSwitch({ enabled: ['cat-cursor'], faulted: { 'cat-cursor': '<unsafe>' } }, false);
       assert.match(failed, /重试/);

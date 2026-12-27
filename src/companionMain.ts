@@ -1288,7 +1288,7 @@ function renderChrome(): void {
     const hotkeyText = formatShortcutDisplay(settings.bossHotkey, 'Ctrl+Shift+H');
     footHotkeyEl.innerHTML = hotkeyText === '已关闭'
       ? ''
-      : `<kbd>${esc(hotkeyText)}</kbd><span>唤起</span>`;
+      : `<kbd>${esc(hotkeyText)}</kbd><span>隐藏或恢复</span>`;
   }
 
   const ctrl = deriveUpdateControlState({
@@ -4813,7 +4813,7 @@ function buildToolboxSquareCardHtml(): string {
   const cursorFault = pluginSnapshot.faulted[CURSOR_ID];
   const cursorOn = pluginSnapshot.enabled.includes(CURSOR_ID) && !cursorFault;
   const cursorSub = cursorFault
-    ? '已暂停 · 打开开关重试'
+    ? '已暂停 · 可重试'
     : scope === 'macos'
       ? (cursorOn ? '9款贴纸指针 · 已开' : '9款贴纸指针 · 已关')
       : (cursorOn ? '跟随系统箭头 · 已开' : '跟随系统箭头 · 已关');
@@ -4823,7 +4823,7 @@ function buildToolboxSquareCardHtml(): string {
          <button type="button" class="cp-spot-open" id="cp-tb-cursor-card" title="${cursorTitle}" aria-label="${cursorTitle}" aria-describedby="cp-tb-cursor-status"></button>
          <div class="cp-spot-top">
            <div class="cp-spot-cats" aria-hidden="true">
-             ${renderCatPortraitSvg(cursorPreviewBreed, 34, 'none', { framing: 'bust' })}
+             ${renderCatPortraitSvg(resolveCatFaction(settings.catBreed), 34, 'none', { framing: 'bust' })}
            </div>
            <button type="button" class="cp-switch ${cursorOn ? 'on' : ''}" id="sw-tb-cursor" role="switch" aria-checked="${cursorOn}" aria-label="开关全局猫咪光标" ${busyPluginId === CURSOR_ID ? 'disabled' : ''}></button>
          </div>
@@ -5482,7 +5482,7 @@ function renderCursorPlaygroundView(): void {
     <div class="cp-glass-group">
       <div class="cp-g-row cp-g-row-col">
         <div class="cp-row">
-          <span class="cp-g-name">指针预览大小</span>
+          <span class="cp-g-name">面板预览大小</span>
           <strong id="cp-cursor-size-lbl">${cursorPreviewSizePct}%</strong>
         </div>
         <input class="cp-cursor-range" id="cp-cursor-size-range" type="range" min="25" max="150" value="${cursorPreviewSizePct}" aria-label="指针预览大小" />
@@ -5499,8 +5499,8 @@ function renderCursorPlaygroundView(): void {
         ${
           isMac
             ? `<div class="cp-cursor-studio-acts">
-                 <button type="button" class="cp-btn primary" id="btn-cursor-native-studio">打开桌面原生试玩台与 9 款外观</button>
-                 <button type="button" class="cp-btn" id="btn-cursor-native-mech">骨骼动作</button>
+                 <button type="button" class="cp-btn primary" id="btn-cursor-native-studio" ${busyPluginId ? 'disabled' : ''}>${cursorOn ? '打开原生试玩台' : '开启光标并打开原生试玩台'}</button>
+                 <button type="button" class="cp-btn" id="btn-cursor-native-mech" ${busyPluginId ? 'disabled' : ''}>${cursorOn ? '骨骼动作' : '开启并看动作'}</button>
                </div>`
             : ''
         }
@@ -5508,12 +5508,12 @@ function renderCursorPlaygroundView(): void {
     </div>
 
     <div class="cp-tool-sec-lbl">
-      <span>9 款贴纸小猫指针预览</span>
-      <span>点击即看</span>
+      <span>小猫试滑 · 仅面板预览</span>
+      <span>桌面另有 9 款小动物</span>
     </div>
     <div class="cp-cursor-grid" id="cp-cursor-grid">
       ${CURSOR_STYLE_OPTIONS.map((opt) => `
-        <button type="button" class="cp-cursor-opt ${opt.id === cursorPreviewBreed ? 'active' : ''}" data-cur-breed="${esc(opt.id)}">
+        <button type="button" class="cp-cursor-opt ${opt.id === cursorPreviewBreed ? 'active' : ''}" aria-pressed="${opt.id === cursorPreviewBreed}" data-cur-breed="${esc(opt.id)}">
           ${renderCatPortraitSvg(opt.id, 34, 'none', { framing: 'bust' })}
           <span>${esc(opt.name)}</span>
         </button>
