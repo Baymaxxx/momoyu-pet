@@ -177,7 +177,7 @@ export function canHotSwap(activeOp: SystemReactionOp, nextOp: SystemReactionOp)
 
 export interface CoordinatorHooks {
   isBlocked: () => boolean;
-  onBubbleChange?: (text: string | null) => void;
+  onBubbleChange?: (text: string | null, fadeOut?: boolean) => void;
   random01?: () => number;
 }
 
@@ -230,11 +230,10 @@ export class SystemReactionCoordinator {
     this.clearBubble();
   }
 
-  public clearBubble(): void {
-    if (this.activeBubble !== null) {
-      this.activeBubble = null;
-      this.hooks.onBubbleChange?.(null);
-    }
+  public clearBubble(fadeOut = false): void {
+    // Even an already fading DOM bubble must leave when another prop arrives.
+    this.activeBubble = null;
+    this.hooks.onBubbleChange?.(null, fadeOut);
   }
 
   public finishActive(): void {
@@ -247,6 +246,17 @@ export class SystemReactionCoordinator {
     this.saveHits.length = this.undoHits.length = 0;
   }
 
+  /** Check priority and cooldown without claiming the pose or emitting a bubble. */
+  public rejection(op: SystemReactionOp, nowMs: number, bypassCooldown = false): string | null {
+    if (!this.enabled) return 'disabled';
+    if (this.hooks.isBlocked()) return 'blocked_by_higher_priority';
+    const last = this.lastTriggeredMs.get(op);
+    if (!bypassCooldown && last !== undefined && nowMs - last < getReactionCooldownMs(op)) {
+      return 'cooldown';
+    }
+    return null;
+  }
+
   /**
    * Evaluates a system op event against enable switch, priority blocks, active reaction
    * hot-swap rules, and per-op cooldowns.
@@ -254,29 +264,17 @@ export class SystemReactionCoordinator {
   public tryTrigger(
     payload: SystemOpPayload,
     nowMs: number,
-    options?: { bypassCooldown?: boolean; forceBubble?: boolean },
+    options?: { bypassCooldown?: boolean; forceBubble?: boolean; replacePresented?: boolean },
   ): CoordinatorDecision {
-    if (!this.enabled) {
-      return { accepted: false, reason: 'disabled' };
-    }
-    if (this.hooks.isBlocked()) {
-      return { accepted: false, reason: 'blocked_by_higher_priority' };
-    }
-
     const op = payload.op;
+    const reason = this.rejection(op, nowMs, options?.bypassCooldown);
+    if (reason) return { accepted: false, reason };
     const count = Math.max(1, Math.min(99_999, Math.round(payload.count ?? 1)));
-
-    if (!options?.bypassCooldown) {
-      const last = this.lastTriggeredMs.get(op);
-      if (last !== undefined && nowMs - last < getReactionCooldownMs(op)) {
-        return { accepted: false, reason: 'cooldown' };
-      }
-    }
 
     const current = this.getActiveReaction(nowMs);
     let hotSwappedFrom: SystemReactionOp | undefined;
     if (current) {
-      if (canHotSwap(current.op, op)) {
+      if (canHotSwap(current.op, op) || options?.replacePresented) {
         hotSwappedFrom = current.op;
       } else {
         return { accepted: false, reason: 'busy' };

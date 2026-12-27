@@ -33,6 +33,8 @@ import QuartzCore
     private let root = CALayer(), cat = CALayer(), effects = CALayer(), sysop = CALayer(), laser = CALayer(), picture = CALayer()
     private var catPages: Pages?, effectPages: (clip: Clip, pages: Pages)?, sysopPages: Pages?
     private var drawnEffect: (clip: Clip, time: CFTimeInterval)?, drawnSysopAt: CFTimeInterval = 0
+    private var drawnOperation: SysopReactionOp?
+    var hasPresentedReaction: Bool { !sysop.isHidden && sysop.contents != nil && drawnOperation != nil }
     private var largest: CGFloat = 0, box = CGRect.zero, drawnLaser: (look: Laser, size: CGFloat)?
 
     init(screen: NSScreen, display: CGDirectDisplayID, renderer: CatRenderer) {
@@ -201,7 +203,8 @@ import QuartzCore
         sysop.isHidden = false
         sysop.bounds.size = size
         let origin = settle(sysop, box: box, at: g), s = scene.scale, now = CACurrentMediaTime()
-        if now - drawnSysopAt < 1 / 65, sysop.contents != nil { return }
+        // A new prop must never reuse the previous operation's cached paper.
+        if drawnOperation == reaction.activeOp, now - drawnSysopAt < 1 / 65, sysop.contents != nil { return }
         let pages = sysopPages ?? Pages(width: Int(size.width * pixels), height: Int(size.height * pixels))
         sysopPages = pages
         drawnSysopAt = now
@@ -210,6 +213,7 @@ import QuartzCore
             c.scaleBy(x: s * pixels, y: s * pixels)
             SysopReactionRenderer.draw(reaction, on: scene.cat, in: c)
         }
-        if let picture { sysop.contents = picture }
+        drawnOperation = reaction.activeOp
+        sysop.contents = picture
     }
 }

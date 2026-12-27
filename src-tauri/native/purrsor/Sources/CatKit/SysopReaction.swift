@@ -47,7 +47,7 @@ public struct SysopReactionState: Equatable, Sendable {
     public var count: Int = 1
     public var elapsed: Float = 0
     public var duration: Float = 0
-    /// Mini kraft paper corner carried near the cat after `file_copy`/`file_cut` (up to 5.0s or cleared by `file_paste`).
+    /// Mini kraft paper corner carried near the cat after `file_copy`/`file_cut` (up to 5.0s or until the next operation).
     public var carryTimeLeft: Float = 0
     public var carryIsCut: Bool = false
 
@@ -83,11 +83,9 @@ public struct SysopReactionState: Equatable, Sendable {
         case .fileCut:
             carryTimeLeft = 5.0
             carryIsCut = true
-        case .filePaste:
+        default:
             carryTimeLeft = 0
             carryIsCut = false
-        default:
-            break
         }
     }
 
@@ -104,6 +102,67 @@ public struct SysopReactionState: Equatable, Sendable {
         if carryTimeLeft > 0 {
             carryTimeLeft = max(0, carryTimeLeft - dt)
         }
+    }
+}
+
+/// A monitor batch can arrive entirely between display ticks. Give each
+/// distinct prop its own visible beat, limited to the seven OS operations.
+/// Foreground gestures keep control of the pose, including while draining.
+public struct SysopPlayback: Sendable {
+    private struct Pending: Sendable {
+        let op: SysopReactionOp
+        let count: Int
+        let expires: Double
+        let poseAllowed: Bool
+    }
+    private var pending: [Pending] = []
+    private var displayed: Float = 0
+    public private(set) var state = SysopReactionState()
+    public init() {}
+
+    // Match the 2D pet. Sand first flies at 340 ms, the other props appear earlier.
+    private var ready: Bool {
+        state.activeOp == nil || displayed >= (state.activeOp == .fileTrash ? 0.40 : 0.28)
+    }
+
+    public mutating func trigger(_ op: SysopReactionOp, count: Int, at now: Double, on cat: inout Cat) {
+        discardExpired(at: now)
+        guard op != state.activeOp, !pending.contains(where: { $0.op == op }) else { return }
+        // Keyboard bursts are independent of the OS batch.
+        if op == .saveBurst || op == .undoBurst {
+            pending.removeAll(keepingCapacity: true)
+        } else if !ready || !pending.isEmpty {
+            guard pending.count < 6 else { return }
+            pending.append(Pending(op: op, count: count, expires: now + 2.2, poseAllowed: cat.acceptsSystemPose))
+            return
+        }
+        displayed = 0
+        state.trigger(op, count: count, on: &cat)
+    }
+
+    private mutating func discardExpired(at now: Double) {
+        while let first = pending.first, first.expires <= now { pending.removeFirst() }
+    }
+
+    /// Advance before composing the cat, and acknowledge only after drawing.
+    public mutating func step(_ dt: Float, at now: Double, on cat: inout Cat) {
+        discardExpired(at: now)
+        if ready && !pending.isEmpty {
+            let next = pending.removeFirst()
+            displayed = 0
+            state.trigger(next.op, count: next.count)
+            if next.poseAllowed { cat.react(to: next.op, count: state.count) }
+        }
+        state.step(dt)
+    }
+
+    public mutating func presented(_ dt: Float) {
+        if !ready { displayed += min(0.05, max(0, dt)) }
+    }
+
+    public mutating func cancel(on cat: inout Cat) {
+        self = Self()
+        cat.cancelSystemAction()
     }
 }
 
@@ -127,7 +186,7 @@ public enum SysopReactionRenderer {
         c.setLineCap(.round)
         c.setLineJoin(.round)
 
-        // Persistent carried mini paper corner (up to 5s after copy/cut, dismissed on paste)
+        // Persistent carried mini paper corner (up to 5s after copy/cut, dismissed by a new prop)
         if state.carryTimeLeft > 0.01 {
             let fade = min(1.0, state.carryTimeLeft / 0.35)
             drawCarryPaperCorner(at: at, alpha: CGFloat(fade), isCut: state.carryIsCut, in: c)

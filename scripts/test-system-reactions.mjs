@@ -2,6 +2,17 @@ import { strict as assert } from 'node:assert';
 import test from 'node:test';
 import { build } from 'esbuild';
 
+// Exercise the actual foreground path. A simulation tick alone cannot
+// prove that a pose has made it into a rendered frame.
+function renderContext(onArm = () => {}) {
+  const noop = () => {};
+  const ctx = new Proxy({}, { get: (t, k) => t[k] ?? noop });
+  return {
+    ctx, drawArm: onArm, leftShoulder: { x: 145, y: 236 }, rightShoulder: { x: 275, y: 236 },
+    headX: 210, headY: 138, catCenterX: 210, catBaseY: 320, logicalW: 420,
+  };
+}
+
 async function loadCore() {
   const out = await build({
     entryPoints: ['src/systemReactionCore.ts'],
@@ -208,7 +219,11 @@ test('live controller replaces pose and scheduled Foley once, clears on disable 
       stopAll: () => events.push('stop'),
     };
     function tick(frames) {
-      for (let i = 0; i < frames; ++i) assert.ok(hook.step(1 / 60));
+      const rc = renderContext();
+      for (let i = 0; i < frames; ++i) {
+        assert.ok(hook.step(1 / 60));
+        hook.drawForeground(rc);
+      }
     }
     c.onCatChanged('black');
     assert.ok(c.trigger({ op: 'file_copy' }));
@@ -249,4 +264,80 @@ test('live controller replaces pose and scheduled Foley once, clears on disable 
     if (oldWindow === undefined) delete globalThis.window;
     else globalThis.window = oldWindow;
   }
+});
+
+test('OS batches draw each pose before replacement, discard stale work and never replay after cancellation', async () => {
+  const out = await build({
+    entryPoints: ['src/systemReactionController.ts'], bundle: true, format: 'esm',
+    write: false, platform: 'node', loader: { '.mp3': 'empty' },
+  });
+  const { SystemReactionController } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+  const oldWindow = globalThis.window;
+  const oldPerformance = globalThis.performance;
+  let now = 0;
+  globalThis.window = { setTimeout, clearTimeout };
+  globalThis.performance = { now: () => now };
+  const ops = ['file_copy', 'file_cut', 'file_paste', 'file_trash', 'file_delete_perm', 'screenshot', 'trash_empty'];
+  try {
+    for (const mode of ['all', 'eco30', 'blocked', 'disabled', 'cat', 'exit', 'stall']) {
+      let hook, busy = false;
+      const drawn = new Map();
+      const engine = { setSystemReactionHook(h) { hook = h; }, isBusyForSystemReaction: () => busy };
+      const c = new SystemReactionController({ getEngine2D: () => engine });
+      c.onCatChanged('black');
+      const rc = renderContext((side, ...coordinates) => {
+        assert.ok(coordinates.every(Number.isFinite));
+        if (side === 'left') drawn.set(c.getActiveOp(), 1 + (drawn.get(c.getActiveOp()) || 0));
+      });
+      for (const op of ops) {
+        assert.ok(c.trigger({ op, count: 12 }));
+        for (let n = 0; n < 50; n++) assert.equal(c.trigger({ op }), false);
+      }
+      assert.equal(c.getActiveOp(), 'file_copy');
+      for (let i = 0; i < 12; i++) hook.step(1 / 30);
+      assert.equal(c.getActiveOp(), 'file_copy', 'steps without painting cannot consume the first pose');
+      if (mode === 'cat') c.onCatChanged('calico');
+      if (mode === 'disabled') { c.setEnabled(false); c.setEnabled(true); }
+      if (mode === 'exit') c.cancel();
+      if (mode === 'stall') now += 3000;
+      if (mode === 'blocked') busy = true;
+      const fps = mode === 'eco30' ? 30 : 60;
+      for (let i = 0; i < 330 && hook; ++i) {
+        now += 1000 / fps;
+        hook.step(1 / fps);
+        hook?.drawForeground(rc);
+      }
+      assert.equal(c.isActive(), false, mode);
+      if (mode === 'all' || mode === 'eco30') {
+        assert.deepEqual([...drawn.keys()], ops);
+        for (const [op, frames] of drawn) assert.ok(frames >= (op === 'file_trash' ? 24 : 16) * fps / 60, op);
+      } else if (mode === 'stall') {
+        assert.deepEqual([...drawn.keys()], ['file_copy']);
+      } else {
+        assert.equal(drawn.size, 0, mode);
+      }
+      c.cancel();
+    }
+  } finally {
+    globalThis.performance = oldPerformance;
+    if (oldWindow === undefined) delete globalThis.window;
+    else globalThis.window = oldWindow;
+  }
+});
+
+test('new silent poses and cancellation remove old captions even during a natural fade', async () => {
+  const { SystemReactionCoordinator } = await loadCore();
+  const changes = [];
+  const c = new SystemReactionCoordinator({
+    isBlocked: () => false, random01: () => 1,
+    onBubbleChange: (text, fade) => changes.push([text, fade]),
+  });
+  c.tryTrigger({ op: 'file_delete_perm' }, 0);
+  assert.ok(changes.at(-1)[0]);
+  c.clearBubble(true);
+  assert.deepEqual(changes.at(-1), [null, true]);
+  c.tryTrigger({ op: 'screenshot' }, 300, { replacePresented: true });
+  assert.deepEqual(changes.at(-1), [null, false]);
+  c.cancel();
+  assert.deepEqual(changes.at(-1), [null, false]);
 });

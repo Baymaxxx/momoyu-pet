@@ -1,3 +1,4 @@
+import CoreGraphics
 import simd
 import Foundation
 import Testing
@@ -113,6 +114,93 @@ import Testing
             state.trigger(.trashEmpty, count: 12, on: &cat)
             #expect(cat.clip == .both)
             state.cancel(on: &cat)
+        }
+    }
+}
+
+@Suite struct SysopPlaybackTests {
+    private let point = Vec2(101, 202)
+    private let ops: [SysopReactionOp] = [.fileCopy, .fileCut, .filePaste, .fileTrash, .fileDeletePerm, .screenshot, .trashEmpty]
+
+    @Test func sameTickBatchHasDistinctDrawnBeatsAndClearsEachPaperCorner() throws {
+        var cat = Cat(at: point), playback = SysopPlayback()
+        let dt: Float = 1 / 60
+        for op in ops {
+            for _ in 0..<50 { playback.trigger(op, count: 12, at: 0, on: &cat) }
+        }
+        var seen: [SysopReactionOp] = []
+        var frames: [SysopReactionOp: Int] = [:]
+        var purrs = 0
+        for i in 0..<300 {
+            playback.step(dt, at: Double(i) / 60, on: &cat)
+            cat.step(dt, pointer: point)
+            purrs += cat.takeCues().filter { $0 == .purr }.count
+            guard let op = playback.state.activeOp else { continue }
+            if seen.last != op { seen.append(op) }
+            #expect((playback.state.carryTimeLeft > 0) == (op == .fileCopy || op == .fileCut))
+            #expect(playback.state.carryIsCut == (op == .fileCut))
+            if i < 10 {
+                #expect(op == .fileCopy) // Unpresented simulation steps earn no credit.
+                continue
+            }
+            frames[op, default: 0] += 1
+            if frames[op] == 12 {
+                let c = try #require(CGContext.canvas(width: 256, height: 256))
+                c.translateBy(x: 128, y: 180)
+                c.scaleBy(x: 42, y: 42)
+                SysopReactionRenderer.draw(playback.state, on: cat.frame, in: c)
+                let image = try #require(c.makeImage())
+                let data = try #require(image.dataProvider?.data) as Data
+                #expect(stride(from: 3, to: data.count, by: 4).contains { data[$0] > 120 })
+            }
+            playback.presented(dt)
+        }
+        #expect(seen == ops)
+        #expect(ops.allSatisfy { frames[$0, default: 0] >= 16 })
+        #expect(purrs == 1)
+        #expect(!playback.state.isVisible)
+    }
+
+    @Test func stationaryTypingShowsOnlyTheBriefFeedbackAndRespectsBlankAndMovies() {
+        var presence = Presence(at: point, time: 0)
+        presence.pressedKey(at: 2 / 60, isShortcut: false)
+        presence.pressedKey(at: 8 / 60, isShortcut: false)
+        presence.pressedKey(at: 52 / 60, isShortcut: true)
+        for i in [78, 139, 141] {
+            let t = Double(i) / 60
+            presence.moved(to: point, at: t)
+            #expect(presence.isHidden(at: t))
+            #expect(!presence.isHidden(at: t, showingFeedback: true))
+            #expect(presence.isHidden(at: t, showingFeedback: false))
+        }
+        presence.isBlank = true
+        #expect(presence.isHidden(at: 2.4, showingFeedback: true))
+        presence.isBlank = false
+        presence.isWatching = true
+        #expect(presence.isHidden(at: 3.1, showingFeedback: true))
+        presence.moved(to: point + Vec2(6, 0), at: 3.5)
+        #expect(!presence.isHidden(at: 3.5))
+    }
+
+    @Test func cancellationStallsManualPriorityAndReturnFromSit() {
+        for mode in 0..<4 {
+            var cat = Cat(at: point), playback = SysopPlayback()
+            if mode == 2 { cat.handle(.perform(.purr)) }
+            playback.trigger(mode == 3 ? .screenshot : .fileCopy, count: 1, at: 0, on: &cat)
+            playback.trigger(.fileTrash, count: 1, at: 0, on: &cat)
+            for i in 0..<100 {
+                if i == 8 && (mode == 0 || mode == 3) { playback.cancel(on: &cat) }
+                playback.step(1 / 60, at: Double(i) / 60 + (mode == 1 ? 3 : 0), on: &cat)
+                cat.step(1 / 60, pointer: point)
+                playback.presented(1 / 60)
+                if mode == 2 {
+                    #expect(cat.clip == .purr && !cat.isSystemPurring)
+                    if i == 20 { #expect(playback.state.activeOp == .fileTrash) }
+                } else {
+                    #expect(playback.state.activeOp != .fileTrash)
+                }
+            }
+            if mode == 3 { #expect(cat.clip != .sit) }
         }
     }
 }

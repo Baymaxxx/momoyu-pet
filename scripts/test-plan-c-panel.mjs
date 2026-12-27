@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { transformSync } from 'esbuild';
 
 const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8');
@@ -81,7 +82,9 @@ test('Companion Panel preserves 7-sysop toggle, multi-level return stack, keyboa
   assert.ok(main.includes('function renderCursorPlaygroundView()'));
 
   // Multi-level return stack & keyboard Escape / Enter / Space
-  assert.ok(main.includes('const viewStack: CompanionViewId[] = []'));
+  assert.ok(main.includes('const viewStack: ReturnPoint[] = []'));
+  assert.ok(main.includes('viewStack.push(returnPoint(next))'));
+  assert.ok(main.includes('if (point) restoreReturnPoint(point)'));
   assert.ok(main.includes('function pushSubview(next: CompanionViewId)'));
   assert.ok(main.includes('function popSubview('));
   assert.ok(main.includes("if (event.key !== 'Escape' || event.defaultPrevented) return;"));
@@ -107,4 +110,42 @@ test('Companion Panel preserves 7-sysop toggle, multi-level return stack, keyboa
     main.includes("activeView === 'room' || (activeView === 'friends' && wideLayout())"),
     'loadRoomMessages must accept wide split-screen friends view',
   );
+});
+
+test('return stack restores fresh controls, nested settings and the visible fallback after a rerender', () => {
+  // Run the actual navigation functions with a new DOM generation on every render.
+  const source = read('src/companionMain.ts');
+  const start = source.indexOf('let previousView: CompanionViewId');
+  const end = source.indexOf("document.addEventListener('keydown'", start);
+  assert.ok(start >= 0 && end > start);
+  const { code } = transformSync(source.slice(start, end), { loader: 'ts', target: 'es2022' });
+  const nav = new Function(`
+    let activeView = 'toolbox', activePluginId, missing = false;
+    let generation = 0, focused;
+    const control = id => ({
+      id, generation, matches: () => false, getClientRects: () => [{}],
+      focus() { focused = [this.id, this.generation]; }, scrollIntoView() {},
+    });
+    const document = { getElementById: id => missing ? null : control(id) };
+    const bodyEl = { scrollTop: 80, querySelector: () => control('back') };
+    const btnSettings = control('btn-header-settings'), tabToolboxBtn = control('tab-btn-toolbox');
+    const resolveSafeCompanionView = view => view;
+    function renderView() { generation++; bodyEl.scrollTop = 0; focused = null; }
+    ${code}
+    return { push: pushSubview, pop: popSubview, loseTarget() { missing = true; },
+      result: () => [activeView, ...focused, bodyEl.scrollTop] };
+  `)();
+  nav.push('cursor');
+  nav.pop();
+  assert.deepEqual(nav.result(), ['toolbox', 'cp-tb-cursor-card', 2, 80]);
+  nav.push('settings');
+  nav.push('cursor');
+  nav.pop();
+  assert.deepEqual(nav.result(), ['settings', 'btn-open-cursor-studio', 5, 0]);
+  nav.pop();
+  assert.deepEqual(nav.result(), ['toolbox', 'btn-header-settings', 6, 80]);
+  nav.push('square');
+  nav.loseTarget();
+  nav.pop();
+  assert.deepEqual(nav.result(), ['toolbox', 'tab-btn-toolbox', 0, 80]);
 });

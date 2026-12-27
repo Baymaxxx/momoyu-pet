@@ -25,7 +25,12 @@ public struct Presence {
 
     public init(at p: Vec2, time: Double) { at = p; lastUse = time }
 
-    public func isHidden(at time: Double) -> Bool { isBlank || (isTyping && hidesWhileTyping) || (isWatching && time - lastUse > Presence.patience) }
+    /// Only the cat may briefly surface for an active prop while typing.
+    /// Keep the mark, blank cursors, and movie policy independent.
+    public func isHidden(at time: Double, showingFeedback: Bool = false) -> Bool {
+        isBlank || (isTyping && hidesWhileTyping && !showingFeedback)
+            || (isWatching && time - lastUse > Presence.patience)
+    }
 
     /// Seconds since the mouse was last used.
     public func rest(at time: Double) -> Double { time - lastUse }

@@ -614,7 +614,15 @@ export class KuroCatEngine {
   private allowDeepSleepFreeze = true;
   private avatarFraming: 'none' | 'head' | 'bust' | 'portrait' = 'none';
   private hideDeskPeripherals = false;
-  private readonly onWindowResize = () => this.resize();
+  private readonly onWindowResize = () => {
+    const { width, height } = this.canvas;
+    this.resize();
+    // Resizing the backing store clears its pixels. Compact portraits have
+    // no running render loop to replace them after a DPR / page zoom change.
+    if (this.embedded && !this.running && (width !== this.canvas.width || height !== this.canvas.height)) {
+      this.renderOnce();
+    }
+  };
   private resizeObserver: ResizeObserver | null = null;
   private resizeRafId: number | null = null;
   private dafeiyu = new DaFeiYuRenderer();

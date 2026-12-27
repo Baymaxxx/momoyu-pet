@@ -1691,15 +1691,24 @@ function getSysopBurstModifiers(): { cmdOrCtrl: boolean; alt: boolean; shift: bo
   };
 }
 
-function showSysopBubble(text: string | null): void {
+function showSysopBubble(text: string | null, fadeOut = false): void {
   if (sysopBubbleLeaveTimer !== null) {
     window.clearTimeout(sysopBubbleLeaveTimer);
     sysopBubbleLeaveTimer = null;
+    document.getElementById('momoyu-sysop-bubble')?.remove();
+    scheduleAgentBubbleLayout();
+    syncNoticeVisibility();
   }
   if (!text) {
     if (sysopBubbleEl) {
       const el = sysopBubbleEl;
       sysopBubbleEl = null;
+      if (!fadeOut) {
+        el.remove();
+        scheduleAgentBubbleLayout();
+        syncNoticeVisibility();
+        return;
+      }
       el.classList.add('is-leaving');
       sysopBubbleLeaveTimer = window.setTimeout(() => {
         el.remove();
@@ -1750,7 +1759,7 @@ const systemReactionCtrl = new SystemReactionController({
     getVolume: () => normalizeVolume(settings.soundVolume),
     isQuietMode: () => isQuietModeEnabled(),
   },
-  onBubble: (text) => showSysopBubble(text),
+  onBubble: showSysopBubble,
   onCursorReaction: (op, count) => {
     if (isTauriRuntime) {
       void invoke('trigger_cursor_system_reaction', { op, count }).catch(() => {});

@@ -118,6 +118,10 @@ small { font-size: var(--ui-note); }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Preserve the title and window controls at 150% page zoom in compact mode. */
+@media (max-width: 260px) {
+  .cp-title-col .cp-brand-pill { display: none; }
+}
 .cp-brand-pill.is-tryon {
   background: var(--glass-amber-soft);
   color: var(--glass-amber);

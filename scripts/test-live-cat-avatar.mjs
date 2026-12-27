@@ -10,7 +10,8 @@ async function loadTsModule(relPath) {
   const res = await esbuild.build({
     entryPoints: [path.join(ROOT, relPath)],
     platform: 'node', bundle: true, format: 'esm', write: false,
-    loader: { '.webp': 'empty', '.png': 'empty', '.svg': 'empty', '.jpg': 'empty' },
+    define: { 'import.meta.glob': 'emptyAssets' }, banner: { js: 'const emptyAssets = () => ({});' },
+    loader: { '.mp3': 'empty', '.webp': 'empty', '.png': 'empty', '.svg': 'empty', '.jpg': 'empty' },
   });
   return import(`data:text/javascript;base64,${Buffer.from(res.outputFiles[0].contents).toString('base64')}`);
 }
@@ -62,4 +63,42 @@ test('landing-v2 uses Track 0 live avatars and official trio names (奶盖/花�
   assert.match(landingMain, /奶盖（布偶）/);
   assert.match(landingMain, /花卷（三花）/);
   assert.match(landingMain, /黑米（小黑）/);
+});
+
+test('stopped embedded avatars repaint once per changed backing size at WK page zoom, then remain idle', async () => {
+  const oldWindow = globalThis.window;
+  const listeners = new Set();
+  globalThis.window = {
+    location: { search: '' }, innerWidth: 344, innerHeight: 576, devicePixelRatio: 1,
+    addEventListener: (event, fn) => { if (event === 'resize') listeners.add(fn); },
+    removeEventListener: (event, fn) => { if (event === 'resize') listeners.delete(fn); },
+    requestAnimationFrame: () => assert.fail('stopped portrait scheduled an animation'),
+  };
+  try {
+    const { KuroCatEngine } = await loadTsModule('src/catEngine.ts');
+    for (const size of [26, 34]) {
+      let pixels = 0, w = 0, h = 0, draws = 0;
+      const canvas = {
+        get width() { return w; }, set width(value) { w = value; pixels = 0; },
+        get height() { return h; }, set height(value) { h = value; pixels = 0; },
+        getBoundingClientRect: () => ({ width: size, height: size }),
+        getContext: () => ({}),
+      };
+      const engine = new KuroCatEngine(canvas, { embedded: true, observeResize: false });
+      engine.renderOnce = () => { draws++; pixels = w * h; };
+      engine.renderOnce();
+      assert.equal(listeners.size, 1);
+      for (const dpr of [1, 1.25, 1.25, 1.5, 1, 1]) {
+        window.devicePixelRatio = dpr;
+        for (const resize of listeners) resize();
+        assert.equal(pixels, Math.round(size * dpr) ** 2);
+      }
+      assert.equal(draws, 4);
+      engine.destroy();
+      assert.equal(listeners.size, 0);
+    }
+  } finally {
+    if (oldWindow === undefined) delete globalThis.window;
+    else globalThis.window = oldWindow;
+  }
 });

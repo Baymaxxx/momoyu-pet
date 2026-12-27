@@ -52,7 +52,8 @@ import QuartzCore
     private var laser = Laser(), picture: SystemPointer.Picture?
     private var catOpacity: Float = 0, laserOpacity: Float = 0
     private var effect: (clip: Clip, progress: Float, opacity: Float)?
-    private var sysopReaction = SysopReactionState()
+    private var playback = SysopPlayback()
+    private var sysopReaction: SysopReactionState { playback.state }
     private var subscriptions: Set<AnyCancellable> = []
     private var tokens: [NSObjectProtocol] = []
 
@@ -319,16 +320,16 @@ import QuartzCore
         cat.yard = yard
         cat.isOverText = if case .beam = pointer.look { true } else { false }
         cat.pointerWidth = Float(laser.width(picture: picture?.width ?? 0) * pointer.size)
+        playback.step(dt, at: now, on: &cat)
         cat.step(dt, pointer: Vec2(Float(p.x), Float(p.y)))
         if !cat.isSystemPurring { sounds.stopSystemPurr() }
         for cue in cat.takeCues() { sounds.play(cue, fromSystem: cat.isSystemPurring) }
         updateEffect(dt)
-        sysopReaction.step(dt)
 
-        // Both go together. When the mouse moves again the mark is back at once, so that it is clear where it is, and the cat follows.
-        let isHidden = presence.isHidden(at: now)
+        let markHidden = presence.isHidden(at: now)
+        let isHidden = presence.isHidden(at: now, showingFeedback: sysopReaction.activeOp != nil)
         catOpacity += ((isHidden ? 0 : 1) - catOpacity) * (1 - exp(-dt * 18))
-        laserOpacity += ((isHidden ? 0 : 1) - laserOpacity) * (1 - exp(-dt * (isHidden ? 18 : 70)))
+        laserOpacity += ((markHidden ? 0 : 1) - laserOpacity) * (1 - exp(-dt * (markHidden ? 18 : 70)))
 
         #if DEBUG
         Rehearsal.report(cat, at: p, isHidden: isHidden, opacity: catOpacity)
@@ -340,6 +341,10 @@ import QuartzCore
         yarn?.step(dt, pointer: p)
         draw(at: p)
         CATransaction.commit()
+        if sysopReaction.activeOp != nil && !isHidden && catOpacity >= 0.5
+            && overlays.contains(where: { $0.hasPresentedReaction }) {
+            playback.presented(dt)
+        }
         // The real pointer goes away only once the cat can be seen.
         frames += 1
         #if DEBUG
@@ -480,14 +485,13 @@ import QuartzCore
     func triggerSystemReaction(op rawOp: String, count: Int) {
         guard pauses.isEmpty, let op = SysopReactionOp(rawValue: rawOp) else { return }
         set(.lively)
-        presence.moved(to: Vec2(Float(at.x), Float(at.y)), at: CACurrentMediaTime())
-        sysopReaction.trigger(op, count: count, on: &cat)
+        playback.trigger(op, count: count, at: CACurrentMediaTime(), on: &cat)
         if !cat.isSystemPurring { sounds.stopSystemPurr() }
     }
 
     func clearSystemReaction() {
         if cat.isSystemPurring { effect = nil }
-        sysopReaction.cancel(on: &cat)
+        playback.cancel(on: &cat)
         sounds.stopSystemPurr()
     }
 }

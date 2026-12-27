@@ -154,22 +154,27 @@ public struct Cat {
 
     // MARK: Events
 
+    var acceptsSystemPose: Bool {
+        !held && !isDragging && !isHolding && !isLoading && (action == nil || systemTake == takes)
+    }
+
     /// The prop can still acknowledge an operation during a deliberate gesture.
     /// Never replay a blocked pose later or interrupt the user's own purr/spin.
     mutating func react(to op: SysopReactionOp, count: Int) {
-        guard !held, !isDragging, !isHolding, !isLoading,
-              action == nil || systemTake == takes else { return }
+        guard acceptsSystemPose else { return }
         let preferred = op.preferredClip(count: count)
         if preferred == .purr && isSystemPurring { return }
         let clip: Clip = calm && (preferred == .roll || preferred == .spin) ? .both : preferred
         handle(.perform(clip))
-        if action != nil { systemTake = takes }
+        if action != nil || clip == .sit { systemTake = takes }
     }
 
     mutating func cancelSystemAction() {
         guard systemTake == takes else { return }
         if isSystemPurring && cues.last == .purr { cues.removeLast() }
         if action == .roll { rolling = 0 }
+        // Screenshot sit changes the base rest timer, without an action clip.
+        if action == nil { rest = 0 }
         action = nil
         systemTake = nil
         takes += 1

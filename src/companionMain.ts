@@ -1169,7 +1169,6 @@ function renderChrome(): void {
   headerSwatch.innerHTML = renderCatPortraitSvg(settings.catBreed, 26, settings.collarColor || 'none', {
     syncMine: true,
   });
-  headerAvatarScope.hydrate(headerSwatch, resolveCompanionAvatarOptions);
   headerTitle.textContent = '摸摸鱼';
   const myCatDisplayName = (
     home?.profile.name ||
@@ -1261,6 +1260,11 @@ function renderChrome(): void {
     activeView === 'room' ||
     activeView === 'group-room';
   shellEl.classList.toggle('is-subview', isPushedSubview);
+  // Measure after the compact header is revealed. Measuring a hidden
+  // portrait otherwise falls back to the 420×440 desktop canvas.
+  if (!isPushedSubview || wideLayout()) {
+    headerAvatarScope.hydrate(headerSwatch, resolveCompanionAvatarOptions);
+  }
   tabsNav.dataset.active = domain;
   bodyEl.dataset.view = activeView;
   btnSettings.setAttribute('aria-pressed', String(activeView === 'settings'));
@@ -5979,7 +5983,41 @@ btnGlobalTryonRestore?.addEventListener('click', () => {
   void handleRestoreSquareTryOn();
 });
 let previousView: CompanionViewId = 'toolbox';
-const viewStack: CompanionViewId[] = [];
+// Save a stable target, never a detached DOM node. WebKit does not always
+// focus clicked buttons, so resolve the opening control from the transition.
+interface ReturnPoint {
+  view: CompanionViewId;
+  opener: string | null;
+  plugin?: string;
+  scrollTop: number;
+}
+const viewStack: ReturnPoint[] = [];
+
+function returnPoint(next: CompanionViewId): ReturnPoint {
+  const opener = next === 'settings' ? btnSettings.id
+    : next === 'cursor' ? (activeView === 'settings' ? 'btn-open-cursor-studio' : 'cp-tb-cursor-card')
+    : next === 'square' ? 'cp-tb-square-card'
+    : document.activeElement?.id || null;
+  return {
+    view: activeView, opener, scrollTop: bodyEl.scrollTop,
+    plugin: next === 'plugin' ? activePluginId ?? undefined : undefined,
+  };
+}
+
+function restoreReturnPoint(point: ReturnPoint): void {
+  if (point.view !== activeView) return;
+  bodyEl.scrollTop = point.scrollTop;
+  const target = point.plugin
+    ? Array.from(bodyEl.querySelectorAll<HTMLElement>('[data-open-plugin-card]'))
+        .find(card => card.dataset.openPluginCard === point.plugin)
+    : point.opener ? document.getElementById(point.opener) : null;
+  const fallback = activeView === 'toolbox' ? tabToolboxBtn
+    : activeView === 'cats' ? tabCatsBtn : activeView === 'friends' ? tabFriendsBtn
+    : bodyEl.querySelector<HTMLElement>('.cp-sub-back');
+  const control = target && !target.matches(':disabled') && target.getClientRects().length ? target : fallback;
+  control?.focus({ preventScroll: true });
+  control?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
 const VIEW_LABELS: Record<CompanionViewId, string> = {
   friends: '搭子',
   cats: '我的猫',
@@ -5997,14 +6035,14 @@ function getViewLabel(view: CompanionViewId): string {
   return VIEW_LABELS[view] || '返回';
 }
 function peekReturnView(fallback: CompanionViewId = 'toolbox'): CompanionViewId {
-  if (viewStack.length > 0) return viewStack[viewStack.length - 1];
+  if (viewStack.length > 0) return viewStack[viewStack.length - 1].view;
   if (previousView !== activeView) return previousView;
   return resolveSafeCompanionView(fallback);
 }
 function pushSubview(next: CompanionViewId): void {
   if (activeView !== next) {
-    if (viewStack[viewStack.length - 1] !== activeView) {
-      viewStack.push(activeView);
+    if (viewStack[viewStack.length - 1]?.view !== activeView) {
+      viewStack.push(returnPoint(next));
       if (viewStack.length > 8) viewStack.shift();
     }
     previousView = activeView;
@@ -6014,19 +6052,22 @@ function pushSubview(next: CompanionViewId): void {
 }
 function popSubview(fallback: CompanionViewId = 'toolbox'): void {
   let target: CompanionViewId | undefined;
+  let point: ReturnPoint | undefined;
   while (viewStack.length > 0) {
     const popped = viewStack.pop()!;
-    if (popped !== activeView) {
-      target = popped;
+    if (popped.view !== activeView) {
+      target = popped.view;
+      point = popped;
       break;
     }
   }
   if (!target) {
     target = previousView !== activeView ? previousView : resolveSafeCompanionView(fallback);
   }
-  previousView = viewStack.length > 0 ? viewStack[viewStack.length - 1] : resolveSafeCompanionView(fallback);
+  previousView = viewStack.length > 0 ? viewStack[viewStack.length - 1].view : resolveSafeCompanionView(fallback);
   activeView = resolveSafeCompanionView(target, activePluginId);
   renderView();
+  if (point) restoreReturnPoint(point);
 }
 
 document.addEventListener('keydown', (event) => {
@@ -6274,6 +6315,9 @@ async function boot(): Promise<void> {
       if (nowWide !== lastWideState) {
         lastWideState = nowWide;
         if (activeView === 'friends') renderView();
+        else if (nowWide && headerAvatarScope.count === 0) {
+          headerAvatarScope.hydrate(headerSwatch, resolveCompanionAvatarOptions);
+        }
       }
     });
   });

@@ -38,6 +38,16 @@ interface FlyItem {
   tint: string;
 }
 
+interface TriggerOptions {
+  bypassCooldown?: boolean;
+  forceBubble?: boolean;
+  forwardToCursor?: boolean;
+}
+
+function isMonitorOp(op: SystemReactionOp): boolean {
+  return op !== 'save_burst' && op !== 'undo_burst';
+}
+
 interface CuePoint {
   t: number;
   fired: boolean;
@@ -49,7 +59,7 @@ export interface SystemReactionControllerOptions {
   is3DMode?: () => boolean;
   isBlocked?: () => boolean;
   audioGates?: Partial<SystemReactionAudioGates>;
-  onBubble?: (text: string | null) => void;
+  onBubble?: (text: string | null, fadeOut?: boolean) => void;
   onCursorReaction?: (op: SystemReactionOp, count: number) => void;
   onComplete?: (op: SystemReactionOp) => void;
 }
@@ -95,6 +105,11 @@ export class SystemReactionController {
   private active: ActiveReactionState | null = null;
   private breed: string | undefined;
   private playbackRate = 1.0;
+  // One display beat per distinct monitor event. The seven operations fit
+  // in a single bounded batch, including the longer first dig at 340 ms.
+  private pending: { payload: SystemOpPayload; options?: TriggerOptions; expires: number }[] = [];
+  private displayed = 0;
+  private frameDt = 0;
   private elapsed = 0;
   private duration = 1.0;
   private hitstopLeft = 0;
@@ -122,16 +137,14 @@ export class SystemReactionController {
     this.opts = opts;
     this.audio = new SystemReactionFoleyAudio(opts.audioGates);
     this.coordinator = new SystemReactionCoordinator({
-      isBlocked: () => {
-        if (opts.isBlocked?.()) return true;
-        const eng = opts.getEngine2D();
-        if (!opts.is3DMode?.() && eng && eng.isBusyForSystemReaction()) {
-          return true;
-        }
-        return false;
-      },
-      onBubbleChange: (text) => this.handleBubbleChange(text),
+      isBlocked: () => this.isBlocked(),
+      onBubbleChange: (text, fadeOut) => this.handleBubbleChange(text, fadeOut),
     });
+  }
+
+  private isBlocked(): boolean {
+    return Boolean(this.opts.isBlocked?.() ||
+      (!this.opts.is3DMode?.() && this.opts.getEngine2D()?.isBusyForSystemReaction()));
   }
 
   public unlockAudio(): void {
@@ -172,11 +185,32 @@ export class SystemReactionController {
     this.coordinator.onCatChanged(breed);
   }
 
-  public trigger(
-    payload: SystemOpPayload,
-    options?: { bypassCooldown?: boolean; forceBubble?: boolean; forwardToCursor?: boolean },
-  ): boolean {
-    const decision = this.coordinator.tryTrigger(payload, performance.now(), options);
+  private get presented(): boolean {
+    return this.displayed >= (this.active?.op === 'file_trash' ? 0.40 : 0.28);
+  }
+
+  public trigger(payload: SystemOpPayload, options?: TriggerOptions): boolean {
+    const now = performance.now();
+    const canSequence = this.active && isMonitorOp(this.active.op) && isMonitorOp(payload.op)
+      && !this.opts.is3DMode?.() && this.opts.getEngine2D();
+    if (canSequence) {
+      this.dropExpired(now);
+      if (this.active?.op === payload.op || this.pending.some(p => p.payload.op === payload.op)) return false;
+      if (!this.presented || this.pending.length) {
+        if (this.pending.length >= 6 || this.coordinator.rejection(payload.op, now, options?.bypassCooldown)) return false;
+        this.pending.push({ payload, options, expires: now + 2200 });
+        return true;
+      }
+    }
+    return this.play(payload, options, now, Boolean(canSequence));
+  }
+
+  private dropExpired(now: number): void {
+    while (this.pending.length && this.pending[0].expires <= now) this.pending.shift();
+  }
+
+  private play(payload: SystemOpPayload, options: TriggerOptions | undefined, now: number, replacePresented: boolean): boolean {
+    const decision = this.coordinator.tryTrigger(payload, now, { ...options, replacePresented });
     if (!decision.accepted || !decision.reaction) {
       return false;
     }
@@ -199,6 +233,7 @@ export class SystemReactionController {
   }
 
   public cancel(): void {
+    this.pending.length = 0;
     if (this.fallback3dTimer !== null) {
       window.clearTimeout(this.fallback3dTimer);
       this.fallback3dTimer = null;
@@ -219,13 +254,13 @@ export class SystemReactionController {
     }
   }
 
-  private handleBubbleChange(text: string | null): void {
+  private handleBubbleChange(text: string | null, fadeOut = false): void {
     this.clearBubbleTimer();
-    this.opts.onBubble?.(text);
+    this.opts.onBubble?.(text, fadeOut);
     if (text) {
       this.bubbleTimer = window.setTimeout(() => {
         this.bubbleTimer = null;
-        this.coordinator.clearBubble();
+        this.coordinator.clearBubble(true);
       }, SYSTEM_REACTION_CONSTANTS.BUBBLE_DURATION_MS);
     }
   }
@@ -237,6 +272,9 @@ export class SystemReactionController {
       window.clearTimeout(this.fallback3dTimer);
       this.fallback3dTimer = null;
     }
+    if (!isMonitorOp(state.op)) this.pending.length = 0;
+    this.displayed = 0;
+    this.frameDt = 0;
     this.active = state;
     this.elapsed = 0;
     this.duration = state.durationMs / 1000;
@@ -262,6 +300,7 @@ export class SystemReactionController {
 
     // 3D mode safe fallback: play Foley SFX + personality bubble without touching 2D engine
     if (this.opts.is3DMode?.() || !this.opts.getEngine2D()) {
+      this.pending.length = 0;
       this.playImmediate3DFallbackAudio(state);
       this.fallback3dTimer = window.setTimeout(() => {
         this.fallback3dTimer = null;
@@ -371,10 +410,24 @@ export class SystemReactionController {
   }
 
   private stepPose(rawDt: number): SystemReaction2DPose | null {
+    // The user may have picked up the pet between the two beats.
+    if (this.isBlocked()) {
+      this.cancel();
+      return null;
+    }
+    if (this.pending.length) {
+      const now = performance.now();
+      this.dropExpired(now);
+      if (this.presented && this.pending.length) {
+        const { payload, options } = this.pending.shift()!;
+        if (!this.play(payload, options, now, true)) this.pending.length = 0;
+      }
+    }
     const state = this.active;
     if (!state) return null;
 
-    const dt = Math.min(0.05, Math.max(0.001, rawDt)) * this.playbackRate;
+    this.frameDt = Math.min(0.05, Math.max(0.001, rawDt));
+    const dt = this.frameDt * this.playbackRate;
     if (this.hitstopLeft > 0) {
       this.hitstopLeft = Math.max(0, this.hitstopLeft - dt);
     } else {
@@ -422,6 +475,7 @@ export class SystemReactionController {
     }
 
     if (this.elapsed >= this.duration) {
+      this.pending.length = 0;
       const doneOp = state.op;
       this.active = null;
       this.windBend = 0;
@@ -1321,6 +1375,9 @@ export class SystemReactionController {
 
     // Render all shared active flying particles on top
     this.renderParticles(rc.ctx);
+    // No credit for unpainted step() calls or duplicate draws of the same frame.
+    this.displayed += this.frameDt;
+    this.frameDt = 0;
   }
 
   private drawTrashEmptyForeground(rc: Fishing2DRenderContext, state: ActiveReactionState): void {

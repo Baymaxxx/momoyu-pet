@@ -19,6 +19,8 @@
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+#[cfg(target_os = "macos")]
+use std::sync::atomic::AtomicU64;
 use std::sync::{Mutex, OnceLock};
 #[cfg(target_os = "macos")]
 use std::time::Duration;
@@ -219,6 +221,7 @@ pub struct TrashStatTracker {
     /// before additions and never observed at `2`. Locks to `2` as soon as `nlink == 2` is seen.
     empty_baseline: u64,
     locked_two: bool,
+    empty_requested: bool,
     degraded: bool,
 }
 
@@ -240,6 +243,12 @@ impl TrashStatTracker {
         self.degraded = true;
     }
 
+    /// A drop to the empty baseline alone also happens on Put Back. Only the
+    /// next decrease following a Finder empty request can confirm an empty.
+    pub fn expect_empty(&mut self, requested: bool) {
+        self.empty_requested = requested;
+    }
+
     pub fn observe(
         &mut self,
         nlink: u64,
@@ -257,7 +266,7 @@ impl TrashStatTracker {
                 self.locked_two = true;
             } else if nlink == 3 {
                 // Could be empty with `.DS_Store`, or 1 real item.
-                // Dropping to 2 later will still emit trash_empty(1) and lock baseline=2.
+                // Dropping to 2 later locks the baseline even on Put Back.
                 self.empty_baseline = 3;
             } else {
                 self.empty_baseline = 2;
@@ -277,16 +286,18 @@ impl TrashStatTracker {
         }
 
         if nlink > prev_nlink {
+            self.empty_requested = false;
             let delta = (nlink - prev_nlink).min(u32::MAX as u64) as u32;
             return Some((SystemOpKind::FileTrash, delta.max(1)));
         }
 
         if nlink < prev_nlink {
+            let confirmed = std::mem::take(&mut self.empty_requested);
             if nlink <= 2 {
                 self.empty_baseline = 2;
                 self.locked_two = true;
                 let removed = prev_nlink.saturating_sub(nlink).max(1).min(u32::MAX as u64) as u32;
-                return Some((SystemOpKind::TrashEmpty, removed));
+                return confirmed.then_some((SystemOpKind::TrashEmpty, removed));
             }
             // Compatible with `.DS_Store` remaining in `~/.Trash` (nlink == 3):
             // 1) empty_baseline was observed as 3 before additions (never locked to 2), OR
@@ -298,7 +309,7 @@ impl TrashStatTracker {
                     || prev_nlink >= 5)
             {
                 let removed = prev_nlink.saturating_sub(nlink).max(1).min(u32::MAX as u64) as u32;
-                return Some((SystemOpKind::TrashEmpty, removed));
+                return confirmed.then_some((SystemOpKind::TrashEmpty, removed));
             }
         }
 
@@ -377,6 +388,32 @@ pub fn classify_macos_pasteboard_types(types: &[&str]) -> ClipboardContentKind {
     }
 }
 
+// Finder moves files with Move Item Here. Cmd-X is a text edit, including
+// during Finder rename. Never infer a file cut from the previous clipboard.
+fn macos_file_command(vk: u32, mods: KeyModifiers, finder: bool) -> Option<SystemOpKind> {
+    if vk != 0x56 || !mods.cmd || mods.ctrl || mods.shift {
+        return None;
+    }
+    if mods.alt {
+        finder.then_some(SystemOpKind::FileCut)
+    } else {
+        Some(SystemOpKind::FilePaste)
+    }
+}
+
+fn macos_file_event(
+    op: SystemOpKind,
+    kind: ClipboardContentKind,
+) -> Option<(SystemOpKind, &'static str)> {
+    (kind == ClipboardContentKind::File).then_some((op, "hotkey"))
+}
+
+/// File previews, drawing apps and image editors also publish PNG/TIFF.
+/// Only the explicit full-screen command identifies a capture.
+fn macos_pasteboard_event(kind: ClipboardContentKind) -> Option<SystemOpKind> {
+    (kind == ClipboardContentKind::File).then_some(SystemOpKind::FileCopy)
+}
+
 /// Pure macOS shortcut classifier.
 pub fn classify_macos_hotkey(
     vk: u32,
@@ -389,15 +426,13 @@ pub fn classify_macos_hotkey(
         .map(|b| b.eq_ignore_ascii_case("com.apple.finder"))
         .unwrap_or(false);
 
-    // Cmd+V or Finder Cmd+Opt+V when last clipboard is File -> file_paste
-    if mods.cmd && !mods.ctrl && !mods.shift && vk == 0x56 {
-        if (!mods.alt || is_finder) && last_clipboard == ClipboardContentKind::File {
-            return Some((SystemOpKind::FilePaste, "hotkey"));
-        }
+    if let Some(op) = macos_file_command(vk, mods, is_finder) {
+        return macos_file_event(op, last_clipboard);
     }
 
-    // Cmd+Shift+3 -> immediate macOS full-screen capture (deduplicated with clipboard PNG/TIFF)
-    if mods.cmd && mods.shift && !mods.alt && !mods.ctrl && vk == 0x33 {
+    // Full-screen capture to a file or to the clipboard. Selection shortcuts
+    // only start a tool and may be cancelled.
+    if mods.cmd && mods.shift && !mods.alt && vk == 0x33 {
         return Some((SystemOpKind::Screenshot, "hotkey"));
     }
 
@@ -456,6 +491,10 @@ static PAUSED_GUARD: AtomicBool = AtomicBool::new(false);
 static STARTED: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os = "macos")]
 static STAT_DEGRADED: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "macos")]
+static EMPTY_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
+#[cfg(target_os = "macos")]
+static FILE_COMMANDS: Mutex<Vec<SystemOpKind>> = Mutex::new(Vec::new());
 static LAST_CLIPBOARD_KIND: AtomicU8 = AtomicU8::new(ClipboardContentKind::Unknown as u8);
 static APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
 static GATE: OnceLock<Mutex<SystemOpGate>> = OnceLock::new();
@@ -487,6 +526,13 @@ pub fn set_enabled(enabled: bool) {
 }
 
 fn clear_pending() {
+    #[cfg(target_os = "macos")]
+    {
+        EMPTY_UNTIL_MS.store(0, Ordering::Release);
+        if let Ok(mut pending) = FILE_COMMANDS.lock() {
+            pending.clear();
+        }
+    }
     if let Ok(mut g) = gate().lock() {
         g.pending.clear();
     }
@@ -561,16 +607,34 @@ pub fn on_global_key_down(vk: u32, mods: KeyModifiers) {
     #[cfg(target_os = "macos")]
     {
         // Fast pre-filter before querying NSWorkspace frontmost app.
-        let interesting = mods.cmd && !mods.ctrl && matches!(vk, 0x56 | 0x08 | 0x33);
+        let interesting = mods.cmd && ((!mods.ctrl && matches!(vk, 0x56 | 0x08))
+            || (mods.shift && !mods.alt && vk == 0x33));
         if !interesting {
             return;
         }
         let bundle = mac_monitor::frontmost_bundle_id();
+        let finder = bundle.as_deref().is_some_and(|b| b.eq_ignore_ascii_case("com.apple.finder"));
+        if let Some(action) = macos_file_command(vk, mods, finder) {
+            // Revalidate on the monitor thread. A quick copy/move can beat
+            // the 300 ms poll. Store only two possible semantic operations.
+            if let Ok(mut pending) = FILE_COMMANDS.lock() {
+                if !pending.contains(&action) {
+                    pending.push(action);
+                }
+            }
+            return;
+        }
         let degraded = STAT_DEGRADED.load(Ordering::Acquire);
         if let Some((op, source)) =
             classify_macos_hotkey(vk, mods, bundle.as_deref(), last_clip, degraded)
         {
-            submit_op(op, 1, source);
+            if op == SystemOpKind::TrashEmpty && !degraded {
+                // Allow time for Finder's confirmation sheet. With denied
+                // stat access the existing command-only fallback still works.
+                EMPTY_UNTIL_MS.store(monotonic_ms() + 8_000, Ordering::Release);
+            } else {
+                submit_op(op, 1, source);
+            }
         }
     }
 
@@ -623,7 +687,6 @@ mod mac_monitor {
     use super::*;
     use objc2::msg_send;
     use objc2::runtime::{AnyClass, AnyObject};
-    use objc2_foundation::NSString;
     use std::ffi::CStr;
     use std::os::unix::fs::MetadataExt;
     use std::path::PathBuf;
@@ -694,9 +757,6 @@ mod mac_monitor {
                     file_count = (n.max(1)).min(99_999) as u32;
                 }
             }
-            // Also check for Finder "Cut" / move-pasteboard marker if ever needed:
-            // On macOS, Finder uses Cmd+C then Cmd+Opt+V for move, so file_copy -> file_paste.
-            let _ = NSString::from_str("");
             Some(PasteboardProbe {
                 change_count,
                 kind,
@@ -727,29 +787,35 @@ mod mac_monitor {
                     let suppressed = is_suppressed();
                     let now = Instant::now();
 
-                    // 1) Clipboard poll every 300ms (skipped completely when suppressed / password field!)
-                    if !suppressed && now.duration_since(last_pb_poll) >= Duration::from_millis(300)
+                    if suppressed {
+                        clear_pending();
+                        last_pb_count = None;
+                        set_last_clipboard_kind(ClipboardContentKind::Unknown);
+                        trash_tracker = TrashStatTracker::new();
+                    }
+                    let commands = FILE_COMMANDS.lock()
+                        .map(|mut p| std::mem::take(&mut *p))
+                        .unwrap_or_default();
+                    // Check type metadata before dispatch, off the input hook.
+                    if !suppressed && (!commands.is_empty()
+                        || now.duration_since(last_pb_poll) >= Duration::from_millis(300))
                     {
                         last_pb_poll = now;
-                        if let Some(probe) = probe_pasteboard(last_pb_count) {
-                            let is_initial = last_pb_count.is_none();
+                        // Force a fresh type check for a command. A missing probe
+                        // must not reuse a stale file classification or emit twice.
+                        let skip_count = if commands.is_empty() { last_pb_count } else { None };
+                        if let Some(probe) = probe_pasteboard(skip_count) {
+                            let changed = last_pb_count.is_some_and(|n| n != probe.change_count);
                             last_pb_count = Some(probe.change_count);
                             set_last_clipboard_kind(probe.kind);
-                            if !is_initial {
-                                match probe.kind {
-                                    ClipboardContentKind::File => {
-                                        submit_op(
-                                            SystemOpKind::FileCopy,
-                                            probe.file_count,
-                                            "pasteboard",
-                                        );
-                                    }
-                                    ClipboardContentKind::Image => {
-                                        submit_op(SystemOpKind::Screenshot, 1, "pasteboard");
-                                    }
-                                    ClipboardContentKind::Text | ClipboardContentKind::Unknown => {
-                                        // Plain text strictly silent!
-                                    }
+                            if changed {
+                                if let Some(op) = macos_pasteboard_event(probe.kind) {
+                                    submit_op(op, probe.file_count, "pasteboard");
+                                }
+                            }
+                            for command in commands {
+                                if let Some((op, source)) = macos_file_event(command, probe.kind) {
+                                    submit_op(op, 1, source);
                                 }
                             }
                         }
@@ -768,9 +834,15 @@ mod mac_monitor {
                                     let size = meta.size();
                                     let mtime_ns = (meta.mtime() as i128) * 1_000_000_000i128
                                         + (meta.mtime_nsec() as i128);
-                                    if let Some((op, count)) =
-                                        trash_tracker.observe(nlink, size, mtime_ns)
-                                    {
+                                    let until = EMPTY_UNTIL_MS.load(Ordering::Acquire);
+                                    trash_tracker.expect_empty(until > monotonic_ms());
+                                    let event = trash_tracker.observe(nlink, size, mtime_ns);
+                                    if !trash_tracker.empty_requested && until != 0 {
+                                        let _ = EMPTY_UNTIL_MS.compare_exchange(
+                                            until, 0, Ordering::AcqRel, Ordering::Acquire,
+                                        );
+                                    }
+                                    if let Some((op, count)) = event {
                                         submit_op(op, count, "trash_stat");
                                     }
                                 }
@@ -779,6 +851,8 @@ mod mac_monitor {
                                         err.kind(),
                                         std::io::ErrorKind::PermissionDenied
                                     ) {
+                                        EMPTY_UNTIL_MS.store(0, Ordering::Release);
+                                        trash_tracker = TrashStatTracker::new();
                                         trash_tracker.mark_degraded();
                                         STAT_DEGRADED.store(true, Ordering::Release);
                                     }
@@ -1225,12 +1299,14 @@ mod tests {
         // Put back 1 file (6 -> 5): NOT empty!
         assert_eq!(t.observe(5, 160, 400), None);
         // Empty remaining 3 files (5 -> 2): trash_empty(3)
+        t.expect_empty(true);
         assert_eq!(t.observe(2, 64, 500), Some((SystemOpKind::TrashEmpty, 3)));
 
         // Case 2: ~/.Trash contains .DS_Store (empty nlink == 3)
         let mut t_ds = TrashStatTracker::new();
         assert_eq!(t_ds.observe(3, 96, 100), None);
         assert_eq!(t_ds.observe(5, 160, 200), Some((SystemOpKind::FileTrash, 2)));
+        t_ds.expect_empty(true);
         assert_eq!(
             t_ds.observe(3, 96, 300),
             Some((SystemOpKind::TrashEmpty, 2))
@@ -1239,6 +1315,7 @@ mod tests {
         // Case 3: ~/.Trash starts with 1 real file (nlink == 3, no .DS_Store) and empties to 2
         let mut t_real = TrashStatTracker::new();
         assert_eq!(t_real.observe(3, 96, 100), None);
+        t_real.expect_empty(true);
         assert_eq!(
             t_real.observe(2, 64, 200),
             Some((SystemOpKind::TrashEmpty, 1))
@@ -1249,6 +1326,7 @@ mod tests {
             Some((SystemOpKind::FileTrash, 2))
         );
         assert_eq!(t_real.observe(3, 96, 400), None);
+        t_real.expect_empty(true);
         assert_eq!(
             t_real.observe(2, 64, 500),
             Some((SystemOpKind::TrashEmpty, 1))
@@ -1262,10 +1340,56 @@ mod tests {
             t_apfs.observe(6, 192, 200),
             Some((SystemOpKind::FileTrash, 4))
         );
+        t_apfs.expect_empty(true);
         assert_eq!(
             t_apfs.observe(3, 96, 300),
             Some((SystemOpKind::TrashEmpty, 3))
         );
+    }
+
+    #[test]
+    fn macos_put_back_even_all_at_once_does_not_empty_and_images_are_not_captures() {
+        for links in [&[2, 3, 4, 5, 4, 3, 2][..], &[3, 6, 3], &[2, 6, 2]] {
+            let mut tracker = TrashStatTracker::new();
+            for (i, &n) in links.iter().enumerate() {
+                let event = tracker.observe(n, n * 32, i as i128);
+                if i > 0 && n < links[i - 1] {
+                    assert_eq!(event, None);
+                }
+            }
+        }
+        let mut tracker = TrashStatTracker::new();
+        tracker.observe(5, 160, 10);
+        tracker.expect_empty(true);
+        tracker.expect_empty(false);
+        assert_eq!(tracker.observe(2, 64, 20), None);
+        for types in [&["public.png"][..], &["public.tiff"], &["public.utf8-plain-text"]] {
+            assert_eq!(macos_pasteboard_event(classify_macos_pasteboard_types(types)), None);
+        }
+        assert_eq!(macos_pasteboard_event(ClipboardContentKind::File), Some(SystemOpKind::FileCopy));
+    }
+
+    #[test]
+    fn macos_finder_move_is_a_single_file_cut_and_never_a_text_edit() {
+        let cmd = KeyModifiers { cmd: true, ..Default::default() };
+        let move_mods = KeyModifiers { alt: true, ..cmd };
+        let finder = Some("com.apple.finder");
+        let file = ClipboardContentKind::File;
+        for denied in [true, false] {
+            assert_eq!(classify_macos_hotkey(0x56, move_mods, finder, file, denied),
+                Some((SystemOpKind::FileCut, "hotkey")));
+            assert_eq!(classify_macos_hotkey(0x56, move_mods, None, file, denied), None);
+            assert_eq!(classify_macos_hotkey(0x58, cmd, finder, file, denied), None);
+            for kind in [ClipboardContentKind::Text, ClipboardContentKind::Image, ClipboardContentKind::Unknown] {
+                assert_eq!(classify_macos_hotkey(0x56, move_mods, finder, kind, denied), None);
+            }
+        }
+        for ctrl in [false, true] {
+            let capture = KeyModifiers { ctrl, shift: true, ..cmd };
+            assert_eq!(classify_macos_hotkey(0x33, capture, None, file, false),
+                Some((SystemOpKind::Screenshot, "hotkey")));
+            assert_eq!(classify_macos_hotkey(0x34, capture, None, file, false), None);
+        }
     }
 
     #[test]
