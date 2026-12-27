@@ -186,7 +186,7 @@ export class SystemReactionController {
   }
 
   private get presented(): boolean {
-    return this.displayed >= (this.active?.op === 'file_trash' ? 0.40 : 0.28);
+    return this.displayed + 1e-6 >= (this.active?.op === 'file_trash' ? 0.40 : 0.28);
   }
 
   public trigger(payload: SystemOpPayload, options?: TriggerOptions): boolean {
@@ -230,6 +230,13 @@ export class SystemReactionController {
     // Frontend-detected bursts forward directly to native global cat cursor too!
     this.opts.onCursorReaction?.(decision.reaction.op, decision.reaction.count);
     return true;
+  }
+
+  public onPageHidden(): void {
+    const redraw = this.active && !this.opts.is3DMode?.();
+    this.cancel();
+    // Clearing the hook alone leaves the last canvas pixels in a suspended WK view.
+    if (redraw) this.opts.getEngine2D()?.renderOnce();
   }
 
   public cancel(): void {
@@ -426,7 +433,11 @@ export class SystemReactionController {
     const state = this.active;
     if (!state) return null;
 
-    this.frameDt = Math.min(0.05, Math.max(0.001, rawDt));
+    // Compress only a backlog (at least two successors). Count the same
+    // animation time for cues and painted beats. Singles and pairs keep
+    // their original pacing, as do user gestures and keyboard bursts.
+    const rate = this.pending.length > 1 && isMonitorOp(state.op) ? 1.45 : 1;
+    this.frameDt = Math.min(0.05, Math.max(0, rawDt)) * rate;
     const dt = this.frameDt * this.playbackRate;
     if (this.hitstopLeft > 0) {
       this.hitstopLeft = Math.max(0, this.hitstopLeft - dt);

@@ -1744,7 +1744,8 @@ const systemReactionCtrl = new SystemReactionController({
   is3DMode: () => Boolean(active3d && engine3d),
   isBlocked: () =>
     Boolean(
-      privacyActive ||
+      document.hidden ||
+        privacyActive ||
         fullscreenYielded ||
         displaySleeping ||
         presentationGuardHidden ||
@@ -3917,7 +3918,12 @@ if (petStageEl && typeof ResizeObserver !== 'undefined') {
   }
   if (santaHatBubbleEl) noticeResizeObserver.observe(santaHatBubbleEl);
 }
+// AppKit can order out this WebView without sending kuro-pet-visibility.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) systemReactionCtrl.onPageHidden();
+});
 window.addEventListener('pagehide', () => {
+  systemReactionCtrl.onPageHidden();
   if (cafeModeActive) stopCafeDesktop();
   engine3d?.cancelHandover();
 });

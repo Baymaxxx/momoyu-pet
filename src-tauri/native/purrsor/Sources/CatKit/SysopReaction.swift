@@ -47,6 +47,16 @@ public struct SysopReactionState: Equatable, Sendable {
     public var count: Int = 1
     public var elapsed: Float = 0
     public var duration: Float = 0
+    // On a short beat, the landing sparkle and distant star would otherwise
+    // first appear after replacement. Fit just these props into the beat.
+    fileprivate var compressed = false
+    var propProgress: Float {
+        guard duration > 0 else { return 0 }
+        let u = elapsed / duration
+        if compressed && activeOp == .fileDeletePerm { return min(1, u * 2.5) }
+        if compressed && activeOp == .filePaste { return min(1, u * 1.6) }
+        return max(0, min(1, u))
+    }
     /// Mini kraft paper corner carried near the cat after `file_copy`/`file_cut` (up to 5.0s or until the next operation).
     public var carryTimeLeft: Float = 0
     public var carryIsCut: Bool = false
@@ -75,6 +85,7 @@ public struct SysopReactionState: Equatable, Sendable {
         self.count = clampedCount
         elapsed = 0
         duration = op.duration(count: clampedCount)
+        compressed = false
 
         switch op {
         case .fileCopy:
@@ -117,6 +128,7 @@ public struct SysopPlayback: Sendable {
     }
     private var pending: [Pending] = []
     private var displayed: Float = 0
+    private var frameRateScale: Float = 1
     public private(set) var state = SysopReactionState()
     public init() {}
 
@@ -153,11 +165,16 @@ public struct SysopPlayback: Sendable {
             state.trigger(next.op, count: next.count)
             if next.poseAllowed { cat.react(to: next.op, count: state.count) }
         }
-        state.step(dt)
+        // Match the desktop controller. Advance only the prop, never the
+        // cat's gesture clock. Keep single events and normal pairs at 1x.
+        let burst = state.activeOp == .saveBurst || state.activeOp == .undoBurst
+        if state.elapsed == 0 { state.compressed = pending.count > 1 && !burst }
+        frameRateScale = pending.count > 1 && !burst ? 1.45 : 1
+        state.step(dt * frameRateScale)
     }
 
     public mutating func presented(_ dt: Float) {
-        if !ready { displayed += min(0.05, max(0, dt)) }
+        if !ready { displayed += min(0.05, max(0, dt)) * frameRateScale }
     }
 
     public mutating func cancel(on cat: inout Cat) {
@@ -193,7 +210,7 @@ public enum SysopReactionRenderer {
         }
 
         if let op = state.activeOp, state.duration > 0.001 {
-            let u = max(0, min(1, state.elapsed / state.duration))
+            let u = state.propProgress
             let bulk = state.count >= 10
             switch op {
             case .trashEmpty:

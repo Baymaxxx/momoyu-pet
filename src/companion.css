@@ -1098,3 +1098,43 @@ progress.cp-faction-fill, progress.cp-mile-fill { width: 100%; border: 0; accent
   .cp-body:not(.room-mode) > :not([hidden]) + :not([hidden]) { margin-top: 10px; }
   .cp-collapse-content > * + * { margin-top: 8px; }
 }
+
+/* Page zoom changes the CSS viewport even when the native window stays
+   at 344 pt. Let controls take their own line before they cover the name. */
+.cp-title-col strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 780px) {
+  .cp-identity-btn { max-width: calc(50% - 164px); }
+}
+@media (max-width: 260px) {
+  .companion-shell { --ui-inset: 7px; }
+  .cp-header { flex-wrap: wrap; height: auto; padding: 7px 7px 4px; row-gap: 2px; }
+  .cp-identity-btn { flex: 1 1 78px; gap: 5px; }
+  .cp-header-acts { margin-left: auto; max-width: 100%; flex-wrap: wrap; justify-content: flex-end; }
+  .cp-tab .ui-icon { display: none; }
+  .cp-tabs { margin-bottom: 4px; }
+  .cp-sub-hdr { padding: 4px 8px; gap: 2px 6px; flex-wrap: wrap; height: auto; }
+  .cp-sub-title { order: 1; width: 100%; text-align: center; }
+  .cp-profile { flex-wrap: wrap; padding: 8px; gap: 6px; }
+  .cp-profile-copy { flex-basis: 118px; max-width: 100%; }
+  .cp-profile-top, .cp-ctrl-row, .cp-remark-inline, .cp-tool-card { flex-wrap: wrap; }
+  .cp-profile-name-row { max-width: 100%; }
+  .cp-studio-links, .cp-quick-2 { grid-template-columns: minmax(0, 1fr); }
+  .cp-spot-tile { padding: 6px; }
+  .cp-tool-meta { flex-basis: 60px; }
+  .cp-tool-acts { margin-left: auto; }
+}
+@media (max-width: 210px) {
+  .cp-dual-spot { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .cp-spot-tile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px;
+    min-height: 0;
+  }
+  .cp-spot-top { display: contents; }
+  .cp-spot-top > :last-child { grid-area: 1 / 3; }
+  .cp-spot-tile > :last-child { grid-area: 1 / 2; min-width: 0; }
+  .cp-spot-title { margin-top: 0; font-size: var(--ui-body); }
+  .cp-profile { justify-content: center; }
+}

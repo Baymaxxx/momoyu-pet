@@ -6,8 +6,9 @@
 //!
 //! Privacy & permission guarantees:
 //! - macOS: ZERO Full Disk Access (FDA), ZERO Screen Recording. Never calls `readdir`
-//!   or `read_dir` on `~/.Trash` — only POSIX `stat()` on the directory inode itself,
-//!   with automatic graceful degradation to Finder hotkeys on `EPERM`/`EACCES`.
+//!   or `read_dir` on `~/.Trash`. Only stat the directory and fixed Finder metadata
+//!   markers. During a pending empty request, check removal flags without reading
+//!   paths. Access failures silence unverified trash events.
 //!   Clipboard polling compares integer `NSPasteboard.changeCount` and inspects UTI
 //!   type names + item count only (never reads file paths, text, or image bytes).
 //! - Windows: standard user-mode hidden `HWND_MESSAGE` thread (`AddClipboardFormatListener`
@@ -205,117 +206,8 @@ impl SystemOpGate {
     }
 }
 
-/// Pure macOS `~/.Trash` POSIX `stat()` change tracker (ZERO `readdir`).
-///
-/// On APFS, every regular file or subdirectory inside `~/.Trash` increments
-/// `st_nlink` by 1 (and `st_size` by 32 bytes): an empty directory has `st_nlink == 2`.
-/// When Finder keeps a hidden `.DS_Store` inside `~/.Trash`, an empty bin sits at
-/// `st_nlink == 3` and returns to `3` with a fresh `mtime` when emptied.
-#[derive(Debug, Default)]
-pub struct TrashStatTracker {
-    initialized: bool,
-    prev_nlink: u64,
-    prev_size: u64,
-    prev_mtime_ns: i128,
-    /// Empirical empty baseline: `2` normally, or `3` if Trash was observed sitting at `3`
-    /// before additions and never observed at `2`. Locks to `2` as soon as `nlink == 2` is seen.
-    empty_baseline: u64,
-    locked_two: bool,
-    empty_requested: bool,
-    degraded: bool,
-}
-
-impl TrashStatTracker {
-    pub fn new() -> Self {
-        Self {
-            empty_baseline: 2,
-            ..Self::default()
-        }
-    }
-
-    #[allow(dead_code)]
-    pub fn is_degraded(&self) -> bool {
-        self.degraded
-    }
-
-    #[allow(dead_code)]
-    pub fn mark_degraded(&mut self) {
-        self.degraded = true;
-    }
-
-    /// A drop to the empty baseline alone also happens on Put Back. Only the
-    /// next decrease following a Finder empty request can confirm an empty.
-    pub fn expect_empty(&mut self, requested: bool) {
-        self.empty_requested = requested;
-    }
-
-    pub fn observe(
-        &mut self,
-        nlink: u64,
-        size: u64,
-        mtime_ns: i128,
-    ) -> Option<(SystemOpKind, u32)> {
-        self.degraded = false;
-        if !self.initialized {
-            self.initialized = true;
-            self.prev_nlink = nlink;
-            self.prev_size = size;
-            self.prev_mtime_ns = mtime_ns;
-            if nlink <= 2 {
-                self.empty_baseline = 2;
-                self.locked_two = true;
-            } else if nlink == 3 {
-                // Could be empty with `.DS_Store`, or 1 real item.
-                // Dropping to 2 later locks the baseline even on Put Back.
-                self.empty_baseline = 3;
-            } else {
-                self.empty_baseline = 2;
-            }
-            return None;
-        }
-
-        let prev_nlink = self.prev_nlink;
-        let prev_size = self.prev_size;
-        let prev_mtime = self.prev_mtime_ns;
-        self.prev_nlink = nlink;
-        self.prev_size = size;
-        self.prev_mtime_ns = mtime_ns;
-
-        if nlink == prev_nlink && size == prev_size && mtime_ns == prev_mtime {
-            return None;
-        }
-
-        if nlink > prev_nlink {
-            self.empty_requested = false;
-            let delta = (nlink - prev_nlink).min(u32::MAX as u64) as u32;
-            return Some((SystemOpKind::FileTrash, delta.max(1)));
-        }
-
-        if nlink < prev_nlink {
-            let confirmed = std::mem::take(&mut self.empty_requested);
-            if nlink <= 2 {
-                self.empty_baseline = 2;
-                self.locked_two = true;
-                let removed = prev_nlink.saturating_sub(nlink).max(1).min(u32::MAX as u64) as u32;
-                return confirmed.then_some((SystemOpKind::TrashEmpty, removed));
-            }
-            // Compatible with `.DS_Store` remaining in `~/.Trash` (nlink == 3):
-            // 1) empty_baseline was observed as 3 before additions (never locked to 2), OR
-            // 2) multi-item bulk drop (prev_nlink >= 5 -> 3) when macOS created `.DS_Store`
-            //    while trashing files from a previously 2-link empty bin.
-            if nlink == 3
-                && mtime_ns != prev_mtime
-                && ((!self.locked_two && self.empty_baseline == 3 && prev_nlink > 3)
-                    || prev_nlink >= 5)
-            {
-                let removed = prev_nlink.saturating_sub(nlink).max(1).min(u32::MAX as u64) as u32;
-                return confirmed.then_some((SystemOpKind::TrashEmpty, removed));
-            }
-        }
-
-        None
-    }
-}
+#[cfg(target_os = "macos")]
+mod trash;
 
 /// Pure recycle-bin item counter tracker (Windows `SHQueryRecycleBinW`).
 #[derive(Debug, Default)]
@@ -438,6 +330,9 @@ pub fn classify_macos_hotkey(
 
     if is_finder && mods.cmd && !mods.ctrl && vk == 0x08 {
         if mods.shift {
+            if trash_stat_degraded {
+                return None;
+            }
             // Cmd+Shift+Delete or Cmd+Shift+Opt+Delete -> Empty Trash
             return Some((SystemOpKind::TrashEmpty, "finder_hotkey"));
         }
@@ -445,10 +340,7 @@ pub fn classify_macos_hotkey(
             // Cmd+Opt+Delete -> Delete Immediately (permanent)
             return Some((SystemOpKind::FileDeletePerm, "finder_hotkey"));
         }
-        if trash_stat_degraded {
-            // Graceful fallback when ~/.Trash stat returns EPERM/EACCES
-            return Some((SystemOpKind::FileTrash, "finder_hotkey_fallback"));
-        }
+        // Only a measured increase confirms that Finder moved anything.
     }
 
     None
@@ -490,7 +382,9 @@ static ENABLED: AtomicBool = AtomicBool::new(true);
 static PAUSED_GUARD: AtomicBool = AtomicBool::new(false);
 static STARTED: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os = "macos")]
-static STAT_DEGRADED: AtomicBool = AtomicBool::new(false);
+static STAT_DEGRADED: AtomicBool = AtomicBool::new(true);
+#[cfg(target_os = "macos")]
+static RESET_TRASH: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os = "macos")]
 static EMPTY_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
 #[cfg(target_os = "macos")]
@@ -529,6 +423,7 @@ fn clear_pending() {
     #[cfg(target_os = "macos")]
     {
         EMPTY_UNTIL_MS.store(0, Ordering::Release);
+        RESET_TRASH.store(true, Ordering::Release);
         if let Ok(mut pending) = FILE_COMMANDS.lock() {
             pending.clear();
         }
@@ -606,6 +501,11 @@ pub fn on_global_key_down(vk: u32, mods: KeyModifiers) {
 
     #[cfg(target_os = "macos")]
     {
+        // Cancel/undo or another destructive command supersedes the previous
+        // request. No key or application identifier is queued.
+        if vk == 0x1B || (mods.cmd && matches!(vk, 0xBE | 0x5A | 0x08)) {
+            EMPTY_UNTIL_MS.store(0, Ordering::Release);
+        }
         // Fast pre-filter before querying NSWorkspace frontmost app.
         let interesting = mods.cmd && ((!mods.ctrl && matches!(vk, 0x56 | 0x08))
             || (mods.shift && !mods.alt && vk == 0x33));
@@ -629,8 +529,7 @@ pub fn on_global_key_down(vk: u32, mods: KeyModifiers) {
             classify_macos_hotkey(vk, mods, bundle.as_deref(), last_clip, degraded)
         {
             if op == SystemOpKind::TrashEmpty && !degraded {
-                // Allow time for Finder's confirmation sheet. With denied
-                // stat access the existing command-only fallback still works.
+                // A request only arms observation. Never emit it as a success.
                 EMPTY_UNTIL_MS.store(monotonic_ms() + 8_000, Ordering::Release);
             } else {
                 submit_op(op, 1, source);
@@ -688,7 +587,6 @@ mod mac_monitor {
     use objc2::msg_send;
     use objc2::runtime::{AnyClass, AnyObject};
     use std::ffi::CStr;
-    use std::os::unix::fs::MetadataExt;
     use std::path::PathBuf;
     use std::time::Instant;
 
@@ -774,7 +672,7 @@ mod mac_monitor {
             .name("momoyu-sysop-mac".into())
             .spawn(move || {
                 let trash_path = trash_dir_path();
-                let mut trash_tracker = TrashStatTracker::new();
+                let mut trash_tracker = trash::Monitor::default();
                 let mut last_pb_count: Option<isize> = None;
                 let mut last_pb_poll = Instant::now() - Duration::from_secs(1);
                 let mut last_trash_poll = Instant::now() - Duration::from_secs(1);
@@ -791,7 +689,6 @@ mod mac_monitor {
                         clear_pending();
                         last_pb_count = None;
                         set_last_clipboard_kind(ClipboardContentKind::Unknown);
-                        trash_tracker = TrashStatTracker::new();
                     }
                     let commands = FILE_COMMANDS.lock()
                         .map(|mut p| std::mem::take(&mut *p))
@@ -821,41 +718,31 @@ mod mac_monitor {
                         }
                     }
 
-                    // 2) ~/.Trash POSIX stat() poll every 450ms (NEVER readdir!)
-                    if !suppressed
-                        && now.duration_since(last_trash_poll) >= Duration::from_millis(450)
+                    // 2) Start a fresh witness promptly on a request, without
+                    // changing idle polling or doing filesystem work on the hook.
+                    let request = EMPTY_UNTIL_MS.load(Ordering::Acquire);
+                    let reset = RESET_TRASH.swap(false, Ordering::AcqRel);
+                    if reset {
+                        trash_tracker = trash::Monitor::default();
+                    }
+                    if !suppressed && (reset || request != trash_tracker.deadline()
+                        || now.duration_since(last_trash_poll) >= Duration::from_millis(450))
                     {
                         last_trash_poll = now;
                         if let Some(ref path) = trash_path {
-                            match std::fs::metadata(path) {
-                                Ok(meta) => {
-                                    STAT_DEGRADED.store(false, Ordering::Release);
-                                    let nlink = meta.nlink();
-                                    let size = meta.size();
-                                    let mtime_ns = (meta.mtime() as i128) * 1_000_000_000i128
-                                        + (meta.mtime_nsec() as i128);
-                                    let until = EMPTY_UNTIL_MS.load(Ordering::Acquire);
-                                    trash_tracker.expect_empty(until > monotonic_ms());
-                                    let event = trash_tracker.observe(nlink, size, mtime_ns);
-                                    if !trash_tracker.empty_requested && until != 0 {
-                                        let _ = EMPTY_UNTIL_MS.compare_exchange(
-                                            until, 0, Ordering::AcqRel, Ordering::Acquire,
-                                        );
-                                    }
-                                    if let Some((op, count)) = event {
-                                        submit_op(op, count, "trash_stat");
-                                    }
-                                }
-                                Err(err) => {
-                                    if matches!(
-                                        err.kind(),
-                                        std::io::ErrorKind::PermissionDenied
-                                    ) {
-                                        EMPTY_UNTIL_MS.store(0, Ordering::Release);
-                                        trash_tracker = TrashStatTracker::new();
-                                        trash_tracker.mark_degraded();
-                                        STAT_DEGRADED.store(true, Ordering::Release);
-                                    }
+                            let result = trash_tracker.poll(path, request, monotonic_ms());
+                            STAT_DEGRADED.store(result.is_err(), Ordering::Release);
+                            let mut current = true;
+                            if request != 0 && trash_tracker.deadline() == 0 {
+                                current = EMPTY_UNTIL_MS.compare_exchange(
+                                    request, 0, Ordering::AcqRel, Ordering::Acquire,
+                                ).is_ok();
+                            }
+                            if let Ok(Some((op, count))) = result {
+                                if (op != SystemOpKind::TrashEmpty || current)
+                                    && !RESET_TRASH.load(Ordering::Acquire)
+                                {
+                                    submit_op(op, count, "trash_stat");
                                 }
                             }
                         }
@@ -1290,79 +1177,7 @@ mod tests {
     }
 
     #[test]
-    fn macos_trash_stat_tracker_handles_normal_and_ds_store_and_put_back() {
-        // Case 1: Clean APFS ~/.Trash (empty nlink == 2)
-        let mut t = TrashStatTracker::new();
-        assert_eq!(t.observe(2, 64, 100), None);
-        assert_eq!(t.observe(3, 96, 200), Some((SystemOpKind::FileTrash, 1)));
-        assert_eq!(t.observe(6, 192, 300), Some((SystemOpKind::FileTrash, 3)));
-        // Put back 1 file (6 -> 5): NOT empty!
-        assert_eq!(t.observe(5, 160, 400), None);
-        // Empty remaining 3 files (5 -> 2): trash_empty(3)
-        t.expect_empty(true);
-        assert_eq!(t.observe(2, 64, 500), Some((SystemOpKind::TrashEmpty, 3)));
-
-        // Case 2: ~/.Trash contains .DS_Store (empty nlink == 3)
-        let mut t_ds = TrashStatTracker::new();
-        assert_eq!(t_ds.observe(3, 96, 100), None);
-        assert_eq!(t_ds.observe(5, 160, 200), Some((SystemOpKind::FileTrash, 2)));
-        t_ds.expect_empty(true);
-        assert_eq!(
-            t_ds.observe(3, 96, 300),
-            Some((SystemOpKind::TrashEmpty, 2))
-        );
-
-        // Case 3: ~/.Trash starts with 1 real file (nlink == 3, no .DS_Store) and empties to 2
-        let mut t_real = TrashStatTracker::new();
-        assert_eq!(t_real.observe(3, 96, 100), None);
-        t_real.expect_empty(true);
-        assert_eq!(
-            t_real.observe(2, 64, 200),
-            Some((SystemOpKind::TrashEmpty, 1))
-        );
-        // Now locked to 2: adding 2 files (2->4) and putting back 1 (4->3) is NOT empty
-        assert_eq!(
-            t_real.observe(4, 128, 300),
-            Some((SystemOpKind::FileTrash, 2))
-        );
-        assert_eq!(t_real.observe(3, 96, 400), None);
-        t_real.expect_empty(true);
-        assert_eq!(
-            t_real.observe(2, 64, 500),
-            Some((SystemOpKind::TrashEmpty, 1))
-        );
-
-        // Case 4: Real macOS APFS edge case — starts at 2, trashing 3 files creates .DS_Store (2->6),
-        // then emptying leaves .DS_Store (6->3) with fresh mtime -> still emits TrashEmpty!
-        let mut t_apfs = TrashStatTracker::new();
-        assert_eq!(t_apfs.observe(2, 64, 100), None);
-        assert_eq!(
-            t_apfs.observe(6, 192, 200),
-            Some((SystemOpKind::FileTrash, 4))
-        );
-        t_apfs.expect_empty(true);
-        assert_eq!(
-            t_apfs.observe(3, 96, 300),
-            Some((SystemOpKind::TrashEmpty, 3))
-        );
-    }
-
-    #[test]
-    fn macos_put_back_even_all_at_once_does_not_empty_and_images_are_not_captures() {
-        for links in [&[2, 3, 4, 5, 4, 3, 2][..], &[3, 6, 3], &[2, 6, 2]] {
-            let mut tracker = TrashStatTracker::new();
-            for (i, &n) in links.iter().enumerate() {
-                let event = tracker.observe(n, n * 32, i as i128);
-                if i > 0 && n < links[i - 1] {
-                    assert_eq!(event, None);
-                }
-            }
-        }
-        let mut tracker = TrashStatTracker::new();
-        tracker.observe(5, 160, 10);
-        tracker.expect_empty(true);
-        tracker.expect_empty(false);
-        assert_eq!(tracker.observe(2, 64, 20), None);
+    fn macos_images_are_not_captures() {
         for types in [&["public.png"][..], &["public.tiff"], &["public.utf8-plain-text"]] {
             assert_eq!(macos_pasteboard_event(classify_macos_pasteboard_types(types)), None);
         }
@@ -1442,14 +1257,18 @@ mod tests {
             classify_macos_hotkey(0x08, cmd_shift, Some("com.apple.finder"), ClipboardContentKind::Text, false),
             Some((SystemOpKind::TrashEmpty, "finder_hotkey"))
         );
-        // Degraded stat fallback: Finder Cmd+Delete -> file_trash only when degraded
+        // Denied access never turns an unconfirmed command into a success.
         assert_eq!(
             classify_macos_hotkey(0x08, cmd, Some("com.apple.finder"), ClipboardContentKind::Text, false),
             None
         );
         assert_eq!(
             classify_macos_hotkey(0x08, cmd, Some("com.apple.finder"), ClipboardContentKind::Text, true),
-            Some((SystemOpKind::FileTrash, "finder_hotkey_fallback"))
+            None
+        );
+        assert_eq!(
+            classify_macos_hotkey(0x08, cmd_shift, Some("com.apple.finder"), ClipboardContentKind::File, true),
+            None
         );
 
         // Windows: Shift+Delete only in Explorer classes

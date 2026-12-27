@@ -145,6 +145,8 @@ import Testing
             }
             frames[op, default: 0] += 1
             if frames[op] == 12 {
+                if op == .fileDeletePerm { #expect(playback.state.propProgress > 0.65) }
+                if op == .filePaste { #expect(playback.state.propProgress > 0.48) }
                 let c = try #require(CGContext.canvas(width: 256, height: 256))
                 c.translateBy(x: 128, y: 180)
                 c.scaleBy(x: 42, y: 42)
@@ -156,9 +158,39 @@ import Testing
             playback.presented(dt)
         }
         #expect(seen == ops)
-        #expect(ops.allSatisfy { frames[$0, default: 0] >= 16 })
+        let holds = ops.dropLast().map { frames[$0, default: 0] }
+        #expect(holds == [12, 12, 12, 17, 12, 17])
+        #expect(holds.reduce(0, +) == 82)
+        #expect(frames[.trashEmpty, default: 0] >= 100)
         #expect(purrs == 1)
         #expect(!playback.state.isVisible)
+    }
+
+    @Test func pairsKeepFullLengthAndBacklogsNeverAccelerateManualPurr() {
+        for op in ops {
+            var cat = Cat(at: point), playback = SysopPlayback()
+            let next: SysopReactionOp = op == .fileCopy ? .fileCut : .fileCopy
+            playback.trigger(op, count: 1, at: 0, on: &cat)
+            playback.trigger(next, count: 1, at: 0, on: &cat)
+            let hold = op == .fileTrash ? 24 : 17
+            for i in 0...hold {
+                playback.step(1 / 60, at: Double(i) / 60, on: &cat)
+                #expect(playback.state.activeOp == (i < hold ? op : next))
+                playback.presented(1 / 60)
+            }
+        }
+        var manual = Cat(at: point), playback = SysopPlayback()
+        manual.handle(.perform(.purr))
+        var control = manual
+        for op in ops { playback.trigger(op, count: 1, at: 0, on: &manual) }
+        for i in 0..<84 {
+            playback.step(1 / 60, at: Double(i) / 60, on: &manual)
+            manual.step(1 / 60, pointer: point)
+            control.step(1 / 60, pointer: point)
+            #expect(manual.clip == control.clip && manual.progress == control.progress)
+            playback.presented(1 / 60)
+        }
+        #expect(playback.state.activeOp == .trashEmpty)
     }
 
     @Test func stationaryTypingShowsOnlyTheBriefFeedbackAndRespectsBlankAndMovies() {

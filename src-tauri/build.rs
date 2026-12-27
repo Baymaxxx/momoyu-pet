@@ -29,7 +29,10 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rerun-if-changed=native/trackpad.c");
         println!("cargo:rerun-if-changed=native/modifier_mapping.c");
+        println!("cargo:rerun-if-changed=native/trash_removals.c");
+        println!("cargo:rustc-link-lib=framework=CoreServices");
         cc::Build::new()
+            .file("native/trash_removals.c")
             .file("native/modifier_mapping.c")
             .file("native/trackpad.c")
             .compile("kurocat_trackpad");

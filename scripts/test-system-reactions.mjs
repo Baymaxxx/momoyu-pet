@@ -279,10 +279,14 @@ test('OS batches draw each pose before replacement, discard stale work and never
   globalThis.performance = { now: () => now };
   const ops = ['file_copy', 'file_cut', 'file_paste', 'file_trash', 'file_delete_perm', 'screenshot', 'trash_empty'];
   try {
-    for (const mode of ['all', 'eco30', 'blocked', 'disabled', 'cat', 'exit', 'stall']) {
+    for (const mode of ['all', 'eco30', 'blocked', 'disabled', 'cat', 'exit', 'orderOut', 'stall']) {
       let hook, busy = false;
       const drawn = new Map();
-      const engine = { setSystemReactionHook(h) { hook = h; }, isBusyForSystemReaction: () => busy };
+      let repaints = 0;
+      const engine = {
+        setSystemReactionHook(h) { hook = h; }, isBusyForSystemReaction: () => busy,
+        renderOnce() { assert.equal(hook, null); ++repaints; },
+      };
       const c = new SystemReactionController({ getEngine2D: () => engine });
       c.onCatChanged('black');
       const rc = renderContext((side, ...coordinates) => {
@@ -299,6 +303,12 @@ test('OS batches draw each pose before replacement, discard stale work and never
       if (mode === 'cat') c.onCatChanged('calico');
       if (mode === 'disabled') { c.setEnabled(false); c.setEnabled(true); }
       if (mode === 'exit') c.cancel();
+      if (mode === 'orderOut') {
+        c.onPageHidden();
+        c.onPageHidden();
+        assert.equal(repaints, 1, 'clear the last pixels once before suspension');
+        assert.equal(c.pending.length, 0);
+      }
       if (mode === 'stall') now += 3000;
       if (mode === 'blocked') busy = true;
       const fps = mode === 'eco30' ? 30 : 60;
@@ -310,12 +320,38 @@ test('OS batches draw each pose before replacement, discard stale work and never
       assert.equal(c.isActive(), false, mode);
       if (mode === 'all' || mode === 'eco30') {
         assert.deepEqual([...drawn.keys()], ops);
-        for (const [op, frames] of drawn) assert.ok(frames >= (op === 'file_trash' ? 24 : 16) * fps / 60, op);
+        // Under pressure require complete, painted beats AND bound the
+        // seventh start. The final pair retains its uncompressed timing.
+        const expected = fps === 60 ? [12, 12, 12, 17, 12, 17] : [6, 6, 6, 9, 6, 9];
+        assert.deepEqual([...drawn.values()].slice(0, 6), expected);
+        assert.ok(expected.reduce((a, b) => a + b) / fps <= 1.4);
+        assert.ok(drawn.get('trash_empty') > 1.7 * fps);
       } else if (mode === 'stall') {
         assert.deepEqual([...drawn.keys()], ['file_copy']);
       } else {
         assert.equal(drawn.size, 0, mode);
       }
+      c.cancel();
+    }
+
+    // No backlog: every predecessor still earns its full 280/400 ms.
+    for (const op of ops) {
+      let hook;
+      const engine = { setSystemReactionHook(h) { hook = h; }, isBusyForSystemReaction: () => false };
+      const c = new SystemReactionController({ getEngine2D: () => engine });
+      const successor = op === 'file_copy' ? 'file_cut' : 'file_copy';
+      assert.ok(c.trigger({ op }));
+      assert.ok(c.trigger({ op: successor }));
+      const rc = renderContext();
+      for (let i = 0; i < (op === 'file_trash' ? 24 : 17); ++i) {
+        now += 1000 / 60;
+        hook.step(1 / 60);
+        hook.drawForeground(rc);
+        assert.equal(c.getActiveOp(), op);
+      }
+      now += 1000 / 60;
+      hook.step(1 / 60);
+      assert.equal(c.getActiveOp(), successor);
       c.cancel();
     }
   } finally {

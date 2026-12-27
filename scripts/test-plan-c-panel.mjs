@@ -149,3 +149,15 @@ test('return stack restores fresh controls, nested settings and the visible fall
   nav.pop();
   assert.deepEqual(nav.result(), ['toolbox', 'tab-btn-toolbox', 0, 80]);
 });
+
+test('compact header reflows before zoomed controls collide and keeps the resize edges clear', () => {
+  const css = read('src/companion.css');
+  const compact = css.slice(css.lastIndexOf('@media (max-width: 260px)'));
+  assert.match(css, /\.cp-title-col strong\s*\{[^}]*min-width:\s*0;[^}]*text-overflow:\s*ellipsis/);
+  assert.match(compact, /\.cp-header\s*\{[^}]*flex-wrap:\s*wrap;[^}]*height:\s*auto/);
+  assert.match(compact, /\.cp-header-acts\s*\{[^}]*flex-wrap:\s*wrap/);
+  assert.match(compact, /\.cp-sub-title\s*\{[^}]*width:\s*100%/);
+  assert.match(compact, /\.cp-tab \.ui-icon\s*\{\s*display:\s*none/);
+  assert.match(compact, /@media \(max-width: 210px\)[\s\S]*\.cp-dual-spot\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
+  assert.match(read('src/ui/companion/controls.css'), /\.cp-resize-corner\.ne\s*\{[^}]*clip-path:\s*polygon/);
+});
