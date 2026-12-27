@@ -12,6 +12,8 @@ mod windows;
 pub(super) use windows::{guard, on_system_reaction, set_enabled, stop, GUARD_ARG};
 
 #[cfg(any(windows, test))]
+mod cadence;
+#[cfg(any(windows, test))]
 mod motion;
 
 #[cfg(target_os = "macos")]

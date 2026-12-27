@@ -4,6 +4,7 @@ use super::win32::{
 };
 use super::{
     audio_win,
+    cadence::sample_delay,
     motion::{Motion, Volume},
 };
 use super::{
@@ -316,6 +317,7 @@ fn run(app: &AppHandle, stop: mpsc::Receiver<()>) -> Result<()> {
     }
     let mut session = Session::start()?;
     let mut frame = None;
+    let mut released_at: Option<Instant> = None;
     let mut cache = None;
     let mut focus = Focus::default();
     let mut motion = Motion::default();
@@ -332,8 +334,8 @@ fn run(app: &AppHandle, stop: mpsc::Receiver<()>) -> Result<()> {
     let mut wheel = crate::input_hook::last_windows_native_wheel_ms();
     let (tx, ui) = mpsc::sync_channel(1);
     loop {
-        let delay = if frame.is_some() { 16 } else { 40 };
-        match stop.recv_timeout(Duration::from_millis(delay)) {
+        let delay = sample_delay(frame.is_some(), released_at.map(|t| t.elapsed()));
+        match stop.recv_timeout(delay) {
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             _ => return session.replace(None),
         }
@@ -420,9 +422,13 @@ fn run(app: &AppHandle, stop: mpsc::Receiver<()>) -> Result<()> {
                 entry.insert(Cursor::render(&sheet, breed, col, dpi)?);
             }
             session.replace(cursors.get(&col))?;
+            released_at = None;
         } else {
             motion = Motion::default();
             session.replace(None)?;
+            // Only a real transition starts the window. Repeated non-arrow
+            // samples hit the unchanged-frame branch and never extend it.
+            released_at = Some(Instant::now());
         }
         frame = next;
     }
