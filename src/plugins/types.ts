@@ -1,5 +1,6 @@
 export interface CatHostPresence {
   mode: 'normal' | 'away';
+  presentation?: 'hop';
   pluginId: string;
   badge?: string;
   title?: string;
@@ -66,6 +67,8 @@ export interface ToolboxPluginMeta {
   /** True if a local Vite dynamic chunk loader exists for this plugin ID */
   hasBuiltinChunk: boolean;
   remoteEntryPath?: string;
+  /** Explicit opt-in with a silent switch on the toolbox shelf. */
+  useSwitch?: boolean;
 }
 
 export interface MomoyuPluginHost {

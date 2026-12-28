@@ -94,19 +94,22 @@ test('TOOLBOX_DEFAULT_ORDER hard-locks top 3 and deterministically appends unkno
   assert.deepEqual(resolved.slice(-2), ['future-alpha', 'future-beta']);
 });
 
-test('5 intent categories partition all 13 tools cleanly with concise subtitles and <=4 focus badges', async () => {
+test('5 intent categories partition all 15 tools cleanly with concise subtitles and <=4 focus badges', async () => {
   installLocalStorageMock();
   const mod = await loadTsModule('src/plugins/toolboxOrder.ts');
 
   const companion = mod.TOOLBOX_CATEGORY_MAP.companion;
   const share = mod.TOOLBOX_CATEGORY_MAP.share;
   const office = mod.TOOLBOX_CATEGORY_MAP.office;
-  assert.equal(companion.length, 7);
+  assert.equal(companion.length, 8);
+  assert.equal(mod.matchesToolboxCategory('island-hop', 'companion', []), true);
+  assert.equal(mod.matchesToolboxCategory('island-hop', 'installed', []), false);
+  assert.ok(mod.TOOLBOX_SHORT_SUBTITLES['island-hop'].length <= 14);
   assert.equal(share.length, 5);
   assert.equal(office.length, 2);
 
   const union = new Set([...companion, ...share, ...office]);
-  assert.equal(union.size, 14);
+  assert.equal(union.size, 15);
   assert.equal(mod.matchesToolboxCategory('ai-companion', 'companion', []), true);
   assert.ok(mod.TOOLBOX_SHORT_SUBTITLES['ai-companion']);
   assert.ok(mod.TOOLBOX_SHORT_SUBTITLES['ai-companion'].length <= 14);

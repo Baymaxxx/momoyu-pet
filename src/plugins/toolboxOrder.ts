@@ -31,6 +31,7 @@ export const TOOLBOX_DEFAULT_ORDER: readonly string[] = [
 export const TOOLBOX_CATEGORY_MAP: Record<Exclude<ToolboxCategoryId, 'all' | 'installed'>, readonly string[]> = {
   companion: [
     'travel-frog',
+    'island-hop',
     'offwork-clock',
     'lunch-wheel',
     'focus-timer',
@@ -53,6 +54,7 @@ export const TOOLBOX_CATEGORY_MAP: Record<Exclude<ToolboxCategoryId, 'all' | 'in
 
 /** Spec 1.3: Concise single-line subtitles (≤14 chars core meaning, instant scan). */
 export const TOOLBOX_SHORT_SUBTITLES: Readonly<Record<string, string>> = {
+  'island-hop': '锁屏时，跟你跳上灵动岛',
   'travel-frog': '戴草帽采风，寄回暖纸明信片',
   'offwork-clock': '离下班还有多久、发薪日倒数',
   'workday-money-drawer': '秒薪防窥、52周存钱与房贷速算',

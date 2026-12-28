@@ -322,6 +322,7 @@ import {
 import { CURSOR_ID, cursorScope } from './plugins/windowEffects';
 import { bindCursorStudio, bindCursorVoice, openCursorStudio, renderCursorSwitch } from './plugins/catCursor/settings';
 import {
+  BUILTIN_TOOLBOX_CATALOG,
   buildMergedToolboxCatalog,
   clearToolboxPluginFault,
   disableToolboxPlugin,
@@ -2039,7 +2040,7 @@ const toolIcons = new Map<string, IconName>([
   ['habit-rpg', 'paw'], ['receipt-paper', 'stamp'], ['card-layout', 'grid'],
   ['paw-image', 'camera'], ['paper-pdf', 'copy'], ['backpack', 'backpack'],
   ['timer', 'timer'], ['lamp', 'timer'], ['calendar', 'calendar'],
-  ['weather', 'sun'], ['lunch', 'bowl'], ['ai-companion', 'keyboard'],
+  ['moon', 'moon'], ['weather', 'sun'], ['lunch', 'bowl'], ['ai-companion', 'keyboard'],
 ]);
 
 function stopSyncSession(completed: boolean): void {
@@ -5808,6 +5809,11 @@ function matchesToolboxQuery(item: ReturnType<typeof buildMergedToolboxCatalog>[
   });
 }
 
+function playToolboxAction(id: string, kind: 'unlock' | 'boop'): void {
+  if (BUILTIN_TOOLBOX_CATALOG.find(item => item.id === id)?.useSwitch) return;
+  playWarmAtelierSound(kind, Boolean(settings.soundMuted));
+}
+
 function getOrderedToolboxCatalog(): ReturnType<typeof buildMergedToolboxCatalog> {
   const catalog = filterVisibleToolboxPlugins(buildMergedToolboxCatalog(pluginSnapshot)).filter((item) =>
     isPluginRolledOut(item.id),
@@ -5950,6 +5956,13 @@ function buildToolboxListHtml(): string {
       const isFirst = idx === 0;
       const isLast = idx === filtered.length - 1;
 
+      const activationSwitch = item.useSwitch && !hasOtaUpdate
+        ? `${isEquipped ? `<button type="button" class="cp-tool-open-btn" data-open-plugin-btn="${esc(item.id)}">打开</button>` : ''}
+           <button type="button" class="cp-switch${isEquipped ? ' on' : ''}" role="switch"
+            aria-label="${esc(item.name)}" aria-checked="${isEquipped}"
+            data-${isEquipped ? 'disable' : 'enable'}-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}></button>`
+        : '';
+
       const rightControlsHtml = toolboxReorderMode
         ? `<div class="cp-tool-order-acts">
              <button type="button" class="cp-order-icon-btn" data-order-top="${esc(item.id)}" title="置顶到第 1 位" aria-label="置顶到第 1 位" ${isFirst ? 'disabled' : ''}>${TB_TOP_ICON}</button>
@@ -5961,13 +5974,13 @@ function buildToolboxListHtml(): string {
                faultReason
                  ? `<button type="button" class="cp-tool-open-btn" data-recover-plugin="${esc(item.id)}">恢复</button>
                     <button type="button" class="cp-tool-remove-btn" data-disable-plugin="${esc(item.id)}" title="收起道具" aria-label="收起道具">${TB_REMOVE_ICON}</button>`
-                 : isEquipped
+                 : activationSwitch || (isEquipped
                    ? hasOtaUpdate
                      ? `<button type="button" class="cp-tool-claim-btn" data-upgrade-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>${isBusy ? '更新中…' : '更新'}</button>
                         <button type="button" class="cp-tool-remove-btn" data-disable-plugin="${esc(item.id)}" title="收起道具" aria-label="收起道具" ${isBusy ? 'disabled' : ''}>${TB_REMOVE_ICON}</button>`
                      : `<button type="button" class="cp-tool-open-btn" data-open-plugin-btn="${esc(item.id)}">打开</button>
                         <button type="button" class="cp-tool-remove-btn" data-disable-plugin="${esc(item.id)}" title="收起道具" aria-label="收起道具" ${isBusy ? 'disabled' : ''}>${TB_REMOVE_ICON}</button>`
-                   : `<button type="button" class="cp-tool-claim-btn" data-enable-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>${isBusy ? '领用中…' : '领用'}</button>`
+                   : `<button type="button" class="cp-tool-claim-btn" data-enable-plugin="${esc(item.id)}" ${isBusy ? 'disabled' : ''}>${isBusy ? '领用中…' : '领用'}</button>`)
              }
            </div>`;
 
@@ -5980,7 +5993,7 @@ function buildToolboxListHtml(): string {
           }
           <span class="cp-tool-icon-wrap">
             <span class="cp-tool-icon" data-art="${esc(item.iconKey)}">${icon(toolIcons.get(item.iconKey) || 'toolbox', 17)}</span>
-            ${isEquipped ? '<span class="cp-tool-equipped-dot" aria-hidden="true"></span>' : ''}
+            ${isEquipped && !activationSwitch ? '<span class="cp-tool-equipped-dot" aria-hidden="true"></span>' : ''}
           </span>
           <div class="cp-tool-meta">
             <div class="cp-tool-title-row">
@@ -6187,7 +6200,7 @@ function wireToolboxCardEvents(container: HTMLElement): void {
         const mod = await pluginRuntime.ensureLoaded(id, pluginSnapshot, handlePluginFault);
         trackEvent('plugin_enable', { pluginId: id });
         if (mod) {
-          playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
+          playToolboxAction(id, 'unlock');
           activePluginId = id;
           activeView = 'plugin';
           showToast('道具已领用，立刻试试看吧！');
@@ -6214,7 +6227,7 @@ function wireToolboxCardEvents(container: HTMLElement): void {
         const mod = await pluginRuntime.ensureLoaded(id, pluginSnapshot, handlePluginFault);
         trackEvent('plugin_enable', { pluginId: id, upgrade: true });
         if (mod) {
-          playWarmAtelierSound('unlock', Boolean(settings.soundMuted));
+          playToolboxAction(id, 'unlock');
           activePluginId = id;
           activeView = 'plugin';
           showToast('道具已升级至新版！');
@@ -6256,7 +6269,7 @@ function wireToolboxCardEvents(container: HTMLElement): void {
         pluginSnapshot = await disableToolboxPlugin(id, true);
         if (activePluginId === id) activePluginId = null;
         trackEvent('plugin_disable', { pluginId: id });
-        playWarmAtelierSound('boop', Boolean(settings.soundMuted));
+        playToolboxAction(id, 'boop');
         showToast('已收起道具，桌面恢复极简清净');
       } catch (err) {
         showToast(`收起失败：${String(err)}`, true);

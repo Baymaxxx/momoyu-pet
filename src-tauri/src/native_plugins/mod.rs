@@ -1,6 +1,8 @@
 //! Optional native parts of toolbox tools. No per-tool settings, IPC or
 //! thread at startup. Only the persisted, unfaulted registry grants a lease.
 mod cursor;
+#[cfg(any(windows, target_os = "macos"))]
+mod island_hop;
 
 #[cfg(target_os = "macos")]
 pub(crate) use cursor::clear_cursor_reaction as clear_system_reaction;
@@ -75,13 +77,19 @@ pub(crate) fn open_cat_cursor_studio(app: &AppHandle, page: Option<String>) -> R
 
 #[cfg(any(windows, target_os = "macos"))]
 fn allowed() -> bool {
-    let state = crate::hot_update::runtime().plugin_snapshot();
+    cursor_enabled(&crate::hot_update::runtime().plugin_snapshot())
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn cursor_enabled(state: &crate::hot_update::PluginSystemSnapshot) -> bool {
     state.enabled.iter().any(|id| id == cursor::ID) && !state.faulted.contains_key(cursor::ID)
 }
 
 #[cfg(any(windows, target_os = "macos"))]
 fn sync(app: &AppHandle) {
-    cursor::set_enabled(app, allowed());
+    let state = crate::hot_update::runtime().plugin_snapshot();
+    cursor::set_enabled(app, cursor_enabled(&state));
+    island_hop::sync(app, &state);
 }
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -93,6 +101,7 @@ pub(crate) fn on_system_reaction(op: &str, count: u32) {
 
 #[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn shutdown() {
+    island_hop::stop();
     cursor::stop();
 }
 

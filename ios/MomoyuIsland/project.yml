@@ -1,0 +1,57 @@
+name: MomoyuIsland
+options:
+  minimumXcodeGenVersion: 2.42.0
+  deploymentTarget:
+    iOS: "18.0"
+  developmentLanguage: zh-Hans
+  xcodeVersion: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    TARGETED_DEVICE_FAMILY: "1"
+    SUPPORTS_MACCATALYST: NO
+    CODE_SIGN_STYLE: Automatic
+    MOMOYU_BASE_ID: site.dianmm.momoyu.island
+    MOMOYU_APP_GROUP: group.$(MOMOYU_BASE_ID)
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    GENERATE_INFOPLIST_FILE: NO
+targets:
+  MomoyuIsland:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+    dependencies:
+      - target: MomoyuIslandWidget
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MOMOYU_BASE_ID)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: App/App.entitlements
+        INFOPLIST_FILE: App/Info.plist
+  MomoyuIslandWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MOMOYU_BASE_ID).widget
+        APPLICATION_EXTENSION_API_ONLY: YES
+        CODE_SIGN_ENTITLEMENTS: Widget/Widget.entitlements
+        INFOPLIST_FILE: Widget/Info.plist
+        SKIP_INSTALL: YES
+schemes:
+  MomoyuIsland:
+    build:
+      targets:
+        MomoyuIsland: all
+    run:
+      config: Debug
+    archive:
+      config: Release

@@ -226,6 +226,15 @@ export async function initDesktopPresenceHost(opts: {
   try {
     await listen<CatHostPresence | null>(PET_PRESENCE_EVENT, (ev) => {
       const next = ev.payload;
+      // A brief window transition is independent of a saved away note or travel.
+      if (next?.presentation === 'hop') {
+        void import('./hopPresence').then(({ animateHop }) => animateHop(stageEl, next.mode))
+          .catch(async () => {
+            const { invoke } = await import('@tauri-apps/api/core');
+            await invoke('plugin_report_fault', { pluginId: next.pluginId, reason: '小猫跳了一半，先回家啦' });
+          }).catch(() => {});
+        return;
+      }
       current = next && next.mode === 'away' ? next : null;
       renderNote();
     });

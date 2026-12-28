@@ -18,6 +18,7 @@ const BUILTIN_LAZY_LOADERS: Record<string, () => Promise<{ default: MomoyuPlugin
   'cat-habit-rpg': () => import('./catHabitRpgPlugin'),
   'warm-receipt-maker': () => import('./warmReceiptMakerPlugin'),
   'warm-card-studio': () => import('./warmCardStudioPlugin'),
+  'island-hop': () => import('./islandHopPlugin'),
   'travel-frog': () => import('./travelFrogPlugin'),
   'lunch-wheel': () => import('./lunchWheelPlugin'),
   'focus-timer': () => import('./focusTimerPlugin'),
@@ -103,6 +104,18 @@ export const BUILTIN_TOOLBOX_CATALOG: ToolboxPluginMeta[] = [
     iconKey: 'paper-pdf',
     delivery: 'builtin-lazy',
     sizeHint: '纯本地 · 零上传',
+    hasBuiltinChunk: true,
+  },
+  {
+    id: 'island-hop',
+    version: '1.0.0',
+    name: '跳岛小窝',
+    useSwitch: true,
+    subtitle: '同一 Wi-Fi 下，锁屏时小猫跳上 iPhone，解锁就回家',
+    badge: '',
+    iconKey: 'moon',
+    delivery: 'builtin-lazy',
+    sizeHint: '收起即断开',
     hasBuiltinChunk: true,
   },
   {
@@ -364,6 +377,7 @@ export function buildMergedToolboxCatalog(snap: PluginSystemSnapshot): ToolboxPl
           ? '新上架 · 随取随用'
           : existing?.sizeHint || '随取随用 · 极轻道具',
       hasBuiltinChunk: hasBuiltin,
+      useSwitch: existing?.useSwitch,
       remoteEntryPath: remote.entryPath || existing?.remoteEntryPath,
     });
   }
