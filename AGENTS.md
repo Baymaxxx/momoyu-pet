@@ -33,13 +33,17 @@
   - 严禁从本地未合并并推送到 `origin/main` 的分支或脏工作区直接发布线上热更或正式安装包（必须先合并推送 `origin/main` 再发版）。
   - 任何跨机分支开发、合入或升版本号打包前，必须先执行 `git fetch origin` 并通过 `npm run check:release-base`；严禁为绕过更新的线上热更槽位而在旧基线上盲目升版本号。
   - 本仓库为公开仓，合入 `origin/main` 前严禁携带含敏感词或凭证的临时开发提交历史，且必须通过 `npm run check:release-base` 公开仓安全校验。
-- **macOS 单一公证包发版铁律**：官网三源与 GitHub Release 的 macOS DMG 必须为**同一份经 Xcode Cloud 公证的 Universal 包（逐字节同 SHA-256、Bundle ID `site.dianmm.momoyu`、Team `4M83399R23`）**，杜绝官网版与开源版签名不一致引发 macOS TCC「输入监控幽灵开关」。发版一律先走 CI Draft（`.github/workflows/release.yml` 已设 `draft: true`）→ 本地公证盖章 → `node scripts/sync-notarized-macos-release.mjs --tag vX.Y.Z --dmg <公证DMG> --publish` 覆盖同步并公开 → 官网三源 + GitHub Release 四源一致校验。
+- **macOS 单一公证包发版铁律**：官网三源与 GitHub Release 的 macOS DMG 必须为**同一份经 Xcode Cloud 公证的 Universal 包（逐字节同 SHA-256、Bundle ID `site.dianmm.momoyu`、Team `4M83399R23`）**，杜绝官网版与开源版签名不一致引发 macOS TCC「输入监控幽灵开关」。发版一律先走 CI Draft（`.github/workflows/release.yml` 已设 `draft: true`，自动生成顶部指向 `https://momoyu.dianmm.site/?src=gh_release#get` 的官网加速主下载引导、Assets 附件直链说明及 `SHA256SUMS.txt` 校验区块）→ 本地公证盖章 → `node scripts/sync-notarized-macos-release.mjs --tag vX.Y.Z --dmg <公证DMG> --publish --sync-homebrew-tap`（先 `--dry-run` 预览 `SHA256SUMS.txt` 与 `Casks/momoyu.rb`）覆盖同步并公开 → 官网三源 + GitHub Release 四源一致校验，并**同步 `Baymaxxx/homebrew-tap` `Casks/momoyu.rb` 且双核其 `sha256` 与 `SHA256SUMS.txt` 中 `Momoyu_<ver>_universal.dmg` 一致**作为正式发版必做收口步骤。
 
 ## 常用开发与验收命令
 
 ```bash
 # 发布基线与公开仓安全护栏（跨机开发、升版本号或桌面打包前必跑）
 npm run check:release-base
+
+# 发版归因与 Homebrew Cask 渲染/校验测试（纯干跑，不写远端）
+node --test scripts/test-sync-notarized-macos-release.mjs scripts/test-release-attribution-and-homebrew.mjs
+node scripts/render-homebrew-cask.mjs --tag vX.Y.Z --dmg <公证DMG> --verify-sums <SHA256SUMS.txt>
 
 # 前端类型检查与打包（确认插件产物独立分包）
 npm run build

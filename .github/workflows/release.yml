@@ -86,13 +86,57 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - name: Generate SHA256SUMS
+      - name: Generate SHA256SUMS and Release Body
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_REPO: ${{ github.repository }}
         run: |
           cd artifacts
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
+          cd ..
+          cat <<'EOF' > release-body.template.md
+          ### 推荐下载（官网自动识别系统 · 国内加速更快）
+
+          > 前往 **[摸摸鱼官网下载页](https://momoyu.dianmm.site/?src=gh_release#get)**：自动识别 macOS / Windows 系统并走国内加速节点，下载更快更稳定。
+          >
+          > macOS 也可通过 Homebrew 安装或升级：`brew install --cask Baymaxxx/tap/momoyu`
+
+          ### 备选：GitHub Release 附件直链
+
+          如需直接从本页下方 **Assets** 下载：
+          - **macOS（Apple Silicon + Intel Universal 公证包）**：`Momoyu___RELEASE_VER___universal.dmg`（应用内增量更新包：`Momoyu___RELEASE_VER__-macos-universal.app.tar.gz`）
+          - **Windows（x64）**：`Momoyu___RELEASE_VER___windows_x64.zip`（含安装说明）或 `Momoyu___RELEASE_VER___x64-setup.exe`
+
+          ### 校验摘要（SHA-256 · `SHA256SUMS.txt`）
+
+          完整性校验以本页附件 [`SHA256SUMS.txt`](https://github.com/__RELEASE_REPO__/releases/download/__RELEASE_TAG__/SHA256SUMS.txt) 为准，下载后可执行 `shasum -a 256 -c SHA256SUMS.txt`（macOS）或 `sha256sum -c SHA256SUMS.txt`（Linux / Git Bash）核对：
+
+          <!-- momoyu:sha256sums:start -->
+          ```text
+          __SHA256SUMS__
+          ```
+          <!-- momoyu:sha256sums:end -->
+          EOF
+          python3 -c '
+          import os, pathlib
+          tag = os.environ["RELEASE_TAG"]
+          ver = tag[1:] if tag.startswith("v") else tag
+          repo = os.environ["RELEASE_REPO"]
+          sums = pathlib.Path("artifacts/SHA256SUMS.txt").read_text("utf-8").strip()
+          tpl = pathlib.Path("release-body.template.md").read_text("utf-8")
+          body = (tpl
+              .replace("__RELEASE_VER__", ver)
+              .replace("__RELEASE_TAG__", tag)
+              .replace("__RELEASE_REPO__", repo)
+              .replace("__SHA256SUMS__", sums))
+          pathlib.Path("release-body.md").write_text(body, "utf-8")
+          '
+          rm -f release-body.template.md
+          cat release-body.md
       - uses: softprops/action-gh-release@v2
         with:
           draft: true
           generate_release_notes: true
+          body_path: release-body.md
           files: artifacts/*

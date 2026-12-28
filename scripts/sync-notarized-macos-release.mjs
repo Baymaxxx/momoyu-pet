@@ -7,7 +7,10 @@
  * - Re-extracts & self-verifies the tarball (codesign --verify --deep --strict,
  *   xcrun stapler validate, spctl, lipo universal)
  * - Uploads BOTH .dmg and .app.tar.gz + updated SHA256SUMS.txt to GitHub Release
+ *   (and keeps the marked SHA-256 block in the Release body in sync when present)
  *   and round-trip verifies both assets byte-for-byte.
+ * - Renders & verifies Baymaxxx/homebrew-tap Casks/momoyu.rb against SHA256SUMS.txt,
+ *   and optionally syncs the tap when --sync-homebrew-tap is passed.
  *
  * Usage:
  *   node scripts/sync-notarized-macos-release.mjs \
@@ -16,6 +19,10 @@
  *     [--repo Baymaxxx/momoyu-pet] \
  *     [--asset-name Momoyu_0.6.x_universal.dmg] \
  *     [--tarball-asset-name Momoyu_0.6.x-macos-universal.app.tar.gz] \
+ *     [--cask-out /path/to/Casks/momoyu.rb] \
+ *     [--sync-homebrew-tap] \
+ *     [--homebrew-tap-repo Baymaxxx/homebrew-tap] \
+ *     [--homebrew-cask-path Casks/momoyu.rb] \
  *     [--publish] \
  *     [--dry-run]
  */
@@ -26,10 +33,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import {
+  DEFAULT_CASK_PATH,
+  DEFAULT_TAP_REPO,
+  renderHomebrewCask,
+  syncHomebrewTapCask,
+  verifyHomebrewCask,
+} from './render-homebrew-cask.mjs';
 
 export const EXPECTED_BUNDLE_ID = 'site.dianmm.momoyu';
 export const EXPECTED_TEAM_ID = '4M83399R23';
 export const DEFAULT_REPO = 'Baymaxxx/momoyu-pet';
+export const SHA256_BLOCK_START = '<!-- momoyu:sha256sums:start -->';
+export const SHA256_BLOCK_END = '<!-- momoyu:sha256sums:end -->';
 
 export function parseArgs(argv) {
   const opts = {
@@ -38,6 +54,10 @@ export function parseArgs(argv) {
     repo: DEFAULT_REPO,
     assetName: '',
     tarballAssetName: '',
+    caskOut: '',
+    syncHomebrewTap: false,
+    homebrewTapRepo: DEFAULT_TAP_REPO,
+    homebrewCaskPath: DEFAULT_CASK_PATH,
     publish: false,
     dryRun: false,
     help: false,
@@ -50,6 +70,8 @@ export function parseArgs(argv) {
       opts.publish = true;
     } else if (arg === '--dry-run') {
       opts.dryRun = true;
+    } else if (arg === '--sync-homebrew-tap') {
+      opts.syncHomebrewTap = true;
     } else if (arg === '--tag') {
       opts.tag = argv[++i] ?? '';
     } else if (arg === '--dmg') {
@@ -60,6 +82,12 @@ export function parseArgs(argv) {
       opts.assetName = argv[++i] ?? '';
     } else if (arg === '--tarball-asset-name') {
       opts.tarballAssetName = argv[++i] ?? '';
+    } else if (arg === '--cask-out') {
+      opts.caskOut = argv[++i] ?? '';
+    } else if (arg === '--homebrew-tap-repo') {
+      opts.homebrewTapRepo = argv[++i] ?? '';
+    } else if (arg === '--homebrew-cask-path') {
+      opts.homebrewCaskPath = argv[++i] ?? '';
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
@@ -73,6 +101,11 @@ export function parseArgs(argv) {
     }
     if (!opts.repo || !opts.repo.includes('/')) {
       throw new Error(`Invalid --repo (expected owner/name): "${opts.repo}"`);
+    }
+    if (!opts.homebrewTapRepo || !opts.homebrewTapRepo.includes('/')) {
+      throw new Error(
+        `Invalid --homebrew-tap-repo (expected owner/name): "${opts.homebrewTapRepo}"`,
+      );
     }
     if (!opts.assetName) {
       opts.assetName = deriveUniversalAssetName(opts.tag);
@@ -125,6 +158,30 @@ export function updateSha256SumsEntries(existingText, entries) {
     content = updateSha256SumsContent(content, assetName, sha256);
   }
   return content;
+}
+
+export function syncReleaseBodySha256Block(existingBody, sha256SumsContent) {
+  const body = String(existingBody ?? '');
+  const startIdx = body.indexOf(SHA256_BLOCK_START);
+  const endIdx = body.indexOf(SHA256_BLOCK_END);
+  if (startIdx === -1 || endIdx === -1 || endIdx < startIdx) {
+    return { updated: false, hasMarkers: false, body };
+  }
+  const normalizedSums = String(sha256SumsContent ?? '').trim();
+  const replacement = [
+    SHA256_BLOCK_START,
+    '```text',
+    normalizedSums,
+    '```',
+    SHA256_BLOCK_END,
+  ].join('\n');
+  const nextBody =
+    body.slice(0, startIdx) + replacement + body.slice(endIdx + SHA256_BLOCK_END.length);
+  return {
+    updated: nextBody !== body,
+    hasMarkers: true,
+    body: nextBody,
+  };
 }
 
 export function validateGateOutputs({
@@ -320,7 +377,7 @@ function main() {
   if (opts.help) {
     console.log(
       [
-        'Usage: node scripts/sync-notarized-macos-release.mjs --tag v0.6.x --dmg /path/to/Momoyu_0.6.x_macos.dmg [--repo Baymaxxx/momoyu-pet] [--asset-name Momoyu_0.6.x_universal.dmg] [--tarball-asset-name Momoyu_0.6.x-macos-universal.app.tar.gz] [--publish] [--dry-run]',
+        'Usage: node scripts/sync-notarized-macos-release.mjs --tag v0.6.x --dmg /path/to/Momoyu_0.6.x_macos.dmg [--repo Baymaxxx/momoyu-pet] [--asset-name Momoyu_0.6.x_universal.dmg] [--tarball-asset-name Momoyu_0.6.x-macos-universal.app.tar.gz] [--cask-out /path/to/Casks/momoyu.rb] [--sync-homebrew-tap] [--homebrew-tap-repo Baymaxxx/homebrew-tap] [--homebrew-cask-path Casks/momoyu.rb] [--publish] [--dry-run]',
       ].join('\n'),
     );
     return;
@@ -328,9 +385,12 @@ function main() {
 
   const dmgAbs = path.resolve(opts.dmg);
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'momoyu-gh-sync-'));
+  const totalSteps = opts.syncHomebrewTap ? 5 : 4;
   try {
     const stagedTarball = path.join(workDir, opts.tarballAssetName);
-    console.log(`[1/4] Verifying notarized DMG & building ${opts.tarballAssetName}: ${dmgAbs}`);
+    console.log(
+      `[1/${totalSteps}] Verifying notarized DMG & building ${opts.tarballAssetName}: ${dmgAbs}`,
+    );
     const gateInfo = verifyNotarizedDmgAndBuildTarball(dmgAbs, stagedTarball);
     const { sha256, size } = computeFileSha256(dmgAbs);
     console.log(
@@ -340,7 +400,7 @@ function main() {
       `      PASS TAR: ${opts.tarballAssetName}, codesign+stapler+spctl+lipo=OK, size=${gateInfo.tarballSize}, sha256=${gateInfo.tarballSha256}`,
     );
 
-    console.log(`[2/4] Reading existing SHA256SUMS.txt from ${opts.repo}@${opts.tag}`);
+    console.log(`[2/${totalSteps}] Reading existing SHA256SUMS.txt from ${opts.repo}@${opts.tag}`);
     const sumsPath = path.join(workDir, 'SHA256SUMS.txt');
     const dlSums = runCmd(
       'gh',
@@ -372,11 +432,39 @@ function main() {
     ]);
     fs.writeFileSync(sumsPath, updatedSums, 'utf8');
 
+    const renderedCask = renderHomebrewCask({ version: opts.tag, sha256 });
+    const caskCheck = verifyHomebrewCask(renderedCask, {
+      version: opts.tag,
+      sha256,
+      sha256SumsText: updatedSums,
+      assetName: opts.assetName,
+    });
+    if (!caskCheck.ok) {
+      throw new Error(
+        `Rendered Homebrew Cask self-check failed:\n- ${caskCheck.errors.join('\n- ')}`,
+      );
+    }
+    if (opts.caskOut) {
+      const caskOutAbs = path.resolve(opts.caskOut);
+      fs.mkdirSync(path.dirname(caskOutAbs), { recursive: true });
+      fs.writeFileSync(caskOutAbs, renderedCask, 'utf8');
+      console.log(`      WROTE Homebrew Cask preview: ${caskOutAbs}`);
+    }
+
     if (opts.dryRun) {
-      console.log('[3/4] --dry-run enabled: skipping gh release upload / publish.');
+      console.log(`[3/${totalSteps}] --dry-run enabled: skipping gh release upload / publish.`);
       console.log('      Planned upload assets:', opts.assetName, '&', opts.tarballAssetName);
       console.log('      Planned SHA256SUMS.txt:\n' + updatedSums.trimEnd());
-      console.log('[4/4] Dry-run complete (no remote mutation performed).');
+      console.log(
+        `      Planned ${opts.homebrewTapRepo}/${opts.homebrewCaskPath} (SHA-256 verified against SHA256SUMS.txt):\n` +
+          renderedCask.trimEnd(),
+      );
+      if (opts.syncHomebrewTap) {
+        console.log(
+          `      --sync-homebrew-tap requested (dry-run): would update ${opts.homebrewTapRepo}/${opts.homebrewCaskPath}.`,
+        );
+      }
+      console.log(`[${totalSteps}/${totalSteps}] Dry-run complete (no remote mutation performed).`);
       return;
     }
 
@@ -384,7 +472,7 @@ function main() {
     fs.copyFileSync(dmgAbs, stagedDmg);
 
     console.log(
-      `[3/4] Uploading ${opts.assetName}, ${opts.tarballAssetName}, and SHA256SUMS.txt to ${opts.repo}@${opts.tag}`,
+      `[3/${totalSteps}] Uploading ${opts.assetName}, ${opts.tarballAssetName}, and SHA256SUMS.txt to ${opts.repo}@${opts.tag}`,
     );
     runCmd('gh', [
       'release',
@@ -398,12 +486,29 @@ function main() {
       '--clobber',
     ]);
 
+    const releaseBodyRes = runCmd(
+      'gh',
+      ['release', 'view', opts.tag, '-R', opts.repo, '--json', 'body', '-q', '.body'],
+      { allowNonZero: true },
+    );
+    if (releaseBodyRes.ok) {
+      const syncedBody = syncReleaseBodySha256Block(releaseBodyRes.stdout, updatedSums);
+      if (syncedBody.hasMarkers && syncedBody.updated) {
+        const bodyPath = path.join(workDir, 'release-body.md');
+        fs.writeFileSync(bodyPath, syncedBody.body, 'utf8');
+        console.log(
+          `      Syncing marked SHA256SUMS block in ${opts.repo}@${opts.tag} release body`,
+        );
+        runCmd('gh', ['release', 'edit', opts.tag, '-R', opts.repo, '--notes-file', bodyPath]);
+      }
+    }
+
     if (opts.publish) {
       console.log(`      Publishing draft release ${opts.repo}@${opts.tag}`);
       runCmd('gh', ['release', 'edit', opts.tag, '-R', opts.repo, '--draft=false']);
     }
 
-    console.log('[4/4] Round-trip verifying uploaded GitHub Release assets...');
+    console.log(`[4/${totalSteps}] Round-trip verifying uploaded GitHub Release assets...`);
     const verifyDir = path.join(workDir, 'verify');
     fs.mkdirSync(verifyDir, { recursive: true });
     runCmd('gh', [
@@ -448,6 +553,32 @@ function main() {
     console.log(
       `      VERIFIED: ${opts.repo}@${opts.tag} ${opts.assetName} (${size} B) & ${opts.tarballAssetName} (${gateInfo.tarballSize} B) match byte-for-byte.`,
     );
+
+    if (opts.syncHomebrewTap) {
+      console.log(
+        `[5/${totalSteps}] Syncing ${opts.homebrewTapRepo}/${opts.homebrewCaskPath} and double-checking SHA-256 against SHA256SUMS.txt...`,
+      );
+      const tapRes = syncHomebrewTapCask({
+        version: opts.tag,
+        sha256,
+        sha256SumsText: remoteSums,
+        assetName: opts.assetName,
+        tapRepo: opts.homebrewTapRepo,
+        caskPath: opts.homebrewCaskPath,
+        dryRun: false,
+      });
+      const label = tapRes.alreadyUpToDate ? 'ALREADY UP TO DATE' : 'UPDATED & VERIFIED';
+      console.log(
+        `      ${label}: ${tapRes.tapRepo}/${tapRes.caskPath} (v${tapRes.version}, sha256=${tapRes.sha256}, SHA256SUMS=MATCH).`,
+      );
+    } else {
+      console.log(
+        [
+          `      NEXT STEP (required before closing release): sync ${opts.homebrewTapRepo}/${opts.homebrewCaskPath} and double-check SHA-256 against SHA256SUMS.txt:`,
+          `      node scripts/render-homebrew-cask.mjs --tag ${opts.tag} --dmg ${dmgAbs} --verify-sums <SHA256SUMS.txt> --sync-tap`,
+        ].join('\n'),
+      );
+    }
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
   }

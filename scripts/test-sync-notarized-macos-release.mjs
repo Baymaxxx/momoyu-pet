@@ -7,10 +7,13 @@ import { spawnSync } from 'node:child_process';
 import {
   EXPECTED_BUNDLE_ID,
   EXPECTED_TEAM_ID,
+  SHA256_BLOCK_END,
+  SHA256_BLOCK_START,
   deriveAppTarballAssetName,
   deriveUniversalAssetName,
   packageAppDirectoryToTarGz,
   parseArgs,
+  syncReleaseBodySha256Block,
   updateSha256SumsContent,
   updateSha256SumsEntries,
   validateGateOutputs,
@@ -41,13 +44,67 @@ test('parseArgs validates tag/dmg and derives both universal DMG and app.tar.gz 
     '/tmp/a.dmg',
     '--tarball-asset-name',
     'Custom.app.tar.gz',
+    '--cask-out',
+    '/tmp/momoyu.rb',
+    '--sync-homebrew-tap',
+    '--homebrew-tap-repo',
+    'Baymaxxx/homebrew-tap',
+    '--homebrew-cask-path',
+    'Casks/momoyu.rb',
   ]);
   assert.equal(custom.tarballAssetName, 'Custom.app.tar.gz');
+  assert.equal(custom.caskOut, '/tmp/momoyu.rb');
+  assert.equal(custom.syncHomebrewTap, true);
+  assert.equal(custom.homebrewTapRepo, 'Baymaxxx/homebrew-tap');
+  assert.equal(custom.homebrewCaskPath, 'Casks/momoyu.rb');
 
   assert.throws(() => parseArgs(['--dmg', '/tmp/a.dmg']), /Invalid or missing --tag/);
   assert.throws(() => parseArgs(['--tag', '0.6.5', '--dmg', '/tmp/a.dmg']), /Invalid or missing --tag/);
   assert.throws(() => parseArgs(['--tag', 'v0.6.5']), /Missing required --dmg/);
+  assert.throws(
+    () => parseArgs(['--tag', 'v0.6.8', '--dmg', '/tmp/a.dmg', '--homebrew-tap-repo', 'invalid']),
+    /Invalid --homebrew-tap-repo/,
+  );
   assert.throws(() => parseArgs(['--tag', 'v0.6.5', '--dmg', '/tmp/a.dmg', '--unknown']), /Unknown argument/);
+});
+
+test('syncReleaseBodySha256Block updates marked SHA256SUMS block while preserving gh_release header', () => {
+  const oldSums = `${'1'.repeat(64)}  Momoyu_0.6.8_universal.dmg`;
+  const newSums = [
+    `${'a'.repeat(64)}  Momoyu_0.6.8_universal.dmg`,
+    `${'b'.repeat(64)}  Momoyu_0.6.8-macos-universal.app.tar.gz`,
+  ].join('\n');
+  const existingBody = [
+    '### 推荐下载',
+    '> https://momoyu.dianmm.site/?src=gh_release#get',
+    '',
+    SHA256_BLOCK_START,
+    '```text',
+    oldSums,
+    '```',
+    SHA256_BLOCK_END,
+    '',
+    '## What Changed',
+    '- Something awesome',
+  ].join('\n');
+
+  const res = syncReleaseBodySha256Block(existingBody, `${newSums}\n`);
+  assert.equal(res.hasMarkers, true);
+  assert.equal(res.updated, true);
+  assert.ok(res.body.includes('https://momoyu.dianmm.site/?src=gh_release#get'));
+  assert.ok(res.body.includes(`${'a'.repeat(64)}  Momoyu_0.6.8_universal.dmg`));
+  assert.ok(res.body.includes(`${'b'.repeat(64)}  Momoyu_0.6.8-macos-universal.app.tar.gz`));
+  assert.ok(!res.body.includes(oldSums));
+  assert.ok(res.body.includes('## What Changed\n- Something awesome'));
+
+  const idempotent = syncReleaseBodySha256Block(res.body, newSums);
+  assert.equal(idempotent.hasMarkers, true);
+  assert.equal(idempotent.updated, false);
+
+  const unmarked = syncReleaseBodySha256Block('## Custom notes only\nNo markers here.', newSums);
+  assert.equal(unmarked.hasMarkers, false);
+  assert.equal(unmarked.updated, false);
+  assert.equal(unmarked.body, '## Custom notes only\nNo markers here.');
 });
 
 test('updateSha256SumsContent and updateSha256SumsEntries write both DMG and app.tar.gz hashes', () => {

@@ -80,3 +80,38 @@
 4. 验收后执行 `node scripts/publish-hot-update.mjs --promote-canary`。脚本复验清单签名、包签名、长度和 SHA-256，原样替换 `manifest.json`。显式 `--channel stable` 可直接签发。发布时只同步目标归档和对应清单，先验证两源归档可用，最后更新清单。旧壳仅读取 `manifest.json`，Canary 需要支持该通道的测试客户端。
 
 5. 紧急停发可用 `node scripts/publish-hot-update.mjs --channel stable --disable-versions 0.6.3-hot.1`。多个版本用逗号分隔。若包含当前版本，脚本同时清空下载地址和包签名等字段。v0.6.2 和 v0.6.3 忽略 `disabledVersions`，只能阻止后续下载。已经挂载或暂存的坏包仍需发布新版本修复。
+
+---
+
+## 四、正式发版收口清单（v0.6.8+：四源一致 + GitHub Release 归因 + Homebrew Tap 同步）
+
+正式版本（v0.6.8+）从合并 `origin/main` 到对外放量，必须按顺序完成以下四步收口，缺一不可：
+
+1. **发版基线与公开仓安全门禁**：
+   - 在已推送到 `origin/main` 的干净工作树上执行 `npm run check:release-base` 与 `node --test scripts/test-sync-notarized-macos-release.mjs scripts/test-release-attribution-and-homebrew.mjs`。
+2. **推送版本标签生成 GitHub Draft Release（`gh_release` 归因闭环）**：
+   - 推送 `vX.Y.Z` tag 触发 `.github/workflows/release.yml`（`draft: true`）。
+   - 工作流会自动生成 `artifacts/SHA256SUMS.txt` 与 `release-body.md`：顶部主下载引导指向 `https://momoyu.dianmm.site/?src=gh_release#get`（自动识别系统 + 国内加速节点更快），同时保留下方 GitHub Release Assets 附件直链说明、`brew install --cask Baymaxxx/tap/momoyu` 及带更新标记的 `SHA256SUMS.txt` SHA-256 校验区块。
+3. **同步单一公证 macOS Universal DMG、公开 Release 并同步 `Baymaxxx/homebrew-tap`**：
+   - 先干跑核对即将写入的 `SHA256SUMS.txt` 与 `Casks/momoyu.rb`：
+     ```bash
+     node scripts/sync-notarized-macos-release.mjs \
+       --tag vX.Y.Z \
+       --dmg /path/to/Momoyu_X.Y.Z_macos.dmg \
+       --publish \
+       --sync-homebrew-tap \
+       --dry-run
+     ```
+   - 确认无误后去掉 `--dry-run` 正式执行：脚本会验签/打包 `.app.tar.gz`、覆盖上传公证 DMG + `SHA256SUMS.txt`、自动刷新 GitHub Release 正文中 `<!-- momoyu:sha256sums:start -->` 区块并公开 Draft，随后把最新 `version` 与 `sha256` 同步至 `Baymaxxx/homebrew-tap` 的 `Casks/momoyu.rb` 并完成远端回读校验。
+   - 如需单独渲染、核验或同步 `Casks/momoyu.rb`，可使用纯辅助脚本：
+     ```bash
+     # 干跑渲染并交叉核对 SHA256SUMS.txt
+     node scripts/render-homebrew-cask.mjs --tag vX.Y.Z --dmg /path/to/Momoyu_X.Y.Z_macos.dmg --verify-sums /path/to/SHA256SUMS.txt
+     # 核验已有本地 Casks/momoyu.rb
+     node scripts/render-homebrew-cask.mjs --tag vX.Y.Z --sums /path/to/SHA256SUMS.txt --check /path/to/Casks/momoyu.rb
+     # 显式同步远端 Baymaxxx/homebrew-tap（含回读验真）
+     node scripts/render-homebrew-cask.mjs --tag vX.Y.Z --dmg /path/to/Momoyu_X.Y.Z_macos.dmg --verify-sums /path/to/SHA256SUMS.txt --sync-tap
+     ```
+4. **四源一致 + Homebrew Tap 双核收口**：
+   - 核验官网三源与 GitHub Release 的 `Momoyu_X.Y.Z_universal.dmg` 逐字节同 SHA-256；
+   - 双核 `Baymaxxx/homebrew-tap` 的 `Casks/momoyu.rb` 中 `version`、`sha256` 与 GitHub Release `SHA256SUMS.txt` 中 `Momoyu_X.Y.Z_universal.dmg` 完全一致（且 `homepage` 保持 `https://momoyu.dianmm.site/?src=homebrew`）。
