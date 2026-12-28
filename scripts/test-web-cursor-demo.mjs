@@ -519,13 +519,28 @@ test('官网多端生态入口、Homebrew 命令、站内彩蛋、隐私页扩�
   const privacyHtml = read('momoyu-web/privacy/index.html');
   const sitemapXml = read('momoyu-web/static/sitemap.xml');
 
-  // 1. Homebrew + Windows Store / Store Winget / Scoop 分发通道（v0.6.7 实核状态同步）
-  assert.match(homeHtml, /id="brewRow"/);
-  assert.match(homeHtml, /id="brewCopy"/);
-  assert.ok(homeHtml.includes('brew install --cask Baymaxxx/tap/momoyu'));
-  assert.match(landingMainSrc, /trackHomeDownload\('homebrew_copy',\s*'footer'\)/);
-  assert.match(landingMainSrc, /已复制 Homebrew 命令/);
-  assert.match(landingMainSrc, /brewRow\.hidden = true/);
+  // 1. 三层视觉层级 + 命令行统一收进默认折叠抽屉（彻底移除顶层 #brewRow，消除 Homebrew 重复）
+  assert.doesNotMatch(homeHtml, /id="brewRow"/, '#get 不应再保留独立顶层 #brewRow 抢占主视觉');
+  assert.match(homeHtml, /id="downloadsPrimary"/);
+  assert.match(homeHtml, /id="downloadsSecondary"/);
+  assert.match(homeHtml, /<details class="cli-more" id="winCliRow">/);
+  assert.doesNotMatch(homeHtml, /<details class="cli-more" id="winCliRow"[^>]*\bopen\b/, '命令行抽屉默认必须收起');
+  assert.ok(homeHtml.includes('开发者命令行安装（Homebrew / Winget / Scoop）'));
+
+  const cliDrawerMatch = homeHtml.match(/<details class="cli-more" id="winCliRow">[\s\S]*?<\/details>/);
+  assert.ok(cliDrawerMatch, '必须存在完整命令行折叠抽屉');
+  const cliDrawerHtml = cliDrawerMatch[0];
+  assert.match(cliDrawerHtml, /id="brewCopy"/, 'Homebrew 应统一收纳进命令行折叠抽屉');
+  assert.ok(cliDrawerHtml.includes('brew install --cask Baymaxxx/tap/momoyu'));
+  assert.match(cliDrawerHtml, /id="macScriptCopy"/);
+  assert.ok(cliDrawerHtml.includes('curl -fsSL https://lingjidan.cn/install.sh | sh'));
+  assert.match(cliDrawerHtml, /id="winWingetCopy"/);
+  assert.ok(cliDrawerHtml.includes('winget install 9MWJ1R4VJP6S'));
+  assert.match(cliDrawerHtml, /id="scoopCopy"/);
+  assert.ok(cliDrawerHtml.includes('scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu'));
+  assert.ok(cliDrawerHtml.includes('scoop install momoyu/momoyu'));
+  assert.match(cliDrawerHtml, /id="winScriptCopy"/);
+  assert.ok(cliDrawerHtml.includes('irm https://lingjidan.cn/install.ps1 | iex'));
 
   assert.match(homeHtml, /id="winStore"/);
   assert.ok(homeHtml.includes('https://apps.microsoft.com/detail/9MWJ1R4VJP6S'));
@@ -533,18 +548,13 @@ test('官网多端生态入口、Homebrew 命令、站内彩蛋、隐私页扩�
   assert.doesNotMatch(homeHtml, /cli-status-note|PR #519476|MomoyuStudio\.Momoyu/, '面向 C 端的官网 #get 不应堆叠内部发版状态长段');
   assert.match(homeHtml, /id="winStoreApp"/);
   assert.ok(homeHtml.includes('ms-windows-store://pdp/?productid=9MWJ1R4VJP6S'));
-  assert.match(homeHtml, /<details class="cli-more" id="winCliRow">/);
-  assert.ok(homeHtml.includes('更多命令行安装（Homebrew / Winget / Scoop）'));
-  assert.match(homeHtml, /id="winWingetCopy"/);
-  assert.ok(homeHtml.includes('winget install 9MWJ1R4VJP6S'));
-  assert.match(homeHtml, /id="scoopCopy"/);
-  assert.ok(homeHtml.includes('scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu'));
-  assert.ok(homeHtml.includes('scoop install momoyu/momoyu'));
-  assert.match(landingMainSrc, /brewRow\.replaceChildren\(winWingetPill\)/);
-  assert.match(landingMainSrc, /cliMoreList\.prepend\(brewPill\)/);
+  assert.match(landingMainSrc, /trackHomeDownload\('homebrew_copy',\s*'footer'\)/);
+  assert.match(landingMainSrc, /已复制 Homebrew 命令/);
   assert.match(landingMainSrc, /trackHomeDownload\('ms_store',\s*'footer'\)/);
   assert.match(landingMainSrc, /trackHomeDownload\('winget_store_copy',\s*'footer'\)/);
   assert.match(landingMainSrc, /trackHomeDownload\('scoop_copy',\s*'footer'\)/);
+  assert.match(landingMainSrc, /trackHomeDownload\('ai_install_sh',\s*'footer'\)/);
+  assert.match(landingMainSrc, /trackHomeDownload\('ai_install_ps1',\s*'footer'\)/);
   assert.match(landingMainSrc, /winCliRow\.hidden = true/);
 
   // 2. 3 张生态卡：Chrome/Edge 插件 v1.0.0 + 微信小程序 + 微信表情包

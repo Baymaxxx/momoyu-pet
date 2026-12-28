@@ -79,26 +79,38 @@ if (mobile) {
   el('windowsExe').hidden = true;
   const winStoreApp = document.getElementById('winStoreApp');
   if (winStoreApp) winStoreApp.hidden = true;
-  const brewRow = document.getElementById('brewRow');
-  if (brewRow) brewRow.hidden = true;
   const winCliRow = document.getElementById('winCliRow');
   if (winCliRow) winCliRow.hidden = true;
 } else {
   const isMac = /Macintosh|Mac OS X/i.test(navigator.userAgent);
   const winStore = el<HTMLAnchorElement>('winStore');
+  const winZip = el<HTMLAnchorElement>('windows');
   const macBtn = el<HTMLAnchorElement>('mac');
+  const primaryRow = document.getElementById('downloadsPrimary') ?? downloads;
+  const secondaryRow = document.getElementById('downloadsSecondary');
+  const altLabel = document.getElementById('downloadsAltLabel');
   const primary = isMac ? macBtn : winStore;
   const secondary = isMac ? winStore : macBtn;
   primary.classList.add('gold');
-  downloads.prepend(primary);
+  if (secondaryRow) {
+    if (isMac) {
+      primaryRow.replaceChildren(macBtn);
+      if (altLabel) altLabel.textContent = 'Windows 用户：';
+      secondaryRow.append(winStore, winZip);
+    } else {
+      primaryRow.replaceChildren(winStore, winZip);
+      if (altLabel) altLabel.textContent = 'macOS 用户：';
+      secondaryRow.append(macBtn);
+    }
+    secondaryRow.hidden = false;
+  } else {
+    primaryRow.prepend(primary);
+  }
   if (!isMac) {
-    const brewRow = document.getElementById('brewRow');
-    const brewPill = document.getElementById('brewCopy');
-    const winWingetPill = document.getElementById('winWingetCopy');
     const cliMoreList = document.getElementById('cliMoreList');
-    if (brewRow && brewPill && winWingetPill && cliMoreList) {
-      brewRow.replaceChildren(winWingetPill);
-      cliMoreList.prepend(brewPill);
+    if (cliMoreList) {
+      const winItems = Array.from(cliMoreList.querySelectorAll<HTMLElement>('[data-cli-os="win"]'));
+      winItems.reverse().forEach((item) => cliMoreList.prepend(item));
     }
   }
   const mainLink = document.createElement('a');
@@ -835,11 +847,18 @@ async function copy(value: string, toastMessage = '复制好了，去粘贴吧�
   }
   showToast(toastMessage);
 }
-function flashLabel(target: HTMLElement | null, doneText: string, idleText: string) {
+function flashLabel(
+  target: HTMLElement | null,
+  doneText: string,
+  idleText: string,
+  stateEl?: HTMLElement | null,
+) {
   if (!target) return;
   target.textContent = doneText;
+  stateEl?.classList.add('is-copied');
   window.setTimeout(() => {
     target.textContent = idleText;
+    stateEl?.classList.remove('is-copied');
   }, 1800);
 }
 const brewCopyBtn = document.getElementById('brewCopy');
@@ -847,14 +866,21 @@ brewCopyBtn?.addEventListener('click', () => {
   const cmd = brewCopyBtn.dataset.brewCmd || 'brew install --cask Baymaxxx/tap/momoyu';
   trackHomeDownload('homebrew_copy', 'footer');
   void copy(cmd, '已复制 Homebrew 命令');
-  flashLabel(document.getElementById('brewCopyBtn'), '已复制 ✓', '复制');
+  flashLabel(document.getElementById('brewCopyBtn'), '已复制 ✓', '复制', brewCopyBtn);
+});
+const macScriptCopyBtn = document.getElementById('macScriptCopy');
+macScriptCopyBtn?.addEventListener('click', () => {
+  const cmd = macScriptCopyBtn.dataset.macScriptCmd || 'curl -fsSL https://lingjidan.cn/install.sh | sh';
+  trackHomeDownload('ai_install_sh', 'footer');
+  void copy(cmd, '已复制 macOS 一键安装脚本命令');
+  flashLabel(document.getElementById('macScriptCopyBtn'), '已复制 ✓', '复制', macScriptCopyBtn);
 });
 const winWingetCopyBtn = document.getElementById('winWingetCopy');
 winWingetCopyBtn?.addEventListener('click', () => {
   const cmd = winWingetCopyBtn.dataset.winWingetCmd || 'winget install 9MWJ1R4VJP6S';
   trackHomeDownload('winget_store_copy', 'footer');
   void copy(cmd, '已复制微软商店源 Winget 命令（v0.6.7.0 · 0 蓝框）');
-  flashLabel(document.getElementById('winWingetCopyBtn'), '已复制 ✓', '复制');
+  flashLabel(document.getElementById('winWingetCopyBtn'), '已复制 ✓', '复制', winWingetCopyBtn);
 });
 const scoopCopyBtn = document.getElementById('scoopCopy');
 scoopCopyBtn?.addEventListener('click', () => {
@@ -863,7 +889,14 @@ scoopCopyBtn?.addEventListener('click', () => {
     'scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu && scoop install momoyu/momoyu';
   trackHomeDownload('scoop_copy', 'footer');
   void copy(cmd, '已复制 Scoop 安装命令（v0.6.7）');
-  flashLabel(document.getElementById('scoopCopyBtn'), '已复制 ✓', '复制');
+  flashLabel(document.getElementById('scoopCopyBtn'), '已复制 ✓', '复制', scoopCopyBtn);
+});
+const winScriptCopyBtn = document.getElementById('winScriptCopy');
+winScriptCopyBtn?.addEventListener('click', () => {
+  const cmd = winScriptCopyBtn.dataset.winScriptCmd || 'irm https://lingjidan.cn/install.ps1 | iex';
+  trackHomeDownload('ai_install_ps1', 'footer');
+  void copy(cmd, '已复制 Windows 一键安装脚本命令');
+  flashLabel(document.getElementById('winScriptCopyBtn'), '已复制 ✓', '复制', winScriptCopyBtn);
 });
 const aiAdoptCopyBtn = document.getElementById('aiAdoptCopy');
 aiAdoptCopyBtn?.addEventListener('click', () => {
@@ -872,7 +905,12 @@ aiAdoptCopyBtn?.addEventListener('click', () => {
     '帮我在电脑桌角领养一只摸摸鱼小猫，请读取 https://lingjidan.cn/ai-install.md 自动完成校验安装并打开';
   trackHomeDownload('ai_prompt_copy', 'footer');
   void copy(prompt, '已复制 AI 领养口令，贴给豆包电脑版或 WorkBuddy 即可自动安装');
-  flashLabel(document.getElementById('aiAdoptCopyBtn'), '已复制 ✓', '复制口令');
+  flashLabel(
+    document.getElementById('aiAdoptCopyBtn'),
+    '已复制口令 ✓',
+    '复制 AI 领养口令',
+    aiAdoptCopyBtn,
+  );
 });
 document.getElementById('ecoChromeStore')?.addEventListener('click', () => {
   trackHomeDownload('chrome_ext_store', 'ecosystem');

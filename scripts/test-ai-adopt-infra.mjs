@@ -616,12 +616,13 @@ test('edgeone.json 实时校验与 UTF-8 头、robots.txt AI 爬虫放行、首�
   assert.ok(!mainTs.includes('6.9 MB'), 'main.ts 不应残留旧体积 6.9 MB');
   assert.match(indexHtml, /id="aiAdoptRow"/);
   assert.match(indexHtml, /id="aiAdoptCopy"/);
-  assert.ok(indexHtml.includes('AI 助手代装'));
-  assert.ok(indexHtml.includes('复制口令发给豆包电脑版 / WorkBuddy，自动装到桌角'));
+  assert.ok(indexHtml.includes('AI 助手一键领养 · 免手动安装'));
+  assert.ok(indexHtml.includes('豆包电脑版') && indexHtml.includes('WorkBuddy'));
+  assert.ok(indexHtml.includes('复制 AI 领养口令'));
   assert.ok(indexHtml.includes(AI_ADOPT_PROMPT));
   assert.match(mainTs, /trackHomeDownload\('ai_prompt_copy',\s*'footer'\)/);
   assert.ok(mainTs.includes('已复制 AI 领养口令，贴给豆包电脑版或 WorkBuddy 即可自动安装'));
-  assert.doesNotMatch(mainTs, /aiAdoptRow\.hidden\s*=\s*true/, '手机端也应保留 AI 代装口令胶囊');
+  assert.doesNotMatch(mainTs, /aiAdoptRow\.hidden\s*=\s*true/, '手机端也应保留 AI 代装领养推荐卡');
 
   // 4. webAnalytics.ts classifyDownloadTarget 白名单校验
   const { outputFiles } = await esbuild({
