@@ -7,6 +7,7 @@
 @import "./ui/companion/stickers.css";
 @import "./ui/companion/groups.css";
 @import "./ui/companion/community.css";
+@import "./ui/companion/chatExtras.css";
 
 * { box-sizing: border-box; }
 html, body {

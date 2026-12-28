@@ -6,6 +6,27 @@ import {
   isPlainEnterSend,
   resetComposerAfterSend,
 } from './chatComposer';
+import {
+  CHAT_IMAGE_PREFIX,
+  compressClipboardImageBlob,
+  decodeChatImageMessage,
+  encodeGroupImageFallbackText,
+  extractClipboardImageFile,
+  formatByteSize,
+  formatChatImageSummary,
+  getLocalChatImageAttachment,
+  openChatImageLightbox,
+  renderPendingImagePreviewHtml,
+  resolveHiResPreview,
+  saveLocalChatImageAttachment,
+  type PendingPastedImage,
+} from './chatPasteImage';
+import {
+  makeReactionMessageKey,
+  renderReactionPillsHtml,
+  renderReactionTriggerHtml,
+  wireChatReactionsContainer,
+} from './chatReactions';
 import type { CatSkinConfig } from '../catSkins';
 import type { AccessoryLoadout } from '../wardrobeTypes';
 import { chatDisplayName, type ChatAppearance } from '../imSkinMeta';
@@ -150,7 +171,7 @@ export function formatGroupMessagePreview(group: GroupSummary): string {
     const label = entry?.label || m.body || '猫咪表情';
     return `${m.senderName}：[表情 · ${label}]`;
   }
-  return `${m.senderName}：${m.body}`;
+  return `${m.senderName}：${formatChatImageSummary(m.body)}`;
 }
 
 type MentionMember = Pick<GroupMember, 'petId' | 'name'>;
@@ -328,6 +349,7 @@ export class GroupChatController {
 
   // Room input & mention popover state
   private readonly drafts = new Map<string, { text: string; masked: boolean }>();
+  private readonly pendingImages = new Map<string, PendingPastedImage>();
   private openRequest = 0;
   private signalCooldownUntil = 0;
   private signalCooldownTimer: ReturnType<typeof setInterval> | null = null;
@@ -359,6 +381,15 @@ export class GroupChatController {
 
   public getActiveGroupId(): string | null {
     return this.activeGroupId;
+  }
+
+  public setPendingImage(groupId: string, img: PendingPastedImage | null): void {
+    if (!groupId) return;
+    if (img) this.pendingImages.set(groupId, img);
+    else this.pendingImages.delete(groupId);
+    if (this.activeGroupId === groupId) {
+      this.deps.onStateChanged();
+    }
   }
 
   public getActiveDetail(): GroupDetail | null {
@@ -929,6 +960,8 @@ export class GroupChatController {
     const readingHistory = sameRoom && lastBox.scrollHeight - lastBox.scrollTop - lastBox.clientHeight > 72;
     const oldTop = readingHistory ? lastBox.scrollTop : 0;
 
+    const pendingImg = this.pendingImages.get(groupId) ?? null;
+
     bodyEl.innerHTML = `
       <div class="cp-room-bar cp-group-room-bar" data-tauri-drag-region>
         <div class="cp-group-bar-left">
@@ -956,11 +989,12 @@ export class GroupChatController {
           ${showMentions ? `<button type="button" class="cp-chat-tool" id="btn-group-mention" title="提及成员" aria-label="提及成员" aria-controls="cp-mention-popover">${icon('mention')}</button>` : ''}
           ${GROUP_SIGNAL_ITEMS.map(item => `<button type="button" class="cp-chat-tool" data-group-signal="${item.key}" title="${item.label}" aria-label="${item.label}" ${onCooldown ? 'disabled' : ''}>${icon(item.icon)}</button>`).join('')}
         </div>
+        ${renderPendingImagePreviewHtml(pendingImg, `group:${groupId}`)}
         <form class="cp-composer cp-chat-composer" id="cp-group-composer-form">
-          <textarea class="cp-input" id="cp-group-msg-input" placeholder="发消息，输入 @ 提及成员" aria-label="群消息" aria-controls="cp-mention-popover" aria-autocomplete="list" rows="3" maxlength="200" autocomplete="off" ${detail ? '' : 'disabled'}>${escGroupHtml(draft)}</textarea>
+          <textarea class="cp-input" id="cp-group-msg-input" placeholder="发消息、粘贴截图，或输入 @ 提及成员" aria-label="群消息" aria-controls="cp-mention-popover" aria-autocomplete="list" rows="3" maxlength="200" autocomplete="off" ${detail ? '' : 'disabled'}>${escGroupHtml(draft)}</textarea>
           <div class="cp-composer-foot">
-            <span class="cp-composer-hint">Enter 发送 · Shift+Enter 换行</span>
-            <button type="submit" class="cp-send-btn" id="btn-group-send" ${draft.trim() ? '' : 'disabled'}>发送</button>
+            <span class="cp-composer-hint">Enter 发送 · Shift+Enter 换行 · 支持粘贴截图</span>
+            <button type="submit" class="cp-send-btn" id="btn-group-send" ${draft.trim() || pendingImg ? '' : 'disabled'}>发送</button>
           </div>
         </form>
       </div>`;
@@ -1066,14 +1100,47 @@ export class GroupChatController {
         }
       }
 
-      const bodyHtml = renderMentionHighlightedText(m.body, members, (pid, raw) => this.resolveUiMemberName(pid, raw));
+      const msgKey = makeReactionMessageKey('group', m.groupId || this.activeGroupId || 'group', m.id);
+      const decodedImg = decodeChatImageMessage(m.body);
+      const localImg = !decodedImg && m.body.startsWith(CHAT_IMAGE_PREFIX)
+        ? getLocalChatImageAttachment(msgKey)
+        : null;
       const mentionedMe = !isMine && Boolean(myPetId && Array.isArray(m.mentions) && m.mentions.includes(myPetId));
+
+      let bubbleContentHtml: string;
+      let extraBubbleCls = '';
+      if (decodedImg || localImg) {
+        extraBubbleCls = ' is-image';
+        const imgUrl = decodedImg ? resolveHiResPreview(decodedImg.dataUrl) : localImg!.dataUrl;
+        const captionRaw = decodedImg
+          ? decodedImg.caption
+          : m.body.slice(CHAT_IMAGE_PREFIX.length).trim();
+        const metaText = decodedImg
+          ? formatByteSize(decodedImg.approxBytes)
+          : `${localImg!.width}×${localImg!.height} · ${formatByteSize(localImg!.bytes)}`;
+        const captionHtml = captionRaw
+          ? `<div class="cp-msg-img-caption">${renderMentionHighlightedText(captionRaw, members, (pid, raw) => this.resolveUiMemberName(pid, raw))}</div>`
+          : '';
+        bubbleContentHtml = `
+          <button type="button" class="cp-msg-img-btn" data-chat-img-open="1" data-chat-img-caption="${escGroupHtml(captionRaw)}" data-chat-img-meta="${escGroupHtml(metaText)}" aria-label="查看大图">
+            <img class="cp-msg-img-thumb" src="${escGroupHtml(imgUrl)}" alt="${escGroupHtml(captionRaw || '群聊图片')}" draggable="false" />
+          </button>
+          ${captionHtml}`;
+      } else {
+        bubbleContentHtml = renderMentionHighlightedText(m.body, members, (pid, raw) => this.resolveUiMemberName(pid, raw));
+      }
 
       if (isMine) {
         parts.push(`
           <div class="cp-gmsg-row mine">
             <div class="cp-gmsg-col mine">
-              <div class="cp-msg mine cp-gmsg-bubble" title="${escGroupHtml(exactTime)}">${bodyHtml}</div>
+              <div class="cp-msg-react-shell mine" data-react-shell="${escGroupHtml(msgKey)}">
+                <div class="cp-msg-bubble-row">
+                  <div class="cp-msg mine cp-gmsg-bubble${extraBubbleCls}" title="${escGroupHtml(exactTime)}">${bubbleContentHtml}</div>
+                  ${renderReactionTriggerHtml(msgKey)}
+                </div>
+                ${renderReactionPillsHtml(msgKey)}
+              </div>
             </div>
             <div class="cp-gmsg-avatar-slot">${avatarHtml}</div>
           </div>
@@ -1090,7 +1157,13 @@ export class GroupChatController {
             <button type="button" class="cp-gmsg-avatar-btn" data-quick-mention="${escGroupHtml(senderDisplay)}" title="点我 @${escGroupHtml(senderTitle)}" aria-label="@${escGroupHtml(senderDisplay)}">${avatarHtml}</button>
             <div class="cp-gmsg-col theirs">
               <span class="cp-gmsg-sender" title="${escGroupHtml(senderTitle)}">${escGroupHtml(senderDisplay)}</span>
-              <div class="cp-msg theirs cp-gmsg-bubble${mentionedMe ? ' is-mentioned' : ''}" title="${escGroupHtml(exactTime)}">${bodyHtml}</div>
+              <div class="cp-msg-react-shell theirs" data-react-shell="${escGroupHtml(msgKey)}">
+                <div class="cp-msg-bubble-row">
+                  <div class="cp-msg theirs cp-gmsg-bubble${mentionedMe ? ' is-mentioned' : ''}${extraBubbleCls}" title="${escGroupHtml(exactTime)}">${bubbleContentHtml}</div>
+                  ${renderReactionTriggerHtml(msgKey)}
+                </div>
+                ${renderReactionPillsHtml(msgKey)}
+              </div>
             </div>
           </div>
         `);
@@ -1164,8 +1237,51 @@ export class GroupChatController {
       const text = inputEl?.value || '';
       if (text) this.drafts.set(groupId, { text, masked });
       else this.drafts.delete(groupId);
-      if (sendBtn) sendBtn.disabled = !text.trim();
+      if (sendBtn) sendBtn.disabled = !text.trim() && !this.pendingImages.has(groupId);
     };
+
+    const groupChatBox = bodyEl.querySelector<HTMLElement>('#cp-group-chat-box');
+    wireChatReactionsContainer(groupChatBox);
+    if (groupChatBox && typeof groupChatBox.addEventListener === 'function' && groupChatBox.dataset.imgLightboxWired !== '1') {
+      groupChatBox.dataset.imgLightboxWired = '1';
+      groupChatBox.addEventListener('click', (ev) => {
+        const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-chat-img-open]');
+        if (!btn) return;
+        ev.stopPropagation();
+        const imgEl = btn.querySelector<HTMLImageElement>('img');
+        const src = imgEl?.getAttribute('src') || '';
+        if (!src) return;
+        openChatImageLightbox(src, {
+          caption: btn.dataset.chatImgCaption || '',
+          metaText: btn.dataset.chatImgMeta || '',
+        });
+      });
+    }
+
+    bodyEl.querySelector<HTMLButtonElement>(`[data-paste-remove="group:${groupId}"]`)?.addEventListener('click', () => {
+      this.pendingImages.delete(groupId);
+      if (this.activeGroupId === groupId) {
+        this.deps.onStateChanged();
+        bodyEl.querySelector<HTMLTextAreaElement>('#cp-group-msg-input')?.focus();
+      }
+    });
+    inputEl?.addEventListener('paste', (ev: Event) => {
+      const pe = ev as ClipboardEvent;
+      const file = extractClipboardImageFile(pe.clipboardData);
+      if (!file) return;
+      pe.preventDefault();
+      void compressClipboardImageBlob(file).then((res) => {
+        if (!res.ok) {
+          this.deps.showToast(res.message, true);
+          return;
+        }
+        this.pendingImages.set(groupId, res.image);
+        if (this.activeGroupId === groupId) {
+          this.deps.onStateChanged();
+          bodyEl.querySelector<HTMLTextAreaElement>('#cp-group-msg-input')?.focus();
+        }
+      });
+    });
 
     // Insert at the current cursor (or replace a selection), never discard unsent text.
     const addMention = (name: string) => {
@@ -1367,13 +1483,27 @@ export class GroupChatController {
       e.preventDefault();
       if (this.activeGroupId !== groupId || !inputEl || inputEl.disabled) return;
       const text = inputEl.value.trim();
-      if (!text) return;
-      const { body, mentions } = prepareGroupMessage(
-        text, members, myPetId, (id, raw) => this.resolveUiMemberName(id, raw),
-      );
-      if (body.length > inputEl.maxLength) {
-        this.deps.showToast('消息过长，请精简后再发送');
-        return;
+      const pendingImg = this.pendingImages.get(groupId) ?? null;
+      if (!text && !pendingImg) return;
+      let body: string;
+      let mentions: string[] = [];
+      if (pendingImg) {
+        const prepared = text
+          ? prepareGroupMessage(text, members, myPetId, (id, raw) => this.resolveUiMemberName(id, raw))
+          : { body: '', mentions: [] };
+        body = encodeGroupImageFallbackText(prepared.body);
+        mentions = prepared.mentions;
+        this.pendingImages.delete(groupId);
+      } else {
+        const prepared = prepareGroupMessage(
+          text, members, myPetId, (id, raw) => this.resolveUiMemberName(id, raw),
+        );
+        body = prepared.body;
+        mentions = prepared.mentions;
+        if (body.length > inputEl.maxLength) {
+          this.deps.showToast('消息过长，请精简后再发送');
+          return;
+        }
       }
       resetComposerAfterSend(inputEl, true);
       syncGroupComposerUi();
@@ -1381,15 +1511,26 @@ export class GroupChatController {
 
       const res = await this.deps.api.sendTextMessage(groupId, body, mentions);
       if (!res.ok || !res.data?.message) {
-        if (!this.drafts.has(groupId) && (this.activeGroupId === groupId || this.groups.some(g => g.id === groupId))) {
+        if (pendingImg && !this.pendingImages.has(groupId)) {
+          this.pendingImages.set(groupId, pendingImg);
+        }
+        if (text && !this.drafts.has(groupId) && (this.activeGroupId === groupId || this.groups.some(g => g.id === groupId))) {
           this.drafts.set(groupId, { text, masked });
           if (this.activeGroupId === groupId) this.deps.onStateChanged();
+        } else if (pendingImg && this.activeGroupId === groupId) {
+          this.deps.onStateChanged();
         }
         this.deps.showToast(res.message || '发送失败，请稍后重试', true);
         return;
       }
       if (this.activeGroupId !== groupId) return;
       const msg = res.data.message;
+      if (pendingImg) {
+        saveLocalChatImageAttachment(makeReactionMessageKey('group', groupId, msg.id), pendingImg);
+        if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+          this.deps.showToast('群聊限 200 字，图片已本机呈现并向群友发送文字提醒');
+        }
+      }
       if (!this.activeMessages.some((m) => m.id === msg.id)) {
         this.activeMessages.push(msg);
       }

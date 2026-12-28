@@ -1,0 +1,505 @@
+/* ==================== Auto Day/Night Tactile Theme Control Bar ==================== */
+.cp-daynight-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 10px;
+  margin-bottom: 9px;
+  border-radius: 12px;
+  background: var(--glass-soft);
+  border: 1px solid var(--glass-line);
+  transition: background-color var(--ui-press), border-color var(--ui-press);
+}
+
+.cp-daynight-bar.is-on {
+  background: var(--cp-accent-soft);
+  border-color: var(--cp-border-strong);
+}
+
+.cp-daynight-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cp-daynight-copy {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cp-daynight-ico {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: var(--glass-elev);
+  color: var(--cp-accent-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid var(--glass-line);
+}
+
+.cp-daynight-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cp-daynight-text strong {
+  font-size: var(--ui-note);
+  font-weight: 600;
+  color: var(--cp-ink);
+  line-height: 1.3;
+}
+
+.cp-daynight-status {
+  font-size: var(--ui-count);
+  color: var(--cp-ink-2);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-daynight-bar.is-on .cp-daynight-status {
+  color: var(--cp-accent-text);
+  font-weight: 600;
+}
+
+.cp-daynight-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--glass-seg-bg);
+}
+
+.cp-daynight-mode-btn {
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  font-size: var(--ui-count);
+  font-weight: 600;
+  color: var(--cp-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.cp-daynight-mode-btn:hover {
+  color: var(--cp-ink);
+}
+
+.cp-daynight-mode-btn.active {
+  background: var(--glass-seg-pill);
+  color: var(--cp-ink);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .12);
+}
+
+:root[data-momoyu-theme="starlight"] .cp-daynight-mode-btn.active {
+  color: #14192b;
+}
+
+/* ==================== Pasted Image Composer Preview Strip ==================== */
+.cp-paste-preview {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background: var(--glass-elev);
+  border: 1px solid var(--cp-border-strong);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .06);
+  animation: ui-enter 160ms var(--ui-ease);
+}
+
+.cp-paste-preview-thumb {
+  width: 42px;
+  height: 42px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--glass-soft);
+  border: 1px solid var(--glass-line);
+}
+
+.cp-paste-preview-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cp-paste-preview-meta strong {
+  font-size: var(--ui-note);
+  font-weight: 600;
+  color: var(--cp-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-paste-preview-meta small {
+  font-size: var(--ui-count);
+  color: var(--cp-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-paste-preview-remove {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: var(--glass-soft);
+  color: var(--cp-ink-2);
+  font-size: var(--ui-count);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.cp-paste-preview-remove:hover {
+  background: var(--cp-red-soft);
+  color: var(--cp-red);
+}
+
+/* ==================== Chat Image Message Bubble ==================== */
+.cp-msg.is-image {
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cp-msg-img-btn {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--glass-soft);
+  cursor: zoom-in;
+  line-height: 0;
+}
+
+.cp-msg-img-btn:active {
+  transform: scale(.99);
+}
+
+.cp-msg-img-thumb {
+  display: block;
+  max-width: 210px;
+  max-height: 148px;
+  min-width: 64px;
+  min-height: 48px;
+  width: auto;
+  height: auto;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+.cp-msg-img-caption {
+  padding: 1px 5px 2px;
+  font-size: var(--ui-body);
+  line-height: 1.42;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ==================== Theme-Adapted Lightbox Modal ==================== */
+.cp-img-lightbox-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  padding: 14px;
+  background: rgba(12, 16, 26, 0.58);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: ui-enter 160ms var(--ui-ease);
+}
+
+.cp-img-lightbox-card {
+  width: 100%;
+  max-width: min(440px, calc(100% - 28px));
+  max-height: calc(100% - 80px);
+  border-radius: 16px;
+  background: var(--cp-card);
+  border: 1px solid var(--cp-border-strong);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, .42);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cp-img-lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--glass-line);
+  flex-shrink: 0;
+}
+
+.cp-img-lightbox-title {
+  font-size: var(--ui-note);
+  font-weight: 600;
+  color: var(--cp-ink);
+}
+
+.cp-img-lightbox-close {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 7px;
+  background: var(--glass-soft);
+  color: var(--cp-ink);
+  font-size: var(--ui-count);
+  font-weight: 600;
+}
+
+.cp-img-lightbox-close:hover {
+  background: var(--glass-soft-hover);
+}
+
+.cp-img-lightbox-stage {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.cp-img-lightbox-img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 10px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .18);
+}
+
+.cp-img-lightbox-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px 9px;
+  border-top: 1px solid var(--glass-line);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.cp-img-lightbox-caption {
+  font-size: var(--ui-note);
+  color: var(--cp-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.cp-img-lightbox-meta {
+  font-size: var(--ui-count);
+  color: var(--cp-ink-2);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ==================== Double-Click & Hover Light Reactions ==================== */
+.cp-msg-react-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-width: 84%;
+  min-width: 0;
+}
+
+.cp-msg-react-shell.mine {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.cp-msg-react-shell.theirs {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.cp-gmsg-col .cp-msg-react-shell {
+  max-width: 100%;
+}
+
+.cp-msg-react-shell > .cp-msg-bubble-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.cp-msg-react-shell.mine > .cp-msg-bubble-row {
+  flex-direction: row-reverse;
+}
+
+.cp-msg-react-shell > .cp-msg-bubble-row > .cp-msg {
+  max-width: 100%;
+}
+
+.cp-react-trigger {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-line);
+  background: var(--glass-elev);
+  color: var(--cp-ink-2);
+  font-size: var(--ui-note);
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 130ms ease, background-color 130ms ease, color 130ms ease, transform var(--ui-press);
+}
+
+.cp-msg-react-shell:hover .cp-react-trigger,
+.cp-msg-react-shell:focus-within .cp-react-trigger {
+  opacity: 0.92;
+  pointer-events: auto;
+}
+
+.cp-react-trigger:hover {
+  opacity: 1;
+  background: var(--cp-accent-soft);
+  color: var(--cp-accent-text);
+  border-color: var(--cp-border-strong);
+}
+
+.cp-react-picker {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .22);
+  animation: ui-enter 140ms var(--ui-ease);
+}
+
+.cp-react-picker.mine {
+  right: 0;
+}
+
+.cp-react-picker.theirs {
+  left: 0;
+}
+
+.cp-react-picker.is-below {
+  bottom: auto;
+  top: calc(100% + 5px);
+}
+
+.cp-react-picker.is-overlay {
+  bottom: auto;
+  top: 6px;
+}
+
+.cp-react-opt {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--ui-title);
+  line-height: 1;
+  background: transparent;
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.cp-react-opt:hover {
+  background: var(--glass-soft-hover);
+  transform: scale(1.16);
+}
+
+.cp-react-opt.is-active {
+  background: var(--cp-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--cp-accent);
+}
+
+.cp-react-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.cp-msg-react-shell.mine .cp-react-pills {
+  justify-content: flex-end;
+}
+
+.cp-msg-react-shell.theirs .cp-react-pills {
+  justify-content: flex-start;
+}
+
+.cp-react-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--glass-elev);
+  border: 1px solid var(--glass-line);
+  color: var(--cp-ink-2);
+  font-size: var(--ui-count);
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, .06);
+}
+
+.cp-react-pill:hover {
+  background: var(--glass-soft-hover);
+  color: var(--cp-ink);
+}
+
+.cp-react-pill.is-mine {
+  background: var(--cp-accent-soft);
+  border-color: var(--cp-border-strong);
+  color: var(--cp-accent-text);
+}
+
+.cp-react-count {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 620px) {
+  .cp-msg-react-shell {
+    max-width: min(78%, 480px);
+  }
+}
