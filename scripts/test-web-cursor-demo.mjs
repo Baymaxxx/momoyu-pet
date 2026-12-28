@@ -519,13 +519,29 @@ test('官网多端生态入口、Homebrew 命令、站内彩蛋、隐私页扩�
   const privacyHtml = read('momoyu-web/privacy/index.html');
   const sitemapXml = read('momoyu-web/static/sitemap.xml');
 
-  // 1. Homebrew 一行命令（桌面端展示、点击复制、准确 tap）
+  // 1. Homebrew + Windows Store / Store Winget / Scoop 分发通道（v0.6.7 实核状态同步）
   assert.match(homeHtml, /id="brewRow"/);
   assert.match(homeHtml, /id="brewCopy"/);
   assert.ok(homeHtml.includes('brew install --cask Baymaxxx/tap/momoyu'));
   assert.match(landingMainSrc, /trackHomeDownload\('homebrew_copy',\s*'footer'\)/);
   assert.match(landingMainSrc, /已复制 Homebrew 命令/);
   assert.match(landingMainSrc, /brewRow\.hidden = true/);
+
+  assert.match(homeHtml, /id="winStore"/);
+  assert.ok(homeHtml.includes('https://apps.microsoft.com/detail/9MWJ1R4VJP6S'));
+  assert.match(homeHtml, /id="winStoreApp"/);
+  assert.ok(homeHtml.includes('ms-windows-store://pdp/?productid=9MWJ1R4VJP6S'));
+  assert.match(homeHtml, /id="winCliRow"/);
+  assert.match(homeHtml, /id="winWingetCopy"/);
+  assert.ok(homeHtml.includes('winget install 9MWJ1R4VJP6S'));
+  assert.match(homeHtml, /id="scoopCopy"/);
+  assert.ok(homeHtml.includes('scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu'));
+  assert.ok(homeHtml.includes('scoop install momoyu/momoyu'));
+  assert.match(homeHtml, /MomoyuStudio\.Momoyu[^\n<]*(?:待合并|复核)/);
+  assert.match(landingMainSrc, /trackHomeDownload\('ms_store',\s*'footer'\)/);
+  assert.match(landingMainSrc, /trackHomeDownload\('winget_store_copy',\s*'footer'\)/);
+  assert.match(landingMainSrc, /trackHomeDownload\('scoop_copy',\s*'footer'\)/);
+  assert.match(landingMainSrc, /winCliRow\.hidden = true/);
 
   // 2. 3 张生态卡：Chrome/Edge 插件 v1.0.0 + 微信小程序 + 微信表情包
   assert.match(homeHtml, /id="ecosystem"/);
@@ -588,7 +604,7 @@ test('官网多端生态入口、Homebrew 命令、站内彩蛋、隐私页扩�
   assert.ok(privacyHtml.includes('chrome.bookmarks'));
   assert.ok(privacyHtml.includes('验证码'));
 
-  // 5. 红线禁用词零残留
+  // 5. 红线禁用词零残留（严禁把待合并社区源 MomoyuStudio.Momoyu 写成可用命令或残留过期微软商店审核中文案）
   const bannedPatterns = [
     /办公工具/,
     /情绪应用商店/,
@@ -597,8 +613,8 @@ test('官网多端生态入口、Homebrew 命令、站内彩蛋、隐私页扩�
     /touristappid/i,
     /obs\.html/i,
     /android-web\.html/i,
-    /winget\s+install/i,
-    /scoop\s+install/i,
+    /winget\s+install\s+(?:(?:-e|--exact|--id)\s+)*MomoyuStudio\.Momoyu/i,
+    /微软商店[^。\n]*审核中|Microsoft Store[^.\n]*审核中|微软商店[^。\n]*即将上线/i,
   ];
   for (const re of bannedPatterns) {
     assert.doesNotMatch(homeHtml, re, `index.html 命中禁用模式: ${re}`);
@@ -630,6 +646,22 @@ test('官网多端生态入口、Homebrew 命令、站内彩蛋、隐私页扩�
   assert.equal(
     mod.classifyDownloadTarget('brew install --cask Baymaxxx/tap/momoyu'),
     'homebrew_copy',
+  );
+  assert.equal(
+    mod.classifyDownloadTarget('https://apps.microsoft.com/detail/9MWJ1R4VJP6S'),
+    'ms_store',
+  );
+  assert.equal(
+    mod.classifyDownloadTarget('ms-windows-store://pdp/?productid=9MWJ1R4VJP6S'),
+    'ms_store',
+  );
+  assert.equal(
+    mod.classifyDownloadTarget('winget install 9MWJ1R4VJP6S'),
+    'winget_store_copy',
+  );
+  assert.equal(
+    mod.classifyDownloadTarget('scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu && scoop install momoyu/momoyu'),
+    'scoop_copy',
   );
 
   const batches = [];
@@ -671,6 +703,9 @@ test('官网多端生态入口、Homebrew 命令、站内彩蛋、隐私页扩�
   mod.trackDemoAction('ecosystem', 'wx_miniapp_copy');
   mod.trackDemoAction('ecosystem', 'wx_stickers_click');
   mod.trackDownloadClick('homebrew_copy', 'footer');
+  mod.trackDownloadClick('ms_store', 'footer');
+  mod.trackDownloadClick('winget_store_copy', 'footer');
+  mod.trackDownloadClick('scoop_copy', 'footer');
   mod.trackDownloadClick('chrome_ext_store', 'ecosystem');
   mod.trackDownloadClick('chrome_ext_zip', 'ecosystem');
 
@@ -684,7 +719,14 @@ test('官网多端生态入口、Homebrew 命令、站内彩蛋、隐私页扩�
     assert.ok(Buffer.byteLength(JSON.stringify(ev.props), 'utf8') <= 1024, `事件超过 1024B: ${ev.name}`);
   }
   const targets = allEvents.filter((e) => e.name === 'web_download_click').map((e) => e.props.target);
-  assert.deepEqual(targets, ['homebrew_copy', 'chrome_ext_store', 'chrome_ext_zip']);
+  assert.deepEqual(targets, [
+    'homebrew_copy',
+    'ms_store',
+    'winget_store_copy',
+    'scoop_copy',
+    'chrome_ext_store',
+    'chrome_ext_zip',
+  ]);
   const ecoActions = allEvents
     .filter((e) => e.name === 'web_demo_action' && e.props.section === 'ecosystem')
     .map((e) => e.props.action);

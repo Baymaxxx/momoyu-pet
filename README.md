@@ -27,12 +27,25 @@
   ```sh
   brew install --cask Baymaxxx/tap/momoyu
   ```
+- **Windows Microsoft Store（推荐 · `v0.6.7.0` 已正式上架 · 0 SmartScreen 蓝框）**：
+  - 商店直达：[Microsoft Store（`9MWJ1R4VJP6S`）](https://apps.microsoft.com/detail/9MWJ1R4VJP6S) · 客户端直唤 `ms-windows-store://pdp/?productid=9MWJ1R4VJP6S`
+  - Store 源 Winget 一键安装（零蓝框直装 `v0.6.7.0`）：
+    ```powershell
+    winget install 9MWJ1R4VJP6S
+    ```
+  - > 说明：Winget 社区源 `MomoyuStudio.Momoyu`（0.6.7，PR `#519476`）仍在微软人工复核待合并，暂勿使用社区源 ID；当前通过 Winget 安装 `v0.6.7.0` 请使用上方 Microsoft Store 源命令 `winget install 9MWJ1R4VJP6S`。
+- **Windows Scoop（`v0.6.7` 已在线生效）**：
+  ```powershell
+  scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu
+  scoop install momoyu/momoyu
+  ```
 - **Windows PowerShell 一键安装**（免管理员 NSIS 静默直装、强制 `SHA256SUMS.txt` 校验）：
   ```powershell
   irm https://lingjidan.cn/install.ps1 | iex
   ```
 - **直接下载安装包（v0.6.7）**：
   - macOS Universal 双架构公证 DMG（Apple Silicon + Intel，Apple Developer ID 官方公证 0 拦截）：约 **23.6 MB**
+  - Windows Microsoft Store MSIX（`9MWJ1R4VJP6S` / `v0.6.7.0`，微软官方托管签名 0 蓝框直装）
   - Windows 免管理员直装 `.exe`（NSIS `currentUser`）：约 **9.9 MB**
   - Windows 免安装便携 `.zip`：约 **9.9 MB**
 
@@ -49,14 +62,14 @@
   - 两台电脑不限系统互通，一键发邀请链接即可请好友小猫跨桌面串门；
   - 支持捣蛋抢键盘一爪拍飞、互递冰美式、喂小鱼干与 15 秒双猫同频拍键互动。
 - **多端养猫生态**
-  - Chrome / Edge 浏览器扩展 `v1.0.0`、微信小程序「桌角有只猫」、微信免费表情包《摸摸鱼三猫日常》。
+  - Chrome 浏览器扩展 `v1.0.0` 已上架（Edge 扩展 `0RDCKDPR7LXF` 审核中即将上线）、微信小程序「桌角有只猫」、微信免费表情包《摸摸鱼三猫日常》。
 
 ## Code Signing Policy & Build Transparency
 
 - All official release binaries are built automatically from public source code on GitHub Actions ([`.github/workflows/release.yml`](./.github/workflows/release.yml) & [`.github/workflows/msix-store.yml`](./.github/workflows/msix-store.yml)) with published `SHA256SUMS.txt`.
 - macOS Universal DMG binaries are signed with Apple Developer ID and notarized by Apple; all official mirrors (`lingjidan.cn`, `momoyu.dianmm.site`, `www.dianmm.site/momoyu`) and GitHub Release serve byte-for-byte identical DMGs matching `SHA256SUMS.txt`.
 - Free Windows open-source code signing is planned/provided via **SignPath.io**, certificate by **SignPath Foundation** (review & approval restricted to repository maintainers with MFA enabled).
-- Microsoft Store MSIX packages are built cleanly from source and signed directly by Microsoft Store upon submission.
+- Microsoft Store MSIX package (`9MWJ1R4VJP6S`, `v0.6.7.0`) is live in Microsoft Store (`Momoyu_0.6.7.0_x64_store.msix`), built cleanly from source and signed directly by Microsoft Store for zero-SmartScreen installation.
 - Privacy guarantee: Momoyu never records or transmits keystroke content or screen data. See [PRIVACY.md](./PRIVACY.md).
 
 ## 本地开发与构建

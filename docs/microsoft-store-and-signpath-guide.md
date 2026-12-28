@@ -1,6 +1,11 @@
 # 摸摸鱼 Momoyu — 微软商店（$0）+ SignPath 开源签名（$0）零弹窗发布手册
 
 > 目标：让 Windows 用户通过官网或微软商店安装摸摸鱼时 **0 黄盾、0 蓝框、自动静默更新**。
+>
+> **线上实核状态（2026-12-28）**：
+> - **Microsoft Store（`9MWJ1R4VJP6S`）**：已正式过审上架 `v0.6.7.0`（Partner Center 状态 `In Microsoft Store`，Submission 3，主包 `Momoyu_0.6.7.0_x64_store.msix`）。可通过 [apps.microsoft.com/detail/9MWJ1R4VJP6S](https://apps.microsoft.com/detail/9MWJ1R4VJP6S)、`ms-windows-store://pdp/?productid=9MWJ1R4VJP6S` 或 `winget install 9MWJ1R4VJP6S` 零 SmartScreen 蓝框直装。
+> - **Scoop（`Baymaxxx/scoop-momoyu`）**：已在线生效 `v0.6.7`（`scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu && scoop install momoyu/momoyu`）。
+> - **Winget 社区源（`MomoyuStudio.Momoyu` 0.6.7，PR `#519476`）**：仍在微软人工复核待合并中。
 
 ---
 

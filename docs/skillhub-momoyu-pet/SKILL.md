@@ -43,21 +43,32 @@ examples_zh:
    ```
    （也可按用户偏好使用 Homebrew：`brew install --cask Baymaxxx/tap/momoyu`）
 
-### 2. Windows（Windows 10 / 11，免管理员静默直装）
+### 2. Windows（Windows 10 / 11，支持 Microsoft Store 零蓝框 / Scoop / 免管理员静默直装）
 
-1. 检测标准免管理员安装路径 `%LOCALAPPDATA%\Momoyu\Momoyu.exe`（兼容 `%LOCALAPPDATA%\Programs\Momoyu\Momoyu.exe`）：
+1. 检测本机是否已安装 Microsoft Store MSIX 版或标准免管理员安装路径 `%LOCALAPPDATA%\Momoyu\Momoyu.exe`（兼容 `%LOCALAPPDATA%\Programs\Momoyu\Momoyu.exe`）：
    ```powershell
+   $storePkg = Get-AppxPackage -Name '*Momoyu*' -ErrorAction SilentlyContinue | Select-Object -First 1
    $exe = @(
      (Join-Path $env:LOCALAPPDATA 'Momoyu\Momoyu.exe'),
      (Join-Path $env:LOCALAPPDATA 'Programs\Momoyu\Momoyu.exe')
    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
-   if ($exe) { (Get-Item $exe).VersionInfo.ProductVersion }
+   if ($storePkg) { $storePkg.Version } elseif ($exe) { (Get-Item $exe).VersionInfo.ProductVersion }
    ```
-2. 若已安装最新版，直接执行 `Start-Process -FilePath $exe` 启动并告知用户。
-3. 若未安装或需要升级，执行官方强校验免提权脚本（先 `Get-FileHash -Algorithm SHA256` 比对 `SHA256SUMS.txt`，再执行 `/S` 免管理员静默安装）：
-   ```powershell
-   irm https://lingjidan.cn/install.ps1 | iex
-   ```
+2. 若已安装最新版，直接启动（直装版 `Start-Process -FilePath $exe`）并告知用户。
+3. 若未安装或需要升级，按用户环境选择以下任一官方在线渠道：
+   - **Microsoft Store 零蓝框直装（推荐，`v0.6.7.0` 已正式上架）**：
+     ```powershell
+     winget install 9MWJ1R4VJP6S
+     ```
+     （商店直达 `https://apps.microsoft.com/detail/9MWJ1R4VJP6S` / `ms-windows-store://pdp/?productid=9MWJ1R4VJP6S`；注意 Winget 社区源 `MomoyuStudio.Momoyu` PR `#519476` 仍在微软人工复核待合并，暂勿使用社区源 ID）
+   - **免管理员强校验一键脚本**（先 `Get-FileHash -Algorithm SHA256` 比对 `SHA256SUMS.txt`，再执行 `/S` 免管理员静默安装）：
+     ```powershell
+     irm https://lingjidan.cn/install.ps1 | iex
+     ```
+   - **Scoop（`v0.6.7` 已在线生效）**：
+     ```powershell
+     scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu && scoop install momoyu/momoyu
+     ```
 
 ## 二、配合桌面小猫的日常陪伴互动
 

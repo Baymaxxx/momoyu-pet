@@ -200,7 +200,7 @@ function getGroupForWorkshop(w: WorkshopId): ToolGroupDef {
 
 const NUDGE_DISMISS_KEY = 'momoyu_web_tools_nudge_dismissed_at_v1';
 const NUDGE_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
-const MICROSOFT_STORE_PRODUCT_ID: string | null = null;
+const MICROSOFT_STORE_PRODUCT_ID = '9MWJ1R4VJP6S';
 
 interface LoadedImageItem {
   id: string;
@@ -364,30 +364,29 @@ function setupDesktopLinks(): void {
   const ua = navigator.userAgent || '';
   const isWin = /Win/i.test(ua);
   const isMac = /Mac/i.test(ua) && !/iPhone|iPad/i.test(ua);
-  let href = `${siteRoot}#desktop-cta-row`;
+  const winZipHref = __MOMOYU_DOWNLOAD_BASE__ + 'Momoyu_0.6.7_windows_x64.zip';
+  const macDmgHref = __MOMOYU_DOWNLOAD_BASE__ + 'Momoyu_0.6.7_macos.dmg';
+  let href = `${siteRoot}#get`;
   let ctaLabel = '免费领回桌面';
   if (isWin) {
-    if (MICROSOFT_STORE_PRODUCT_ID) {
-      href = `https://apps.microsoft.com/detail/${MICROSOFT_STORE_PRODUCT_ID}?mode=mini`;
-      ctaLabel = '微软商店领回桌面';
-    } else {
-      href = __MOMOYU_DOWNLOAD_BASE__ + 'Momoyu_0.6.7_windows_x64.zip';
-      ctaLabel = '领 Windows 桌面猫';
-    }
-    nudgeSubEl.textContent = '领回桌面常驻（4.5MB · 拖文件直接喂猫 · Windows 免费版）';
+    href = `https://apps.microsoft.com/detail/${MICROSOFT_STORE_PRODUCT_ID}`;
+    ctaLabel = '微软商店领回桌面';
+    if (nudgeCtaEl) nudgeCtaEl.dataset.fallbackHref = winZipHref;
+    nudgeSubEl.textContent = '微软商店 v0.6.7.0 零蓝框直装 · 拖文件直接喂猫 · Windows 免费版';
   } else if (isMac) {
-    href = __MOMOYU_DOWNLOAD_BASE__ + 'Momoyu_0.6.7_macos.dmg';
+    href = macDmgHref;
     ctaLabel = '领 Mac 桌面猫';
-    nudgeSubEl.textContent = '领回桌面常驻（4.5MB · 拖文件直接喂猫 · macOS 永久免费）';
+    nudgeSubEl.textContent = 'Apple 官方公证直装 · 拖文件直接喂猫 · macOS 永久免费';
   }
   if (nudgeCtaEl) {
     nudgeCtaEl.href = href;
     nudgeCtaEl.textContent = ctaLabel;
-    if (href.startsWith('http') && !MICROSOFT_STORE_PRODUCT_ID) {
-      nudgeCtaEl.setAttribute('download', '');
-    } else if (href.startsWith('http')) {
+    if (isWin) {
+      nudgeCtaEl.removeAttribute('download');
       nudgeCtaEl.target = '_blank';
-      nudgeCtaEl.rel = 'noreferrer';
+      nudgeCtaEl.rel = 'noopener noreferrer';
+    } else if (href.startsWith('http')) {
+      nudgeCtaEl.setAttribute('download', '');
     }
   }
   if (topDesktopLinkEl) {

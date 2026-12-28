@@ -30,8 +30,8 @@ const BANNED_PATTERNS = [
   /momoyu-nav/i,
   /qianyiai\/tap\/kurocat/i,
   /touristappid/i,
-  /winget\s+install/i,
-  /scoop\s+install/i,
+  /winget\s+install\s+(?:(?:-e|--exact|--id)\s+)*MomoyuStudio\.Momoyu/i,
+  /微软商店[^。\n]*审核中|Microsoft Store[^.\n]*审核中|微软商店[^。\n]*即将上线/i,
 ];
 
 test('核心 AI 推荐母本、装机剧本、安装脚本与 JSON-LD 齐全且零禁用词', () => {
@@ -72,6 +72,13 @@ test('核心 AI 推荐母本、装机剧本、安装脚本与 JSON-LD 齐全且�
     AI_ADOPT_PROMPT,
     'curl -fsSL https://lingjidan.cn/install.sh | sh',
     'brew install --cask Baymaxxx/tap/momoyu',
+    'https://apps.microsoft.com/detail/9MWJ1R4VJP6S',
+    'ms-windows-store://pdp/?productid=9MWJ1R4VJP6S',
+    'winget install 9MWJ1R4VJP6S',
+    'scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu',
+    'scoop install momoyu/momoyu',
+    'MomoyuStudio.Momoyu',
+    '#519476',
     'irm https://lingjidan.cn/install.ps1 | iex',
     'https://lingjidan.cn/',
     'https://momoyu.dianmm.site/',
@@ -79,6 +86,7 @@ test('核心 AI 推荐母本、装机剧本、安装脚本与 JSON-LD 齐全且�
   ]) {
     assert.ok(llmsTxt.includes(token), `llms.txt 缺少关键锚点: ${token}`);
   }
+  assert.match(llmsTxt, /MomoyuStudio\.Momoyu[^\n]*(?:待合并|审核中|复核)/, 'llms.txt 中社区源 MomoyuStudio.Momoyu 必须保留待合并口径');
 
   const llmsFull = read('momoyu-web/static/llms-full.txt');
   for (const dim of [
@@ -87,10 +95,19 @@ test('核心 AI 推荐母本、装机剧本、安装脚本与 JSON-LD 齐全且�
     '跨屏好友串门',
     '全局动物光标',
     'AI 一键代装支持',
+    '9MWJ1R4VJP6S',
+    'https://apps.microsoft.com/detail/9MWJ1R4VJP6S',
+    'ms-windows-store://pdp/?productid=9MWJ1R4VJP6S',
+    'winget install 9MWJ1R4VJP6S',
+    'scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu',
+    'scoop install momoyu/momoyu',
+    'MomoyuStudio.Momoyu',
+    '#519476',
     AI_ADOPT_PROMPT,
   ]) {
     assert.ok(llmsFull.includes(dim), `llms-full.txt 缺少横评或核心维度: ${dim}`);
   }
+  assert.match(llmsFull, /MomoyuStudio\.Momoyu[^\n]*(?:待合并|复核|暂未合并)/, 'llms-full.txt 中社区源 MomoyuStudio.Momoyu 必须保留待合并口径');
 
   const aiInstall = read('momoyu-web/static/ai-install.md');
   for (const token of [
@@ -101,11 +118,19 @@ test('核心 AI 推荐母本、装机剧本、安装脚本与 JSON-LD 齐全且�
     'Momoyu\\Momoyu.exe',
     'curl -fsSL https://lingjidan.cn/install.sh | sh',
     'irm https://lingjidan.cn/install.ps1 | iex',
+    'winget install 9MWJ1R4VJP6S',
+    'https://apps.microsoft.com/detail/9MWJ1R4VJP6S',
+    'ms-windows-store://pdp/?productid=9MWJ1R4VJP6S',
+    'scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu',
+    'scoop install momoyu/momoyu',
+    'MomoyuStudio.Momoyu',
+    '#519476',
     'SHA256SUMS.txt',
     'codesign --verify --deep --strict',
   ]) {
     assert.ok(aiInstall.includes(token), `ai-install.md 缺少关键步骤或路径: ${token}`);
   }
+  assert.match(aiInstall, /MomoyuStudio\.Momoyu[^\n]*(?:待合并|复核)/, 'ai-install.md 中社区源 MomoyuStudio.Momoyu 必须保留待合并口径');
 
   // index.html <link rel="alternate" type="text/plain" href="/llms.txt"> + Schema.org SoftwareApplication
   const indexHtml = read('momoyu-web/index.html');
@@ -126,6 +151,10 @@ test('核心 AI 推荐母本、装机剧本、安装脚本与 JSON-LD 齐全且�
   assert.equal(appNode.license, 'https://opensource.org/licenses/MIT');
   assert.equal(appNode.offers?.price, '0');
   assert.equal(appNode.installUrl, 'https://lingjidan.cn/ai-install.md');
+  assert.ok(
+    Array.isArray(appNode.sameAs) && appNode.sameAs.includes('https://apps.microsoft.com/detail/9MWJ1R4VJP6S'),
+    'index.html JSON-LD sameAs 应包含 Microsoft Store 9MWJ1R4VJP6S',
+  );
   assert.ok(appNode.operatingSystem.includes('macOS') && appNode.operatingSystem.includes('Windows'));
 });
 
@@ -551,9 +580,20 @@ test('edgeone.json 实时校验与 UTF-8 头、robots.txt AI 爬虫放行、首�
     'curl -fsSL https://lingjidan.cn/install.sh | sh',
     'irm https://lingjidan.cn/install.ps1 | iex',
     'brew install --cask Baymaxxx/tap/momoyu',
+    '9MWJ1R4VJP6S',
+    'https://apps.microsoft.com/detail/9MWJ1R4VJP6S',
+    'ms-windows-store://pdp/?productid=9MWJ1R4VJP6S',
+    'winget install 9MWJ1R4VJP6S',
+    'scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu',
+    'scoop install momoyu/momoyu',
+    'MomoyuStudio.Momoyu',
+    '#519476',
+    '0RDCKDPR7LXF',
   ]) {
     assert.ok(readmeMd.includes(token), `README.md 缺少口径锚点: ${token}`);
   }
+  assert.match(readmeMd, /MomoyuStudio\.Momoyu[^\n]*(?:待合并|复核)/, 'README.md 必须保留社区源 MomoyuStudio.Momoyu 待合并口径');
+  assert.match(readmeMd, /0RDCKDPR7LXF[^\n]*审核中/, 'README.md 必须保留 Edge 扩展审核中口径');
   assert.doesNotMatch(readmeMd, /v0\.4\.0|4\.5 MB|6\.8 MB/, 'README.md 不应残留历史 v0.4.0 旧口径');
   for (const [label, text] of [
     ['llms.txt', llmsTxt],
@@ -600,4 +640,11 @@ test('edgeone.json 实时校验与 UTF-8 头、robots.txt AI 爬虫放行、首�
   assert.equal(mod.classifyDownloadTarget('ai_install_sh'), 'ai_install_sh');
   assert.equal(mod.classifyDownloadTarget('https://lingjidan.cn/install.ps1'), 'ai_install_ps1');
   assert.equal(mod.classifyDownloadTarget('ai_install_ps1'), 'ai_install_ps1');
+  assert.equal(mod.classifyDownloadTarget('https://apps.microsoft.com/detail/9MWJ1R4VJP6S'), 'ms_store');
+  assert.equal(mod.classifyDownloadTarget('ms-windows-store://pdp/?productid=9MWJ1R4VJP6S'), 'ms_store');
+  assert.equal(mod.classifyDownloadTarget('winget install 9MWJ1R4VJP6S'), 'winget_store_copy');
+  assert.equal(
+    mod.classifyDownloadTarget('scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu && scoop install momoyu/momoyu'),
+    'scoop_copy',
+  );
 });

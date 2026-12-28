@@ -196,10 +196,14 @@ export function classifyDownloadTarget(href: string, fallback = 'desktop_cta'): 
   if (low.includes('chromewebstore.google.com')) return 'chrome_ext_store';
   if (low.includes('momoyu-pet-chrome-') && low.endsWith('.zip')) return 'chrome_ext_zip';
   if (low.includes('brew install')) return 'homebrew_copy';
+  if (low.includes('scoop install') || low.includes('scoop-momoyu') || low === 'scoop_copy') return 'scoop_copy';
+  if ((low.includes('winget install') && low.includes('9mwj1r4vjp6s')) || low === 'winget_store_copy') {
+    return 'winget_store_copy';
+  }
   if (low.includes('ai-install.md') || low === 'ai_prompt_copy') return 'ai_prompt_copy';
   if (low.includes('install.sh') || low === 'ai_install_sh') return 'ai_install_sh';
   if (low.includes('install.ps1') || low === 'ai_install_ps1') return 'ai_install_ps1';
-  if (low.includes('apps.microsoft.com')) return 'ms_store';
+  if (low.includes('apps.microsoft.com') || low.startsWith('ms-windows-store://')) return 'ms_store';
   if (low.includes('github.com') && low.includes('/releases')) return 'github_releases';
   if (low.includes('github.com')) return 'github';
   if (low.endsWith('.dmg') || low.includes('_macos.dmg')) return 'mac_dmg';

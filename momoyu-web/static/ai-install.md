@@ -39,7 +39,7 @@ done
 
 ### 2. Windows（PowerShell）本机检测
 
-摸摸鱼 Windows NSIS 安装包采用 `currentUser` 免管理员模式，默认安装到 `%LOCALAPPDATA%\Momoyu\Momoyu.exe`（同时兼容探测 `%LOCALAPPDATA%\Programs\Momoyu\Momoyu.exe`）：
+摸摸鱼在 Windows 上同时支持 **Microsoft Store 商店版（`9MWJ1R4VJP6S`，`v0.6.7.0` 已正式上架，零 SmartScreen 蓝框）**、**Scoop（`Baymaxxx/scoop-momoyu`，`v0.6.7` 已上线）** 以及 **NSIS `currentUser` 免管理员直装版**（默认安装到 `%LOCALAPPDATA%\Momoyu\Momoyu.exe`，兼容 `%LOCALAPPDATA%\Programs\Momoyu\Momoyu.exe`）：
 
 ```powershell
 $latest = $null
@@ -49,15 +49,16 @@ foreach ($base in @('https://lingjidan.cn','https://momoyu.dianmm.site','https:/
     if ($rel.tag_name) { $latest = ($rel.tag_name -replace '^[vV]', ''); break }
   } catch {}
 }
+$storePkg = Get-AppxPackage -Name '*Momoyu*' -ErrorAction SilentlyContinue | Select-Object -First 1
 $exe = @(
   (Join-Path $env:LOCALAPPDATA 'Momoyu\Momoyu.exe'),
   (Join-Path $env:LOCALAPPDATA 'Programs\Momoyu\Momoyu.exe')
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
-$cur = if ($exe) { (Get-Item $exe).VersionInfo.ProductVersion } else { $null }
-Write-Output "latest=$latest installed=$cur path=$exe"
+$cur = if ($storePkg) { ($storePkg.Version -replace '\.0$', '') } elseif ($exe) { (Get-Item $exe).VersionInfo.ProductVersion } else { $null }
+Write-Output "latest=$latest installed=$cur store=$($storePkg.PackageFullName) path=$exe"
 ```
 
-- **若已安装最新版**：直接执行 `Start-Process -FilePath $exe` 启动，跳过第二步并向用户汇报。
+- **若已安装最新版**：Store 版可直接唤起开始菜单应用，直装版直接执行 `Start-Process -FilePath $exe` 启动，跳过第二步并直接向用户汇报。
 - **若未安装或版本落后**：继续执行第二步。
 
 ---
@@ -72,13 +73,23 @@ curl -fsSL https://lingjidan.cn/install.sh | sh
 
 > 若主源网络偶发抖动，可切换备用源 `https://momoyu.dianmm.site/install.sh` 或使用 Homebrew：`brew install --cask Baymaxxx/tap/momoyu`。
 
-### Windows（PowerShell 5.1+ / pwsh，免管理员静默直装）
+### Windows（Windows 10 / 11，支持 Microsoft Store 零蓝框 / Scoop / 免管理员强校验脚本）
 
-```powershell
-irm https://lingjidan.cn/install.ps1 | iex
-```
-
-> 若主源网络偶发抖动，可切换备用源 `https://momoyu.dianmm.site/install.ps1`。
+- **方式 A（推荐 · Microsoft Store 官方源 `v0.6.7.0`，0 SmartScreen 蓝框直装）**：
+  ```powershell
+  winget install 9MWJ1R4VJP6S
+  ```
+  或引导用户直达微软商店：`https://apps.microsoft.com/detail/9MWJ1R4VJP6S` / `ms-windows-store://pdp/?productid=9MWJ1R4VJP6S`。
+  > 注意：Winget 社区源 `MomoyuStudio.Momoyu`（0.6.7，PR `#519476`）仍在微软人工复核待合并，**切勿使用社区源 ID**；使用 Winget 时请认准上方 Microsoft Store 源 ID `9MWJ1R4VJP6S`。
+- **方式 B（PowerShell 5.1+ / pwsh，免商店环境 & 免管理员强校验静默直装）**：
+  ```powershell
+  irm https://lingjidan.cn/install.ps1 | iex
+  ```
+  > 若主源网络偶发抖动，可切换备用源 `https://momoyu.dianmm.site/install.ps1`。
+- **方式 C（Scoop 用户，`v0.6.7` 已上线）**：
+  ```powershell
+  scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu && scoop install momoyu/momoyu
+  ```
 
 ---
 

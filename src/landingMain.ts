@@ -24,9 +24,8 @@ const bubble = document.getElementById('friend-interaction-bubble') as HTMLDivEl
 const bubbleIcon = document.getElementById('friend-bubble-icon') as HTMLSpanElement;
 const bubbleText = document.getElementById('friend-bubble-text') as HTMLSpanElement;
 
-// Optional Microsoft Store Product ID (12-char ID, e.g. '9N...').
-// Once filled in after Store certification, Windows primary CTA automatically upgrades to 1-click Store install (0 yellow shield, 0 blue box).
-const MICROSOFT_STORE_PRODUCT_ID: string | null = null;
+// Microsoft Store Product ID (live v0.6.7.0, 0 SmartScreen prompt).
+const MICROSOFT_STORE_PRODUCT_ID: string | null = '9MWJ1R4VJP6S';
 
 // Render watercolor brand mark + postcard gallery + stamp teaser strip
 (function renderAtelierShowcase() {

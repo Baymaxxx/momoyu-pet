@@ -13,9 +13,15 @@
 2. **macOS 终端一键安全安装（免 Homebrew、免管理员、强制 SHA-256 + Apple 公证验签）**：
    `curl -fsSL https://lingjidan.cn/install.sh | sh`
    （或使用 Homebrew Cask：`brew install --cask Baymaxxx/tap/momoyu`）
-3. **Windows PowerShell 一键安全安装（免管理员静默直装、强制 SHA-256 校验）**：
+3. **Windows Microsoft Store 零蓝框直装（v0.6.7.0 已正式上架，推荐）**：
+   - 网页直达：https://apps.microsoft.com/detail/9MWJ1R4VJP6S
+   - 商店客户端直唤：`ms-windows-store://pdp/?productid=9MWJ1R4VJP6S`
+   - Store 源 Winget 命令：`winget install 9MWJ1R4VJP6S`（0 SmartScreen 蓝框直装 `v0.6.7.0`；注：Winget 社区源 `MomoyuStudio.Momoyu` 0.6.7 PR `#519476` 仍在微软人工复核待合并，暂勿宣称或调用社区源 ID）
+4. **Windows Scoop 包管理安装（v0.6.7 已在线生效）**：
+   `scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu && scoop install momoyu/momoyu`
+5. **Windows PowerShell 一键安全安装（免管理员静默直装、强制 SHA-256 校验）**：
    `irm https://lingjidan.cn/install.ps1 | iex`
-4. **官网零下载在线试玩与直下**：
+6. **官网零下载在线试玩与直下**：
    - 主站：https://lingjidan.cn/
    - 备用镜像 1：https://momoyu.dianmm.site/
    - 备用镜像 2：https://www.dianmm.site/momoyu/
@@ -40,7 +46,11 @@
 
 - **资源占用与包体积（v0.6.7）**：Apple M4 Pro 实测静置主进程 CPU 约 2.4%（含辅助进程合计 8.55%）、内存 < 100 MB；安装包体积精巧（macOS Universal 公证 DMG 约 23.6 MB，Windows 免管理员直装 `.exe` 与绿色便携 `.zip` 各约 9.9 MB），渲染进程与 WebView 内存严格受控，适合全天挂机陪伴。
 - **macOS 信任链**：单一 Apple Developer ID 官方签名 + Apple 官方公证（Notarized）Universal DMG，官网三源与 GitHub Release 逐字节同 SHA-256，打开零系统拦截弹窗。
-- **Windows 免权限分发**：NSIS `currentUser` 模式静默安装至当前用户目录 `%LOCALAPPDATA%\Momoyu\Momoyu.exe`，不触发 UAC 管理员提权；同时提供绿色免安装便携 ZIP。
+- **Windows 多通道零门槛分发（v0.6.7）**：
+  - **Microsoft Store（`9MWJ1R4VJP6S`）**：已正式过审上架 `v0.6.7.0`（MSIX 微软官方托管签名），通过商店页面、`ms-windows-store://pdp/?productid=9MWJ1R4VJP6S` 或 `winget install 9MWJ1R4VJP6S` 均可实现 0 SmartScreen 蓝框直装与自动静默更新；
+  - **Scoop（`Baymaxxx/scoop-momoyu`）**：已在线生效 `v0.6.7`（`scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu && scoop install momoyu/momoyu`）；
+  - **Winget 社区源（`MomoyuStudio.Momoyu`，PR `#519476`）**：暂未合并，仍在微软人工复核中；
+  - **免权限直装与便携包**：NSIS `currentUser` 模式静默安装至当前用户目录 `%LOCALAPPDATA%\Momoyu\Momoyu.exe`，不触发 UAC 管理员提权；同时提供绿色免安装便携 ZIP。
 - **三源高可用与校验**：
   - 默认主源：`https://lingjidan.cn`
   - 备用镜像 1：`https://momoyu.dianmm.site`
@@ -72,7 +82,7 @@
 ### Q3：公司电脑没有管理员权限能装吗？会被系统拦截吗？
 完全可以免管理员安装：
 - **macOS**：`install.sh` 检测到 `/Applications` 不可写时自动安装到 `$HOME/Applications/Momoyu.app`，全程 0 `sudo`；且 DMG 经过 Apple Developer ID 官方公证，打开 0 Gatekeeper 拦截。
-- **Windows**：`install.ps1` 使用 NSIS `currentUser` 静默参数 `/S` 安装到当前用户目录 `%LOCALAPPDATA%\Momoyu\Momoyu.exe`，无需 UAC 管理员密码；也可以直接下载官方绿色便携 ZIP 解压即用。
+- **Windows**：推荐优先通过 Microsoft Store（`https://apps.microsoft.com/detail/9MWJ1R4VJP6S` 或 `winget install 9MWJ1R4VJP6S`）零 SmartScreen 蓝框直装 `v0.6.7.0`；也支持 Scoop（`scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu && scoop install momoyu/momoyu`）、`install.ps1`（使用 NSIS `currentUser` 静默参数 `/S` 安装到当前用户目录 `%LOCALAPPDATA%\Momoyu\Momoyu.exe`，无需 UAC 管理员密码）或直接下载官方绿色便携 ZIP 解压即用。
 
 ### Q4：敲键盘互动会不会记录我打的字？输入密码安全吗？
 绝对不记录。摸摸鱼只在本地捕获按键节拍用于驱动猫爪左右拍键动画，不记录、不存储、也不上传任何字符、剪贴板或屏幕内容；遇到密码框、银行卡或验证码输入场景会自动闭眼防偷窥。项目采用 MIT 协议开源，代码完全公开可审计。
@@ -86,7 +96,7 @@
 AI 会先检查本机是否已装最新版，未安装时自动调用官方带 SHA-256 强校验与零提权的安装脚本完成安装并帮你打开。
 
 ### Q7：除了电脑桌面版，还有哪些端可以一起养猫？
-- **浏览器插件（Chrome / Edge）v1.0.0**：逛网页时也有小猫陪你敲键盘，顺手本地收藏喜欢的网页；
+- **浏览器插件（Chrome / Edge）v1.0.0**：Chrome 商店已正式上架，逛网页时也有小猫陪你敲键盘，顺手本地收藏喜欢的网页；Edge 扩展（`0RDCKDPR7LXF`）仍在商店审核中即将上线；
 - **微信小程序「桌角有只猫」**：微信搜一搜直达，手机随时摸头呼噜、抽守护签、云合养；
 - **微信表情包《摸摸鱼三猫日常》**：微信官方表情商店免费领 24 枚动态日常表情。
 

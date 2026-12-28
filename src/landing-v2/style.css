@@ -738,7 +738,8 @@ h2 sup {
 .downloads,
 .links {
   justify-content: center;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 16px 20px;
   margin-top: 26px;
 }
 .links {
@@ -1359,6 +1360,24 @@ footer b {
   display: flex;
   justify-content: center;
   margin-top: 18px;
+}
+.win-cli-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 12px;
+  margin-top: 10px;
+}
+.win-cli-row .brew-pill {
+  max-width: 100%;
+  min-width: 0;
+}
+#get .cli-status-note {
+  margin: 12px auto 0;
+  max-width: 780px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: #6b635a;
 }
 .brew-pill {
   display: inline-flex;

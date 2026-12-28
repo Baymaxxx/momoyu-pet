@@ -77,27 +77,44 @@ if (mobile) {
   quick.querySelector('i')!.innerHTML = icon('card');
   downloads.hidden = true;
   el('windowsExe').hidden = true;
+  const winStoreApp = document.getElementById('winStoreApp');
+  if (winStoreApp) winStoreApp.hidden = true;
   const brewRow = document.getElementById('brewRow');
   if (brewRow) brewRow.hidden = true;
+  const winCliRow = document.getElementById('winCliRow');
+  if (winCliRow) winCliRow.hidden = true;
 } else {
   const isMac = /Macintosh|Mac OS X/i.test(navigator.userAgent);
-  const primary = el<HTMLAnchorElement>(isMac ? 'mac' : 'windows');
-  const secondary = el<HTMLAnchorElement>(isMac ? 'windows' : 'mac');
+  const winStore = el<HTMLAnchorElement>('winStore');
+  const macBtn = el<HTMLAnchorElement>('mac');
+  const primary = isMac ? macBtn : winStore;
+  const secondary = isMac ? winStore : macBtn;
   primary.classList.add('gold');
   downloads.prepend(primary);
   const mainLink = document.createElement('a');
   mainLink.href = primary.href;
+  if (!isMac) {
+    mainLink.target = '_blank';
+    mainLink.rel = 'noopener noreferrer';
+  }
   const platform = document.createElement('b');
-  platform.textContent = isMac ? 'macOS 版' : 'Windows 版';
-  mainLink.append(platform, isMac ? '（v0.6.7 · Apple 官方公证 0 拦截）' : '（v0.6.7 · 约 9.9 MB）');
+  platform.textContent = isMac ? 'macOS 版' : '微软商店版';
+  mainLink.append(
+    platform,
+    isMac ? '（v0.6.7 · Apple 官方公证 0 拦截）' : '（v0.6.7.0 · 0 蓝框直装）',
+  );
   mainLink.addEventListener('click', () => {
-    trackHomeDownload(isMac ? 'mac_dmg' : 'win_zip', 'hero');
+    trackHomeDownload(isMac ? 'mac_dmg' : 'ms_store', 'hero');
   });
   const otherLink = document.createElement('a');
   otherLink.href = secondary.href;
-  otherLink.textContent = isMac ? 'Windows 版' : 'macOS 版';
+  if (isMac) {
+    otherLink.target = '_blank';
+    otherLink.rel = 'noopener noreferrer';
+  }
+  otherLink.textContent = isMac ? 'Windows 微软商店' : 'macOS 版';
   otherLink.addEventListener('click', () => {
-    trackHomeDownload(isMac ? 'win_zip' : 'mac_dmg', 'hero');
+    trackHomeDownload(isMac ? 'ms_store' : 'mac_dmg', 'hero');
   });
   quick.append(mainLink, otherLink);
 }
@@ -112,6 +129,12 @@ document.querySelector<HTMLAnchorElement>('header .git')?.addEventListener('clic
 el<HTMLAnchorElement>('mac').addEventListener('click', () => {
   trackHomeDownload('mac_dmg', 'footer');
 });
+el<HTMLAnchorElement>('winStore').addEventListener('click', () => {
+  trackHomeDownload('ms_store', 'footer');
+});
+document.getElementById('winStoreApp')?.addEventListener('click', () => {
+  trackHomeDownload('ms_store', 'footer');
+});
 el<HTMLAnchorElement>('windows').addEventListener('click', () => {
   trackHomeDownload('win_zip', 'footer');
 });
@@ -119,7 +142,7 @@ el<HTMLAnchorElement>('windowsExe').addEventListener('click', () => {
   trackHomeDownload('win_exe', 'footer');
 });
 document.querySelectorAll<HTMLAnchorElement>('#get .links a, footer a').forEach((a) => {
-  if (a.id === 'windowsExe') return;
+  if (a.id === 'windowsExe' || a.id === 'winStoreApp') return;
   const href = a.getAttribute('href') || '';
   if (href.includes('github.com')) {
     a.addEventListener('click', () => {
@@ -815,6 +838,22 @@ brewCopyBtn?.addEventListener('click', () => {
   trackHomeDownload('homebrew_copy', 'footer');
   void copy(cmd, '已复制 Homebrew 命令');
   flashLabel(document.getElementById('brewCopyBtn'), '已复制 ✓', '复制');
+});
+const winWingetCopyBtn = document.getElementById('winWingetCopy');
+winWingetCopyBtn?.addEventListener('click', () => {
+  const cmd = winWingetCopyBtn.dataset.winWingetCmd || 'winget install 9MWJ1R4VJP6S';
+  trackHomeDownload('winget_store_copy', 'footer');
+  void copy(cmd, '已复制微软商店源 Winget 命令（v0.6.7.0 · 0 蓝框）');
+  flashLabel(document.getElementById('winWingetCopyBtn'), '已复制 ✓', '复制');
+});
+const scoopCopyBtn = document.getElementById('scoopCopy');
+scoopCopyBtn?.addEventListener('click', () => {
+  const cmd =
+    scoopCopyBtn.dataset.scoopCmd ||
+    'scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu && scoop install momoyu/momoyu';
+  trackHomeDownload('scoop_copy', 'footer');
+  void copy(cmd, '已复制 Scoop 安装命令（v0.6.7）');
+  flashLabel(document.getElementById('scoopCopyBtn'), '已复制 ✓', '复制');
 });
 const aiAdoptCopyBtn = document.getElementById('aiAdoptCopy');
 aiAdoptCopyBtn?.addEventListener('click', () => {

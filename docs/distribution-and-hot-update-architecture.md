@@ -14,7 +14,7 @@
    - **macOS 物理硬约束**：因桌宠必须使用全局输入监听（`CGEventTap`），Mac App Store 强制沙盒不允许上架；macOS 15 Sequoia 已取消「右键→打开」，**彻底消除 macOS 弹窗的唯一路径是 Apple Developer Program（`$99/年`）`Developer ID` 签名 + Apple 公证**。
 2. **步骤衰减定律（8 步压成 1 步）**：
    - 传统散装下载（下载 → 找目录 → 解压 → 双击 → 绕蓝框 → 选语言 → 向导 → 启动）天然流失 80%+。
-   - 官网接入 Microsoft Store 后，Windows 主按钮直接通过 `ms-windows-store://pdp/?productid=<ID>` / `apps.microsoft.com/detail/<ID>?mode=mini` 一键直装，将 8 步压成 1 步。
+   - 官网已接入 Microsoft Store（Product ID `9MWJ1R4VJP6S`，`v0.6.7.0` 已正式过审上架），Windows 主入口通过 `https://apps.microsoft.com/detail/9MWJ1R4VJP6S` / `ms-windows-store://pdp/?productid=9MWJ1R4VJP6S` / `winget install 9MWJ1R4VJP6S` 零 SmartScreen 蓝框直装，将 8 步压成 1 步；同时提供 Scoop（`Baymaxxx/scoop-momoyu`，`v0.6.7` 已上线），Winget 社区源 `MomoyuStudio.Momoyu`（PR `#519476`）保留待合并口径。
    - 独立 NSIS 安装包关闭 `displayLanguageSelector` 并置顶简体中文、`currentUser` 免管理员权限（无 UAC 弹窗），下载链路统一走摸摸鱼默认节点（`https://momoyu.dianmm.site/downloads/`）。
 3. **无感邀请接力定律（消除装完即弃）**：
    - 客户端发出邀请链接统一使用 `https://momoyu.dianmm.site/invite/#<64-hex>`。 保留 `lingjidan.cn` 官网及历史邀请兼容。

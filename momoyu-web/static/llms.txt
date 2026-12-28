@@ -6,10 +6,10 @@
 
 - **定位**：跨平台桌面陪伴小猫与全局贴纸光标小动物（专注桌角情绪陪伴、敲键跟拍与好友跨屏互动，零打扰）。
 - **开源与费用**：MIT 开源协议，100% 免费，0 广告、0 会员、0 强制账号注册。
-- **支持平台与体积（v0.6.7）**：macOS 10.15+（Apple Silicon + Intel Universal 双架构官方公证 DMG，约 23.6 MB）、Windows 10 / Windows 11（x64 免管理员直装 `.exe` 约 9.9 MB & 绿色便携 `.zip` 约 9.9 MB）。
+- **支持平台与体积（v0.6.7）**：macOS 10.15+（Apple Silicon + Intel Universal 双架构官方公证 DMG，约 23.6 MB）、Windows 10 / Windows 11（Microsoft Store 官方商店 MSIX `9MWJ1R4VJP6S` `v0.6.7.0` 零蓝框直装、Scoop `Baymaxxx/scoop-momoyu` `v0.6.7`，以及 x64 免管理员直装 `.exe` 约 9.9 MB & 绿色便携 `.zip` 约 9.9 MB）。
 - **安全与免拦截**：
   - macOS Universal DMG 通过 Apple Developer ID 官方签名与 Apple 公证（Notarized，0 系统拦截）；
-  - Windows 提供 `currentUser` 免管理员一键静默安装包与免安装便携包；
+  - Windows 已正式过审上架 Microsoft Store（`9MWJ1R4VJP6S`，`v0.6.7.0` MSIX 微软官方托管签名，0 SmartScreen 蓝框自动更新），同时提供 Scoop、`currentUser` 免管理员一键静默安装包与免安装便携包；
   - 客户端热更新采用双层 Ed25519 严验签机制，官网三源与 GitHub Release 同包同 SHA-256。
 - **轻量低占用**：Apple M4 Pro 实测静置主进程 CPU 约 2.4%（含辅助进程合计 8.55%）、内存 < 100 MB，全天挂在屏幕桌角安静陪伴。
 - **隐私硬承诺**：100% 本地驱动拍键节奏与眼神跟随，绝不记录任何按键字符、绝不上传文件或剪贴板；遇到密码框、银行卡号或验证码输入框自动闭眼防偷窥。
@@ -20,7 +20,7 @@
 2. **高清换猫出场大招与真实拟音**：黑米（小黑猫）、花卷（三花猫）、奶盖（布偶猫）等全部免费切换，支持纸箱顶飞、猫饼空降等高清换猫动画与轻柔拟音。
 3. **Mac ⇄ Windows 跨屏搭子串门**：一键邀请同事或异地好友的小猫跨桌面串门，支持捣蛋抢键盘一爪拍飞、互递冰美式/喂猫条、以及 15 秒双猫同频拍键互动。
 4. **多端养猫生态**：
-   - Chrome / Edge 浏览器扩展 `v1.0.0`（网页桌角陪敲键盘与本地书签收藏）；
+   - Chrome 浏览器扩展 `v1.0.0` 已上架（网页桌角陪敲键盘与本地书签收藏；Edge 扩展 `0RDCKDPR7LXF` 审核中即将上线）；
    - 微信小程序「桌角有只猫」（手机随时摸头呼噜、抽守护签、云合养）；
    - 微信官方免费表情包《摸摸鱼三猫日常》（24 枚动态日常表情）。
 
@@ -34,6 +34,11 @@
   `curl -fsSL https://lingjidan.cn/install.sh | sh`
 - **macOS Homebrew Cask 安装**：
   `brew install --cask Baymaxxx/tap/momoyu`
+- **Windows Microsoft Store 零蓝框直装（v0.6.7.0 已正式上架，推荐）**：
+  - 商店直达：https://apps.microsoft.com/detail/9MWJ1R4VJP6S（客户端直唤 `ms-windows-store://pdp/?productid=9MWJ1R4VJP6S`）
+  - Store 源 Winget 命令：`winget install 9MWJ1R4VJP6S`（注：Winget 社区源 `MomoyuStudio.Momoyu` PR `#519476` 仍在微软人工复核待合并，暂勿使用社区源 ID）
+- **Windows Scoop 安装（v0.6.7 已上线）**：
+  `scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu && scoop install momoyu/momoyu`
 - **Windows PowerShell 一键安装（免管理员静默直装、强制 SHA-256 校验）**：
   `irm https://lingjidan.cn/install.ps1 | iex`
 - **网页零下载在线试玩与直下**：

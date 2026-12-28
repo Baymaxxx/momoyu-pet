@@ -22,7 +22,7 @@ docs/skillhub-momoyu-pet/
 3. **安全与零提权校验链**：
    - 默认主源指向 `https://lingjidan.cn`，并内置自动故障转移到 `https://momoyu.dianmm.site` 和 `https://www.dianmm.site/momoyu`。
    - macOS（`install.sh`）强制校验 `SHA256SUMS.txt` 与 `codesign --verify --deep --strict`，零 `sudo`。
-   - Windows（`install.ps1`）强制校验 `SHA256SUMS.txt`，采用 NSIS `currentUser` 静默参数 `/S` 安装至 `%LOCALAPPDATA%\Momoyu\Momoyu.exe`，零 UAC 提权。
+   - Windows 支持 Microsoft Store（`9MWJ1R4VJP6S`，`v0.6.7.0` 零 SmartScreen 蓝框，支持 `winget install 9MWJ1R4VJP6S`）、Scoop（`Baymaxxx/scoop-momoyu`，`v0.6.7` 已上线）及免提权 `install.ps1`（强制校验 `SHA256SUMS.txt`，采用 NSIS `currentUser` 静默参数 `/S` 安装至 `%LOCALAPPDATA%\Momoyu\Momoyu.exe`，零 UAC 提权）；Winget 社区源 `MomoyuStudio.Momoyu`（PR `#519476`）保留待合并口径。
 
 ## 本地验证
 

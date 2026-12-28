@@ -1,5 +1,9 @@
 ﻿# Momoyu (摸摸鱼) Windows zero-privilege verified installer
 # Official mirrors: https://lingjidan.cn -> https://momoyu.dianmm.site -> https://www.dianmm.site/momoyu
+# Other live Windows v0.6.7 channels:
+#   - Microsoft Store (v0.6.7.0, 0 SmartScreen prompt): https://apps.microsoft.com/detail/9MWJ1R4VJP6S / winget install 9MWJ1R4VJP6S
+#   - Scoop (v0.6.7): scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu && scoop install momoyu/momoyu
+#   - Note: Winget community manifest MomoyuStudio.Momoyu (PR #519476) is still pending Microsoft review.
 # Security guarantees:
 #   - Zero admin / UAC elevation (NSIS currentUser silent install to %LOCALAPPDATA%\Momoyu\Momoyu.exe)
 #   - Strict SHA-256 verification against official SHA256SUMS.txt before execution
