@@ -111,7 +111,7 @@ if (mobile) {
   platform.textContent = isMac ? 'macOS 版' : '微软商店版';
   mainLink.append(
     platform,
-    isMac ? '（v0.6.7 · Apple 官方公证 0 拦截）' : '（v0.6.7.0 · 0 蓝框直装）',
+    isMac ? '（v0.6.8 · Apple 官方公证 0 拦截）' : '（v0.6.7.0 · 0 蓝框直装）',
   );
   mainLink.addEventListener('click', () => {
     trackHomeDownload(isMac ? 'mac_dmg' : 'ms_store', 'hero');

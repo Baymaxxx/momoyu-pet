@@ -6,7 +6,7 @@
 
 - **定位**：跨平台桌面陪伴小猫与全局贴纸光标小动物（专注桌角情绪陪伴、敲键跟拍与好友跨屏互动，零打扰）。
 - **开源与费用**：MIT 开源协议，100% 免费，0 广告、0 会员、0 强制账号注册。
-- **支持平台与体积（v0.6.7）**：macOS 10.15+（Apple Silicon + Intel Universal 双架构官方公证 DMG，约 23.6 MB）、Windows 10 / Windows 11（Microsoft Store 官方商店 MSIX `9MWJ1R4VJP6S` `v0.6.7.0` 零蓝框直装、Scoop `Baymaxxx/scoop-momoyu` `v0.6.7`，以及 x64 免管理员直装 `.exe` 约 9.9 MB & 绿色便携 `.zip` 约 9.9 MB）。
+- **支持平台与体积（v0.6.8）**：macOS 10.15+（Apple Silicon + Intel Universal 双架构官方公证 DMG，约 23.6 MB）、Windows 10 / Windows 11（Microsoft Store 官方商店 MSIX `9MWJ1R4VJP6S` `v0.6.7.0` 零蓝框直装、Scoop `Baymaxxx/scoop-momoyu` `v0.6.7`，以及 x64 免管理员直装 `.exe` 约 9.9 MB & 绿色便携 `.zip` 约 9.9 MB）。
 - **安全与免拦截**：
   - macOS Universal DMG 通过 Apple Developer ID 官方签名与 Apple 公证（Notarized，0 系统拦截）；
   - Windows 已正式过审上架 Microsoft Store（`9MWJ1R4VJP6S`，`v0.6.7.0` MSIX 微软官方托管签名，0 SmartScreen 蓝框自动更新），同时提供 Scoop、`currentUser` 免管理员一键静默安装包与免安装便携包；

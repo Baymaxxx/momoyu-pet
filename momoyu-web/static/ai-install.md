@@ -10,7 +10,7 @@
 
 ## 第一步：先做幂等检查（避免重复下载）
 
-先查询官方最新版本号（优先读取 `https://lingjidan.cn/releases/latest.json` 中的 `tag_name`，去掉可选 `v` 前缀，例如 `0.6.7`，失败时自动回退到 `https://momoyu.dianmm.site/releases/latest.json` 或 `https://www.dianmm.site/momoyu/releases/latest.json`）：
+先查询官方最新版本号（优先读取 `https://lingjidan.cn/releases/latest.json` 中的 `tag_name`，去掉可选 `v` 前缀，例如 `0.6.8`，失败时自动回退到 `https://momoyu.dianmm.site/releases/latest.json` 或 `https://www.dianmm.site/momoyu/releases/latest.json`）：
 
 ```sh
 # macOS / Unix 查询最新版本号（带三源回退）

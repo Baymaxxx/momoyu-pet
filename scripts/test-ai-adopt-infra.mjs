@@ -570,7 +570,7 @@ test('edgeone.json 实时校验与 UTF-8 头、robots.txt AI 爬虫放行、首�
     assert.doesNotMatch(readmeMd, re, `README.md 命中禁词规则: ${re}`);
   }
   for (const token of [
-    'v0.6.7',
+    'v0.6.8',
     '23.6 MB',
     '9.9 MB',
     '2.4%',

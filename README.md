@@ -1,4 +1,4 @@
-# 摸摸鱼（Momoyu） v0.6.7
+# 摸摸鱼（Momoyu） v0.6.8
 
 免费、MIT 开源、无广告无内购的跨平台（macOS & Windows）桌面陪伴小猫与全局贴纸光标小动物。专注屏幕桌角情绪陪伴、敲键跟拍、跨屏搭子串门与密码框自动闭眼零打扰。
 
@@ -43,13 +43,13 @@
   ```powershell
   irm https://lingjidan.cn/install.ps1 | iex
   ```
-- **直接下载安装包（v0.6.7）**：
+- **直接下载安装包（v0.6.8）**：
   - macOS Universal 双架构公证 DMG（Apple Silicon + Intel，Apple Developer ID 官方公证 0 拦截）：约 **23.6 MB**
   - Windows Microsoft Store MSIX（`9MWJ1R4VJP6S` / `v0.6.7.0`，微软官方托管签名 0 蓝框直装）
   - Windows 免管理员直装 `.exe`（NSIS `currentUser`）：约 **9.9 MB**
   - Windows 免安装便携 `.zip`：约 **9.9 MB**
 
-## 核心亮点（v0.6.7）
+## 核心亮点（v0.6.8）
 
 - **轻量低占用 + 透明隐私硬承诺**
   - Rust + Tauri v2 跨平台原生架构，Apple M4 Pro 实测静置主进程 CPU **2.4%**（含辅助进程合计 **8.55%**），内存 < 100 MB；

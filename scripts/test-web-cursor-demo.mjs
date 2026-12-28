@@ -378,9 +378,9 @@ test('去 Tab 化纵向三独立区块 + 默认收起骨骼图鉴 + Scroll-Trigg
   assert.ok(!landingMainSrc.includes('情绪应用商店'), 'main.ts 严禁出现情绪应用商店');
 
   assert.match(homeHtml, /id="cursor-demo"/);
-  assert.match(homeHtml, /Momoyu_0\.6\.7_macos\.dmg/);
-  assert.match(homeHtml, /Momoyu_0\.6\.7_windows_x64\.zip/);
-  assert.match(homeHtml, /Momoyu_0\.6\.7_x64-setup\.exe/);
+  assert.match(homeHtml, /Momoyu_0\.6\.8_macos\.dmg/);
+  assert.match(homeHtml, /Momoyu_0\.6\.8_windows_x64\.zip/);
+  assert.match(homeHtml, /Momoyu_0\.6\.8_x64-setup\.exe/);
   assert.match(homeHtml, /data-momoyu-icp/);
   assert.doesNotMatch(audioSrc, /data:audio\/[^;]+;base64/);
 });

@@ -163,7 +163,7 @@ export async function mountCursorDemo(
             <p>9 只粗白描边贴纸小动物默认随鼠标游走。点开文件夹、拖文件收纳、清空废纸篓或拍毛线球，实时看小猫扑爪与呼噜反应。</p>
           </div>
           <div class="cd-chapter-meta">
-            <span class="cd-chapter-chip">v0.6.7 零下载在线试玩</span>
+            <span class="cd-chapter-chip">v0.6.8 零下载在线试玩</span>
           </div>
         </div>
 
@@ -382,7 +382,7 @@ export async function mountCursorDemo(
         </div>
         <div class="cd-cta-actions">
           <a class="key gold" href="${primaryHref}" id="cd-cta-primary">
-            立即下载摸摸鱼 v0.6.7（${isMac ? 'macOS' : 'Windows'}）
+            立即下载摸摸鱼 v0.6.8（${isMac ? 'macOS' : 'Windows'}）
           </a>
           <a class="cd-cta-sub" href="#get" id="cd-cta-all">查看全部版本 ↓</a>
         </div>
@@ -502,7 +502,7 @@ export async function mountCursorDemo(
     webglReady = true;
   } catch {
     stageEl.innerHTML =
-      '<div class="cd-fallback">当前浏览器未启用 WebGL2，可直接下滑体验「换猫大招」与「搭子串门」，或下载摸摸鱼 v0.6.7 体验原生桌宠。</div>';
+      '<div class="cd-fallback">当前浏览器未启用 WebGL2，可直接下滑体验「换猫大招」与「搭子串门」，或下载摸摸鱼 v0.6.8 体验原生桌宠。</div>';
     webglReady = false;
   }
 

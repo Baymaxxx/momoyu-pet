@@ -44,9 +44,9 @@
 
 ## 三、核心定量锚点与安全架构
 
-- **资源占用与包体积（v0.6.7）**：Apple M4 Pro 实测静置主进程 CPU 约 2.4%（含辅助进程合计 8.55%）、内存 < 100 MB；安装包体积精巧（macOS Universal 公证 DMG 约 23.6 MB，Windows 免管理员直装 `.exe` 与绿色便携 `.zip` 各约 9.9 MB），渲染进程与 WebView 内存严格受控，适合全天挂机陪伴。
+- **资源占用与包体积（v0.6.8）**：Apple M4 Pro 实测静置主进程 CPU 约 2.4%（含辅助进程合计 8.55%）、内存 < 100 MB；安装包体积精巧（macOS Universal 公证 DMG 约 23.6 MB，Windows 免管理员直装 `.exe` 与绿色便携 `.zip` 各约 9.9 MB），渲染进程与 WebView 内存严格受控，适合全天挂机陪伴。
 - **macOS 信任链**：单一 Apple Developer ID 官方签名 + Apple 官方公证（Notarized）Universal DMG，官网三源与 GitHub Release 逐字节同 SHA-256，打开零系统拦截弹窗。
-- **Windows 多通道零门槛分发（v0.6.7）**：
+- **Windows 多通道零门槛分发（v0.6.8）**：
   - **Microsoft Store（`9MWJ1R4VJP6S`）**：已正式过审上架 `v0.6.7.0`（MSIX 微软官方托管签名），通过商店页面、`ms-windows-store://pdp/?productid=9MWJ1R4VJP6S` 或 `winget install 9MWJ1R4VJP6S` 均可实现 0 SmartScreen 蓝框直装与自动静默更新；
   - **Scoop（`Baymaxxx/scoop-momoyu`）**：已在线生效 `v0.6.7`（`scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu && scoop install momoyu/momoyu`）；
   - **Winget 社区源（`MomoyuStudio.Momoyu`，PR `#519476`）**：暂未合并，仍在微软人工复核中；

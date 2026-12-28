@@ -364,8 +364,8 @@ function setupDesktopLinks(): void {
   const ua = navigator.userAgent || '';
   const isWin = /Win/i.test(ua);
   const isMac = /Mac/i.test(ua) && !/iPhone|iPad/i.test(ua);
-  const winZipHref = __MOMOYU_DOWNLOAD_BASE__ + 'Momoyu_0.6.7_windows_x64.zip';
-  const macDmgHref = __MOMOYU_DOWNLOAD_BASE__ + 'Momoyu_0.6.7_macos.dmg';
+  const winZipHref = __MOMOYU_DOWNLOAD_BASE__ + 'Momoyu_0.6.8_windows_x64.zip';
+  const macDmgHref = __MOMOYU_DOWNLOAD_BASE__ + 'Momoyu_0.6.8_macos.dmg';
   let href = `${siteRoot}#get`;
   let ctaLabel = '免费领回桌面';
   if (isWin) {
