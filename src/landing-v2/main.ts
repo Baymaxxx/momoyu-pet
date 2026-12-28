@@ -45,7 +45,7 @@ if (inboundHomeSrc) {
       rawHref.startsWith('#') ||
       rawHref.startsWith('mailto:') ||
       rawHref.startsWith('javascript:') ||
-      /Momoyu_.*\.(dmg|zip|exe)$/i.test(rawHref)
+      /\.(dmg|zip|exe)$/i.test(rawHref)
     ) {
       return;
     }
@@ -77,6 +77,8 @@ if (mobile) {
   quick.querySelector('i')!.innerHTML = icon('card');
   downloads.hidden = true;
   el('windowsExe').hidden = true;
+  const brewRow = document.getElementById('brewRow');
+  if (brewRow) brewRow.hidden = true;
 } else {
   const isMac = /Macintosh|Mac OS X/i.test(navigator.userAgent);
   const primary = el<HTMLAnchorElement>(isMac ? 'mac' : 'windows');
@@ -783,7 +785,7 @@ function showToast(message: string) {
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (toast.textContent = ''), 2400);
 }
-async function copy(value: string) {
+async function copy(value: string, toastMessage = '复制好了，去粘贴吧！') {
   try {
     await navigator.clipboard.writeText(value);
   } catch {
@@ -798,8 +800,43 @@ async function copy(value: string) {
       return;
     }
   }
-  showToast('复制好了，去粘贴吧！');
+  showToast(toastMessage);
 }
+function flashLabel(target: HTMLElement | null, doneText: string, idleText: string) {
+  if (!target) return;
+  target.textContent = doneText;
+  window.setTimeout(() => {
+    target.textContent = idleText;
+  }, 1800);
+}
+const brewCopyBtn = document.getElementById('brewCopy');
+brewCopyBtn?.addEventListener('click', () => {
+  const cmd = brewCopyBtn.dataset.brewCmd || 'brew install --cask Baymaxxx/tap/momoyu';
+  trackHomeDownload('homebrew_copy', 'footer');
+  void copy(cmd, '已复制 Homebrew 命令');
+  flashLabel(document.getElementById('brewCopyBtn'), '已复制 ✓', '复制');
+});
+document.getElementById('ecoChromeStore')?.addEventListener('click', () => {
+  trackHomeDownload('chrome_ext_store', 'ecosystem');
+});
+document.getElementById('ecoChromeZip')?.addEventListener('click', () => {
+  trackHomeDownload('chrome_ext_zip', 'ecosystem');
+});
+const ecoWxMiniappBtn = document.getElementById('ecoWxMiniapp');
+ecoWxMiniappBtn?.addEventListener('click', () => {
+  trackDemoAction('ecosystem', 'wx_miniapp_copy');
+  void copy('桌角有只猫', '已复制「桌角有只猫」，打开微信搜一搜即可直达');
+  flashLabel(ecoWxMiniappBtn, '已复制 ✓', '复制名称去微信搜');
+});
+document.getElementById('ecoWxStickers')?.addEventListener('click', () => {
+  trackDemoAction('ecosystem', 'wx_stickers_click');
+});
+document.querySelectorAll<HTMLAnchorElement>('[data-easter-egg]').forEach((link) => {
+  link.addEventListener('click', () => {
+    const detail = link.dataset.easterEgg || '';
+    if (detail) trackDemoAction('ecosystem', 'easter_egg_click', { detail });
+  });
+});
 function buildHomeShareUrl(): string {
   if (!inboundHomeSrc) return home;
   const parsed = new URL(home);

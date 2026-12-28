@@ -514,3 +514,179 @@ test('全链路埋点：网关白名单、试玩归因、防高频刷爆与 20-k
   assert.equal(copyEv.props.demo_sections, 'f,s,v');
   assert.equal(copyEv.props.demo_actions, 3);
 });
+
+test('官网多端生态入口、Homebrew 命令、站内彩蛋、隐私页扩展条款与红线合规全量校验', async (t) => {
+  const privacyHtml = read('momoyu-web/privacy/index.html');
+  const sitemapXml = read('momoyu-web/static/sitemap.xml');
+
+  // 1. Homebrew 一行命令（桌面端展示、点击复制、准确 tap）
+  assert.match(homeHtml, /id="brewRow"/);
+  assert.match(homeHtml, /id="brewCopy"/);
+  assert.ok(homeHtml.includes('brew install --cask Baymaxxx/tap/momoyu'));
+  assert.match(landingMainSrc, /trackHomeDownload\('homebrew_copy',\s*'footer'\)/);
+  assert.match(landingMainSrc, /已复制 Homebrew 命令/);
+  assert.match(landingMainSrc, /brewRow\.hidden = true/);
+
+  // 2. 3 张生态卡：Chrome/Edge 插件 v1.0.0 + 微信小程序 + 微信表情包
+  assert.match(homeHtml, /id="ecosystem"/);
+  assert.ok(homeHtml.includes('不止电脑桌角，这些地方也能养猫'));
+  assert.ok(homeHtml.includes('浏览器插件（Chrome / Edge）'));
+  assert.ok(homeHtml.includes('v1.0.0'));
+  assert.ok(
+    homeHtml.includes('https://chromewebstore.google.com/detail/bjedeojegnhpdeekmmjkihoiheoclgmc'),
+  );
+  assert.ok(homeHtml.includes('href="./downloads/momoyu-pet-chrome-v1.0.0.zip"'));
+  assert.match(homeHtml, /<details class="eco-guide" id="ecoChromeGuide">/);
+  assert.ok(homeHtml.includes('国内 3 步安装说明'));
+  assert.ok(homeHtml.includes('chrome://extensions'));
+  assert.ok(homeHtml.includes('Edge 商店审核中 · 即将上线'));
+  assert.doesNotMatch(homeHtml, /<a\b[^>]*>[^<]*Edge[^<]*商店[^<]*<\/a>/i);
+  assert.doesNotMatch(homeHtml, /microsoftedge\.microsoft\.com/i);
+
+  assert.ok(homeHtml.includes('微信小程序「桌角有只猫」'));
+  assert.match(homeHtml, /id="ecoWxMiniapp"/);
+  assert.match(landingMainSrc, /已复制「桌角有只猫」，打开微信搜一搜即可直达/);
+
+  assert.ok(homeHtml.includes('微信表情包《摸摸鱼三猫日常》'));
+  assert.ok(homeHtml.includes('https://w.url.cn/s/AMfpDEs'));
+  assert.match(homeHtml, /id="ecoWxStickers"/);
+
+  // 3. #tools 底部 3 枚彩蛋胶囊 + 页脚补齐 + sitemap 补录 + /tools/ 过期锚点全量修复
+  assert.ok(homeHtml.includes('还有 3 个摸鱼小彩蛋：'));
+  assert.match(homeHtml, /href="\.\/cat\/"[^>]*data-easter-egg="cat"/);
+  assert.match(homeHtml, /href="\.\/play\/"[^>]*data-easter-egg="play"/);
+  assert.match(homeHtml, /href="\.\/cat-purr-sound\/"[^>]*data-easter-egg="purr"/);
+  assert.match(homeHtml, /<div class="footer-topics"[\s\S]*href="\.\/play\/"/);
+  assert.match(homeHtml, /<div class="footer-topics"[\s\S]*href="\.\/cat-age-sign\/"/);
+  assert.match(homeHtml, /<div class="footer-topics"[\s\S]*href="\.\/cat-purr-sound\/"/);
+  assert.match(homeHtml, /<div class="footer-topics"[\s\S]*href="\.\/square\/"/);
+  assert.ok(sitemapXml.includes('https://momoyu.dianmm.site/play/'));
+
+  const toolPages = [
+    'momoyu-web/tools/index.html',
+    'momoyu-web/tools/card/index.html',
+    'momoyu-web/tools/copybook/index.html',
+    'momoyu-web/tools/pdf/index.html',
+    'momoyu-web/tools/receipt/index.html',
+    'momoyu-web/tools/resume/index.html',
+    'momoyu-web/tools/room/index.html',
+    'momoyu-web/tools/salary/index.html',
+  ];
+  for (const rel of toolPages) {
+    const html = read(rel);
+    assert.ok(!html.includes('#desktop-cta-row'), `${rel} 不应残留过期锚点 #desktop-cta-row`);
+    assert.ok(html.includes('#get'), `${rel} 应指向 #get`);
+  }
+
+  // 4. 官网隐私页同步 Chrome 扩展条款
+  assert.ok(privacyHtml.includes('Momoyu - 网页桌宠、敲键盘猫咪与书签助手'));
+  assert.ok(privacyHtml.includes('Momoyu - Typing Cat Desktop Pet &amp; Bookmarks'));
+  for (const perm of ['activeTab', 'bookmarks', 'contextMenus', 'favicon', 'scripting', 'storage', 'tabs']) {
+    assert.ok(privacyHtml.includes(perm), `privacy/index.html 缺少扩展权限说明: ${perm}`);
+  }
+  assert.ok(privacyHtml.includes('https://www.dianmm.site/*'));
+  assert.ok(privacyHtml.includes('chrome.bookmarks'));
+  assert.ok(privacyHtml.includes('验证码'));
+
+  // 5. 红线禁用词零残留
+  const bannedPatterns = [
+    /办公工具/,
+    /情绪应用商店/,
+    /momoyu-nav/i,
+    /qianyiai\/tap\/kurocat/i,
+    /touristappid/i,
+    /obs\.html/i,
+    /android-web\.html/i,
+    /winget\s+install/i,
+    /scoop\s+install/i,
+  ];
+  for (const re of bannedPatterns) {
+    assert.doesNotMatch(homeHtml, re, `index.html 命中禁用模式: ${re}`);
+    assert.doesNotMatch(privacyHtml, re, `privacy/index.html 命中禁用模式: ${re}`);
+  }
+
+  // 6. 埋点运行时验证：ecosystem section 与下载目标归因 100% 符合网关白名单与限额
+  const wlMatch = gatewaySrc.match(/WEB_ANALYTICS_ALLOWED_EVENTS\s*=\s*new Set\(\[([\s\S]*?)\]\)/);
+  const gatewayWhitelist = new Set([...wlMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
+  const { outputFiles } = await esbuild({
+    entryPoints: [path.join(root, 'src/analytics/webAnalytics.ts')],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'browser',
+  });
+  const mod = await import(
+    'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'),
+  );
+
+  assert.equal(
+    mod.classifyDownloadTarget('https://chromewebstore.google.com/detail/bjedeojegnhpdeekmmjkihoiheoclgmc'),
+    'chrome_ext_store',
+  );
+  assert.equal(
+    mod.classifyDownloadTarget('./downloads/momoyu-pet-chrome-v1.0.0.zip'),
+    'chrome_ext_zip',
+  );
+  assert.equal(
+    mod.classifyDownloadTarget('brew install --cask Baymaxxx/tap/momoyu'),
+    'homebrew_copy',
+  );
+
+  const batches = [];
+  const origNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => {
+    delete globalThis.window;
+    delete globalThis.document;
+    if (origNav) Object.defineProperty(globalThis, 'navigator', origNav);
+    else delete globalThis.navigator;
+  });
+  globalThis.window = Object.assign(new EventTarget(), {
+    innerHeight: 900,
+    innerWidth: 1440,
+    scrollY: 0,
+    location: { hostname: 'lingjidan.cn', pathname: '/', search: '' },
+    setTimeout,
+  });
+  globalThis.document = Object.assign(new EventTarget(), {
+    documentElement: { scrollHeight: 3600 },
+    visibilityState: 'hidden',
+    referrer: '',
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/126.0',
+      platform: 'MacIntel',
+      maxTouchPoints: 0,
+      onLine: true,
+      sendBeacon(_, blob) {
+        batches.push(blob);
+        return true;
+      },
+    },
+  });
+
+  mod.initWebAnalytics({ pagePath: '/' });
+  mod.trackDemoAction('ecosystem', 'easter_egg_click', { detail: 'play' });
+  mod.trackDemoAction('ecosystem', 'wx_miniapp_copy');
+  mod.trackDemoAction('ecosystem', 'wx_stickers_click');
+  mod.trackDownloadClick('homebrew_copy', 'footer');
+  mod.trackDownloadClick('chrome_ext_store', 'ecosystem');
+  mod.trackDownloadClick('chrome_ext_zip', 'ecosystem');
+
+  const allEvents = (
+    await Promise.all(batches.map(async (b) => JSON.parse(await b.text()).events))
+  ).flat();
+
+  for (const ev of allEvents) {
+    assert.ok(gatewayWhitelist.has(ev.name), `事件不在白名单: ${ev.name}`);
+    assert.ok(Object.keys(ev.props).length <= 20, `事件超过 20 key: ${ev.name}`);
+    assert.ok(Buffer.byteLength(JSON.stringify(ev.props), 'utf8') <= 1024, `事件超过 1024B: ${ev.name}`);
+  }
+  const targets = allEvents.filter((e) => e.name === 'web_download_click').map((e) => e.props.target);
+  assert.deepEqual(targets, ['homebrew_copy', 'chrome_ext_store', 'chrome_ext_zip']);
+  const ecoActions = allEvents
+    .filter((e) => e.name === 'web_demo_action' && e.props.section === 'ecosystem')
+    .map((e) => e.props.action);
+  assert.deepEqual(ecoActions, ['easter_egg_click', 'wx_miniapp_copy', 'wx_stickers_click']);
+});

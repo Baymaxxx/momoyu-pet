@@ -251,6 +251,12 @@
         </div>
         <p>点开就用 · 免安装 · 加载后断网也能用 · 文件不上传</p>
         <div id="grid"></div>
+        <div class="easter-eggs" aria-label="摸鱼小彩蛋">
+          <span class="easter-label">还有 3 个摸鱼小彩蛋：</span>
+          <a class="egg-pill" href="./cat/" data-easter-egg="cat">领养养猫证 ↗</a>
+          <a class="egg-pill" href="./play/" data-easter-egg="play">合成大摸鱼 ↗</a>
+          <a class="egg-pill" href="./cat-purr-sound/" data-easter-egg="purr">呼噜白噪音 ↗</a>
+        </div>
       </section>
       <section id="get" class="wrap block">
         <i data-art="cat"></i>
@@ -273,10 +279,105 @@
             <small>DMG · 约 16.2 MB</small>
           </a>
         </div>
+        <div class="brew-row" id="brewRow">
+          <button
+            type="button"
+            class="brew-pill"
+            id="brewCopy"
+            data-brew-cmd="brew install --cask Baymaxxx/tap/momoyu"
+            aria-label="复制 macOS Homebrew 安装命令"
+          >
+            <span class="brew-tag">macOS · Homebrew</span>
+            <code><span class="brew-prompt" aria-hidden="true">$</span> brew install --cask Baymaxxx/tap/momoyu</code>
+            <span class="brew-copy-btn" id="brewCopyBtn">复制</span>
+          </button>
+        </div>
         <div class="links">
           v0.6.7
           <a id="windowsExe" href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.7_x64-setup.exe">Windows 直装 .exe</a>
           <a href="https://github.com/Baymaxxx/momoyu-pet/releases">历史版本</a>
+        </div>
+      </section>
+      <section id="ecosystem" class="wrap eco-strip" aria-label="更多养猫方式">
+        <h3 class="eco-heading">不止电脑桌角，这些地方也能养猫</h3>
+        <div class="eco-grid">
+          <article class="eco-card">
+            <div class="eco-head">
+              <span class="eco-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="16" rx="3" />
+                  <path d="M3 9h18" />
+                  <circle cx="7" cy="6.5" r="0.8" fill="currentColor" stroke="none" />
+                  <circle cx="10" cy="6.5" r="0.8" fill="currentColor" stroke="none" />
+                </svg>
+              </span>
+              <h4>浏览器插件（Chrome / Edge）<span class="eco-ver">v1.0.0</span></h4>
+            </div>
+            <p class="eco-desc">逛网页也有小猫陪你敲键盘，右键顺手收好喜欢的网页，100% 本地不上传。</p>
+            <div class="eco-actions">
+              <a
+                class="eco-btn is-primary"
+                id="ecoChromeStore"
+                href="https://chromewebstore.google.com/detail/bjedeojegnhpdeekmmjkihoiheoclgmc"
+                target="_blank"
+                rel="noopener noreferrer"
+              >Chrome 商店安装 ↗</a>
+              <a
+                class="eco-sublink"
+                id="ecoChromeZip"
+                href="./downloads/momoyu-pet-chrome-v1.0.0.zip"
+              >国内离线包 v1.0.0 (ZIP)</a>
+            </div>
+            <details class="eco-guide" id="ecoChromeGuide">
+              <summary>国内 3 步安装说明</summary>
+              <ol>
+                <li>下载并解压上方 ZIP 压缩包</li>
+                <li>在 Chrome / Edge 打开 <code>chrome://extensions</code>，开启右上角「开发者模式」</li>
+                <li>点「加载已解压的扩展程序」，选中解压后的文件夹即可</li>
+              </ol>
+            </details>
+            <p class="eco-note">Edge 商店审核中 · 即将上线</p>
+          </article>
+          <article class="eco-card">
+            <div class="eco-head">
+              <span class="eco-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="6" y="3" width="12" height="18" rx="3" />
+                  <path d="M10.5 17.5h3" />
+                </svg>
+              </span>
+              <h4>微信小程序「桌角有只猫」</h4>
+            </div>
+            <p class="eco-desc">手机上也能随时摸头呼噜、换装扮、抽守护签，还能和搭子云合养。</p>
+            <div class="eco-actions">
+              <button type="button" class="eco-btn" id="ecoWxMiniapp">复制名称去微信搜</button>
+            </div>
+            <p class="eco-note">微信搜一搜直达 · 免费免下载</p>
+          </article>
+          <article class="eco-card">
+            <div class="eco-head">
+              <span class="eco-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M8.5 14.5s1.4 2 3.5 2 3.5-2 3.5-2" />
+                  <circle cx="9" cy="10" r="1" fill="currentColor" stroke="none" />
+                  <circle cx="15" cy="10" r="1" fill="currentColor" stroke="none" />
+                </svg>
+              </span>
+              <h4>微信表情包《摸摸鱼三猫日常》</h4>
+            </div>
+            <p class="eco-desc">24 枚黑米、花卷、奶盖日常动态表情，免费领进微信聊天一起摸鱼。</p>
+            <div class="eco-actions">
+              <a
+                class="eco-btn"
+                id="ecoWxStickers"
+                href="https://w.url.cn/s/AMfpDEs"
+                target="_blank"
+                rel="noopener noreferrer"
+              >免费领 24 枚表情 ↗</a>
+            </div>
+            <p class="eco-note">微信官方表情商店免费上架</p>
+          </article>
         </div>
       </section>
     </main>
@@ -295,6 +396,10 @@
         <a href="./office-typing-cat/">办公室打字小猫</a>
         <a href="./dual-cat-visit/">双人桌宠串门</a>
         <a href="./breed-cats/">奶盖 · 花卷 · 黑米三猫图鉴</a>
+        <a href="./play/">合成大摸鱼</a>
+        <a href="./cat-age-sign/">猫咪年龄换算与性格签</a>
+        <a href="./cat-purr-sound/">呼噜白噪音</a>
+        <a href="./square/">猫猫广场</a>
       </div>
       <div class="footer-icp">
         <a class="momoyu-icp-link" data-momoyu-icp href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">%MOMOYU_ICP_NUMBER%</a>

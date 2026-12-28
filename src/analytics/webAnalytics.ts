@@ -54,6 +54,7 @@ const DEMO_SECTION_CODE: Record<string, string> = {
   switch: 's',
   visit: 'v',
   skeleton: 'k',
+  ecosystem: 'e',
 };
 let demoLastSection = '';
 const demoSectionCodes = new Set<string>();
@@ -192,6 +193,9 @@ export function normalizeWebPath(pathnameRaw?: string): string {
 
 export function classifyDownloadTarget(href: string, fallback = 'desktop_cta'): string {
   const low = String(href || '').toLowerCase();
+  if (low.includes('chromewebstore.google.com')) return 'chrome_ext_store';
+  if (low.includes('momoyu-pet-chrome-') && low.endsWith('.zip')) return 'chrome_ext_zip';
+  if (low.includes('brew install')) return 'homebrew_copy';
   if (low.includes('apps.microsoft.com')) return 'ms_store';
   if (low.includes('github.com') && low.includes('/releases')) return 'github_releases';
   if (low.includes('github.com')) return 'github';
