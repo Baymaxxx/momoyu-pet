@@ -90,6 +90,71 @@
       ]
     },
     {
+      "source": "/llms.txt",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        },
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/llms-full.txt",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        },
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/ai-install.md",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        },
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/install.sh",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        },
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/install.ps1",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        },
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        }
+      ]
+    },
+    {
       "source": "/downloads/*.dmg",
       "headers": [
         {
@@ -162,6 +227,26 @@
     },
     {
       "source": "/fx-packs/v1/fx-catalog.v1.json",
+      "cacheTtl": 0
+    },
+    {
+      "source": "/llms.txt",
+      "cacheTtl": 0
+    },
+    {
+      "source": "/llms-full.txt",
+      "cacheTtl": 0
+    },
+    {
+      "source": "/ai-install.md",
+      "cacheTtl": 0
+    },
+    {
+      "source": "/install.sh",
+      "cacheTtl": 0
+    },
+    {
+      "source": "/install.ps1",
       "cacheTtl": 0
     }
   ]

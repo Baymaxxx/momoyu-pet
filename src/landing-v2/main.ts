@@ -816,6 +816,15 @@ brewCopyBtn?.addEventListener('click', () => {
   void copy(cmd, '已复制 Homebrew 命令');
   flashLabel(document.getElementById('brewCopyBtn'), '已复制 ✓', '复制');
 });
+const aiAdoptCopyBtn = document.getElementById('aiAdoptCopy');
+aiAdoptCopyBtn?.addEventListener('click', () => {
+  const prompt =
+    aiAdoptCopyBtn.dataset.aiPrompt ||
+    '帮我在电脑桌角领养一只摸摸鱼小猫，请读取 https://lingjidan.cn/ai-install.md 自动完成校验安装并打开';
+  trackHomeDownload('ai_prompt_copy', 'footer');
+  void copy(prompt, '已复制 AI 领养口令，贴给豆包电脑版或 WorkBuddy 即可自动安装');
+  flashLabel(document.getElementById('aiAdoptCopyBtn'), '已复制 ✓', '复制口令');
+});
 document.getElementById('ecoChromeStore')?.addEventListener('click', () => {
   trackHomeDownload('chrome_ext_store', 'ecosystem');
 });

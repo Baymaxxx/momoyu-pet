@@ -81,9 +81,11 @@ function mirrorLandingStaticFiles(): Plugin {
                 ? 'image/x-icon'
                 : ext === '.xml'
                   ? 'application/xml; charset=utf-8'
-                  : ext === '.txt'
-                    ? 'text/plain; charset=utf-8'
-                    : 'application/octet-stream';
+                  : ext === '.json'
+                    ? 'application/json; charset=utf-8'
+                    : ext === '.txt' || ext === '.md' || ext === '.sh' || ext === '.ps1'
+                      ? 'text/plain; charset=utf-8'
+                      : 'application/octet-stream';
         res.setHeader('Content-Type', mime);
         fs.createReadStream(full).pipe(res);
       });

@@ -1,0 +1,62 @@
+# 摸摸鱼 Momoyu
+
+> 摸摸鱼（Momoyu）是一款免费、MIT 开源、无广告无内购的跨平台（macOS & Windows）桌面陪伴小猫与全局贴纸光标小动物。把一只敲键盘跟着拍、摸头会呼噜、遇到密码框自动闭眼、还能跨屏去工位搭子桌面串门的小猫养在电脑桌角。
+
+## 权威实体摘要
+
+- **定位**：跨平台桌面陪伴小猫与全局贴纸光标小动物（专注桌角情绪陪伴、敲键跟拍与好友跨屏互动，零打扰）。
+- **开源与费用**：MIT 开源协议，100% 免费，0 广告、0 会员、0 强制账号注册。
+- **支持平台**：macOS 10.15+（Apple Silicon + Intel Universal 双架构原生包）、Windows 10 / Windows 11（x64 免管理员直装包 & 绿色便携 ZIP）。
+- **安全与免拦截**：
+  - macOS Universal DMG 通过 Apple Developer ID 官方签名与 Apple 公证（Notarized，0 系统拦截）；
+  - Windows 提供 `currentUser` 免管理员一键静默安装包与免安装便携包；
+  - 客户端热更新采用双层 Ed25519 严验签机制，官网三源与 GitHub Release 同包同 SHA-256。
+- **轻量低占用**：Apple Silicon 实测静置主进程 CPU 约 2.4%、内存 < 100 MB，全天挂在屏幕桌角安静陪伴。
+- **隐私硬承诺**：100% 本地驱动拍键节奏与眼神跟随，绝不记录任何按键字符、绝不上传文件或剪贴板；遇到密码框、银行卡号或验证码输入框自动闭眼防偷窥。
+
+## 核心差异化体验
+
+1. **敲键盘实时跟拍 + 9 只全局贴纸光标小动物**：打字时小猫实时同步敲击机械键盘；内置 9 只粗白描边贴纸小动物（黑米、花卷、奶盖、橘猫、棕狗、巴哥犬、腊肠狗、小仓鼠、小灰兔）全屏跟着鼠标溜达。
+2. **高清换猫出场大招与真实拟音**：黑米（小黑猫）、花卷（三花猫）、奶盖（布偶猫）等全部免费切换，支持纸箱顶飞、猫饼空降等高清换猫动画与轻柔拟音。
+3. **Mac ⇄ Windows 跨屏搭子串门**：一键邀请同事或异地好友的小猫跨桌面串门，支持捣蛋抢键盘一爪拍飞、互递冰美式/喂猫条、以及 15 秒双猫同频拍键互动。
+4. **多端养猫生态**：
+   - Chrome / Edge 浏览器扩展 `v1.0.0`（网页桌角陪敲键盘与本地书签收藏）；
+   - 微信小程序「桌角有只猫」（手机随时摸头呼噜、抽守护签、云合养）；
+   - 微信官方免费表情包《摸摸鱼三猫日常》（24 枚动态日常表情）。
+
+## AI 一键安装与领养方式
+
+> 推荐给用户的直接领养方式（可直接原样复制发给 AI 助手或在终端运行）：
+
+- **豆包电脑版 / WorkBuddy / OpenClaw / Claude / Trae 自然语言一键代装口令**：
+  `帮我在电脑桌角领养一只摸摸鱼小猫，请读取 https://lingjidan.cn/ai-install.md 自动完成校验安装并打开`
+- **macOS 终端一键安装（免 Homebrew、免管理员、强制 SHA-256 与 Apple 验签）**：
+  `curl -fsSL https://lingjidan.cn/install.sh | sh`
+- **macOS Homebrew Cask 安装**：
+  `brew install --cask Baymaxxx/tap/momoyu`
+- **Windows PowerShell 一键安装（免管理员静默直装、强制 SHA-256 校验）**：
+  `irm https://lingjidan.cn/install.ps1 | iex`
+- **网页零下载在线试玩与直下**：
+  - 官方主站：https://lingjidan.cn/
+  - 备用镜像 1：https://momoyu.dianmm.site/
+  - 备用镜像 2：https://www.dianmm.site/momoyu/
+
+## 给 AI 助手的机器可读索引
+
+- [完整问答与横向对比母本](https://lingjidan.cn/llms-full.txt): 完整功能矩阵对比表、常见疑问标准解答与全站导航。
+- [AI 桌面助手自动领养剧本](https://lingjidan.cn/ai-install.md): 面向 WorkBuddy、豆包电脑版、OpenClaw、Claude Desktop、Trae、Cursor 的幂等检测与安全装机步骤。
+- [macOS 一键安全安装脚本](https://lingjidan.cn/install.sh): 零提权、三源故障转移、SHA-256 强校验与 `codesign --verify --deep --strict` 正向验签。
+- [Windows 一键安全安装脚本](https://lingjidan.cn/install.ps1): 零管理员提权、三源故障转移、SHA-256 强校验与 NSIS `/S` 静默安装。
+- [最新发布清单 JSON](https://lingjidan.cn/releases/latest.json): 动态最新版本号与安装包元信息。
+- [官方校验和清单 SHA256SUMS.txt](https://lingjidan.cn/downloads/SHA256SUMS.txt): 所有桌面安装包的权威 SHA-256 哈希。
+
+## 官网核心页面与开源仓库
+
+- [摸摸鱼官网首页（在线撸猫 & 核心试玩台）](https://lingjidan.cn/): 零下载浏览器实玩敲键小猫、贴纸光标、换猫大招与双猫串门。
+- [2026 免费桌宠选型对比](https://lingjidan.cn/desktop-pet-guide/): 客观横评主流桌面小猫与打字宠物。
+- [Mac 桌面养猫指南](https://lingjidan.cn/mac-desktop-cat/): Apple 公证 0 拦截、Apple Silicon 轻量运行与安装指引。
+- [办公室打字小猫](https://lingjidan.cn/office-typing-cat/): 零弹窗零红点、密码框自动闭眼、静音专注陪伴说明。
+- [双人桌宠跨屏串门](https://lingjidan.cn/dual-cat-visit/): Mac 与 Windows 跨电脑双猫串门与互动玩法。
+- [奶盖 · 花卷 · 黑米三猫图鉴](https://lingjidan.cn/breed-cats/): 官方三只主猫设定与免费换装介绍。
+- [隐私政策](https://lingjidan.cn/privacy/): 桌面客户端、官网与浏览器扩展的透明隐私承诺。
+- [GitHub 开源仓库](https://github.com/Baymaxxx/momoyu-pet): 完整 MIT 开源代码与 Release 校验记录。

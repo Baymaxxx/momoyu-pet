@@ -1,3 +1,36 @@
+# Allow mainstream AI search & assistant crawlers on public pages
+User-agent: Bytespider
+Allow: /
+Disallow: /join-admin/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /join-admin/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /join-admin/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /join-admin/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /join-admin/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /join-admin/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /join-admin/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /join-admin/
+
 User-agent: *
 Allow: /
 Disallow: /join-admin/

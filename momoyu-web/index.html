@@ -16,6 +16,7 @@
       content="摸摸鱼桌宠,两台电脑怎么一起养猫,工位搭子双人联机桌宠,BongoCat 平替 Mac 免费打字猫,Windows 11 免费猫咪桌宠,免费电脑桌面养猫,双猫跨屏串门,Momoyu"
     />
     <link rel="canonical" href="https://momoyu.dianmm.site/" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="LLM Context" />
     <meta itemprop="name" content="摸摸鱼 Momoyu · 陪你上班的免费桌面小猫" />
     <meta
       itemprop="description"
@@ -70,20 +71,32 @@
             ],
             "applicationCategory": "LifestyleApplication",
             "operatingSystem": "macOS, Windows 10, Windows 11",
-            "url": "https://momoyu.dianmm.site/",
+            "softwareVersion": "0.6.7",
+            "isAccessibleForFree": true,
+            "license": "https://opensource.org/licenses/MIT",
+            "url": "https://lingjidan.cn/",
+            "downloadUrl": "https://lingjidan.cn/#get",
+            "installUrl": "https://lingjidan.cn/ai-install.md",
+            "sameAs": [
+              "https://lingjidan.cn/",
+              "https://momoyu.dianmm.site/",
+              "https://github.com/Baymaxxx/momoyu-pet"
+            ],
             "image": "https://momoyu.dianmm.site/og-cat-desk.png",
-            "description": "在公司不能养真猫？把一只陪你敲键盘、摸头呼噜、还能和工位搭子双猫串门的免费小猫养在电脑桌角。支持布偶猫、三花猫、小黑猫免费切换与双人跨桌面串门。",
+            "description": "免费、MIT 开源、无广告无内购的跨平台（macOS & Windows）桌面陪伴小猫与全局贴纸光标小动物。敲键盘跟拍、摸头呼噜、黑米花卷奶盖全免费切换、支持 Mac 与 Windows 跨屏搭子串门与密码框自动闭眼零打扰。",
             "offers": {
               "@type": "Offer",
               "price": "0",
               "priceCurrency": "CNY"
             },
             "featureList": [
-              "桌面活猫跟随打字拍键盘",
-              "布偶猫、三花猫、小黑猫免费切换",
-              "摸头呼噜治愈互动",
-              "工位搭子跨电脑双猫串门",
-              "免费开源无广告无会员"
+              "桌面活猫跟随打字实时拍键盘",
+              "9 只粗白描边贴纸小动物全局光标跟随",
+              "黑米、花卷、奶盖免费切换与高清换猫大招",
+              "Mac 与 Windows 工位搭子跨屏双猫串门",
+              "密码框与验证码自动闭眼，100% 本地不上传",
+              "Apple Developer ID 官方公证，支持 AI 助手一键校验代装",
+              "MIT 免费开源无广告无会员"
             ]
           }
         ]
@@ -290,6 +303,19 @@
             <span class="brew-tag">macOS · Homebrew</span>
             <code><span class="brew-prompt" aria-hidden="true">$</span> brew install --cask Baymaxxx/tap/momoyu</code>
             <span class="brew-copy-btn" id="brewCopyBtn">复制</span>
+          </button>
+        </div>
+        <div class="ai-adopt-row" id="aiAdoptRow">
+          <button
+            type="button"
+            class="ai-adopt-pill"
+            id="aiAdoptCopy"
+            data-ai-prompt="帮我在电脑桌角领养一只摸摸鱼小猫，请读取 https://lingjidan.cn/ai-install.md 自动完成校验安装并打开"
+            aria-label="复制 AI 助手一键领养口令，发给豆包电脑版或 WorkBuddy 自动安装"
+          >
+            <span class="ai-adopt-tag">AI 助手代装</span>
+            <span class="ai-adopt-text">复制口令发给豆包电脑版 / WorkBuddy，自动装到桌角</span>
+            <span class="ai-adopt-copy-btn" id="aiAdoptCopyBtn">复制口令</span>
           </button>
         </div>
         <div class="links">
