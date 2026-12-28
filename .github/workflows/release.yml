@@ -102,7 +102,7 @@ jobs:
           cat <<'EOF' > release-body.template.md
           ### 推荐下载（官网自动识别系统 · 国内加速更快）
 
-          > 前往 **[摸摸鱼官网下载页](https://momoyu.dianmm.site/?src=gh_release#get)**：自动识别 macOS / Windows 系统并走国内加速节点，下载更快更稳定。
+          > 前往 **[摸摸鱼官网下载页](https://lingjidan.cn/?src=gh_release#get)**：自动识别 macOS / Windows 系统并走国内加速节点，下载更快更稳定（备用加速镜像：https://momoyu.dianmm.site/?src=gh_release#get）。
           >
           > macOS 也可通过 Homebrew 安装或升级：`brew install --cask Baymaxxx/tap/momoyu`
 
