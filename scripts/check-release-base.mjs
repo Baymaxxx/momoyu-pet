@@ -22,6 +22,11 @@ const repoRoot = path.resolve(__dirname, '..');
 const args = new Set(process.argv.slice(2));
 const skipFetch = args.has('--skip-fetch') || process.env.MOMOYU_SKIP_FETCH === '1';
 const strictRelease = args.has('--strict-release') || process.env.MOMOYU_STRICT_RELEASE === '1';
+const allowAncestorTag =
+  args.has('--allow-ancestor-tag') ||
+  process.env.MOMOYU_ALLOW_ANCESTOR_TAG === '1' ||
+  process.env.GITHUB_REF_TYPE === 'tag' ||
+  String(process.env.GITHUB_REF || '').startsWith('refs/tags/v');
 
 const errors = [];
 const warnings = [];
@@ -72,12 +77,24 @@ function checkGitBaseline() {
 
   const isAncestor = runGit(['merge-base', '--is-ancestor', 'origin/main', 'HEAD'], { allowFailure: true });
   if (isAncestor === null) {
-    const missing = runGit(['log', '--oneline', 'HEAD..origin/main', '-n', '10'], { allowFailure: true }) || '';
-    errors.push(
-      `当前 HEAD (${headSha.slice(0, 8)}) 落后于 origin/main (${originMainSha.slice(0, 8)})，` +
-      `严禁在旧基线上打包、发版或升版本号！请先执行 git fetch origin && git merge origin/main。\n` +
-      (missing ? `缺失提交：\n${missing}` : '')
-    );
+    const headInOriginMain = runGit(['merge-base', '--is-ancestor', 'HEAD', 'origin/main'], { allowFailure: true });
+    const headTags = (runGit(['tag', '--points-at', 'HEAD'], { allowFailure: true }) || '')
+      .split('\n')
+      .map((t) => t.trim())
+      .filter((t) => /^v\d+\.\d+\.\d+/.test(t));
+    if (allowAncestorTag && headInOriginMain !== null && headTags.length > 0) {
+      warnings.push(
+        `当前处于已合并主干的发布标签 ${headTags[0]} (${headSha.slice(0, 8)})，` +
+        `origin/main (${originMainSha.slice(0, 8)}) 已有后续提交，按 tag 祖先模式放行。`
+      );
+    } else {
+      const missing = runGit(['log', '--oneline', 'HEAD..origin/main', '-n', '10'], { allowFailure: true }) || '';
+      errors.push(
+        `当前 HEAD (${headSha.slice(0, 8)}) 落后于 origin/main (${originMainSha.slice(0, 8)})，` +
+        `严禁在旧基线上打包、发版或升版本号！请先执行 git fetch origin && git merge origin/main。\n` +
+        (missing ? `缺失提交：\n${missing}` : '')
+      );
+    }
   }
 
   if (strictRelease) {
