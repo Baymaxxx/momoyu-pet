@@ -5338,7 +5338,13 @@ function renderSettingsView(): void {
     toggle.removeAttribute('aria-pressed');
     toggle.setAttribute('role', 'switch');
     toggle.setAttribute('aria-checked', String(toggle.classList.contains('on')));
-    toggle.setAttribute('aria-label', toggle.parentElement?.querySelector('strong,span')?.textContent?.trim() || '开关');
+    const existingLabel = toggle.getAttribute('aria-label')?.trim();
+    if (!existingLabel) {
+      const rowLabel =
+        toggle.closest('.cp-ctrl-row')?.querySelector('strong,span')?.textContent?.trim() ||
+        toggle.parentElement?.querySelector('strong,span')?.textContent?.trim();
+      toggle.setAttribute('aria-label', rowLabel || '开关');
+    }
   }
   bindDesktopPreferences(bodyEl, patch => { void applySettingsPatch(patch); });
   const nativeCommand = (id: string, command: string, success = '') => {

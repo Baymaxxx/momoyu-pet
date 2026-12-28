@@ -2,6 +2,7 @@ import './view.css';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, emitTo } from '@tauri-apps/api/event';
 import { resolveCatFaction } from '../social/catFactions';
+import { getQuietCatMode, setQuietCatMode } from '../social/opsMoodPack';
 import { scaleToSliderPct, sliderPctToScale } from '../petScale';
 import { getHapticCapabilities, setPetHapticRuntimeConfig, triggerCatHaptic } from '../petFeel';
 import type { Action, Pose, Reply } from './actions';
@@ -146,7 +147,10 @@ function preview(value: number) {
 function sync(settings: Preferences) {
   if (saving) return;
   follow = settings.followMouse;
-  setPetHapticRuntimeConfig({ enabled: settings.hapticPurrEnabled !== false });
+  setPetHapticRuntimeConfig({
+    enabled: settings.hapticPurrEnabled !== false,
+    quietMode: getQuietCatMode(),
+  });
   gaze();
   const silent = settings.soundVolume <= 0.001;
   $('#sound').setAttribute('aria-checked', String(!settings.soundMuted && !silent));
@@ -190,7 +194,10 @@ async function setup() {
     invoke<Preferences>('get_settings'),
     getHapticCapabilities().catch(() => null),
   ]);
-  setPetHapticRuntimeConfig({ enabled: settings.hapticPurrEnabled !== false });
+  setPetHapticRuntimeConfig({
+    enabled: settings.hapticPurrEnabled !== false,
+    quietMode: getQuietCatMode(),
+  });
   const coat = resolveCatFaction(settings.catBreed);
   root.dataset.coat = coat;
   const portraits = [character(coat, false), character(coat, true)];
@@ -228,9 +235,12 @@ async function setup() {
   };
   $('#back').onclick = () => screen(false);
   cat.onclick = () => {
-    void triggerCatHaptic('boop');
-    if (pose === 'idle') void dismiss();
-    else act('idle');
+    if (pose === 'idle') {
+      void dismiss();
+    } else {
+      void triggerCatHaptic('boop');
+      act('idle');
+    }
   };
   $('#bubble').onclick = () => {
     if (pose === 'idle') {
@@ -285,6 +295,11 @@ async function setup() {
     if (ev.payload.catBreed !== settings.catBreed) void dismiss();
     else sync(ev.payload);
   });
+  const offQuiet = await listen<{ enabled?: boolean }>('momoyu-quiet-mode-updated', (ev) => {
+    const enabled = Boolean(ev.payload?.enabled);
+    setQuietCatMode(enabled);
+    setPetHapticRuntimeConfig({ quietMode: enabled });
+  });
   const offStill = await listen<Still>('pet-popover-still', ev => void hold(ev.payload).catch(dismiss));
   const offState = await listen<Reply>('pet-popover-state', ev => {
     display(ev.payload);
@@ -300,6 +315,7 @@ async function setup() {
       preparing = 0;
       offStill();
       offState();
+      offQuiet();
       off();
     },
     { once: true },

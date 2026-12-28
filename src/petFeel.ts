@@ -428,16 +428,47 @@ export function resolveHapticSettingVisibility(
   return Boolean(capabilities?.supported);
 }
 
+let cachedReducedMotionMql: MediaQueryList | null | undefined = undefined;
+
+function getReducedMotionMediaQuery(): MediaQueryList | null {
+  if (cachedReducedMotionMql !== undefined) return cachedReducedMotionMql;
+  try {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      cachedReducedMotionMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      return cachedReducedMotionMql;
+    }
+  } catch {
+    // Ignore non-DOM or restricted environments.
+  }
+  cachedReducedMotionMql = null;
+  return null;
+}
+
 export function detectPrefersReducedMotion(): boolean {
   try {
-    return (
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    );
+    return getReducedMotionMediaQuery()?.matches === true;
   } catch {
     return false;
   }
+}
+
+export function subscribePrefersReducedMotion(
+  listener: (reduced: boolean) => void,
+): () => void {
+  const mql = getReducedMotionMediaQuery();
+  if (!mql) return () => {};
+  const handler = (ev: MediaQueryListEvent) => {
+    listener(Boolean(ev.matches));
+  };
+  if (typeof mql.addEventListener === 'function') {
+    mql.addEventListener('change', handler);
+    return () => mql.removeEventListener('change', handler);
+  }
+  if (typeof mql.addListener === 'function') {
+    mql.addListener(handler);
+    return () => mql.removeListener(handler);
+  }
+  return () => {};
 }
 
 function isTauriRuntime(): boolean {

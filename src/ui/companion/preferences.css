@@ -526,6 +526,16 @@ body.has-autostart-nudge .cp-card { padding: 9px 11px; }
   height: 24px;
   padding: 0 9px;
   font-size: var(--ui-count);
+  border-radius: 7px;
+  background: var(--glass-btn-ghost-bg, var(--cp-soft));
+  border: 1px solid var(--glass-line, var(--cp-border-strong));
+  color: var(--cp-ink);
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.cp-haptic-test-btn:hover:not(:disabled) {
+  background: var(--glass-soft-hover, var(--cp-soft-hover));
+  border-color: var(--cp-border-strong);
 }
 
 .cp-haptic-test-btn:disabled {

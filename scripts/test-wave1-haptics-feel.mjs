@@ -328,3 +328,121 @@ test('structural wiring covers Rust commands, settings 1-row UI, popover pet hap
   assert.match(engine3d, /triggerCatHaptic\('purr_long'\)/);
   assert.match(engine3d, /triggerCatHaptic\('boop'\)/);
 });
+
+test('QA regression: P0-1, P0-2, P1-1..P1-5, and P2-1..P2-3 invariants hold', async () => {
+  // P0-1: macOS AppKit NSHapticFeedbackPerformanceTimeNow === 1 (not DrawCompleted = 2)
+  const hapticsRs = read('src-tauri/src/haptics.rs');
+  assert.match(hapticsRs, /pub const PERFORMANCE_TIME_NOW: usize = 1;/);
+  // P1-1: non-macOS non-test dead_code isolation
+  assert.match(hapticsRs, /#\[cfg\(any\(target_os = "macos", test\)\)\][\s\S]{0,120}pub enum NativeFeedbackPattern/);
+  assert.match(hapticsRs, /#\[cfg\(any\(target_os = "macos", test\)\)\][\s\S]{0,120}pub enum HapticPattern/);
+  // P1-2: run_on_main_thread failure silently drops (no dispatch_async_f fallback) & Exit cancels in-flight threads
+  assert.doesNotMatch(hapticsRs, /\.is_err\(\)\s*\{\s*macos_native::perform_feedback_safe/);
+  const libRs = read('src-tauri/src/lib.rs');
+  assert.match(
+    libRs,
+    /tauri::RunEvent::Exit \| tauri::RunEvent::ExitRequested[\s\S]{0,120}haptics::sync_enabled\(false\);/,
+  );
+
+  // P0-2: applyPetInteraction defaults allowHaptics=false so remote friend visits & OBS never vibrate,
+  // and outer pet/tap cases never duplicate engine triggerCatHaptic calls
+  const petInteractionSrc = read('src/petInteraction.ts');
+  const outerPetIdx = petInteractionSrc.lastIndexOf("case 'pet':");
+  assert.ok(outerPetIdx > 0, 'outer case pet should exist');
+  assert.doesNotMatch(petInteractionSrc.slice(outerPetIdx), /triggerCatHaptic/);
+
+  const invoked = [];
+  const res = await esbuild.build({
+    entryPoints: [path.join(repoRoot, 'src/petInteraction.ts')],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    plugins: [
+      {
+        name: 'spy-tauri',
+        setup(build) {
+          build.onResolve({ filter: /^@tauri-apps\/api\// }, (args) => ({
+            path: args.path,
+            namespace: 'stub',
+          }));
+          build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
+            contents: `export const invoke = async (cmd, payload) => { globalThis.__QA_HAPTIC_CALLS__?.push({ cmd, payload }); return true; };`,
+            loader: 'js',
+          }));
+        },
+      },
+    ],
+  });
+  globalThis.__QA_HAPTIC_CALLS__ = invoked;
+  globalThis.window = { __TAURI_INTERNALS__: {} };
+  try {
+    const mod = await import(
+      `data:text/javascript;base64,${Buffer.from(res.outputFiles[0].text, 'utf8').toString('base64')}`,
+    );
+    const noopTarget = {
+      triggerHappyDemo() {},
+      triggerCrossDemo() {},
+      triggerBoopDemo() {},
+      triggerChinScratchDemo() {},
+      triggerDizzyDemo() {},
+      triggerSleepDemo() {},
+      triggerCuriousDemo() {},
+      triggerWakeDemo() {},
+      applyRemotePet() {},
+      applyRemoteTap() {},
+      triggerFeelSpring() {},
+      setDragging() {},
+      updateDragVelocity() {},
+    };
+    // Remote friend visit uses source: 'desktop' WITHOUT allowHaptics -> MUST emit 0 haptics
+    mod.applyPetInteraction(noopTarget, false, { kind: 'emotion', emotion: 'happy', source: 'desktop' });
+    mod.applyPetInteraction(noopTarget, false, { kind: 'emotion', emotion: 'boop', source: 'desktop' });
+    // Direct pet/tap via applyPetInteraction does NOT duplicate triggerCatHaptic
+    mod.applyPetInteraction(noopTarget, false, { kind: 'pet', zone: 'head' });
+    mod.applyPetInteraction(noopTarget, false, { kind: 'tap', zone: 'nose' });
+    assert.equal(invoked.length, 0, `passive/remote or duplicate calls must not vibrate: ${JSON.stringify(invoked)}`);
+    // Explicit active local interaction with allowHaptics: true triggers once
+    mod.applyPetInteraction(
+      noopTarget,
+      false,
+      { kind: 'emotion', emotion: 'boop', source: 'menu' },
+      { allowHaptics: true },
+    );
+    assert.equal(invoked.length, 1);
+    assert.deepEqual(invoked[0], { cmd: 'trigger_cat_haptic', payload: { pattern: 'boop' } });
+  } finally {
+    delete globalThis.__QA_HAPTIC_CALLS__;
+    delete globalThis.window;
+  }
+
+  // P1-3: petPopover syncs quietMode, listens to momoyu-quiet-mode-updated, and idle dismiss does not vibrate
+  const popover = read('src/petPopover/view.ts');
+  assert.match(popover, /quietMode:\s*getQuietCatMode\(\)/);
+  assert.match(popover, /listen<\{ enabled\?: boolean \}>\('momoyu-quiet-mode-updated'/);
+  assert.match(popover, /cat\.onclick = \(\) => \{\s*if \(pose === 'idle'\) \{\s*void dismiss\(\);/);
+
+  // P1-4: 3D busy includes !this.petFeelSpring.isSettled() & peek restores catRoot.scale.setScalar(0.90)
+  const engine3d = read('src/catEngine3d.ts');
+  assert.match(engine3d, /this\.agentThinking \|\|\s*!this\.petFeelSpring\.isSettled\(\)/);
+  assert.match(engine3d, /if \(peek > 0\.004\) \{\s*if \(!this\.isHandoverActive\(\)\) \{\s*this\.catRoot\.scale\.setScalar\(0\.90\);/);
+
+  // P1-5: no per-frame detectPrefersReducedMotion() in 2D/3D engines; main.ts subscribes to MediaQueryList change
+  const engine2d = read('src/catEngine.ts');
+  assert.doesNotMatch(engine2d, /detectPrefersReducedMotion\(\)/);
+  assert.doesNotMatch(engine3d, /detectPrefersReducedMotion\(\)/);
+  const mainTs = read('src/main.ts');
+  assert.match(mainTs, /subscribePrefersReducedMotion\(/);
+
+  // P2-1: explicit aria-label preserved / closest('.cp-ctrl-row') lookup
+  const companion = read('src/companionMain.ts');
+  assert.match(companion, /toggle\.getAttribute\('aria-label'\)\?\.trim\(\)/);
+  assert.match(companion, /toggle\.closest\('\.cp-ctrl-row'\)/);
+
+  // P2-2: .cp-haptic-test-btn has subtle border & background surface
+  const prefsCss = read('src/ui/companion/preferences.css');
+  assert.match(prefsCss, /\.cp-haptic-test-btn\s*\{[\s\S]*border:\s*1px solid/);
+
+  // P2-3: __MOMOYU_PET_FEEL__ gated behind import.meta.env.DEV
+  assert.match(mainTs, /if \(import\.meta\.env\.DEV\) \{\s*\(window as unknown as Record<string, unknown>\)\.__MOMOYU_PET_FEEL__/);
+});

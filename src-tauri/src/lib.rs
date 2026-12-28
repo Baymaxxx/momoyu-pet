@@ -12532,6 +12532,7 @@ pub fn run() {
                     _event,
                     tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }
                 ) {
+                    haptics::sync_enabled(false);
                     activity_stats::flush_if_dirty(true);
                     let _ = updater::try_apply_staged_update_on_quit(_app_handle);
                 }

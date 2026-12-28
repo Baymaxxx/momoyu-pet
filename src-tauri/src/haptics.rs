@@ -2,17 +2,24 @@
 //!
 //! - Uses AppKit's `NSHapticFeedbackManager.defaultPerformer.performFeedbackPattern(_:performanceTime:)`
 //!   strictly on the main thread (via `MainThreadMarker` or `dispatch_async_f` onto `_dispatch_main_q`).
+//! - Uses `NSHapticFeedbackPerformanceTimeNow = 1` (0 = Default, 1 = Now, 2 = DrawCompleted).
 //! - Provides 3 restrained cat interaction pulse patterns (`purr_short`, `purr_long`, `boop`) with
 //!   atomic cooldown throttling and in-flight sequence deduplication so rapid clicks never stack
 //!   into a harsh buzz.
-//! - Zero warnings and graceful `supported: false` fallback on Windows / Linux.
+//! - Zero warnings (including zero `dead_code` warnings) and graceful `supported: false` fallback
+//!   on Windows / Linux.
 
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
+
+#[cfg(any(target_os = "macos", test))]
+use std::sync::Mutex;
+#[cfg(any(target_os = "macos", test))]
 use std::time::{Duration, Instant};
 
-/// Raw AppKit `NSHapticFeedbackPattern` integer values.
+/// Raw AppKit `NSHapticFeedbackPattern` integer values (`NSInteger`).
+#[cfg(any(target_os = "macos", test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(isize)]
 pub enum NativeFeedbackPattern {
@@ -22,10 +29,16 @@ pub enum NativeFeedbackPattern {
     LevelChange = 2,
 }
 
-/// AppKit `NSHapticFeedbackPerformanceTimeNow = 2`.
-pub const PERFORMANCE_TIME_NOW: usize = 2;
+/// AppKit `NSHapticFeedbackPerformanceTimeNow = 1` (`NSUInteger`).
+/// Per macOS SDK `AppKit/NSHapticFeedback.h`:
+/// - `NSHapticFeedbackPerformanceTimeDefault = 0`
+/// - `NSHapticFeedbackPerformanceTimeNow = 1`
+/// - `NSHapticFeedbackPerformanceTimeDrawCompleted = 2`
+#[cfg(any(target_os = "macos", test))]
+pub const PERFORMANCE_TIME_NOW: usize = 1;
 
 /// A single timed pulse inside a cat haptic pattern.
+#[cfg(any(target_os = "macos", test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HapticPulse {
     pub offset_ms: u64,
@@ -33,6 +46,7 @@ pub struct HapticPulse {
 }
 
 /// Supported cat interaction haptic patterns.
+#[cfg(any(target_os = "macos", test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HapticPattern {
     PurrShort,
@@ -40,6 +54,7 @@ pub enum HapticPattern {
     Boop,
 }
 
+#[cfg(any(target_os = "macos", test))]
 pub const PURR_SHORT_PULSES: &[HapticPulse] = &[
     HapticPulse {
         offset_ms: 0,
@@ -55,6 +70,7 @@ pub const PURR_SHORT_PULSES: &[HapticPulse] = &[
     },
 ];
 
+#[cfg(any(target_os = "macos", test))]
 pub const PURR_LONG_PULSES: &[HapticPulse] = &[
     HapticPulse {
         offset_ms: 0,
@@ -78,11 +94,13 @@ pub const PURR_LONG_PULSES: &[HapticPulse] = &[
     },
 ];
 
+#[cfg(any(target_os = "macos", test))]
 pub const BOOP_PULSES: &[HapticPulse] = &[HapticPulse {
     offset_ms: 0,
     pattern: NativeFeedbackPattern::Alignment,
 }];
 
+#[cfg(any(target_os = "macos", test))]
 impl HapticPattern {
     pub fn from_name(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
@@ -138,6 +156,7 @@ pub struct HapticCapabilities {
     pub enabled: bool,
 }
 
+#[cfg(any(target_os = "macos", test))]
 #[derive(Debug, Default)]
 struct ThrottleState {
     /// Per-pattern last accepted timestamp (in ms relative to controller epoch).
@@ -148,7 +167,9 @@ struct ThrottleState {
 
 /// Thread-safe haptic scheduler with atomic cooldown throttling and sequence deduplication.
 pub struct HapticController {
+    #[cfg(any(target_os = "macos", test))]
     epoch: Instant,
+    #[cfg(any(target_os = "macos", test))]
     throttle: Mutex<ThrottleState>,
     generation: Arc<AtomicU64>,
     enabled_flag: Arc<AtomicBool>,
@@ -157,27 +178,31 @@ pub struct HapticController {
 impl HapticController {
     pub fn new() -> Self {
         Self {
+            #[cfg(any(target_os = "macos", test))]
             epoch: Instant::now(),
+            #[cfg(any(target_os = "macos", test))]
             throttle: Mutex::new(ThrottleState::default()),
             generation: Arc::new(AtomicU64::new(0)),
             enabled_flag: Arc::new(AtomicBool::new(true)),
         }
     }
 
-    pub fn now_ms(&self) -> u64 {
-        self.epoch.elapsed().as_millis() as u64
-    }
-
     pub fn sync_enabled(&self, enabled: bool) {
         self.enabled_flag.store(enabled, Ordering::Release);
         if !enabled {
-            // Immediately cancel any in-flight delayed pulses when user turns haptics off.
+            // Immediately cancel any in-flight delayed pulses when user turns haptics off or app exits.
             self.generation.fetch_add(1, Ordering::AcqRel);
         }
     }
 
+    #[cfg(any(target_os = "macos", test))]
+    pub fn now_ms(&self) -> u64 {
+        self.epoch.elapsed().as_millis() as u64
+    }
+
     /// Attempts to reserve a pulse sequence at `now_ms`.
     /// Returns `Some(generation)` if accepted, or `None` if disabled, throttled, or overlapping.
+    #[cfg(any(target_os = "macos", test))]
     pub fn try_acquire(&self, pattern: HapticPattern, enabled: bool, now_ms: u64) -> Option<u64> {
         self.enabled_flag.store(enabled, Ordering::Release);
         if !enabled {
@@ -207,6 +232,7 @@ impl HapticController {
 
     /// Triggers `pattern` through a custom pulse emitter (used by both production and unit tests).
     /// Returns `true` when accepted and dispatched; `false` when unsupported, disabled, invalid, or throttled.
+    #[cfg(any(target_os = "macos", test))]
     pub fn trigger_with_emitter<F>(
         &self,
         pattern_name: &str,
@@ -311,15 +337,12 @@ pub fn trigger_for_app(app: &tauri::AppHandle, pattern: &str, enabled: bool) -> 
     let ctrl = global_controller();
     let app_handle = app.clone();
     ctrl.trigger_with_emitter(pattern, supported, enabled, ctrl.now_ms(), move |native_pat| {
-        // Dispatch to Tauri/AppKit main thread; native helper also guards MainThreadMarker.
-        if app_handle
-            .run_on_main_thread(move || {
-                macos_native::perform_feedback_safe(native_pat);
-            })
-            .is_err()
-        {
+        // Dispatch strictly through Tauri's live main-thread loop; if `run_on_main_thread`
+        // returns `Err` (app is shutting down / event loop closed), silently drop the pulse
+        // rather than enqueueing onto `_dispatch_main_q` during teardown.
+        let _ = app_handle.run_on_main_thread(move || {
             macos_native::perform_feedback_safe(native_pat);
-        }
+        });
     })
 }
 
@@ -419,6 +442,16 @@ pub(crate) mod macos_native {
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
+
+    #[test]
+    fn appkit_enum_constants_match_macos_sdk_headers() {
+        // Per AppKit/NSHapticFeedback.h:
+        // Default = 0, Now = 1, DrawCompleted = 2
+        assert_eq!(PERFORMANCE_TIME_NOW, 1);
+        assert_eq!(NativeFeedbackPattern::Generic as isize, 0);
+        assert_eq!(NativeFeedbackPattern::Alignment as isize, 1);
+        assert_eq!(NativeFeedbackPattern::LevelChange as isize, 2);
+    }
 
     #[test]
     fn pulse_patterns_match_gate1_spec() {

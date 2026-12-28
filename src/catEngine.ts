@@ -31,7 +31,6 @@ import type { PetInteractionEvent, PetTapZone } from './petInteraction';
 import {
   createGentleGazeController,
   createPetSquashSpring,
-  detectPrefersReducedMotion,
   triggerCatHaptic,
   type GentleGazeState,
   type PetFeelPreferences,
@@ -6957,7 +6956,7 @@ export class KuroCatEngine {
       enabled: this.followMouse && !this.privacyMode,
       sleeping: this.asleep || this.sleepAmount > 0.45,
       dozing: this.dozeLidClose > 0.35,
-      reducedMotion: this.petFeelSpring.isReducedMotion() || detectPrefersReducedMotion(),
+      reducedMotion: this.petFeelSpring.isReducedMotion(),
       pointerActive: pointerRecentlyActive,
       quietMode: this.petFeelSpring.isQuietMode(),
     });

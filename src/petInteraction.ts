@@ -57,12 +57,23 @@ export interface PetInteractionTarget {
   updateDragVelocity(velX: number, velY?: number): void;
 }
 
+export interface ApplyPetInteractionOptions {
+  /**
+   * Explicitly allow triggering Force Touch trackpad haptics for active local user
+   * interactions (default `false`). Remote friend visits, OBS live views, and
+   * embedded previews MUST leave this `false` so passive events never vibrate.
+   */
+  allowHaptics?: boolean;
+}
+
 export function applyPetInteraction(
   target: PetInteractionTarget | null,
   is3d: boolean,
   ev: PetInteractionEvent | null | undefined,
+  options?: ApplyPetInteractionOptions,
 ): void {
   if (!target || !ev || typeof ev !== 'object') return;
+  const allowHaptics = options?.allowHaptics === true;
   switch (ev.kind) {
     case 'yarn':
       target.setYarn?.(ev.active === true);
@@ -70,7 +81,7 @@ export function applyPetInteraction(
     case 'emotion': {
       const durMs = ev.durationMs ?? 2800;
       const dur = is3d ? durMs / 1000 : durMs;
-      const interactiveSource = ev.source === 'desktop' || ev.source === 'menu';
+      const interactiveSource = allowHaptics && (ev.source === 'desktop' || ev.source === 'menu');
       switch (String(ev.emotion || '').toLowerCase()) {
         case 'happy':
         case 'pet':
@@ -112,8 +123,8 @@ export function applyPetInteraction(
       break;
     }
     case 'pet':
+      // Haptics for pet/tap are handled uniformly by non-embedded desktop engines (`!this.embedded`).
       target.applyRemotePet(ev.zone === 'chin' ? 'chin' : 'head', ev.petX ?? 0);
-      void triggerCatHaptic('purr_short');
       break;
     case 'tap':
       if (
@@ -124,7 +135,6 @@ export function applyPetInteraction(
         ev.zone === 'body'
       ) {
         target.applyRemoteTap(ev.zone);
-        void triggerCatHaptic('boop');
       }
       break;
     case 'drag':

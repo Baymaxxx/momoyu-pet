@@ -17,7 +17,6 @@ import type { PetInteractionEvent, PetTapZone } from './petInteraction';
 import {
   createGentleGazeController,
   createPetSquashSpring,
-  detectPrefersReducedMotion,
   triggerCatHaptic,
   type GentleGazeState,
   type PetFeelPreferences,
@@ -4461,6 +4460,7 @@ export class KuroCatEngine3D {
       (this.knitAmt > 0.01 && this.knitAmt < 0.96) ||
       this.thinkAmt > 0.02 ||
       this.agentThinking ||
+      !this.petFeelSpring.isSettled() ||
       this.elapsed < this.santaHatPopUntil ||
       (this.privacyClose > 0.01 && this.privacyClose < 0.99) ||
       (this.privacyMode && this.elapsed - this.privacyTypingAt < 0.5) ||
@@ -8784,6 +8784,9 @@ export class KuroCatEngine3D {
     const peekZPlane = this.homePos.z + 0.35;
 
     if (peek > 0.004) {
+      if (!this.isHandoverActive()) {
+        this.catRoot.scale.setScalar(0.90);
+      }
       this.camera.updateMatrixWorld(false);
       // Use true scaled head height (`HEAD_CY * catRoot.scale.y`) and exact perspective frustum edge X at `(peekHeadY, peekZPlane)`!
       const hWorld = HEAD_CY * this.catRoot.scale.y;
@@ -8869,7 +8872,7 @@ export class KuroCatEngine3D {
       enabled: this.followMouse && !this.privacyMode,
       sleeping: this.asleep || this.sleepAmt > 0.45,
       dozing: this.dozeLidClose > 0.35,
-      reducedMotion: this.petFeelSpring.isReducedMotion() || detectPrefersReducedMotion(),
+      reducedMotion: this.petFeelSpring.isReducedMotion(),
       pointerActive: lookCursor || this.cursorOverCat,
       quietMode: this.petFeelSpring.isQuietMode(),
     });

@@ -49,6 +49,7 @@ import {
   detectPrefersReducedMotion,
   getHapticCapabilities,
   setPetHapticRuntimeConfig,
+  subscribePrefersReducedMotion,
   type PetSpringImpulseKind,
 } from './petFeel';
 import { createPetQuietOpsController, type PetQuietOpsController } from './social/petQuietOpsOverlay';
@@ -1787,24 +1788,26 @@ const systemReactionCtrl = new SystemReactionController({
   },
 };
 
-(window as unknown as Record<string, unknown>).__MOMOYU_PET_FEEL__ = {
-  triggerSpring: (kind: PetSpringImpulseKind = 'pet', intensity = 1) => {
-    const active = active3d && engine3d ? engine3d : engine;
-    active?.triggerFeelSpring(kind, intensity);
-    return active?.getPetFeelSnapshot() ?? null;
-  },
-  applyPet: (zone: 'head' | 'chin' = 'head') => {
-    const active = active3d && engine3d ? engine3d : engine;
-    active?.applyRemotePet(zone, 0);
-    return active?.getPetFeelSnapshot() ?? null;
-  },
-  setGazePointer: (relX: number, relY: number) => {
-    engine?.onWindowCursor(relX, relY, false);
-    engine3d?.onWindowCursor(relX, relY, false);
-    return (active3d && engine3d ? engine3d : engine)?.getPetFeelSnapshot() ?? null;
-  },
-  getSnapshot: () => (active3d && engine3d ? engine3d : engine)?.getPetFeelSnapshot() ?? null,
-};
+if (import.meta.env.DEV) {
+  (window as unknown as Record<string, unknown>).__MOMOYU_PET_FEEL__ = {
+    triggerSpring: (kind: PetSpringImpulseKind = 'pet', intensity = 1) => {
+      const active = active3d && engine3d ? engine3d : engine;
+      active?.triggerFeelSpring(kind, intensity);
+      return active?.getPetFeelSnapshot() ?? null;
+    },
+    applyPet: (zone: 'head' | 'chin' = 'head') => {
+      const active = active3d && engine3d ? engine3d : engine;
+      active?.applyRemotePet(zone, 0);
+      return active?.getPetFeelSnapshot() ?? null;
+    },
+    setGazePointer: (relX: number, relY: number) => {
+      engine?.onWindowCursor(relX, relY, false);
+      engine3d?.onWindowCursor(relX, relY, false);
+      return (active3d && engine3d ? engine3d : engine)?.getPetFeelSnapshot() ?? null;
+    },
+    getSnapshot: () => (active3d && engine3d ? engine3d : engine)?.getPetFeelSnapshot() ?? null,
+  };
+}
 
 function syncPetFeelPreferences(): void {
   const quietMode = getQuietCatMode();
@@ -1816,6 +1819,10 @@ function syncPetFeelPreferences(): void {
   engine?.setFeelPreferences({ quietMode, reducedMotion });
   engine3d?.setFeelPreferences({ quietMode, reducedMotion });
 }
+
+subscribePrefersReducedMotion(() => {
+  syncPetFeelPreferences();
+});
 
 function shouldShowSantaHatBubble(): boolean {
   return Boolean(
@@ -7667,7 +7674,7 @@ async function bootstrap(): Promise<void> {
     }
     const target = active3d && engine3d ? engine3d : engine;
     if (target) {
-      applyPetInteraction(target, Boolean(active3d && engine3d), ev.payload);
+      applyPetInteraction(target, Boolean(active3d && engine3d), ev.payload, { allowHaptics: true });
     }
   });
 
