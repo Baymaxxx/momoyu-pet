@@ -312,6 +312,13 @@ import {
   pickCoachReplySticker,
 } from './stickers/stickerProtocol';
 import { CompanionStickerController } from './stickers/stickerPanelUI';
+import {
+  getHapticCapabilities,
+  resolveHapticSettingVisibility,
+  setPetHapticRuntimeConfig,
+  triggerCatHaptic,
+  type HapticCapabilities,
+} from './petFeel';
 import { CURSOR_ID, cursorScope } from './plugins/windowEffects';
 import { bindCursorStudio, bindCursorVoice, openCursorStudio, renderCursorSwitch } from './plugins/catCursor/settings';
 import {
@@ -338,6 +345,7 @@ interface AppSettings extends DesktopPreferences {
   alwaysOnTop: boolean;
   clickThroughLocked?: boolean;
   typingSoundEnabled: boolean;
+  hapticPurrEnabled?: boolean;
   autostart: boolean;
   autostartAdmin?: boolean;
   mcpEnabled?: boolean;
@@ -450,6 +458,7 @@ let settings: AppSettings = {
   alwaysOnTop: false,
   soundMuted: false,
   typingSoundEnabled: false,
+  hapticPurrEnabled: true,
   autostart: false,
   autoUpdateOnQuit: true,
   bossHotkey: 'Ctrl+Shift+H',
@@ -461,6 +470,7 @@ let settings: AppSettings = {
 };
 
 let prog: ProgressionState = loadProgression();
+let hapticCapabilities: HapticCapabilities = { supported: false, enabled: false };
 let summary: SocialSummary | null = null;
 let home: HomePayload | null = loadCachedHomeSnapshot();
 let homeHydrated = Boolean(home);
@@ -5092,6 +5102,17 @@ function renderSettingsView(): void {
               </div>
               <button type="button" class="cp-switch ${settings.typingSoundEnabled ? 'on' : ''}" id="sw-typing-sound"></button>
             </div>
+            ${resolveHapticSettingVisibility(hapticCapabilities) ? `
+            <div class="cp-ctrl-row" id="row-haptic-purr">
+              <div class="cp-ctrl-copy">
+                <strong>触控板呼噜反馈</strong>
+                <small>摸头或喂猫条时，触控板发出细腻微震动</small>
+              </div>
+              <div class="cp-inline cp-haptic-controls">
+                <button type="button" class="cp-link-btn cp-haptic-test-btn" id="btn-test-haptic-purr" ${settings.hapticPurrEnabled === false ? 'disabled' : ''}>试摸一下</button>
+                <button type="button" class="cp-switch ${settings.hapticPurrEnabled !== false ? 'on' : ''}" id="sw-haptic-purr" aria-pressed="${settings.hapticPurrEnabled !== false}" aria-label="触控板呼噜反馈"></button>
+              </div>
+            </div>` : ''}
             ${dp ? `
             <div class="cp-ctrl-row">
               <span>拍玻璃喝水提醒</span>
@@ -5513,6 +5534,27 @@ function renderSettingsView(): void {
     void applySettingsPatch({ typingSoundEnabled: nextOn });
     if (nextOn && (settings.soundMuted || settings.soundVolume === 0)) showToast('当前静音，可在高级设置的「声音与动作」中恢复');
     renderView();
+  });
+  document.getElementById('sw-haptic-purr')?.addEventListener('click', () => {
+    const nextOn = settings.hapticPurrEnabled === false;
+    hapticCapabilities = { ...hapticCapabilities, enabled: hapticCapabilities.supported && nextOn };
+    setPetHapticRuntimeConfig({ supported: hapticCapabilities.supported, enabled: nextOn });
+    void applySettingsPatch({ hapticPurrEnabled: nextOn });
+    renderView();
+    showToast(nextOn ? '已开启触控板呼噜反馈' : '已关闭触控板呼噜反馈');
+  });
+  document.getElementById('btn-test-haptic-purr')?.addEventListener('click', async () => {
+    if (settings.hapticPurrEnabled === false) {
+      showToast('请先开启「触控板呼噜反馈」');
+      return;
+    }
+    setPetHapticRuntimeConfig({
+      supported: hapticCapabilities.supported,
+      enabled: true,
+      quietMode: getQuietCatMode(),
+    });
+    const fired = await triggerCatHaptic('purr_short', { isUserInteraction: true, isTestPreview: true });
+    showToast(fired ? '呼噜呼噜～ 已在触控板轻震了一下' : '呼噜呼噜～（请在支持 Force Touch 的 MacBook 触控板感受）');
   });
   bindCursorVoice(reason => showToast(`喵声设置失败：${reason}`, true));
   bindCursorStudio(
@@ -7437,7 +7479,7 @@ async function boot(): Promise<void> {
     void invoke<string | null>('social_check_clipboard_invite').catch(() => null);
   });
 
-  const [ver, loaded, cachedUpdate, hotHealthy, pack, snap, hydratedOrder] = await Promise.all([
+  const [ver, loaded, cachedUpdate, hotHealthy, pack, snap, hydratedOrder, loadedHaptics] = await Promise.all([
     invoke<string>('get_app_version').catch(() => ''),
     invoke<Partial<AppSettings>>('get_settings').catch(() => null),
     invoke<UpdateInfo | null>('get_cached_update_info').catch(() => null),
@@ -7445,10 +7487,22 @@ async function boot(): Promise<void> {
     getHotContentPack().catch(() => null),
     getPluginSystemSnapshot().catch(() => null),
     hydrateCustomToolboxOrderFromKv().catch(() => null),
+    getHapticCapabilities().catch(() => ({ supported: false, enabled: false })),
   ]);
 
   if (ver) appVersion = cleanVersionString(ver, appVersion);
   if (loaded) settings = { ...settings, ...loaded };
+  if (loadedHaptics) {
+    hapticCapabilities = {
+      supported: Boolean(loadedHaptics.supported),
+      enabled: Boolean(loadedHaptics.supported) && settings.hapticPurrEnabled !== false,
+    };
+    setPetHapticRuntimeConfig({
+      supported: hapticCapabilities.supported,
+      enabled: settings.hapticPurrEnabled !== false,
+      quietMode: getQuietCatMode(),
+    });
+  }
   if (cachedUpdate) pendingUpdate = normalizeUpdateInfo(cachedUpdate);
   if (hotHealthy) {
     hotStatus = hotHealthy;
@@ -7593,6 +7647,7 @@ async function boot(): Promise<void> {
         payload.scale !== settings.scale ||
         payload.clickThroughLocked !== settings.clickThroughLocked ||
         payload.typingSoundEnabled !== settings.typingSoundEnabled ||
+        payload.hapticPurrEnabled !== settings.hapticPurrEnabled ||
         payload.alwaysOnTop !== settings.alwaysOnTop || payload.autostart !== settings.autostart ||
         payload.autostartAdmin !== settings.autostartAdmin || payload.renderMode !== settings.renderMode ||
         payload.catBreed !== settings.catBreed;
@@ -7602,6 +7657,15 @@ async function boot(): Promise<void> {
         const fresh = await invoke<AppSettings>('get_settings').catch(() => null);
         if (!fresh || atChange !== editSequence) return;
         settings = fresh;
+        hapticCapabilities = {
+          ...hapticCapabilities,
+          enabled: hapticCapabilities.supported && settings.hapticPurrEnabled !== false,
+        };
+        setPetHapticRuntimeConfig({
+          supported: hapticCapabilities.supported,
+          enabled: settings.hapticPurrEnabled !== false,
+          quietMode: getQuietCatMode(),
+        });
         if (activeView === 'cats' || activeView === 'settings') renderView();
         else renderChrome();
       });

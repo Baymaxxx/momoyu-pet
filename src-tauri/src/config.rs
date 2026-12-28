@@ -351,6 +351,10 @@ fn default_typing_sound_enabled() -> bool {
     false
 }
 
+fn default_true() -> bool {
+    true
+}
+
 pub fn default_collar_color() -> String {
     "none".to_string()
 }
@@ -693,6 +697,8 @@ pub struct AppSettings {
     pub idle_purr_enabled: bool,
     #[serde(default = "default_typing_sound_enabled")]
     pub typing_sound_enabled: bool,
+    #[serde(default = "default_true")]
+    pub haptic_purr_enabled: bool,
     #[serde(default = "default_sound_volume")]
     pub sound_volume: f64,
     #[serde(default)]
@@ -801,6 +807,7 @@ impl Default for AppSettings {
             sound_enabled: default_sound_enabled(),
             idle_purr_enabled: false,
             typing_sound_enabled: default_typing_sound_enabled(),
+            haptic_purr_enabled: default_true(),
             sound_volume: default_sound_volume(),
             sound_muted: false,
             follow_mouse: default_follow_mouse(),
@@ -1708,5 +1715,30 @@ mod tests {
         json_val.as_object_mut().unwrap().remove("obsEyeAnchor");
         let legacy: AppSettings = serde_json::from_value(json_val).unwrap();
         assert_eq!(legacy.obs_eye_anchor, "center");
+    }
+
+    #[test]
+    fn haptic_purr_enabled_defaults_true_and_round_trips_camel_case() {
+        let fresh = AppSettings::default();
+        assert!(fresh.haptic_purr_enabled);
+
+        let mut legacy = serde_json::to_value(&fresh).unwrap();
+        assert_eq!(
+            legacy.get("hapticPurrEnabled").and_then(|v| v.as_bool()),
+            Some(true)
+        );
+        legacy.as_object_mut().unwrap().remove("hapticPurrEnabled");
+        let parsed_legacy: AppSettings = serde_json::from_value(legacy).unwrap();
+        assert!(parsed_legacy.haptic_purr_enabled);
+
+        let mut disabled = fresh;
+        disabled.haptic_purr_enabled = false;
+        let serialized = serde_json::to_value(&disabled).unwrap();
+        assert_eq!(
+            serialized.get("hapticPurrEnabled").and_then(|v| v.as_bool()),
+            Some(false)
+        );
+        let round_tripped: AppSettings = serde_json::from_value(serialized).unwrap();
+        assert!(!round_tripped.haptic_purr_enabled);
     }
 }

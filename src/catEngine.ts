@@ -28,6 +28,16 @@ import { DaFeiYuRenderer, type DaFeiYuLayout } from './dafeiyuRenderer';
 import { AnimeChibi2DRenderer } from './animeChibi2dRenderer';
 import { GAMEPAD_BTN, type GamepadInputState } from './gamepadTypes';
 import type { PetInteractionEvent, PetTapZone } from './petInteraction';
+import {
+  createGentleGazeController,
+  createPetSquashSpring,
+  detectPrefersReducedMotion,
+  triggerCatHaptic,
+  type GentleGazeState,
+  type PetFeelPreferences,
+  type PetSpringImpulseKind,
+  type PetSpringOutput,
+} from './petFeel';
 import { TREAT_FLAVORS, type TreatFlavor, type TreatPhase, type TreatStatusSnapshot } from './treatTypes';
 import {
   DEFAULT_TAIL_KEY_IDS,
@@ -1519,6 +1529,7 @@ export class KuroCatEngine {
       this.treatTipX = this.treatGoalX;
       this.treatTipY = this.treatGoalY;
     }
+    this.petFeelSpring.kick('feed', 0.7);
     this.emitTreatStatus(true);
   }
 
@@ -1681,6 +1692,10 @@ export class KuroCatEngine {
         this.treatLastLickCycle = lickCycle;
         catAudio.playTreatLick();
         this.squashSpring.kick(0.35);
+        this.petFeelSpring.kick('feed', 0.55);
+        if (!this.treatAutoDemo && !this.embedded) {
+          void triggerCatHaptic('purr_long');
+        }
       }
 
       if (now >= this.treatNextHeartAt) {
@@ -1705,6 +1720,10 @@ export class KuroCatEngine {
         this.treatFedCount += 1;
         catAudio.playTreatFinish();
         this.squashSpring.kick(-0.85);
+        this.petFeelSpring.kick('feed', 1.0);
+        if (!this.treatAutoDemo && !this.embedded) {
+          void triggerCatHaptic('purr_long');
+        }
         for (const side of [-1, 0, 1] as const) {
           this.fxParticles.push({
             kind: side === 0 ? 'sparkle' : 'heart',
@@ -2515,14 +2534,19 @@ export class KuroCatEngine {
         this.wakeCat(now, 'gentle');
         this.petEnergy = Math.max(this.petEnergy, 0.72);
         this.squashSpring.kick(1.2);
+        this.petFeelSpring.kick('boop');
+        if (!this.embedded) void triggerCatHaptic('boop');
         this.wakeAction();
       } else {
         // Hover-rub handles petting/chin-scratch; direct click on face/head immediately triggers cross-eyed boop!
         this.triggerBoopDemo();
+        if (!this.embedded) void triggerCatHaptic('boop');
       }
     } else if (zone === 'body') {
       this.wakeCat(now, 'gentle');
       this.squashSpring.kick(1.8);
+      this.petFeelSpring.kick('pet', 0.85);
+      if (!this.embedded) void triggerCatHaptic('boop');
       if (Math.random() < 0.5) this.earTwitchLeft = 1;
       else this.earTwitchRight = 1;
       this.wakeAction();
@@ -2535,17 +2559,43 @@ export class KuroCatEngine {
     if (zone === 'chin' && !this.isAnimeSprite2DBreed()) {
       this.chinScratchEnergy = Math.min(1.4, Math.max(this.chinScratchEnergy + 0.42, 0.92));
       this.nextHeartAt = Math.min(this.nextHeartAt, now + 140);
+      this.petFeelSpring.kick('chin');
     } else {
       this.petEnergy = Math.min(1, Math.max(this.petEnergy + 0.34, 0.72));
       if (this.petEnergy > 0.55) {
         this.hadHeartyPet = true;
       }
+      this.petFeelSpring.kick('pet');
     }
+    if (!this.embedded) void triggerCatHaptic('purr_short');
     this.wakeCat(now, 'gentle');
     this.wakeAt = -10000;
     this.isCross = false;
     this.annoy = 0;
     this.wakeAction(now);
+  }
+
+  public setFeelPreferences(prefs: PetFeelPreferences): void {
+    const reduced =
+      typeof prefs.reducedMotion === 'boolean'
+        ? prefs.reducedMotion
+        : this.petFeelSpring.isReducedMotion();
+    this.petFeelSpring.setPreferences(prefs);
+    this.gentleGaze.setReducedMotion(reduced);
+  }
+
+  public triggerFeelSpring(kind: PetSpringImpulseKind, intensity = 1): void {
+    this.petFeelSpring.kick(kind, intensity);
+    if (!this.petFeelSpring.isSettled()) {
+      this.wakeAction(performance.now());
+    }
+  }
+
+  public getPetFeelSnapshot(): { spring: PetSpringOutput; gaze: GentleGazeState } {
+    return {
+      spring: this.petFeelSpring.sample(),
+      gaze: this.gentleGaze.snapshot(),
+    };
   }
 
   public setDragging(dragging: boolean, velX = 0): void {
@@ -3283,6 +3333,8 @@ export class KuroCatEngine {
   private spineLeanSpring = new Spring(0, 1.9, 0.72);
   private hunchSpring = new Spring(0, 2.0, 0.68);
   private squashSpring = new Spring(0, 2.6, 0.54);
+  private petFeelSpring = createPetSquashSpring();
+  private gentleGaze = createGentleGazeController();
   private curiousSpring = new Spring(0, 3.8, 0.72);
   private crossSpring = new Spring(0, 1.9, 0.86);
   private deskHopSpring = new Spring(0, 9.2, 0.34);
@@ -4361,6 +4413,7 @@ export class KuroCatEngine {
       Math.abs(this.headsetSpring.x - (this.isEffectiveHeadphonesOn() ? 1 : 0)) > 0.01 ||
       this.thinkAmt > 0.02 ||
       this.agentThinking ||
+      !this.petFeelSpring.isSettled() ||
       this.fxParticles.some((fx) => fx.kind !== 'z');
     if (hasActiveAction) return 'action';
 
@@ -5042,6 +5095,7 @@ export class KuroCatEngine {
     this.boopUntil = now + 1650;
     this.boopSneezeFired = false;
     this.squashSpring.kick(-1.5);
+    this.petFeelSpring.kick('boop');
     this.headTiltSpring.kick((Math.random() < 0.5 ? -1 : 1) * 1.15);
     this.earTwitchLeft = 1;
     this.earTwitchRight = 1;
@@ -5973,12 +6027,16 @@ export class KuroCatEngine {
             if (zone === 'chin') {
               this.chinScratchEnergy = Math.min(1.4, this.chinScratchEnergy + dist * 0.018);
               this.nextHeartAt = Math.min(this.nextHeartAt, now + 180);
+              this.petFeelSpring.kick('chin', 0.45);
+              if (!this.embedded) void triggerCatHaptic('purr_short');
               this.onInteractionSync?.({ kind: 'pet', zone: 'chin' });
             } else {
               this.petEnergy = Math.min(1, this.petEnergy + dist * 0.015);
               if (this.petEnergy > 0.55) {
                 this.hadHeartyPet = true;
               }
+              this.petFeelSpring.kick('pet', 0.45);
+              if (!this.embedded) void triggerCatHaptic('purr_short');
               this.onInteractionSync?.({ kind: 'pet', zone: 'head' });
             }
             this.wakeCat(now, 'gentle');
@@ -6802,6 +6860,9 @@ export class KuroCatEngine {
         peekCalm,
       dt,
     );
+    if (!this.petFeelSpring.isSettled()) {
+      this.petFeelSpring.step(dt);
+    }
 
     const eulerSteps = dt > 0.05 ? Math.min(16, Math.ceil(dt / 0.04)) : 1;
     const eulerDt = dt / eulerSteps;
@@ -6882,6 +6943,31 @@ export class KuroCatEngine {
     }
 
     if (!this.followMouse) gx = gy = 0;
+    const pointerRecentlyActive =
+      this.hasPointerPosition && (now - this.lastCursorEyeAt < 2600 || this.cursorOverCat);
+    this.gentleGaze.updateTarget({
+      pointerX: this.cursorRelX * this.logicalW,
+      pointerY: this.cursorRelY * this.logicalH,
+      headX: this.catCenterX,
+      headY: this.catTopY + 0.24 * this.catHeight,
+      radius: 140,
+      farRadius: 380,
+      maxOffsetX: 0.32,
+      maxOffsetY: 0.24,
+      enabled: this.followMouse && !this.privacyMode,
+      sleeping: this.asleep || this.sleepAmount > 0.45,
+      dozing: this.dozeLidClose > 0.35,
+      reducedMotion: this.petFeelSpring.isReducedMotion() || detectPrefersReducedMotion(),
+      pointerActive: pointerRecentlyActive,
+      quietMode: this.petFeelSpring.isQuietMode(),
+    });
+    const gentleGazeSample = this.gentleGaze.isSettled()
+      ? this.gentleGaze.snapshot()
+      : this.gentleGaze.step(dt);
+    if (this.followMouse && !this.asleep && this.dozeLidClose <= 0.35) {
+      gx = Math.max(-1, Math.min(1, gx * 0.78 + gentleGazeSample.x * 0.65));
+      gy = Math.max(-1, Math.min(1, gy * 0.78 + gentleGazeSample.y * 0.65));
+    }
     const wakeElapsed = (now - this.wakeAt) / 1000;
     const wakeShake =
       wakeElapsed >= 0 && wakeElapsed < 0.55
@@ -8516,6 +8602,14 @@ export class KuroCatEngine {
     }
     if (fishingRc && fishingRc.catShiftY !== 0) {
       ctx.translate(0, fishingRc.catShiftY);
+    }
+    const petFeel = this.petFeelSpring.sample();
+    if (!petFeel.settled || petFeel.scaleX !== 1 || petFeel.scaleY !== 1 || petFeel.offsetY !== 0) {
+      const feelPivotX = this.catCenterX;
+      const feelPivotY = this.catBaseY - 12;
+      ctx.translate(feelPivotX, feelPivotY + petFeel.offsetY);
+      ctx.scale(petFeel.scaleX, petFeel.scaleY);
+      ctx.translate(-feelPivotX, -feelPivotY);
     }
     if (peekP > 0.004 && !fishingRc) {
       const { tx, ty, rot, pivotX, pivotY } = this.peekTransform;

@@ -13,6 +13,7 @@ mod feature_flags;
 mod game_detect;
 mod gamepad;
 mod handover_stage;
+mod haptics;
 mod hot_update;
 mod i18n;
 mod input_hook;
@@ -2146,6 +2147,7 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
             s.clone()
         };
         save_settings(&to_save);
+        haptics::sync_enabled(to_save.haptic_purr_enabled);
 
         let breed_changed = patch.cat_breed != prev_cat_breed;
         if breed_changed {
@@ -4803,6 +4805,26 @@ async fn trigger_pet_emotion(app: AppHandle, emotion: String) {
     });
     obs::broadcast_pet_interaction(&payload);
     let _ = app.emit("kuro-pet-interaction", payload);
+}
+
+#[tauri::command]
+fn trigger_cat_haptic(app: AppHandle, state: State<'_, AppState>, pattern: String) -> bool {
+    let enabled = state
+        .settings
+        .lock()
+        .map(|s| s.haptic_purr_enabled)
+        .unwrap_or(false);
+    haptics::trigger_for_app(&app, &pattern, enabled)
+}
+
+#[tauri::command]
+fn get_haptic_capabilities(state: State<'_, AppState>) -> haptics::HapticCapabilities {
+    let enabled = state
+        .settings
+        .lock()
+        .map(|s| s.haptic_purr_enabled)
+        .unwrap_or(false);
+    haptics::capabilities(enabled)
 }
 
 #[tauri::command]
@@ -12354,6 +12376,8 @@ pub fn run() {
             get_obs_url,
             broadcast_pet_interaction,
             trigger_pet_emotion,
+            trigger_cat_haptic,
+            get_haptic_capabilities,
             get_app_version,
             update_settings,
             set_autostart_mode,

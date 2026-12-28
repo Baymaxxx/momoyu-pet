@@ -514,3 +514,22 @@ body.has-autostart-nudge .cp-card { padding: 9px 11px; }
 .cp-pref-range input { width: 0; min-width: 0; flex: 1; accent-color: var(--cp-accent); }
 .cp-pref-range output { width: 42px; color: var(--cp-ink-2); font-size: var(--ui-note); font-variant-numeric: tabular-nums; text-align: right; }
 #chat-appearance > .cp-ctrl-row { width: 100%; }
+
+.cp-haptic-controls {
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.cp-haptic-test-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  height: 24px;
+  padding: 0 9px;
+  font-size: var(--ui-count);
+}
+
+.cp-haptic-test-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  pointer-events: none;
+}

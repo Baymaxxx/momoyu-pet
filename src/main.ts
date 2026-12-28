@@ -45,8 +45,14 @@ import {
   type ActiveDesktopTopOverlay,
 } from './topOverlayLayout';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
+import {
+  detectPrefersReducedMotion,
+  getHapticCapabilities,
+  setPetHapticRuntimeConfig,
+  type PetSpringImpulseKind,
+} from './petFeel';
 import { createPetQuietOpsController, type PetQuietOpsController } from './social/petQuietOpsOverlay';
-import { setQuietCatMode } from './social/opsMoodPack';
+import { getQuietCatMode, setQuietCatMode } from './social/opsMoodPack';
 import { ATELIER_PROP_ART } from './social/catIcons';
 import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
 import { SystemReactionController } from './systemReactionController';
@@ -256,6 +262,7 @@ interface AppSettings {
   soundEnabled: boolean;
   idlePurrEnabled?: boolean;
   typingSoundEnabled?: boolean;
+  hapticPurrEnabled?: boolean;
   soundVolume?: number;
   soundMuted?: boolean;
   followMouse?: boolean;
@@ -717,6 +724,7 @@ let settings: AppSettings = {
   soundEnabled: false,
   idlePurrEnabled: false,
   typingSoundEnabled: false,
+  hapticPurrEnabled: true,
   soundVolume: 0.55,
   soundMuted: false,
   expressionHotkeys: false,
@@ -1778,6 +1786,36 @@ const systemReactionCtrl = new SystemReactionController({
     }
   },
 };
+
+(window as unknown as Record<string, unknown>).__MOMOYU_PET_FEEL__ = {
+  triggerSpring: (kind: PetSpringImpulseKind = 'pet', intensity = 1) => {
+    const active = active3d && engine3d ? engine3d : engine;
+    active?.triggerFeelSpring(kind, intensity);
+    return active?.getPetFeelSnapshot() ?? null;
+  },
+  applyPet: (zone: 'head' | 'chin' = 'head') => {
+    const active = active3d && engine3d ? engine3d : engine;
+    active?.applyRemotePet(zone, 0);
+    return active?.getPetFeelSnapshot() ?? null;
+  },
+  setGazePointer: (relX: number, relY: number) => {
+    engine?.onWindowCursor(relX, relY, false);
+    engine3d?.onWindowCursor(relX, relY, false);
+    return (active3d && engine3d ? engine3d : engine)?.getPetFeelSnapshot() ?? null;
+  },
+  getSnapshot: () => (active3d && engine3d ? engine3d : engine)?.getPetFeelSnapshot() ?? null,
+};
+
+function syncPetFeelPreferences(): void {
+  const quietMode = getQuietCatMode();
+  const reducedMotion = detectPrefersReducedMotion();
+  setPetHapticRuntimeConfig({
+    enabled: settings.hapticPurrEnabled !== false,
+    quietMode,
+  });
+  engine?.setFeelPreferences({ quietMode, reducedMotion });
+  engine3d?.setFeelPreferences({ quietMode, reducedMotion });
+}
 
 function shouldShowSantaHatBubble(): boolean {
   return Boolean(
@@ -4937,6 +4975,7 @@ function syncMenuUI(): void {
   catAudio.setEnabled(settings.soundEnabled);
   catAudio.setIdlePurrEnabled(nextCatId === 'naiwa' ? false : Boolean(settings.idlePurrEnabled));
   catAudio.setTypingSoundEnabled(Boolean(settings.typingSoundEnabled));
+  syncPetFeelPreferences();
   systemReactionCtrl.setEnabled(settings.systemOpReactionsEnabled !== false);
   systemReactionCtrl.onCatChanged(settings.catBreed);
   activateRenderEngine();
@@ -7789,11 +7828,13 @@ async function bootstrap(): Promise<void> {
     await listen<{ enabled?: boolean }>('momoyu-quiet-mode-updated', (ev) => {
       const enabled = Boolean(ev.payload?.enabled);
       setQuietCatMode(enabled);
+      syncPetFeelPreferences();
       if (enabled) {
         petQuietOpsCtrl?.clearActiveVisuals();
       }
     });
   } catch {}
+  void getHapticCapabilities().finally(() => syncPetFeelPreferences());
   subscribeDeskPrefs((next) => {
     deskPrefs = next;
     syncDeskPrefsToEngine();

@@ -1,3 +1,5 @@
+import { triggerCatHaptic, type PetSpringImpulseKind } from './petFeel';
+
 export type PetEmotionId =
   | 'happy'
   | 'angry'
@@ -49,6 +51,7 @@ export interface PetInteractionTarget {
   triggerWakeDemo(): void;
   applyRemotePet(zone: 'head' | 'chin', petX?: number): void;
   applyRemoteTap(zone: PetTapZone): void;
+  triggerFeelSpring?(kind: PetSpringImpulseKind, intensity?: number): void;
   callCatByName?(): void;
   setDragging(dragging: boolean, velX?: number): void;
   updateDragVelocity(velX: number, velY?: number): void;
@@ -67,10 +70,13 @@ export function applyPetInteraction(
     case 'emotion': {
       const durMs = ev.durationMs ?? 2800;
       const dur = is3d ? durMs / 1000 : durMs;
+      const interactiveSource = ev.source === 'desktop' || ev.source === 'menu';
       switch (String(ev.emotion || '').toLowerCase()) {
         case 'happy':
         case 'pet':
           target.triggerHappyDemo(dur);
+          target.triggerFeelSpring?.('pet');
+          if (interactiveSource) void triggerCatHaptic('purr_short');
           break;
         case 'angry':
         case 'cross':
@@ -79,11 +85,14 @@ export function applyPetInteraction(
         case 'boop':
         case 'sneeze':
           target.triggerBoopDemo();
+          if (interactiveSource) void triggerCatHaptic('boop');
           break;
         case 'chin':
         case 'heart':
         case 'hearts':
           target.triggerChinScratchDemo(dur);
+          target.triggerFeelSpring?.('chin');
+          if (interactiveSource) void triggerCatHaptic('purr_short');
           break;
         case 'dizzy':
           target.triggerDizzyDemo(is3d ? 3.8 : 3800);
@@ -104,6 +113,7 @@ export function applyPetInteraction(
     }
     case 'pet':
       target.applyRemotePet(ev.zone === 'chin' ? 'chin' : 'head', ev.petX ?? 0);
+      void triggerCatHaptic('purr_short');
       break;
     case 'tap':
       if (
@@ -114,6 +124,7 @@ export function applyPetInteraction(
         ev.zone === 'body'
       ) {
         target.applyRemoteTap(ev.zone);
+        void triggerCatHaptic('boop');
       }
       break;
     case 'drag':

@@ -14,6 +14,16 @@ import type { PadPoint } from './trackpad';
 import type { CatHitZone, PeekEdge } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
 import type { PetInteractionEvent, PetTapZone } from './petInteraction';
+import {
+  createGentleGazeController,
+  createPetSquashSpring,
+  detectPrefersReducedMotion,
+  triggerCatHaptic,
+  type GentleGazeState,
+  type PetFeelPreferences,
+  type PetSpringImpulseKind,
+  type PetSpringOutput,
+} from './petFeel';
 import { catAudio, sampleTailYowlMouth } from './audio';
 import { CastHandover, disposeSharedActorLayer } from './siameseHandover';
 import { castContact, isCastSkin } from './handoverLite/cast';
@@ -1660,6 +1670,8 @@ export class KuroCatEngine3D {
   private readonly sHunch = new Spring1D(0, 1.75, 0.78);
   private readonly sMouseLean = new Spring1D(0, 2.4, 0.78);
   private readonly sSquash = new Spring1D(0, 2.3, 0.54);
+  private readonly petFeelSpring = createPetSquashSpring();
+  private readonly gentleGaze = createGentleGazeController();
   private readonly sYaw = new Spring1D(0, 2.8, 0.72);
   private readonly sPitch = new Spring1D(-0.04, 2.6, 0.70);
   private readonly sRoll = new Spring1D(0, 2.4, 0.62);
@@ -6328,6 +6340,7 @@ export class KuroCatEngine3D {
     this.boopUntil = this.elapsed + 1.65;
     this.boopSneezeFired = false;
     this.sSquash.kick(-0.55);
+    this.petFeelSpring.kick('boop');
     this.sPitch.kick(-1.1);
     this.sRoll.kick((Math.random() < 0.5 ? -1 : 1) * 1.2);
     this.sEars.kick(1.8);
@@ -6504,9 +6517,12 @@ export class KuroCatEngine3D {
     } else if (zone === 'nose' || zone === 'head' || zone === 'chin') {
       // Hover-rub handles petting/chin-scratch; direct click on face/head immediately triggers cross-eyed boop!
       this.triggerBoopDemo();
+      if (!this.embedded) void triggerCatHaptic('boop');
     } else if (zone === 'body') {
       this.wake('gentle');
       this.sSquash.kick(0.55);
+      this.petFeelSpring.kick('pet', 0.85);
+      if (!this.embedded) void triggerCatHaptic('boop');
       this.wakeRendering();
     }
   }
@@ -6516,17 +6532,43 @@ export class KuroCatEngine3D {
     if (zone === 'chin') {
       this.chinUntil = Math.max(this.chinUntil, this.elapsed + 0.62);
       this.nextHeartAt = Math.min(this.nextHeartAt, this.elapsed + 0.14);
+      this.petFeelSpring.kick('chin');
     } else {
       this.petting = true;
       this.petUntil = Math.max(this.petUntil, this.elapsed + 0.55);
       this.petX = clamp(petX, -1, 1);
       this.hadHeartyPet = true;
+      this.petFeelSpring.kick('pet');
     }
+    if (!this.embedded) void triggerCatHaptic('purr_short');
     this.wake('gentle');
     this.wakeAt = -100;
     this.isCross = false;
     this.annoy = 0;
     this.wakeRendering();
+  }
+
+  public setFeelPreferences(prefs: PetFeelPreferences): void {
+    const reduced =
+      typeof prefs.reducedMotion === 'boolean'
+        ? prefs.reducedMotion
+        : this.petFeelSpring.isReducedMotion();
+    this.petFeelSpring.setPreferences(prefs);
+    this.gentleGaze.setReducedMotion(reduced);
+  }
+
+  public triggerFeelSpring(kind: PetSpringImpulseKind, intensity = 1): void {
+    this.petFeelSpring.kick(kind, intensity);
+    if (!this.petFeelSpring.isSettled()) {
+      this.wakeRendering();
+    }
+  }
+
+  public getPetFeelSnapshot(): { spring: PetSpringOutput; gaze: GentleGazeState } {
+    return {
+      spring: this.petFeelSpring.sample(),
+      gaze: this.gentleGaze.snapshot(),
+    };
   }
 
   public getHitZoneScreenMarkers(): Array<{ zone: CatHitZone; x: number; y: number }> {
@@ -6779,12 +6821,16 @@ export class KuroCatEngine3D {
         if (isChinZone) {
           this.chinUntil = Math.max(this.chinUntil, this.elapsed + 0.52);
           this.nextHeartAt = Math.min(this.nextHeartAt, this.elapsed + 0.14);
+          this.petFeelSpring.kick('chin', 0.45);
+          if (!this.embedded) void triggerCatHaptic('purr_short');
           this.onInteractionSync?.({ kind: 'pet', zone: 'chin' });
         } else {
           this.petting = true;
           this.petUntil = this.elapsed + 0.36;
           this.petX = clamp(this.cursorNdc.x * 2.0, -1, 1);
           this.hadHeartyPet = true;
+          this.petFeelSpring.kick('pet', 0.45);
+          if (!this.embedded) void triggerCatHaptic('purr_short');
           this.onInteractionSync?.({ kind: 'pet', zone: 'head', petX: this.petX });
         }
         this.wake('gentle');
@@ -6901,6 +6947,8 @@ export class KuroCatEngine3D {
           if (this.elapsed >= this.boopUntil && this.advancePetRub(clientX, clientY, 12, 90)) {
             this.chinUntil = Math.max(this.chinUntil, this.elapsed + 0.45);
             this.nextHeartAt = Math.min(this.nextHeartAt, this.elapsed + 0.14);
+            this.petFeelSpring.kick('chin', 0.45);
+            if (!this.embedded) void triggerCatHaptic('purr_short');
             this.wake('gentle');
             this.wakeAt = -100;
             this.isCross = false;
@@ -6915,6 +6963,8 @@ export class KuroCatEngine3D {
             this.petUntil = this.elapsed + 0.36;
             this.petX = clamp(this.cursorNdc.x * 2.5, -1, 1);
             this.hadHeartyPet = true;
+            this.petFeelSpring.kick('pet', 0.45);
+            if (!this.embedded) void triggerCatHaptic('purr_short');
             this.wake('gentle');
             this.wakeAt = -100;
             this.isCross = false;
@@ -7377,6 +7427,7 @@ export class KuroCatEngine3D {
     if (this.treatPopScale < 0.05) {
       this.treatPos.copy(this.treatGoalPos);
     }
+    this.petFeelSpring.kick('feed', 0.7);
     this.wakeRendering();
     this.emitTreatStatus(true);
   }
@@ -7756,6 +7807,10 @@ export class KuroCatEngine3D {
         this.treatLastLickCycle = lickCycle;
         catAudio.playTreatLick();
         this.sSquash.kick(0.14);
+        this.petFeelSpring.kick('feed', 0.55);
+        if (!this.treatAutoDemo && !this.embedded) {
+          void triggerCatHaptic('purr_long');
+        }
       }
 
       if (t >= this.treatNextHeartAt) {
@@ -7776,6 +7831,10 @@ export class KuroCatEngine3D {
         this.treatFedCount += 1;
         catAudio.playTreatFinish();
         this.sSquash.kick(-0.36);
+        this.petFeelSpring.kick('feed', 1.0);
+        if (!this.treatAutoDemo && !this.embedded) {
+          void triggerCatHaptic('purr_long');
+        }
         for (const side of [-1, 0, 1] as const) {
           this.spawnFx(
             side === 0 ? 'sparkle' : 'heart',
@@ -8703,6 +8762,9 @@ export class KuroCatEngine3D {
     this.bend.x = this.sShift.step(targetShift * peekCalm, dt) * peekCalm;
     this.bend.z = this.sHunch.step(targetHunch * peekCalm, dt) * peekCalm;
     this.bend.squash = this.sSquash.step(targetSquash, dt);
+    const petFeel = this.petFeelSpring.isSettled()
+      ? this.petFeelSpring.sample()
+      : this.petFeelSpring.step(dt);
     this.bend.bellySwell =
       (this.sleepAmt * 0.095 - scruff * 0.16 - this.stretchAmt * 0.05) * peekCalm;
 
@@ -8740,8 +8802,11 @@ export class KuroCatEngine3D {
       this.catRoot.rotation.z = mix(baseRotZ, goalRotZ, peek);
       this.catRoot.updateMatrixWorld(true);
     } else {
-      this.catRoot.position.set(baseRootX, baseRootY, baseRootZ);
+      this.catRoot.position.set(baseRootX, baseRootY - petFeel.offsetY * 0.012, baseRootZ);
       this.catRoot.rotation.z = baseRotZ;
+      if (!this.isHandoverActive()) {
+        this.catRoot.scale.set(0.90 * petFeel.scaleX, 0.90 * petFeel.scaleY, 0.90 * petFeel.scaleX);
+      }
     }
     const scruffSwingClamped = clamp(this.scruffSwing, -1.6, 1.6);
     const mouseTiltSin = Math.sin(mouseTiltZ) * (1 - scruff);
@@ -8792,6 +8857,30 @@ export class KuroCatEngine3D {
     }
     if (!this.followMouse) gx = gy = 0;
     const lookCursor = this.followMouse && t - this.cursorActiveAt < 2.5;
+    this.gentleGaze.updateTarget({
+      pointerX: this.lastCursorRelX * 420,
+      pointerY: this.lastCursorRelY * 440,
+      headX: 0.49 * 420,
+      headY: 0.37 * 440,
+      radius: 140,
+      farRadius: 380,
+      maxOffsetX: 0.32,
+      maxOffsetY: 0.24,
+      enabled: this.followMouse && !this.privacyMode,
+      sleeping: this.asleep || this.sleepAmt > 0.45,
+      dozing: this.dozeLidClose > 0.35,
+      reducedMotion: this.petFeelSpring.isReducedMotion() || detectPrefersReducedMotion(),
+      pointerActive: lookCursor || this.cursorOverCat,
+      quietMode: this.petFeelSpring.isQuietMode(),
+    });
+    const gentleGazeSample = this.gentleGaze.isSettled()
+      ? this.gentleGaze.snapshot()
+      : this.gentleGaze.step(dt);
+    if (this.followMouse && !this.asleep && this.dozeLidClose <= 0.35) {
+      gx = clamp(gx * 0.78 + gentleGazeSample.x * 0.65, -1, 1);
+      // 3D gaze +Y is UP, whereas screen Y is Y-down
+      gy = clamp(gy * 0.78 - gentleGazeSample.y * 0.65, -1, 1);
+    }
 
     let targetYaw = 0;
     let targetPitch = -0.03;

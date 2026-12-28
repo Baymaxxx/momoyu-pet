@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, emitTo } from '@tauri-apps/api/event';
 import { resolveCatFaction } from '../social/catFactions';
 import { scaleToSliderPct, sliderPctToScale } from '../petScale';
+import { getHapticCapabilities, setPetHapticRuntimeConfig, triggerCatHaptic } from '../petFeel';
 import type { Action, Pose, Reply } from './actions';
 import { hitRows } from './hitRows';
 import { afterPaint, type Still } from './handoff';
@@ -17,6 +18,7 @@ interface Preferences {
   soundMuted: boolean;
   soundVolume: number;
   followMouse: boolean;
+  hapticPurrEnabled?: boolean;
 }
 const root = document.querySelector('main')!;
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector)!;
@@ -144,6 +146,7 @@ function preview(value: number) {
 function sync(settings: Preferences) {
   if (saving) return;
   follow = settings.followMouse;
+  setPetHapticRuntimeConfig({ enabled: settings.hapticPurrEnabled !== false });
   gaze();
   const silent = settings.soundVolume <= 0.001;
   $('#sound').setAttribute('aria-checked', String(!settings.soundMuted && !silent));
@@ -183,7 +186,11 @@ function character(coat: string, peek: boolean) {
   return parts;
 }
 async function setup() {
-  const settings = await invoke<Preferences>('get_settings');
+  const [settings] = await Promise.all([
+    invoke<Preferences>('get_settings'),
+    getHapticCapabilities().catch(() => null),
+  ]);
+  setPetHapticRuntimeConfig({ enabled: settings.hapticPurrEnabled !== false });
   const coat = resolveCatFaction(settings.catBreed);
   root.dataset.coat = coat;
   const portraits = [character(coat, false), character(coat, true)];
@@ -192,7 +199,13 @@ async function setup() {
     button.setAttribute('aria-pressed', 'false');
     button.onclick = () => {
       openAfterStop = false;
-      act(button.dataset.act as Action);
+      const action = button.dataset.act as Action;
+      if (action === 'pet') {
+        void triggerCatHaptic('purr_short');
+      } else {
+        void triggerCatHaptic('boop');
+      }
+      act(action);
     };
     const icon = button.querySelector('img')!;
     icon.src = asset(coat + '-' + button.dataset.act);
@@ -214,8 +227,20 @@ async function setup() {
     } else screen(true);
   };
   $('#back').onclick = () => screen(false);
-  cat.onclick = () => (pose === 'idle' ? void dismiss() : act('idle'));
-  $('#bubble').onclick = () => act(pose === 'idle' ? 'pet' : 'idle');
+  cat.onclick = () => {
+    void triggerCatHaptic('boop');
+    if (pose === 'idle') void dismiss();
+    else act('idle');
+  };
+  $('#bubble').onclick = () => {
+    if (pose === 'idle') {
+      void triggerCatHaptic('purr_short');
+      act('pet');
+    } else {
+      void triggerCatHaptic('boop');
+      act('idle');
+    }
+  };
   for (const selector of ['#sound', '#follow']) {
     const button = $(selector);
     button.onclick = () => {
