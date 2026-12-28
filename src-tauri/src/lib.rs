@@ -3653,7 +3653,7 @@ pub(crate) fn ensure_http_mcp_server_started(app: &AppHandle, port: u16) {
             reload_and_emit_all(&http_handle);
         },
         move |ev| {
-            if let Some(filtered) = ai_companion_setup::filter_incoming_agent_event(ev) {
+            if let Some(filtered) = ai_companion_setup::filter_incoming_agent_event(&agent_handle, ev) {
                 let _ = agent_handle.emit("kuro-agent-event", &filtered);
             }
         },

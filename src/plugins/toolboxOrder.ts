@@ -36,6 +36,7 @@ export const TOOLBOX_CATEGORY_MAP: Record<Exclude<ToolboxCategoryId, 'all' | 'in
     'focus-timer',
     'desk-weather',
     'desk-calendar',
+    'ai-companion',
   ],
   share: [
     'workday-money-drawer',
@@ -67,6 +68,7 @@ export const TOOLBOX_SHORT_SUBTITLES: Readonly<Record<string, string>> = {
   'desk-calendar': '节假日倒数、月历与桌面小记',
   'desk-music-stage': '敲键弹钢琴名曲，一键切霓虹打碟',
   'cat-cursor': '9款贴纸小动物，可调大小与试玩',
+  'ai-companion': 'AI 陪敲写码，报错完工提醒',
 };
 
 /** Spec 1.3: Subtle badges restricted to at most 4 featured tools to prevent visual noise. */

@@ -3900,6 +3900,9 @@ const agentCompanion = new AgentCompanionController({
   getTarget: () => (active3d && engine3d ? engine3d : engine),
   is3DTarget: () => Boolean(active3d && engine3d),
   allowSound: () =>
+    !fullscreenYielded &&
+    !displaySleeping &&
+    !presentationGuardHidden &&
     settings.soundEnabled !== false &&
     !settings.soundMuted &&
     normalizeVolume(settings.soundVolume) > 0.001,
@@ -7661,6 +7664,7 @@ async function bootstrap(): Promise<void> {
   });
 
   await listen<AgentCompanionEvent>('kuro-agent-event', (ev) => {
+    if (fullscreenYielded || displaySleeping || presentationGuardHidden) return;
     agentCompanion.handleEvent(ev.payload);
   });
 

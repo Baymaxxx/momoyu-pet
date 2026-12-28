@@ -164,7 +164,7 @@ export const BUILTIN_TOOLBOX_CATALOG: ToolboxPluginMeta[] = [
     id: 'ai-companion',
     version: '1.0.0',
     name: 'AI 编程搭子',
-    subtitle: 'Claude Code / Cursor / Codex 干活敲键、报错与完工报喜',
+    subtitle: 'Claude Code / Cursor 全自动联动，Codex CLI 支持 MCP 模式',
     badge: '新上架',
     iconKey: 'ai-companion',
     delivery: 'builtin-lazy',

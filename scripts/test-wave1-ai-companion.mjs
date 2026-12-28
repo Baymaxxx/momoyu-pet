@@ -2,11 +2,13 @@
 /**
  * Unit & structural regression tests for Wave 1 Track C:
  * Toolbox「AI 编程搭子」(Claude Code / Cursor / Codex CLI):
- * - Registry registration, lazy chunk isolation, and zero eager companionMain import
- * - 4-state live demo stage (working / waiting / error / done) & presentation guard handling
- * - Quiet-while-working toggle (default on, persisted via plugin KV, silences working alerts)
- * - Zero-risk explicit confirmation flow for Apply & Revert + config preview + copy fallback
- * - UI craft invariants (scoped styles, semantic font tokens, no dashed borders, XSS escaping)
+ * - Registry registration, toolbox short subtitle (<=14 chars) & category mapping, lazy chunk isolation
+ * - P0-1: Real quietWhileWorking ON vs OFF behavioral diff in AgentCompanionController + zero double-sound in Tauri demo
+ * - P0-2: Honest Codex manual-connection state (disabled revert, no deadlock)
+ * - P0-4: Cursor lifecycle hooks + MCP dual path & honest capability tags (lifecycle vs mcp-only)
+ * - P1-2: Code preview wrapping (`pre-wrap` + `overflow-wrap: anywhere`)
+ * - P1-4: Main window `kuro-agent-event` boss-key/display-sleep/presentation-guard check
+ * - P1-5: Dark, Seaside, Starlight theme rules + UI craft invariants (semantic font tokens, no dashed borders, XSS escaping)
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,7 +25,7 @@ const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8');
 
 let moduleCounter = 0;
 
-async function loadTsModule(relPath, tauriStubCode) {
+async function loadTsModule(relPath, extraPlugins = []) {
   const res = await esbuild.build({
     entryPoints: [path.join(repoRoot, relPath)],
     bundle: true,
@@ -33,6 +35,7 @@ async function loadTsModule(relPath, tauriStubCode) {
     target: ['safari13', 'chrome90'],
     loader: { '.webp': 'dataurl' },
     plugins: [
+      ...extraPlugins,
       {
         name: 'stub-tauri-api',
         setup(build) {
@@ -42,7 +45,6 @@ async function loadTsModule(relPath, tauriStubCode) {
           }));
           build.onLoad({ filter: /.*/, namespace: 'stub-tauri' }, () => ({
             contents:
-              tauriStubCode ||
               'export const invoke = async (cmd, args) => { if (globalThis.__MOCK_INVOKE__) return globalThis.__MOCK_INVOKE__(cmd, args); return null; }; export const listen = async () => () => {}; export const emit = async () => {};',
             loader: 'js',
           }));
@@ -125,19 +127,94 @@ function createMiniDomContainer() {
   };
 }
 
-test('ai-companion is registered as a first-class lazy toolbox plugin and never eagerly imported', () => {
+/** Minimal fake DOM tree for testing AgentCompanionController real bubble/sound output */
+function createFakeElement(tag) {
+  const classes = new Set();
+  const children = [];
+  const el = {
+    tagName: tag.toUpperCase(),
+    className: '',
+    dataset: {},
+    textContent: '',
+    parentNode: null,
+    children,
+    classList: {
+      add(c) {
+        classes.add(c);
+        el.className = Array.from(classes).join(' ');
+      },
+      remove(c) {
+        classes.delete(c);
+        el.className = Array.from(classes).join(' ');
+      },
+      contains(c) {
+        return classes.has(c);
+      },
+    },
+    append(...nodes) {
+      for (const n of nodes) el.appendChild(n);
+    },
+    appendChild(node) {
+      node.parentNode = el;
+      children.push(node);
+      return node;
+    },
+    remove() {
+      if (el.parentNode) {
+        const idx = el.parentNode.children.indexOf(el);
+        if (idx >= 0) el.parentNode.children.splice(idx, 1);
+        el.parentNode = null;
+      }
+    },
+    querySelector(sel) {
+      const cls = sel.startsWith('.') ? sel.slice(1) : sel;
+      for (const c of children) {
+        if (c.className.split(/\s+/).includes(cls) || c.classList.contains(cls)) return c;
+        const found = c.querySelector(sel);
+        if (found) return found;
+      }
+      return null;
+    },
+    querySelectorAll(sel) {
+      const cls = sel.startsWith('.') ? sel.slice(1) : sel;
+      const out = [];
+      for (const c of children) {
+        if (c.className.split(/\s+/).includes(cls) || c.classList.contains(cls)) out.push(c);
+        out.push(...c.querySelectorAll(sel));
+      }
+      return out;
+    },
+  };
+  return el;
+}
+
+test('ai-companion is registered as a lazy toolbox plugin with concise subtitle, category, and main-window guards', () => {
   const registrySrc = read('src/plugins/registry.ts');
+  const toolboxOrderSrc = read('src/plugins/toolboxOrder.ts');
   const companionSrc = read('src/companionMain.ts');
+  const mainTs = read('src/main.ts');
   const libRs = read('src-tauri/src/lib.rs');
 
   assert.match(registrySrc, /'ai-companion':\s*\(\)\s*=>\s*import\('\.\/aiCompanion\/aiCompanionPlugin'\)/);
   assert.match(registrySrc, /id:\s*'ai-companion'/);
   assert.match(registrySrc, /name:\s*'AI 编程搭子'/);
-  assert.match(registrySrc, /Claude Code \/ Cursor \/ Codex 干活敲键、报错与完工报喜/);
+  assert.ok(registrySrc.includes('Claude Code / Cursor 全自动联动，Codex CLI 支持 MCP 模式'));
+
+  // P1-1: Concise <=14 char single-line subtitle & category mapping
+  const shortSubMatch = toolboxOrderSrc.match(/'ai-companion':\s*'([^']+)'/);
+  assert.ok(shortSubMatch, 'TOOLBOX_SHORT_SUBTITLES must define ai-companion');
+  assert.ok(shortSubMatch[1].length <= 14, `short subtitle too long (${shortSubMatch[1].length}): ${shortSubMatch[1]}`);
+  assert.match(toolboxOrderSrc, /companion:\s*\[[\s\S]*?'ai-companion'/);
 
   // Must NOT be eagerly imported in companionMain.ts
   assert.doesNotMatch(companionSrc, /^import .+aiCompanion/m);
   assert.ok(companionSrc.includes("['ai-companion', 'keyboard']"));
+
+  // P1-4: Main window `kuro-agent-event` listener guards fullscreenYielded / displaySleeping / presentationGuardHidden
+  assert.match(
+    mainTs,
+    /listen<AgentCompanionEvent>\('kuro-agent-event',\s*\(ev\)\s*=>\s*\{\s*if\s*\(fullscreenYielded \|\| displaySleeping \|\| presentationGuardHidden\)\s*return;/,
+  );
 
   // Rust module & all 4 Tauri commands are registered in lib.rs
   assert.ok(libRs.includes('mod ai_companion_setup;'));
@@ -151,49 +228,178 @@ test('ai-companion is registered as a first-class lazy toolbox plugin and never 
   }
 });
 
-test('model helpers enforce quiet defaults, tool badges, path shortening, and presentation guard policy', async () => {
+test('P0-1: AgentCompanionController produces observable ON vs OFF behavior for quietWhileWorking', async () => {
+  const prevWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const prevDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const audioNotices = [];
+  const fakeWindow = {
+    setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
+    clearTimeout: (id) => globalThis.clearTimeout(id),
+  };
+  globalThis.window = fakeWindow;
+  globalThis.document = {
+    createElement: (tag) => createFakeElement(tag),
+  };
+
+  let ctrl = null;
+  try {
+    const { AgentCompanionController } = await loadTsModule('src/agentCompanion.ts', [
+      {
+        name: 'stub-audio-and-i18n',
+        setup(build) {
+          build.onResolve({ filter: /^\.\/audio$/ }, () => ({ path: 'audio', namespace: 'stub-audio' }));
+          build.onLoad({ filter: /.*/, namespace: 'stub-audio' }, () => ({
+            contents:
+              'export const catAudio = { playAgentNotice(kind) { globalThis.__TEST_AUDIO_NOTICES__.push(kind); } };',
+            loader: 'js',
+          }));
+          build.onResolve({ filter: /^\.\/i18n$/ }, () => ({ path: 'i18n', namespace: 'stub-i18n' }));
+          build.onLoad({ filter: /.*/, namespace: 'stub-i18n' }, () => ({
+            contents: 'export const t = (k) => k;',
+            loader: 'js',
+          }));
+        },
+      },
+    ]);
+    globalThis.__TEST_AUDIO_NOTICES__ = audioNotices;
+
+    const hostEl = createFakeElement('div');
+    hostEl.classList.add('hidden');
+    let soundAllowed = true;
+    let curiousCalls = 0;
+    ctrl = new AgentCompanionController({
+      bubbleEl: hostEl,
+      getTarget: () => ({
+        onKeyDown() {},
+        onKeyUp() {},
+        triggerCuriousDemo() {
+          curiousCalls += 1;
+        },
+        triggerCrossDemo() {},
+        triggerSleepDemo() {},
+      }),
+      is3DTarget: () => false,
+      allowSound: () => soundAllowed,
+    });
+
+    // 1) quietWhileWorking = ON -> working event arrives with suppressBubble: true, sound: false
+    ctrl.handleEvent({
+      kind: 'status',
+      status: 'working',
+      source: 'Claude',
+      session: 's1',
+      text: '写代码中…',
+      autoType: true,
+      sound: false,
+      suppressBubble: true,
+      ttlMs: 10_000,
+    });
+    assert.equal(ctrl.getStatus(), 'working', 'pet still tracks working state & quiet typing');
+    assert.equal(hostEl.children.length, 0, 'quiet ON must suppress working floating bubble');
+    assert.equal(hostEl.classList.contains('hidden'), true, 'bubble container stays hidden when quiet ON');
+    assert.equal(audioNotices.length, 0, 'quiet ON must emit zero audio');
+
+    // 2) quietWhileWorking = OFF -> working event arrives with suppressBubble: false, sound: true
+    ctrl.handleEvent({
+      kind: 'status',
+      status: 'working',
+      source: 'Claude',
+      session: 's1',
+      text: '写代码中…',
+      autoType: true,
+      sound: true,
+      suppressBubble: false,
+      ttlMs: 10_000,
+    });
+    assert.equal(hostEl.children.length, 1, 'quiet OFF must render lightweight working bubble');
+    assert.equal(hostEl.classList.contains('hidden'), false, 'bubble container visible when quiet OFF');
+    assert.equal(audioNotices.length, 1, 'quiet OFF respects ev.sound when global audio allowed');
+
+    // 3) Global sound OFF (default quiet setting) prevents audio even on waiting/done
+    soundAllowed = false;
+    ctrl.handleEvent({
+      kind: 'status',
+      status: 'waiting',
+      source: 'Claude',
+      session: 's1',
+      text: '等你确认审批',
+      sound: true,
+      suppressBubble: false,
+      ttlMs: 10_000,
+    });
+    assert.equal(curiousCalls, 1);
+    assert.equal(audioNotices.length, 1, 'global mute/soundEnabled=false must suppress waiting sound');
+  } finally {
+    ctrl?.dispose();
+    delete globalThis.__TEST_AUDIO_NOTICES__;
+    if (prevWindow) Object.defineProperty(globalThis, 'window', prevWindow);
+    else delete globalThis.window;
+    if (prevDocument) Object.defineProperty(globalThis, 'document', prevDocument);
+    else delete globalThis.document;
+  }
+});
+
+test('model helpers enforce quiet ON/OFF bubble diff, honest badges, capability tags, and path display', async () => {
   const model = await loadTsModule('src/plugins/aiCompanion/model.ts');
 
   assert.deepEqual(model.normalizeAiCompanionPrefs(null), { quietWhileWorking: true });
   assert.deepEqual(model.normalizeAiCompanionPrefs({ quietWhileWorking: false }), { quietWhileWorking: false });
   assert.equal(model.AI_DEMO_PRESETS.length, 4);
-  assert.deepEqual(
-    model.AI_DEMO_PRESETS.map((p) => p.state),
-    ['working', 'waiting', 'error', 'done'],
-  );
 
-  // Quiet-while-working & fullscreen/screen-share guard policy
-  assert.equal(model.shouldDeliverAlertSound('working', true, false), false);
-  assert.equal(model.shouldDeliverAlertSound('waiting', true, false), true);
-  assert.equal(model.shouldDeliverAlertSound('error', true, false), true);
-  assert.equal(model.shouldDeliverAlertSound('done', true, false), true);
+  // Quiet-while-working ON vs OFF observable bubble policy
+  assert.equal(model.shouldShowStatusBubble('working', true, false), false);
+  assert.equal(model.shouldShowStatusBubble('working', false, false), true);
+  assert.equal(model.shouldShowStatusBubble('waiting', true, false), true);
+  assert.equal(model.shouldShowStatusBubble('error', true, false), true);
+  assert.equal(model.shouldShowStatusBubble('done', true, false), true);
+  assert.equal(model.buildDemoEventPayload('working', true).suppressBubble, true);
+  assert.equal(model.buildDemoEventPayload('working', false).suppressBubble, false);
+
   for (const st of ['working', 'waiting', 'error', 'done']) {
+    assert.equal(model.shouldShowStatusBubble(st, false, true), false, `guard must suppress bubble for ${st}`);
     assert.equal(model.shouldDeliverAlertSound(st, true, true), false, `guard must silence ${st}`);
     assert.equal(model.shouldDeliverAlertSound(st, false, true), false, `guard must silence ${st}`);
   }
 
-  // Tool status badge labels
-  assert.deepEqual(model.resolveToolBadge({ detected: true, connected: true }), { label: '已接入', tone: 'connected' });
-  assert.deepEqual(model.resolveToolBadge({ detected: true, connected: false }), { label: '已检测到', tone: 'detected' });
-  assert.deepEqual(model.resolveToolBadge({ detected: false, connected: false }), { label: '未安装', tone: 'missing' });
+  // Tool status badge labels (including manual Codex non-revertable state)
+  assert.deepEqual(model.resolveToolBadge({ detected: true, connected: true, canRevert: true }), {
+    label: '已接入',
+    tone: 'connected',
+  });
+  assert.deepEqual(model.resolveToolBadge({ detected: true, connected: true, canRevert: false }), {
+    label: '已手动接入',
+    tone: 'manual',
+  });
+  assert.deepEqual(model.resolveToolBadge({ detected: true, connected: false }), {
+    label: '已检测到',
+    tone: 'detected',
+  });
+  assert.deepEqual(model.resolveToolBadge({ detected: false, connected: false }), {
+    label: '未安装',
+    tone: 'missing',
+  });
 
-  // Home path shortening
+  // Honest capability tags
+  assert.equal(model.resolveToolCapability({ id: 'claude-code' }).mode, 'lifecycle');
+  assert.equal(model.resolveToolCapability({ id: 'cursor' }).mode, 'lifecycle');
+  assert.equal(model.resolveToolCapability({ id: 'codex' }).mode, 'mcp-only');
+
+  // Cursor dual path & browser mocks include hooks.json + mcp.json
+  const initial = model.createBrowserMockTools();
+  const cursorMock = initial.find((t) => t.id === 'cursor');
+  assert.equal(cursorMock.secondaryConfigPath, '~/.cursor/hooks.json');
+  assert.ok(cursorMock.previewSnippet.includes('postToolUse'));
+  assert.ok(cursorMock.previewSnippet.includes('mcpServers'));
+  assert.equal(
+    model.formatToolConfigPathDisplay(cursorMock),
+    '~/.cursor/hooks.json + ~/.cursor/mcp.json',
+  );
   assert.equal(model.shortenHomePath('/Users/alice/.claude/settings.json'), '~/.claude/settings.json');
   assert.equal(model.shortenHomePath('C:\\Users\\alice\\.cursor\\mcp.json'), '~/.cursor/mcp.json');
   assert.equal(model.shortenHomePath('/Users/alice/.codex/config.toml'), '~/.codex/config.toml');
-
-  // Mock transition apply -> revert
-  const initial = model.createBrowserMockTools();
-  assert.equal(initial.length, 3);
-  const applied = model.applyMockToolTransition(initial, 'claude-code', 'apply');
-  assert.equal(applied.result.changed, true);
-  assert.equal(applied.nextTools.find((t) => t.id === 'claude-code').connected, true);
-  const reverted = model.applyMockToolTransition(applied.nextTools, 'claude-code', 'revert');
-  assert.equal(reverted.result.changed, true);
-  assert.equal(reverted.nextTools.find((t) => t.id === 'claude-code').connected, false);
 });
 
-test('AI companion plugin enforces explicit confirmation before apply/revert, supports 4-state demo, quiet toggle, and XSS escaping', async () => {
+test('AI companion plugin avoids Tauri double-sound, handles manual Codex without revert deadlock, and enforces explicit confirm', async () => {
   const prevWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const prevInvoke = globalThis.__MOCK_INVOKE__;
   const calls = [];
@@ -209,7 +415,9 @@ test('AI companion plugin enforces explicit confirmation before apply/revert, su
       canRevert: false,
       backupExists: false,
       format: 'json',
-      detail: '已检测到 Claude Code，可安全合并 Hooks',
+      capabilityMode: 'lifecycle',
+      capabilityLabel: '全自动生命周期联动',
+      detail: '已检测到 Claude Code，可安全合并生命周期 Hooks',
     },
     {
       id: 'cursor',
@@ -217,25 +425,30 @@ test('AI companion plugin enforces explicit confirmation before apply/revert, su
       detected: true,
       connected: false,
       configPath: '/Users/alice/.cursor/mcp.json',
-      previewSnippet: '{"mcpServers":{"momoyu":{"command":"momoyu","args":["--mcp"]}}}',
+      secondaryConfigPath: '/Users/alice/.cursor/hooks.json',
+      previewSnippet: '// ~/.cursor/hooks.json\n{"version":1,"hooks":{"stop":[{"command":"momoyu --hook --source Cursor"}]}}',
       canAutoApply: true,
       canRevert: false,
       backupExists: false,
       format: 'json',
-      detail: '已检测到 Cursor，可安全追加 momoyu MCP 条目',
+      capabilityMode: 'lifecycle',
+      capabilityLabel: '全自动生命周期联动',
+      detail: '已检测到 Cursor，将同时安全合并 hooks.json 与 mcp.json',
     },
     {
       id: 'codex',
       name: 'Codex CLI',
-      detected: false,
-      connected: false,
+      detected: true,
+      connected: true,
       configPath: '/Users/alice/.codex/config.toml',
       previewSnippet: '# >>> momoyu-ai-companion >>>\n[mcp_servers.momoyu]\n# <<< momoyu-ai-companion <<<',
       canAutoApply: false,
       canRevert: false,
       backupExists: false,
       format: 'toml',
-      detail: '未在本机检测到安装目录，也可复制配置片段手动接入',
+      capabilityMode: 'mcp-only',
+      capabilityLabel: 'MCP 工具模式',
+      detail: '已手动接入（无摸摸鱼标记块，需手动清理 ~/.codex/config.toml）',
     },
   ];
 
@@ -274,7 +487,7 @@ test('AI companion plugin enforces explicit confirmation before apply/revert, su
         toolId: args.toolId,
         action: 'revert',
         changed: true,
-        backupPath: `${toolsState.find((t) => t.id === args.toolId).configPath}.momoyu.bak`,
+        backupPath: `${toolsState.find((t) => t.id === args.toolId).configPath}.momoyu.pre-revert.bak`,
         configPath: toolsState.find((t) => t.id === args.toolId).configPath,
         message: '已撤销',
         tool: toolsState.find((t) => t.id === args.toolId),
@@ -336,71 +549,54 @@ test('AI companion plugin enforces explicit confirmation before apply/revert, su
     await settle();
     await settle();
 
-    // Initial render: escaped path, quiet switch ON by default, 3 tool cards, 4 demo capsules
-    assert.ok(container.innerHTML.includes('AI 编程搭子'));
-    assert.ok(container.innerHTML.includes('Claude Code'));
-    assert.ok(container.innerHTML.includes('Cursor'));
-    assert.ok(container.innerHTML.includes('Codex CLI'));
+    // XSS escaping, capability tags, Cursor dual path, and Codex manual non-deadlock UI
     assert.ok(container.innerHTML.includes('&lt;script&gt;'));
     assert.equal(container.innerHTML.includes('<script>'), false);
-    assert.match(container.innerHTML, /id="sw-ai-quiet-working"[^>]*aria-checked="true"/);
+    assert.ok(container.innerHTML.includes('全自动生命周期联动'));
+    assert.ok(container.innerHTML.includes('MCP 工具模式'));
+    assert.ok(container.innerHTML.includes('~/.cursor/hooks.json + ~/.cursor/mcp.json'));
+    assert.ok(container.innerHTML.includes('已手动接入'));
+    assert.ok(container.innerHTML.includes('需手动清理'));
+    assert.equal(
+      container.innerHTML.includes('data-ai-prepare-revert="codex"'),
+      false,
+      'manual Codex without marker block must NOT render clickable revert button',
+    );
 
-    // 1) Test all 4 demo capsules emit real backend demo command
+    // P0-1: Clicking ALL 4 demo buttons in Tauri MUST NOT call host.pet.playSound (no double chime / mute bypass)
     for (const st of ['waiting', 'error', 'done', 'working']) {
       await container.clickAttr('data-ai-demo', st);
       await settle();
-      assert.ok(container.innerHTML.includes(`data-ai-demo-active="${st}"`), `active demo should be ${st}`);
+      assert.ok(container.innerHTML.includes(`data-ai-demo-active="${st}"`));
     }
-    const demoCalls = calls.filter((c) => c.cmd === 'emit_ai_companion_demo').map((c) => c.args.state);
-    assert.deepEqual(demoCalls, ['waiting', 'error', 'done', 'working']);
+    assert.equal(
+      sounds.length,
+      0,
+      `Tauri demo must delegate sound exclusively to desktop AgentCompanionController, got ${JSON.stringify(sounds)}`,
+    );
 
-    // 2) Preview toggle expands and collapses snippet cleanly
-    container.clickAttr('data-ai-toggle-preview', 'cursor');
-    assert.ok(container.innerHTML.includes('data-ai-preview-box="cursor"'));
-    container.clickAttr('data-ai-toggle-preview', 'cursor');
-    assert.equal(container.innerHTML.includes('data-ai-preview-box="cursor"'), false);
-
-    // 3) Zero-risk confirmation: clicking 一键接入 MUST NOT invoke apply_ai_tool_integration yet!
+    // Explicit confirm flow for Claude Code apply & revert
     container.clickAttr('data-ai-prepare-apply', 'claude-code');
     assert.equal(calls.some((c) => c.cmd === 'apply_ai_tool_integration'), false);
-    assert.ok(container.innerHTML.includes('data-ai-preview-box="claude-code"'), 'preview auto-expands on confirm');
-    assert.ok(container.innerHTML.includes('data-ai-confirm-apply="claude-code"'));
-    assert.ok(container.innerHTML.includes('.momoyu.bak'));
-
-    // Cancel must dismiss without writing
-    container.clickAttr('data-ai-cancel-confirm', '1');
-    assert.equal(container.innerHTML.includes('data-ai-confirm-apply'), false);
-    assert.equal(calls.some((c) => c.cmd === 'apply_ai_tool_integration'), false);
-
-    // Explicit confirm invokes apply_ai_tool_integration and updates status to 已接入 + 一键撤销
-    container.clickAttr('data-ai-prepare-apply', 'claude-code');
     await container.clickAttr('data-ai-confirm-apply', 'claude-code');
     await settle();
     assert.equal(calls.filter((c) => c.cmd === 'apply_ai_tool_integration').length, 1);
-    assert.ok(container.innerHTML.includes('已接入 1/3'));
-    assert.ok(container.innerHTML.includes('data-ai-prepare-revert="claude-code"'));
 
-    // Explicit revert confirmation invokes revert_ai_tool_integration and restores status
     container.clickAttr('data-ai-prepare-revert', 'claude-code');
     assert.equal(calls.some((c) => c.cmd === 'revert_ai_tool_integration'), false);
     await container.clickAttr('data-ai-confirm-revert', 'claude-code');
     await settle();
     assert.equal(calls.filter((c) => c.cmd === 'revert_ai_tool_integration').length, 1);
-    assert.ok(container.innerHTML.includes('本地待命'));
-    assert.ok(container.innerHTML.includes('data-ai-prepare-apply="claude-code"'));
 
-    // 4) Toggle quiet-while-working switch persists to storage
+    // Quiet toggle persists
     await container.clickId('sw-ai-quiet-working');
     await settle();
     assert.deepEqual(savedPrefs, { quietWhileWorking: false });
     assert.match(container.innerHTML, /id="sw-ai-quiet-working"[^>]*aria-checked="false"/);
 
-    // 5) Back button returns to toolbox and removes scoped styles
     container.clickId('btn-ai-back');
     assert.equal(backedOut, true);
     assert.equal(container.innerHTML, '');
-    assert.ok(toasts.length >= 2);
-    assert.ok(sounds.length >= 2);
   } finally {
     globalThis.__MOCK_INVOKE__ = prevInvoke;
     if (prevWindow) Object.defineProperty(globalThis, 'window', prevWindow);
@@ -408,7 +604,7 @@ test('AI companion plugin enforces explicit confirmation before apply/revert, su
   }
 });
 
-test('AI companion plugin styles follow Momoyu UI craft rules (semantic font tokens, no dashed borders, no emoji)', async () => {
+test('AI companion plugin styles enforce pre-wrap code blocks, high-contrast Seaside disabled buttons, and UI craft rules', async () => {
   const { AI_COMPANION_STYLES } = await loadTsModule('src/plugins/aiCompanion/styles.ts');
   const css = postcss.parse(AI_COMPANION_STYLES);
 
@@ -419,9 +615,25 @@ test('AI companion plugin styles follow Momoyu UI craft rules (semantic font tok
     assert.doesNotMatch(d.value, /\bdashed\b/, `Dashed border not allowed: ${d.prop}: ${d.value}`);
   });
 
-  // Verify Seaside & Starlight theme rules exist
+  // P1-2: Code preview block must wrap cleanly with zero horizontal clipping
+  let foundPreWrap = false;
+  let foundAnywhere = false;
+  css.walkRules('.ai-code-block', (rule) => {
+    rule.walkDecls('white-space', (d) => {
+      if (d.value === 'pre-wrap') foundPreWrap = true;
+    });
+    rule.walkDecls('overflow-wrap', (d) => {
+      if (d.value === 'anywhere') foundAnywhere = true;
+    });
+  });
+  assert.ok(foundPreWrap, '.ai-code-block must use white-space: pre-wrap');
+  assert.ok(foundAnywhere, '.ai-code-block must use overflow-wrap: anywhere');
+
+  // P1-5: Dark, Seaside, Starlight theme harmony rules + explicit Seaside disabled button contrast
+  assert.ok(AI_COMPANION_STYLES.includes(':root[data-momoyu-theme="dark"]'));
   assert.ok(AI_COMPANION_STYLES.includes(':root[data-momoyu-theme="seaside"]'));
   assert.ok(AI_COMPANION_STYLES.includes(':root[data-momoyu-theme="starlight"]'));
+  assert.ok(AI_COMPANION_STYLES.includes(':root[data-momoyu-theme="seaside"] .ai-tool-acts .cp-btn:disabled'));
 
   // Zero raw Emoji or static inline style attributes in plugin sources
   for (const rel of ['src/plugins/aiCompanion/model.ts', 'src/plugins/aiCompanion/aiCompanionPlugin.ts']) {

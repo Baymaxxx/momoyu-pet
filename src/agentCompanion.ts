@@ -36,6 +36,8 @@ export interface AgentCompanionEvent {
   tool?: string;
   autoType?: boolean;
   sound?: boolean;
+  /** When true, keeps quiet background pet pose/typing active without rendering a floating status bubble. */
+  suppressBubble?: boolean;
   ttlMs?: number;
   ts?: number;
   cost?: number;
@@ -90,6 +92,7 @@ interface SessionBubble {
   tone: BubbleTone;
   status: AgentStatusKind;
   autoType: boolean;
+  suppressBubble: boolean;
   ttlTimer: number | null;
 }
 
@@ -213,7 +216,7 @@ export class AgentCompanionController {
   private burstSpanDelayMs = 90;
   private lastHand: 'L' | 'R' = 'L';
   private lastVirtualVk = 0;
-  private lastSoundAt = 0;
+  private lastSoundAt = -Infinity;
 
   constructor(opts: AgentCompanionOptions) {
     this.bubbleEl = opts.bubbleEl;
@@ -240,7 +243,7 @@ export class AgentCompanionController {
       this.bubbleEl?.classList.add('hidden');
       this.syncThinking();
     } else {
-      if (this.bubbles.size > 0) {
+      if (this.hasVisibleBubble()) {
         this.bubbleEl?.classList.remove('hidden');
       }
       this.syncTyping();
@@ -349,6 +352,7 @@ export class AgentCompanionController {
       case 'working': {
         guard.doneAt = 0;
         const wantAutoType = ev.autoType !== false;
+        const suppressBubble = Boolean(ev.suppressBubble);
         this.showBubble(
           sessionKey,
           displayLabel,
@@ -358,12 +362,17 @@ export class AgentCompanionController {
           'working',
           wantAutoType,
           ev.ttlMs ?? 180_000,
+          suppressBubble,
         );
+        if (!this.privacyPaused && !suppressBubble && ev.sound === true && this.allowSound()) {
+          this.playNoticeThrottled('waiting');
+        }
         break;
       }
       case 'thinking': {
         guard.doneAt = 0;
         const wantAutoType = Boolean(ev.autoType);
+        const suppressBubble = Boolean(ev.suppressBubble);
         // Continuous chin-rest thinking pose is driven via `syncThinking()` (`setThinkingMode(true)`),
         // rather than a short 2.6 s curious burst. Only gently wake engines lacking `setThinkingMode`.
         if (target && !target.setThinkingMode) {
@@ -378,7 +387,11 @@ export class AgentCompanionController {
           'thinking',
           wantAutoType,
           ev.ttlMs ?? 180_000,
+          suppressBubble,
         );
+        if (!this.privacyPaused && !suppressBubble && ev.sound === true && this.allowSound()) {
+          this.playNoticeThrottled('waiting');
+        }
         break;
       }
       case 'waiting': {
@@ -712,6 +725,7 @@ export class AgentCompanionController {
       { groupKey: string; label: string; text: string; meta: string; tone: BubbleTone; count: number }
     >();
     for (const b of this.bubbles.values()) {
+      if (b.suppressBubble) continue;
       const groupKey = `${b.tone}\0${b.label}\0${b.text}\0${b.meta}`;
       const prev = groups.get(groupKey);
       if (prev) {
@@ -858,7 +872,7 @@ export class AgentCompanionController {
     }
 
     const wasHidden = host.classList.contains('hidden');
-    const shouldHide = this.bubbles.size === 0 || this.privacyPaused;
+    const shouldHide = activeList.length === 0 || this.privacyPaused;
     if (shouldHide) {
       host.classList.add('hidden');
     } else {
@@ -871,6 +885,13 @@ export class AgentCompanionController {
     }
   }
 
+  private hasVisibleBubble(): boolean {
+    for (const b of this.bubbles.values()) {
+      if (!b.suppressBubble) return true;
+    }
+    return false;
+  }
+
   private showBubble(
     key: string,
     label: string,
@@ -880,13 +901,13 @@ export class AgentCompanionController {
     status: AgentStatusKind,
     autoType: boolean,
     ttlMs: number,
+    suppressBubble = false,
   ): void {
-    if (!this.bubbleEl) return;
     text = localizeAgentStatusText(text, t);
 
     let entry = this.bubbles.get(key);
     if (!entry) {
-      entry = { key, label, text, meta, tone, status, autoType, ttlTimer: null };
+      entry = { key, label, text, meta, tone, status, autoType, suppressBubble, ttlTimer: null };
       this.bubbles.set(key, entry);
       this.enforceCap(key);
     } else {
@@ -896,10 +917,13 @@ export class AgentCompanionController {
       entry.tone = tone;
       entry.status = status;
       entry.autoType = autoType;
+      entry.suppressBubble = suppressBubble;
     }
 
     this.armTtl(entry, ttlMs);
-    this.renderGroupedBubbles(false);
+    if (this.bubbleEl) {
+      this.renderGroupedBubbles(false);
+    }
   }
 
   private removeBubble(key: string, animate: boolean): void {

@@ -5,17 +5,23 @@
 //! - Read-only detection never creates or modifies user files.
 //! - Writes happen ONLY via explicit user-triggered commands (`apply_ai_tool_integration` /
 //!   `revert_ai_tool_integration`).
-//! - Existing files are backed up to `<file>.momoyu.bak` and replaced atomically via
-//!   sibling `.tmp` + `sync_all` + `rename`, refusing symlinks and files > 2 MiB.
-//! - JSON configs are merged/reverted at the `serde_json::Value` structure level so every
-//!   unrelated user key, hook, or MCP server is preserved verbatim.
-//! - Codex `config.toml` uses explicit `# >>> momoyu-ai-companion >>>` /
-//!   `# <<< momoyu-ai-companion <<<` marker blocks so user TOML before and after the block
-//!   is never disturbed.
+//! - Existing files are backed up without clobbering the initial pre-Momoyu `.momoyu.bak`
+//!   baseline (reverts write `.momoyu.pre-revert.bak`), replaced atomically via sibling `.tmp` +
+//!   `sync_all` + `rename`, refusing symlinks and files > 2 MiB, and preserving Unix file
+//!   permissions (defaulting newly created files to `0o600`).
+//! - JSON configs (Claude Code `settings.json`, Cursor `mcp.json` + `hooks.json`) are merged and
+//!   reverted at the `serde_json::Value` structure level so every unrelated user key, hook, or
+//!   MCP server is preserved verbatim.
+//! - Codex `config.toml` undergoes structural TOML syntax + normalized key/table conflict
+//!   validation before any write, uses explicit `# >>> momoyu-ai-companion >>>` /
+//!   `# <<< momoyu-ai-companion <<<` marker blocks, and only enables one-click revert when a
+//!   valid marker block is actually present.
 
+use crate::companion_hooks;
 use crate::mcp::AgentCompanionEvent;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -30,6 +36,7 @@ pub const TOML_MARKER_END: &str = "# <<< momoyu-ai-companion <<<";
 
 const MAX_CONFIG_BYTES: u64 = 2 * 1024 * 1024;
 const UTF8_BOM: &[u8; 3] = &[0xEF, 0xBB, 0xBF];
+const DEFAULT_MCP_PORT: u16 = 27520;
 
 static QUIET_WHILE_WORKING: AtomicBool = AtomicBool::new(true);
 
@@ -75,11 +82,32 @@ impl AiToolId {
         }
     }
 
+    pub fn capability_mode(self) -> &'static str {
+        match self {
+            Self::ClaudeCode | Self::Cursor => "lifecycle",
+            Self::Codex => "mcp-only",
+        }
+    }
+
+    pub fn capability_label(self) -> &'static str {
+        match self {
+            Self::ClaudeCode | Self::Cursor => "全自动生命周期联动",
+            Self::Codex => "MCP 工具模式",
+        }
+    }
+
     pub fn config_path(self, home: &Path) -> PathBuf {
         match self {
             Self::ClaudeCode => home.join(".claude").join("settings.json"),
             Self::Cursor => home.join(".cursor").join("mcp.json"),
             Self::Codex => home.join(".codex").join("config.toml"),
+        }
+    }
+
+    pub fn secondary_config_path(self, home: &Path) -> Option<PathBuf> {
+        match self {
+            Self::Cursor => Some(home.join(".cursor").join("hooks.json")),
+            Self::ClaudeCode | Self::Codex => None,
         }
     }
 
@@ -96,11 +124,15 @@ pub struct AiToolStatus {
     pub detected: bool,
     pub connected: bool,
     pub config_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secondary_config_path: Option<String>,
     pub preview_snippet: String,
     pub can_auto_apply: bool,
     pub can_revert: bool,
     pub backup_exists: bool,
     pub format: String,
+    pub capability_mode: String,
+    pub capability_label: String,
     pub detail: String,
 }
 
@@ -148,35 +180,55 @@ pub fn init_quiet_preference_from_kv() {
     }
 }
 
-/// Applies the quiet-while-working preference and fullscreen/meeting presentation guard
+/// Applies the quiet-while-working preference and fullscreen/meeting/boss-key guard
 /// to an incoming `AgentCompanionEvent`.
-/// - While `presentation_hidden` is true, suppresses all events completely so the pet stays
-///   silently tucked away during fullscreen demos or meeting screen-sharing.
-/// - While `quiet_while_working` is true, forces `sound = false` during `working` and
-///   `thinking` states, keeping alerts exclusively for `waiting`, `error`, and `done`.
+/// - While `suppressed_by_guard` is true (presentation guard or boss-key pause), suppresses
+///   all events completely so the pet stays silently tucked away.
+/// - While `quiet_while_working` is true, suppresses noisy floating bubbles (`suppress_bubble = true`)
+///   and audio (`sound = false`) during `working` and `thinking` states while keeping quiet pet
+///   typing/thinking animation alive; `waiting`, `error`, and `done` retain reminders and gentle audio.
+/// - While `quiet_while_working` is false, allows `working` and `thinking` lightweight status
+///   bubbles (`suppress_bubble = false`) and preserves the event's `sound` preference (gated by
+///   global desktop audio settings).
 pub fn filter_agent_event_for_delivery(
     mut ev: AgentCompanionEvent,
     quiet_while_working: bool,
-    presentation_hidden: bool,
+    suppressed_by_guard: bool,
 ) -> Option<AgentCompanionEvent> {
-    if presentation_hidden {
+    if suppressed_by_guard {
         return None;
     }
-    if quiet_while_working && ev.kind.eq_ignore_ascii_case("status") {
+    if ev.kind.eq_ignore_ascii_case("status") {
         let status_lower = ev.status.as_deref().unwrap_or("").trim().to_ascii_lowercase();
         if status_lower == "working" || status_lower == "thinking" {
-            ev.sound = Some(false);
+            if quiet_while_working {
+                ev.sound = Some(false);
+                ev.suppress_bubble = Some(true);
+            } else {
+                ev.suppress_bubble = Some(false);
+            }
+        } else {
+            ev.suppress_bubble = Some(false);
         }
     }
     Some(ev)
 }
 
-pub(crate) fn filter_incoming_agent_event(ev: AgentCompanionEvent) -> Option<AgentCompanionEvent> {
-    filter_agent_event_for_delivery(
-        ev,
-        is_quiet_while_working(),
-        crate::presentation_guard::is_presentation_hidden(),
-    )
+pub(crate) fn is_agent_delivery_suppressed(app: &AppHandle) -> (bool, bool) {
+    let paused = app
+        .try_state::<crate::AppState>()
+        .map(|s| s.paused_guard.load(Ordering::Relaxed))
+        .unwrap_or(false);
+    let presentation_hidden = crate::presentation_guard::is_presentation_hidden();
+    (paused, presentation_hidden)
+}
+
+pub(crate) fn filter_incoming_agent_event(
+    app: &AppHandle,
+    ev: AgentCompanionEvent,
+) -> Option<AgentCompanionEvent> {
+    let (paused, presentation_hidden) = is_agent_delivery_suppressed(app);
+    filter_agent_event_for_delivery(ev, is_quiet_while_working(), paused || presentation_hidden)
 }
 
 fn now_epoch_ms() -> u64 {
@@ -203,6 +255,7 @@ pub fn build_demo_event(
             tool: Some("edit_file".to_string()),
             auto_type: Some(true),
             sound: Some(false),
+            suppress_bubble: Some(quiet_while_working),
             ttl_ms: Some(4_500),
             ts,
             ..Default::default()
@@ -217,6 +270,7 @@ pub fn build_demo_event(
             tool: None,
             auto_type: Some(false),
             sound: Some(true),
+            suppress_bubble: Some(false),
             ttl_ms: Some(5_500),
             ts,
             ..Default::default()
@@ -231,6 +285,7 @@ pub fn build_demo_event(
             tool: None,
             auto_type: Some(false),
             sound: Some(true),
+            suppress_bubble: Some(false),
             ttl_ms: Some(5_500),
             ts,
             ..Default::default()
@@ -245,6 +300,7 @@ pub fn build_demo_event(
             tool: None,
             auto_type: Some(false),
             sound: Some(true),
+            suppress_bubble: Some(false),
             ttl_ms: Some(5_500),
             ts,
             ..Default::default()
@@ -300,16 +356,25 @@ fn is_momoyu_or_kurocat_basename(exe_path: &str) -> bool {
 }
 
 /// Strictly recognizes standalone Momoyu/KuroCat hook commands for the given source
-/// (e.g. `'/Applications/Momoyu.app/Contents/MacOS/Momoyu' --hook --source Claude` or
+/// (e.g. `'/Applications/Momoyu.app/Contents/MacOS/Momoyu' --hook --source Claude`,
+/// `& 'C:\Momoyu\Momoyu.exe' --hook --source Cursor`, or
 /// `"C:\Program Files\Momoyu\Momoyu.exe" --hook --source Claude`).
 /// Rejects pipelines, chained commands, and unrelated tools.
 pub(crate) fn is_momoyu_hook_command(cmd: &str, expected_source: &str) -> bool {
     if cmd.contains('\n') || cmd.contains('\r') {
         return false;
     }
-    let rest = cmd.trim_matches(|c| c == ' ' || c == '\t');
+    let mut rest = cmd.trim_matches(|c| c == ' ' || c == '\t');
     if rest.is_empty() {
         return false;
+    }
+    // Support PowerShell call operator `& '<exe>' ...` used by Cursor on Windows.
+    if let Some(after_amp) = rest.strip_prefix('&') {
+        let trimmed = after_amp.trim_start_matches(|c| c == ' ' || c == '\t');
+        if trimmed.len() == after_amp.len() {
+            return false;
+        }
+        rest = trimmed;
     }
 
     let (exe_path, after_exe) = if let Some(after_dq) = rest.strip_prefix('"') {
@@ -328,6 +393,13 @@ pub(crate) fn is_momoyu_hook_command(cmd: &str, expected_source: &str) -> bool {
         let mut closed = false;
         while idx < bytes.len() {
             if bytes[idx] == b'\'' {
+                // PowerShell doubled single-quote escape: ''
+                if idx + 1 < bytes.len() && bytes[idx + 1] == b'\'' {
+                    unescaped.push('\'');
+                    idx += 2;
+                    continue;
+                }
+                // POSIX sh single-quote escape: '\''
                 if idx + 3 < bytes.len()
                     && bytes[idx + 1] == b'\\'
                     && bytes[idx + 2] == b'\''
@@ -437,6 +509,21 @@ fn claude_hook_handler_matches(handler: &Value) -> bool {
         .unwrap_or(false)
 }
 
+fn cursor_hook_handler_matches(handler: &Value) -> bool {
+    let Some(obj) = handler.as_object() else {
+        return false;
+    };
+    if let Some(t) = obj.get("type") {
+        if t.as_str() != Some("command") {
+            return false;
+        }
+    }
+    obj.get("command")
+        .and_then(Value::as_str)
+        .map(|cmd| is_momoyu_hook_command(cmd, "Cursor"))
+        .unwrap_or(false)
+}
+
 fn claude_desired_hook_events(exe: &str) -> Vec<(&'static str, Value)> {
     let cmd = format_claude_hook_command(exe);
     let handler = json!({
@@ -462,6 +549,22 @@ fn claude_desired_hook_events(exe: &str) -> Vec<(&'static str, Value)> {
     ]
 }
 
+fn cursor_desired_hook_events(exe: &str) -> Vec<(String, Value)> {
+    let cfg = companion_hooks::cursor_config(exe);
+    let mut out = Vec::new();
+    for event_name in ["postToolUse", "postToolUseFailure", "stop"] {
+        if let Some(first) = cfg
+            .get("hooks")
+            .and_then(|h| h.get(event_name))
+            .and_then(Value::as_array)
+            .and_then(|arr| arr.first())
+        {
+            out.push((event_name.to_string(), first.clone()));
+        }
+    }
+    out
+}
+
 pub fn build_claude_preview_snippet(exe: &str) -> String {
     let mut hooks = Map::new();
     for (event, group) in claude_desired_hook_events(exe) {
@@ -471,7 +574,16 @@ pub fn build_claude_preview_snippet(exe: &str) -> String {
 }
 
 pub fn build_cursor_preview_snippet(exe: &str) -> String {
-    serde_json::to_string_pretty(&json!({
+    let mut hooks_map = Map::new();
+    for (event, handler) in cursor_desired_hook_events(exe) {
+        hooks_map.insert(event, Value::Array(vec![handler]));
+    }
+    let hooks_json = serde_json::to_string_pretty(&json!({
+        "version": 1,
+        "hooks": hooks_map,
+    }))
+    .unwrap_or_default();
+    let mcp_json = serde_json::to_string_pretty(&json!({
         "mcpServers": {
             "momoyu": {
                 "command": exe,
@@ -479,7 +591,10 @@ pub fn build_cursor_preview_snippet(exe: &str) -> String {
             }
         }
     }))
-    .unwrap_or_default()
+    .unwrap_or_default();
+    format!(
+        "// ~/.cursor/hooks.json（写码 / 报错 / 完工自动联动）\n{hooks_json}\n\n// ~/.cursor/mcp.json（Stdio MCP 工具）\n{mcp_json}"
+    )
 }
 
 fn toml_basic_string(raw: &str) -> String {
@@ -555,40 +670,563 @@ fn has_claude_connected(doc: &Value) -> bool {
         .unwrap_or(false)
 }
 
-fn has_cursor_connected(doc: &Value) -> bool {
+/// Strictly checks `mcpServers.momoyu` / `mcpServers.kurocat` with `is_momoyu_mcp_entry`,
+/// keeping detection 100% consistent with `revert_cursor_mcp_doc`.
+fn has_cursor_mcp_connected(doc: &Value) -> bool {
     let Some(servers) = doc.get("mcpServers").and_then(Value::as_object) else {
         return false;
     };
-    servers.get("momoyu").is_some_and(Value::is_object)
-        || servers.get("kurocat").is_some_and(Value::is_object)
+    servers
+        .get("momoyu")
+        .map(is_momoyu_mcp_entry)
+        .unwrap_or(false)
+        || servers
+            .get("kurocat")
+            .map(is_momoyu_mcp_entry)
+            .unwrap_or(false)
 }
 
-fn strip_toml_inline_comment(line: &str) -> &str {
-    let mut in_single = false;
-    let mut in_double = false;
-    let mut escaped = false;
-    for (idx, ch) in line.char_indices() {
-        if in_double {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_double = false;
-            }
-        } else if in_single {
-            if ch == '\'' {
-                in_single = false;
-            }
-        } else if ch == '"' {
-            in_double = true;
-        } else if ch == '\'' {
-            in_single = true;
-        } else if ch == '#' {
-            return &line[..idx];
+fn has_cursor_non_momoyu_conflict(doc: &Value) -> bool {
+    let Some(servers) = doc.get("mcpServers").and_then(Value::as_object) else {
+        return false;
+    };
+    servers
+        .get("momoyu")
+        .map(|v| !is_momoyu_mcp_entry(v))
+        .unwrap_or(false)
+}
+
+fn has_cursor_hooks_connected(doc: &Value) -> bool {
+    let Some(hooks) = doc.get("hooks").and_then(Value::as_object) else {
+        return false;
+    };
+    for handlers in hooks.values() {
+        let Some(arr) = handlers.as_array() else {
+            continue;
+        };
+        if arr.iter().any(cursor_hook_handler_matches) {
+            return true;
         }
     }
-    line
+    false
+}
+
+fn parse_json_object_or_empty(text: &str, file_label: &str) -> Result<Value, String> {
+    if text.trim().is_empty() {
+        return Ok(json!({}));
+    }
+    let doc: Value = serde_json::from_str(text)
+        .map_err(|e| format!("现有 {file_label} 格式异常（{e}），请先手动检查后复制接入"))?;
+    if !doc.is_object() {
+        return Err(format!("现有 {file_label} 顶层不是 JSON 对象，已拒绝自动改写"));
+    }
+    Ok(doc)
+}
+
+// ---------------------------------------------------------------------------
+// Structural TOML validator & conflict inspector for `~/.codex/config.toml`
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+struct TomlEntryRecord {
+    byte_start: usize,
+    path: Vec<String>,
+    raw_value: Option<String>,
+}
+
+#[derive(Debug, Default)]
+struct TomlInspection {
+    entries: Vec<TomlEntryRecord>,
+}
+
+struct TomlScanner<'a> {
+    src: &'a str,
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> TomlScanner<'a> {
+    fn new(src: &'a str) -> Self {
+        Self {
+            src,
+            bytes: src.as_bytes(),
+            pos: 0,
+        }
+    }
+
+    fn is_eof(&self) -> bool {
+        self.pos >= self.bytes.len()
+    }
+
+    fn peek(&self) -> Option<u8> {
+        self.bytes.get(self.pos).copied()
+    }
+
+    fn starts_with(&self, pat: &str) -> bool {
+        self.src[self.pos..].starts_with(pat)
+    }
+
+    fn skip_spaces_tabs(&mut self) {
+        while let Some(b) = self.peek() {
+            if b == b' ' || b == b'\t' {
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+    }
+
+    fn skip_ws_and_comments(&mut self) {
+        loop {
+            while let Some(b) = self.peek() {
+                if matches!(b, b' ' | b'\t' | b'\r' | b'\n') {
+                    self.pos += 1;
+                } else {
+                    break;
+                }
+            }
+            if self.peek() == Some(b'#') {
+                self.skip_comment_to_eol();
+            } else {
+                break;
+            }
+        }
+    }
+
+    fn skip_comment_to_eol(&mut self) {
+        while let Some(b) = self.peek() {
+            self.pos += 1;
+            if b == b'\n' {
+                break;
+            }
+        }
+    }
+
+    fn expect_line_end_or_comment(&mut self, context: &str) -> Result<(), String> {
+        self.skip_spaces_tabs();
+        match self.peek() {
+            None => Ok(()),
+            Some(b'\n') => {
+                self.pos += 1;
+                Ok(())
+            }
+            Some(b'\r') => {
+                self.pos += 1;
+                if self.peek() == Some(b'\n') {
+                    self.pos += 1;
+                }
+                Ok(())
+            }
+            Some(b'#') => {
+                self.skip_comment_to_eol();
+                Ok(())
+            }
+            Some(_) => Err(format!("Codex config.toml 语法错误：{context} 后存在多余内容")),
+        }
+    }
+
+    fn parse_basic_string_single_line(&mut self) -> Result<String, String> {
+        // Assumes current byte is '"'
+        self.pos += 1;
+        let mut out = String::new();
+        while !self.is_eof() {
+            let b = self.bytes[self.pos];
+            if b == b'\n' || b == b'\r' {
+                return Err("Codex config.toml 语法错误：存在未闭合的双引号字符串".to_string());
+            }
+            if b == b'"' {
+                self.pos += 1;
+                return Ok(out);
+            }
+            if b == b'\\' {
+                self.pos += 1;
+                let esc = self.peek().ok_or_else(|| {
+                    "Codex config.toml 语法错误：双引号字符串转义未闭合".to_string()
+                })?;
+                self.pos += 1;
+                match esc {
+                    b'"' => out.push('"'),
+                    b'\\' => out.push('\\'),
+                    b'n' => out.push('\n'),
+                    b'r' => out.push('\r'),
+                    b't' => out.push('\t'),
+                    b'b' => out.push('\u{0008}'),
+                    b'f' => out.push('\u{000C}'),
+                    b'u' => {
+                        if self.pos + 4 > self.bytes.len()
+                            || !self.bytes[self.pos..self.pos + 4]
+                                .iter()
+                                .all(u8::is_ascii_hexdigit)
+                        {
+                            return Err("Codex config.toml 语法错误：非法 \\u Unicode 转义".to_string());
+                        }
+                        let hex = &self.src[self.pos..self.pos + 4];
+                        self.pos += 4;
+                        let cp = u32::from_str_radix(hex, 16)
+                            .ok()
+                            .and_then(char::from_u32)
+                            .ok_or_else(|| {
+                                "Codex config.toml 语法错误：无效 Unicode 码点".to_string()
+                            })?;
+                        out.push(cp);
+                    }
+                    b'U' => {
+                        if self.pos + 8 > self.bytes.len()
+                            || !self.bytes[self.pos..self.pos + 8]
+                                .iter()
+                                .all(u8::is_ascii_hexdigit)
+                        {
+                            return Err("Codex config.toml 语法错误：非法 \\U Unicode 转义".to_string());
+                        }
+                        let hex = &self.src[self.pos..self.pos + 8];
+                        self.pos += 8;
+                        let cp = u32::from_str_radix(hex, 16)
+                            .ok()
+                            .and_then(char::from_u32)
+                            .ok_or_else(|| {
+                                "Codex config.toml 语法错误：无效 Unicode 码点".to_string()
+                            })?;
+                        out.push(cp);
+                    }
+                    _ => {
+                        return Err(format!(
+                            "Codex config.toml 语法错误：非法字符串转义 \\{}",
+                            esc as char
+                        ));
+                    }
+                }
+            } else {
+                let ch = self.src[self.pos..].chars().next().unwrap();
+                out.push(ch);
+                self.pos += ch.len_utf8();
+            }
+        }
+        Err("Codex config.toml 语法错误：存在未闭合的双引号字符串".to_string())
+    }
+
+    fn parse_literal_string_single_line(&mut self) -> Result<String, String> {
+        // Assumes current byte is '\''
+        self.pos += 1;
+        let start = self.pos;
+        while !self.is_eof() {
+            let b = self.bytes[self.pos];
+            if b == b'\n' || b == b'\r' {
+                return Err("Codex config.toml 语法错误：存在未闭合的单引号字符串".to_string());
+            }
+            if b == b'\'' {
+                let s = self.src[start..self.pos].to_string();
+                self.pos += 1;
+                return Ok(s);
+            }
+            self.pos += 1;
+        }
+        Err("Codex config.toml 语法错误：存在未闭合的单引号字符串".to_string())
+    }
+
+    fn skip_multiline_basic_string(&mut self) -> Result<(), String> {
+        // Assumes starts_with("\"\"\"")
+        self.pos += 3;
+        while !self.is_eof() {
+            if self.starts_with("\"\"\"") {
+                let mut qcount = 0usize;
+                while self.pos + qcount < self.bytes.len()
+                    && self.bytes[self.pos + qcount] == b'"'
+                {
+                    qcount += 1;
+                }
+                if qcount <= 5 {
+                    self.pos += qcount;
+                    return Ok(());
+                }
+                return Err("Codex config.toml 语法错误：多行双引号字符串包含过多连续引号".to_string());
+            }
+            let b = self.bytes[self.pos];
+            if b == b'\\' {
+                self.pos += 1;
+                if self.is_eof() {
+                    return Err("Codex config.toml 语法错误：多行双引号字符串未闭合".to_string());
+                }
+                // Line-ending backslash trims following whitespace/newlines
+                if matches!(self.peek(), Some(b' ' | b'\t' | b'\r' | b'\n')) {
+                    while let Some(wb) = self.peek() {
+                        if matches!(wb, b' ' | b'\t' | b'\r' | b'\n') {
+                            self.pos += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                } else {
+                    self.pos += 1;
+                }
+            } else {
+                let ch = self.src[self.pos..].chars().next().unwrap();
+                self.pos += ch.len_utf8();
+            }
+        }
+        Err("Codex config.toml 语法错误：存在未闭合的多行双引号字符串 \"\"\"".to_string())
+    }
+
+    fn skip_multiline_literal_string(&mut self) -> Result<(), String> {
+        // Assumes starts_with("'''")
+        self.pos += 3;
+        while !self.is_eof() {
+            if self.starts_with("'''") {
+                let mut qcount = 0usize;
+                while self.pos + qcount < self.bytes.len()
+                    && self.bytes[self.pos + qcount] == b'\''
+                {
+                    qcount += 1;
+                }
+                if qcount <= 5 {
+                    self.pos += qcount;
+                    return Ok(());
+                }
+                return Err("Codex config.toml 语法错误：多行单引号字符串包含过多连续引号".to_string());
+            }
+            let ch = self.src[self.pos..].chars().next().unwrap();
+            self.pos += ch.len_utf8();
+        }
+        Err("Codex config.toml 语法错误：存在未闭合的多行单引号字符串 '''".to_string())
+    }
+
+    fn parse_key_segment(&mut self) -> Result<String, String> {
+        self.skip_spaces_tabs();
+        match self.peek() {
+            Some(b'"') => {
+                if self.starts_with("\"\"\"") {
+                    return Err("Codex config.toml 语法错误：键名不允许使用多行字符串".to_string());
+                }
+                self.parse_basic_string_single_line()
+            }
+            Some(b'\'') => {
+                if self.starts_with("'''") {
+                    return Err("Codex config.toml 语法错误：键名不允许使用多行字符串".to_string());
+                }
+                self.parse_literal_string_single_line()
+            }
+            Some(b) if b.is_ascii_alphanumeric() || b == b'_' || b == b'-' => {
+                let start = self.pos;
+                while let Some(c) = self.peek() {
+                    if c.is_ascii_alphanumeric() || c == b'_' || c == b'-' {
+                        self.pos += 1;
+                    } else {
+                        break;
+                    }
+                }
+                Ok(self.src[start..self.pos].to_string())
+            }
+            _ => Err("Codex config.toml 语法错误：包含非法的键名或表头片段".to_string()),
+        }
+    }
+
+    fn parse_dotted_key(&mut self) -> Result<Vec<String>, String> {
+        let mut segments = Vec::new();
+        loop {
+            segments.push(self.parse_key_segment()?);
+            self.skip_spaces_tabs();
+            if self.peek() == Some(b'.') {
+                self.pos += 1;
+                continue;
+            }
+            break;
+        }
+        Ok(segments)
+    }
+
+    fn parse_value(
+        &mut self,
+        parent_path: &[String],
+        stmt_start: usize,
+        entries: &mut Vec<TomlEntryRecord>,
+    ) -> Result<String, String> {
+        self.skip_spaces_tabs();
+        let val_start = self.pos;
+        match self.peek() {
+            None | Some(b'\n' | b'\r' | b'#') => {
+                return Err("Codex config.toml 语法错误：键值赋值缺少右侧值".to_string());
+            }
+            Some(b'"') => {
+                if self.starts_with("\"\"\"") {
+                    self.skip_multiline_basic_string()?;
+                } else {
+                    let _ = self.parse_basic_string_single_line()?;
+                }
+            }
+            Some(b'\'') => {
+                if self.starts_with("'''") {
+                    self.skip_multiline_literal_string()?;
+                } else {
+                    let _ = self.parse_literal_string_single_line()?;
+                }
+            }
+            Some(b'[') => {
+                self.parse_array(parent_path, stmt_start, entries)?;
+            }
+            Some(b'{') => {
+                self.parse_inline_table(parent_path, stmt_start, entries)?;
+            }
+            Some(b']' | b'}' | b'=' | b',') => {
+                return Err("Codex config.toml 语法错误：取值起始处存在非法符号".to_string());
+            }
+            Some(_) => {
+                // Scalar literal (boolean, integer, float, offset/local datetime)
+                while let Some(b) = self.peek() {
+                    if matches!(b, b' ' | b'\t' | b'\r' | b'\n' | b'#' | b',' | b']' | b'}') {
+                        break;
+                    }
+                    if matches!(b, b'"' | b'\'' | b'[' | b'{' | b'=') {
+                        return Err("Codex config.toml 语法错误：标量值包含非法字符".to_string());
+                    }
+                    self.pos += 1;
+                }
+            }
+        }
+        Ok(self.src[val_start..self.pos].to_string())
+    }
+
+    fn parse_array(
+        &mut self,
+        parent_path: &[String],
+        stmt_start: usize,
+        entries: &mut Vec<TomlEntryRecord>,
+    ) -> Result<(), String> {
+        // Assumes current byte is '['
+        self.pos += 1;
+        loop {
+            self.skip_ws_and_comments();
+            if self.peek() == Some(b']') {
+                self.pos += 1;
+                return Ok(());
+            }
+            if self.is_eof() {
+                return Err("Codex config.toml 语法错误：数组 '[' 未闭合".to_string());
+            }
+            let _ = self.parse_value(parent_path, stmt_start, entries)?;
+            self.skip_ws_and_comments();
+            match self.peek() {
+                Some(b',') => {
+                    self.pos += 1;
+                }
+                Some(b']') => {
+                    self.pos += 1;
+                    return Ok(());
+                }
+                _ => {
+                    return Err("Codex config.toml 语法错误：数组元素间缺少逗号或未闭合 ']'".to_string());
+                }
+            }
+        }
+    }
+
+    fn parse_inline_table(
+        &mut self,
+        parent_path: &[String],
+        stmt_start: usize,
+        entries: &mut Vec<TomlEntryRecord>,
+    ) -> Result<(), String> {
+        // Assumes current byte is '{'
+        self.pos += 1;
+        loop {
+            self.skip_spaces_tabs();
+            if self.peek() == Some(b'}') {
+                self.pos += 1;
+                return Ok(());
+            }
+            if self.is_eof() || matches!(self.peek(), Some(b'\n' | b'\r')) {
+                return Err("Codex config.toml 语法错误：内联表 '{' 未闭合".to_string());
+            }
+            let sub_key = self.parse_dotted_key()?;
+            self.skip_spaces_tabs();
+            if self.peek() != Some(b'=') {
+                return Err("Codex config.toml 语法错误：内联表项缺少 '='".to_string());
+            }
+            self.pos += 1;
+            let mut full_path = parent_path.to_vec();
+            full_path.extend(sub_key);
+            let raw_val = self.parse_value(&full_path, stmt_start, entries)?;
+            entries.push(TomlEntryRecord {
+                byte_start: stmt_start,
+                path: full_path,
+                raw_value: Some(raw_val),
+            });
+            self.skip_spaces_tabs();
+            match self.peek() {
+                Some(b',') => {
+                    self.pos += 1;
+                }
+                Some(b'}') => {
+                    self.pos += 1;
+                    return Ok(());
+                }
+                _ => {
+                    return Err("Codex config.toml 语法错误：内联表项间缺少逗号或未闭合 '}'".to_string());
+                }
+            }
+        }
+    }
+}
+
+fn validate_and_inspect_toml(content: &str) -> Result<TomlInspection, String> {
+    let mut scanner = TomlScanner::new(content);
+    let mut current_table: Vec<String> = Vec::new();
+    let mut explicit_tables: HashSet<Vec<String>> = HashSet::new();
+    let mut inspection = TomlInspection::default();
+
+    loop {
+        scanner.skip_ws_and_comments();
+        if scanner.is_eof() {
+            break;
+        }
+        let stmt_start = scanner.pos;
+        if scanner.peek() == Some(b'[') {
+            let is_array_table = scanner.starts_with("[[");
+            scanner.pos += if is_array_table { 2 } else { 1 };
+            let path = scanner.parse_dotted_key()?;
+            scanner.skip_spaces_tabs();
+            if is_array_table {
+                if !scanner.starts_with("]]") {
+                    return Err("Codex config.toml 语法错误：数组表头 '[[' 未正确闭合".to_string());
+                }
+                scanner.pos += 2;
+            } else {
+                if scanner.peek() != Some(b']') {
+                    return Err("Codex config.toml 语法错误：表头 '[' 未正确闭合".to_string());
+                }
+                scanner.pos += 1;
+            }
+            scanner.expect_line_end_or_comment("表头")?;
+            if !is_array_table && !explicit_tables.insert(path.clone()) {
+                return Err(format!(
+                    "Codex config.toml 语法错误：存在重复表头 [{}]",
+                    path.join(".")
+                ));
+            }
+            current_table = path.clone();
+            inspection.entries.push(TomlEntryRecord {
+                byte_start: stmt_start,
+                path,
+                raw_value: None,
+            });
+        } else {
+            let key_segs = scanner.parse_dotted_key()?;
+            scanner.skip_spaces_tabs();
+            if scanner.peek() != Some(b'=') {
+                return Err("Codex config.toml 语法错误：语句缺少 '=' 赋值符".to_string());
+            }
+            scanner.pos += 1;
+            let mut full_path = current_table.clone();
+            full_path.extend(key_segs);
+            let raw_val = scanner.parse_value(&full_path, stmt_start, &mut inspection.entries)?;
+            scanner.expect_line_end_or_comment("键值赋值")?;
+            inspection.entries.push(TomlEntryRecord {
+                byte_start: stmt_start,
+                path: full_path,
+                raw_value: Some(raw_val),
+            });
+        }
+    }
+
+    Ok(inspection)
 }
 
 fn find_toml_marker_span(content: &str) -> Result<Option<(usize, usize)>, String> {
@@ -611,7 +1249,6 @@ fn find_toml_marker_span(content: &str) -> Result<Option<(usize, usize)>, String
         offset += raw_line.len();
     }
     if start_line.is_none() && end_line.is_none() {
-        // Also handle single-line / no trailing newline case
         let trimmed = content.trim();
         if trimmed == TOML_MARKER_START || trimmed == TOML_MARKER_END {
             return Err("Codex 配置文件中的摸摸鱼标记不完整，已中止自动写入".to_string());
@@ -624,37 +1261,86 @@ fn find_toml_marker_span(content: &str) -> Result<Option<(usize, usize)>, String
     }
 }
 
-fn has_unmarked_codex_mcp_table(content: &str, table_name: &str) -> bool {
-    let expected = format!("[{table_name}]");
-    for line in content.lines() {
-        let code = strip_toml_inline_comment(line).trim();
-        if code.eq_ignore_ascii_case(&expected) {
-            return true;
-        }
-    }
-    false
+fn is_mcp_server_path(path: &[String], server_name: &str) -> bool {
+    path.len() >= 2
+        && path[0].eq_ignore_ascii_case("mcp_servers")
+        && path[1].eq_ignore_ascii_case(server_name)
 }
 
-pub fn is_codex_connected(content: &str) -> bool {
-    if matches!(find_toml_marker_span(content), Ok(Some(_))) {
-        return true;
+fn is_inside_span(offset: usize, span: Option<(usize, usize)>) -> bool {
+    match span {
+        Some((start, end)) => offset >= start && offset < end,
+        None => false,
     }
-    if has_unmarked_codex_mcp_table(content, "mcp_servers.momoyu")
-        || has_unmarked_codex_mcp_table(content, "mcp_servers.kurocat")
-    {
-        return true;
-    }
-    for line in content.lines() {
-        let code = strip_toml_inline_comment(line).trim();
-        let lower = code.to_ascii_lowercase();
-        if lower.starts_with("notify")
-            && lower.contains("--hook")
-            && (lower.contains("momoyu") || lower.contains("kurocat"))
-        {
-            return true;
+}
+
+fn has_unmarked_codex_mcp_conflict(
+    inspection: &TomlInspection,
+    marker_span: Option<(usize, usize)>,
+    server_name: &str,
+) -> bool {
+    inspection.entries.iter().any(|entry| {
+        !is_inside_span(entry.byte_start, marker_span)
+            && is_mcp_server_path(&entry.path, server_name)
+    })
+}
+
+fn has_codex_momoyu_notify(inspection: &TomlInspection) -> bool {
+    inspection.entries.iter().any(|entry| {
+        entry.path.len() == 1
+            && entry.path[0] == "notify"
+            && entry
+                .raw_value
+                .as_deref()
+                .map(|v| {
+                    let lower = v.to_ascii_lowercase();
+                    lower.contains("--hook")
+                        && (lower.contains("momoyu") || lower.contains("kurocat"))
+                })
+                .unwrap_or(false)
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CodexConnectionState {
+    NotConnected,
+    ManagedByMarker,
+    ManualUnmarked,
+}
+
+fn inspect_codex_toml(content: &str) -> Result<(CodexConnectionState, bool), String> {
+    let marker_span = find_toml_marker_span(content)?;
+    let inspection = validate_and_inspect_toml(content)?;
+    let unmarked_momoyu = has_unmarked_codex_mcp_conflict(&inspection, marker_span, "momoyu");
+    let unmarked_kurocat = has_unmarked_codex_mcp_conflict(&inspection, marker_span, "kurocat");
+    let has_notify = has_codex_momoyu_notify(&inspection);
+
+    if marker_span.is_some() {
+        if unmarked_momoyu {
+            return Err(
+                "Codex config.toml 同时存在标记块和额外的 mcp_servers.momoyu 配置，请手动去重后再操作"
+                    .to_string(),
+            );
         }
+        return Ok((CodexConnectionState::ManagedByMarker, false));
     }
-    false
+
+    if unmarked_momoyu || unmarked_kurocat || has_notify {
+        return Ok((CodexConnectionState::ManualUnmarked, unmarked_momoyu));
+    }
+
+    Ok((CodexConnectionState::NotConnected, false))
+}
+
+#[allow(dead_code)]
+pub fn is_codex_connected(content: &str) -> bool {
+    matches!(
+        inspect_codex_toml(content),
+        Ok((
+            CodexConnectionState::ManagedByMarker | CodexConnectionState::ManualUnmarked,
+            _
+        ))
+    )
 }
 
 /// Structurally merges Momoyu's Claude Code hooks into `~/.claude/settings.json`
@@ -685,7 +1371,6 @@ pub fn merge_claude_settings_doc(doc: &mut Value, exe: &str) -> Result<bool, Str
                 format!("Claude Code settings.json 中 hooks.{event_name} 不是数组，已中止写入")
             })?;
 
-        // Check if already cleanly present with no duplicates
         let mut momoyu_handler_count = 0usize;
         let mut has_exact_group = false;
         for group in arr.iter() {
@@ -705,7 +1390,6 @@ pub fn merge_claude_settings_doc(doc: &mut Value, exe: &str) -> Result<bool, Str
             continue;
         }
 
-        // Remove stale/duplicate Momoyu entries while keeping every non-Momoyu handler intact
         let mut cleaned = Vec::with_capacity(arr.len() + 1);
         for mut group in std::mem::take(arr) {
             if claude_hook_handler_matches(&group) {
@@ -831,15 +1515,23 @@ pub fn merge_cursor_mcp_doc(doc: &mut Value, exe: &str) -> Result<bool, String> 
         .and_then(Value::as_object_mut)
         .ok_or_else(|| "Cursor mcp.json 中的 mcpServers 字段不是 JSON 对象".to_string())?;
 
-    if servers.get("momoyu") == Some(&desired) {
-        return Ok(false);
+    if let Some(existing) = servers.get("momoyu") {
+        if existing == &desired {
+            return Ok(false);
+        }
+        if !is_momoyu_mcp_entry(existing) {
+            return Err(
+                "Cursor mcp.json 中已存在非摸摸鱼的同名 mcpServers.momoyu 条目，已中止自动覆盖"
+                    .to_string(),
+            );
+        }
     }
     servers.insert("momoyu".to_string(), desired);
     Ok(true)
 }
 
-/// Removes `mcpServers.momoyu` (and legacy KuroCat `--mcp` entry if present) from
-/// `~/.cursor/mcp.json`, keeping all user MCP servers and the `mcpServers` object intact.
+/// Surgically removes ONLY Momoyu/KuroCat MCP entries (`is_momoyu_mcp_entry`) from
+/// `~/.cursor/mcp.json`, keeping all user MCP servers untouched.
 pub fn revert_cursor_mcp_doc(doc: &mut Value) -> Result<bool, String> {
     let root = doc
         .as_object_mut()
@@ -848,23 +1540,110 @@ pub fn revert_cursor_mcp_doc(doc: &mut Value) -> Result<bool, String> {
         return Ok(false);
     };
     let mut changed = false;
-    if servers.remove("momoyu").is_some() {
-        changed = true;
+    for key in ["momoyu", "kurocat"] {
+        if servers.get(key).map(is_momoyu_mcp_entry).unwrap_or(false) {
+            servers.remove(key);
+            changed = true;
+        }
     }
-    if servers
-        .get("kurocat")
-        .map(is_momoyu_mcp_entry)
-        .unwrap_or(false)
-    {
-        servers.remove("kurocat");
-        changed = true;
+    Ok(changed)
+}
+
+/// Structurally merges Cursor non-blocking lifecycle hooks (`postToolUse`, `postToolUseFailure`,
+/// `stop`) from `companion_hooks::cursor_config` into `~/.cursor/hooks.json`, preserving all
+/// user hooks and unrelated keys verbatim.
+pub fn merge_cursor_hooks_doc(doc: &mut Value, exe: &str) -> Result<bool, String> {
+    let root = doc
+        .as_object_mut()
+        .ok_or_else(|| "Cursor hooks.json 顶层必须为 JSON 对象".to_string())?;
+    let before = Value::Object(root.clone());
+
+    if !root.contains_key("version") {
+        root.insert("version".to_string(), json!(1));
+    }
+    if !root.contains_key("hooks") {
+        root.insert("hooks".to_string(), Value::Object(Map::new()));
+    }
+    let hooks_obj = root
+        .get_mut("hooks")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| "Cursor hooks.json 中的 hooks 字段不是 JSON 对象".to_string())?;
+
+    for (event_name, desired_handler) in cursor_desired_hook_events(exe) {
+        if !hooks_obj.contains_key(&event_name) {
+            hooks_obj.insert(event_name.clone(), Value::Array(Vec::new()));
+        }
+        let arr = hooks_obj
+            .get_mut(&event_name)
+            .and_then(Value::as_array_mut)
+            .ok_or_else(|| {
+                format!("Cursor hooks.json 中 hooks.{event_name} 不是数组，已中止写入")
+            })?;
+
+        let momoyu_count = arr.iter().filter(|h| cursor_hook_handler_matches(h)).count();
+        let has_exact = arr.iter().any(|h| h == &desired_handler);
+        if has_exact && momoyu_count == 1 {
+            continue;
+        }
+
+        arr.retain(|h| !cursor_hook_handler_matches(h));
+        arr.push(desired_handler);
+    }
+
+    Ok(Value::Object(root.clone()) != before)
+}
+
+/// Surgically removes ONLY Momoyu/KuroCat Cursor lifecycle hooks from `~/.cursor/hooks.json`,
+/// preserving every other user hook and configuration key.
+pub fn revert_cursor_hooks_doc(doc: &mut Value) -> Result<bool, String> {
+    let root = doc
+        .as_object_mut()
+        .ok_or_else(|| "Cursor hooks.json 顶层必须为 JSON 对象".to_string())?;
+    let mut changed = false;
+    let mut prune_hooks_root = false;
+
+    if let Some(hooks_obj) = root.get_mut("hooks").and_then(Value::as_object_mut) {
+        let mut empty_events = Vec::new();
+        for (event_name, event_val) in hooks_obj.iter_mut() {
+            let Some(arr) = event_val.as_array_mut() else {
+                continue;
+            };
+            let prev_len = arr.len();
+            arr.retain(|h| !cursor_hook_handler_matches(h));
+            if arr.len() < prev_len {
+                changed = true;
+                if arr.is_empty() {
+                    empty_events.push(event_name.clone());
+                }
+            }
+        }
+        for key in empty_events {
+            hooks_obj.remove(&key);
+        }
+        if changed && hooks_obj.is_empty() {
+            prune_hooks_root = true;
+        }
+    }
+    if prune_hooks_root {
+        root.remove("hooks");
     }
     Ok(changed)
 }
 
 /// Appends or updates the `# >>> momoyu-ai-companion >>> ... # <<< momoyu-ai-companion <<<`
-/// marker block inside `~/.codex/config.toml` without disturbing any existing TOML.
+/// marker block inside `~/.codex/config.toml` after strict structural TOML syntax and
+/// normalized duplicate/dotted-key conflict checks.
 pub fn merge_codex_config_toml(existing: &str, exe: &str) -> Result<(String, bool), String> {
+    let marker_span = find_toml_marker_span(existing)?;
+    let inspection = validate_and_inspect_toml(existing)?;
+
+    if has_unmarked_codex_mcp_conflict(&inspection, marker_span, "momoyu") {
+        return Err(
+            "Codex config.toml 已存在手动编写的 mcp_servers.momoyu 配置，为避免重复冲突已跳过自动追加"
+                .to_string(),
+        );
+    }
+
     let eol = if existing.contains("\r\n") {
         "\r\n"
     } else {
@@ -872,40 +1651,36 @@ pub fn merge_codex_config_toml(existing: &str, exe: &str) -> Result<(String, boo
     };
     let block = build_codex_marker_block(exe, eol);
 
-    if let Some((start, end)) = find_toml_marker_span(existing)? {
+    let out = if let Some((start, end)) = marker_span {
         let had_trailing_nl = existing[start..end].ends_with('\n');
         let replacement = if had_trailing_nl {
             format!("{block}{eol}")
         } else {
             block
         };
-        let mut out = String::with_capacity(existing.len() + replacement.len());
-        out.push_str(&existing[..start]);
-        out.push_str(&replacement);
-        out.push_str(&existing[end..]);
-        let changed = out != existing;
-        return Ok((out, changed));
-    }
-
-    if has_unmarked_codex_mcp_table(existing, "mcp_servers.momoyu") {
-        return Err(
-            "Codex config.toml 已存在手动编写的 [mcp_servers.momoyu] 配置段，为避免重复冲突已跳过自动追加"
-                .to_string(),
-        );
-    }
-
-    let mut out = String::with_capacity(existing.len() + block.len() + 8);
-    if existing.trim().is_empty() {
-        out.push_str(&block);
-        out.push_str(eol);
+        let mut buf = String::with_capacity(existing.len() + replacement.len());
+        buf.push_str(&existing[..start]);
+        buf.push_str(&replacement);
+        buf.push_str(&existing[end..]);
+        buf
     } else {
-        let trimmed_end = existing.trim_end_matches(['\r', '\n']);
-        out.push_str(trimmed_end);
-        out.push_str(eol);
-        out.push_str(eol);
-        out.push_str(&block);
-        out.push_str(eol);
-    }
+        let mut buf = String::with_capacity(existing.len() + block.len() + 8);
+        if existing.trim().is_empty() {
+            buf.push_str(&block);
+            buf.push_str(eol);
+        } else {
+            let trimmed_end = existing.trim_end_matches(['\r', '\n']);
+            buf.push_str(trimmed_end);
+            buf.push_str(eol);
+            buf.push_str(eol);
+            buf.push_str(&block);
+            buf.push_str(eol);
+        }
+        buf
+    };
+
+    // Pre-write structural TOML validation round-trip
+    validate_and_inspect_toml(&out)?;
     let changed = out != existing;
     Ok((out, changed))
 }
@@ -916,6 +1691,7 @@ pub fn revert_codex_config_toml(existing: &str) -> Result<(String, bool), String
     let Some((start, end)) = find_toml_marker_span(existing)? else {
         return Ok((existing.to_string(), false));
     };
+    validate_and_inspect_toml(existing)?;
     let eol = if existing.contains("\r\n") {
         "\r\n"
     } else {
@@ -936,6 +1712,7 @@ pub fn revert_codex_config_toml(existing: &str) -> Result<(String, bool), String
     } else {
         format!("{before_trimmed}{eol}{eol}{after_trimmed}")
     };
+    validate_and_inspect_toml(&out)?;
     let changed = out != existing;
     Ok((out, changed))
 }
@@ -1002,6 +1779,38 @@ fn backup_path_for(target: &Path) -> PathBuf {
         .join(format!("{file_name}.momoyu.bak"))
 }
 
+fn pre_revert_backup_path_for(target: &Path) -> PathBuf {
+    let file_name = target
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "config".to_string());
+    target
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join(format!("{file_name}.momoyu.pre-revert.bak"))
+}
+
+fn latest_apply_backup_path_for(target: &Path) -> PathBuf {
+    let file_name = target
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "config".to_string());
+    target
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join(format!("{file_name}.momoyu.latest.bak"))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BackupPolicy {
+    /// For `apply`: create initial `.momoyu.bak` if absent; never overwrite an existing
+    /// pre-Momoyu `.momoyu.bak` baseline (write `.momoyu.latest.bak` instead).
+    PreserveOriginalOrCreate,
+    /// For `revert`: never overwrite the original `.momoyu.bak`; save pre-revert snapshot
+    /// to `.momoyu.pre-revert.bak`.
+    PreRevertOnly,
+}
+
 fn unique_tmp_path_for(target: &Path) -> PathBuf {
     let file_name = target
         .file_name()
@@ -1026,13 +1835,61 @@ fn unique_tmp_path_for(target: &Path) -> PathBuf {
     parent.join(format!("{file_name}.momoyu-{pid}-{nanos}-x.tmp"))
 }
 
-/// Atomically writes `new_bytes` to `target`, creating `<target>.momoyu.bak` if `target`
-/// already existed and verifying no concurrent modification occurred (TOCTOU guard).
+#[cfg(unix)]
+fn write_file_preserving_mode(
+    path: &Path,
+    bytes: &[u8],
+    mode: u32,
+    create_new: bool,
+) -> std::io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
+    let mut opts = OpenOptions::new();
+    opts.write(true);
+    if create_new {
+        opts.create_new(true);
+    } else {
+        opts.create(true).truncate(true);
+    }
+    // Create initially restricted (never wider than original or 0o600), then apply exact mode
+    // so process umask neither loosens nor unexpectedly breaks original owner permissions.
+    opts.mode(mode & 0o600);
+    let mut f = opts.open(path)?;
+    f.set_permissions(fs::Permissions::from_mode(mode))?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn write_file_preserving_mode(
+    path: &Path,
+    bytes: &[u8],
+    _mode: u32,
+    create_new: bool,
+) -> std::io::Result<()> {
+    let mut opts = OpenOptions::new();
+    opts.write(true);
+    if create_new {
+        opts.create_new(true);
+    } else {
+        opts.create(true).truncate(true);
+    }
+    let mut f = opts.open(path)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    Ok(())
+}
+
+/// Atomically writes `new_bytes` to `target`, preserving Unix file permissions (defaulting new
+/// files to `0o600`), verifying no concurrent modification occurred (TOCTOU guard), and saving a
+/// backup according to `backup_policy` without ever clobbering the initial `.momoyu.bak`.
 fn atomic_write_with_backup(
     home: &Path,
     target: &Path,
     original_bytes: Option<&[u8]>,
     new_bytes: &[u8],
+    backup_policy: BackupPolicy,
 ) -> Result<Option<PathBuf>, String> {
     validate_safe_target_path(home, target)?;
     if let Some(parent) = target.parent() {
@@ -1040,17 +1897,18 @@ fn atomic_write_with_backup(
         validate_safe_target_path(home, target)?;
     }
 
+    #[cfg(unix)]
+    let target_mode: u32 = {
+        use std::os::unix::fs::PermissionsExt;
+        fs::symlink_metadata(target)
+            .map(|m| m.permissions().mode() & 0o7777)
+            .unwrap_or(0o600)
+    };
+    #[cfg(not(unix))]
+    let target_mode: u32 = 0o600;
+
     let tmp_path = unique_tmp_path_for(target);
-    let write_tmp = (|| -> std::io::Result<()> {
-        let mut f = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp_path)?;
-        f.write_all(new_bytes)?;
-        f.sync_all()?;
-        Ok(())
-    })();
-    if let Err(e) = write_tmp {
+    if let Err(e) = write_file_preserving_mode(&tmp_path, new_bytes, target_mode, true) {
         let _ = fs::remove_file(&tmp_path);
         return Err(format!("写入临时配置文件失败：{e}"));
     }
@@ -1066,30 +1924,30 @@ fn atomic_write_with_backup(
             return Err("检测到配置文件刚刚被其他程序修改，已中止写入，请重试".to_string());
         }
 
-        let bak_path = backup_path_for(target);
+        let initial_bak = backup_path_for(target);
+        let bak_path = match backup_policy {
+            BackupPolicy::PreserveOriginalOrCreate => {
+                if initial_bak.exists() {
+                    latest_apply_backup_path_for(target)
+                } else {
+                    initial_bak
+                }
+            }
+            BackupPolicy::PreRevertOnly => pre_revert_backup_path_for(target),
+        };
         if let Ok(meta) = fs::symlink_metadata(&bak_path) {
             if is_reparse_point_or_symlink(&meta) {
                 let _ = fs::remove_file(&tmp_path);
                 return Err("备份路径为符号链接，已拒绝覆盖".to_string());
             }
         }
-        let write_bak = (|| -> std::io::Result<()> {
-            let mut f = OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .open(&bak_path)?;
-            f.write_all(orig)?;
-            f.sync_all()?;
-            Ok(())
-        })();
-        if let Err(e) = write_bak {
+        if let Err(e) = write_file_preserving_mode(&bak_path, orig, target_mode, false) {
             let _ = fs::remove_file(&tmp_path);
-            return Err(format!("创建 .momoyu.bak 备份失败：{e}"));
+            return Err(format!("创建配置文件备份失败：{e}"));
         }
         if fs::read(&bak_path).ok().as_deref() != Some(orig) {
             let _ = fs::remove_file(&tmp_path);
-            return Err("校验 .momoyu.bak 备份内容失败，已中止写入".to_string());
+            return Err("校验备份文件内容失败，已中止写入".to_string());
         }
         Some(bak_path)
     } else {
@@ -1160,8 +2018,13 @@ fn inspect_single_tool(
     cursor_app_installed: bool,
 ) -> AiToolStatus {
     let config_path = tool.config_path(home);
+    let secondary_path = tool.secondary_config_path(home);
     let config_dir = config_path.parent().unwrap_or(home);
-    let backup_exists = backup_path_for(&config_path).is_file();
+    let backup_exists = backup_path_for(&config_path).is_file()
+        || secondary_path
+            .as_ref()
+            .map(|p| backup_path_for(p).is_file())
+            .unwrap_or(false);
 
     let detected = match tool {
         AiToolId::ClaudeCode => {
@@ -1171,6 +2034,7 @@ fn inspect_single_tool(
         }
         AiToolId::Cursor => {
             config_path.exists()
+                || secondary_path.as_ref().map(|p| p.exists()).unwrap_or(false)
                 || config_dir.is_dir()
                 || cursor_app_installed
                 || command_exists_in_path("cursor", path_env)
@@ -1190,69 +2054,205 @@ fn inspect_single_tool(
 
     let mut connected = false;
     let mut writable_ok = true;
+    let mut can_revert = false;
     let mut err_detail: Option<String> = None;
+    let mut custom_detail: Option<String> = None;
 
-    match read_text_file_safe(&config_path) {
-        Ok(Some((_raw, _bom, text))) => match tool {
-            AiToolId::ClaudeCode => match serde_json::from_str::<Value>(&text) {
-                Ok(doc) if doc.is_object() => {
+    match tool {
+        AiToolId::ClaudeCode => match read_text_file_safe(&config_path) {
+            Ok(Some((_raw, _bom, text))) => match parse_json_object_or_empty(&text, "settings.json") {
+                Ok(doc) => {
                     connected = has_claude_connected(&doc);
+                    can_revert = connected && config_path.is_file();
                 }
-                _ => {
-                    writable_ok = false;
-                    err_detail = Some("现有 settings.json 格式异常，请先手动检查后复制接入".to_string());
-                }
-            },
-            AiToolId::Cursor => match serde_json::from_str::<Value>(&text) {
-                Ok(doc) if doc.is_object() => {
-                    connected = has_cursor_connected(&doc);
-                }
-                _ => {
-                    writable_ok = false;
-                    err_detail = Some("现有 mcp.json 格式异常，请先手动检查后复制接入".to_string());
-                }
-            },
-            AiToolId::Codex => {
-                if let Err(msg) = find_toml_marker_span(&text) {
+                Err(msg) => {
                     writable_ok = false;
                     err_detail = Some(msg);
-                } else {
-                    connected = is_codex_connected(&text);
+                }
+            },
+            Ok(None) => {
+                if let Err(msg) = validate_safe_target_path(home, &config_path) {
+                    writable_ok = false;
+                    err_detail = Some(msg);
                 }
             }
-        },
-        Ok(None) => {
-            // File does not exist yet; check parent dir safety if it exists
-            if let Err(msg) = validate_safe_target_path(home, &config_path) {
+            Err(msg) => {
                 writable_ok = false;
                 err_detail = Some(msg);
             }
+        },
+        AiToolId::Cursor => {
+            let hooks_path = secondary_path
+                .clone()
+                .unwrap_or_else(|| home.join(".cursor").join("hooks.json"));
+            let mut mcp_connected = false;
+            let mut hooks_connected = false;
+
+            match read_text_file_safe(&config_path) {
+                Ok(Some((_raw, _bom, text))) => match parse_json_object_or_empty(&text, "mcp.json") {
+                    Ok(doc) => {
+                        if has_cursor_non_momoyu_conflict(&doc) {
+                            writable_ok = false;
+                            err_detail = Some(
+                                "mcp.json 中已存在非摸摸鱼的同名 mcpServers.momoyu 条目，请手动检查"
+                                    .to_string(),
+                            );
+                        } else {
+                            mcp_connected = has_cursor_mcp_connected(&doc);
+                        }
+                    }
+                    Err(msg) => {
+                        writable_ok = false;
+                        err_detail = Some(msg);
+                    }
+                },
+                Ok(None) => {
+                    if let Err(msg) = validate_safe_target_path(home, &config_path) {
+                        writable_ok = false;
+                        err_detail = Some(msg);
+                    }
+                }
+                Err(msg) => {
+                    writable_ok = false;
+                    err_detail = Some(msg);
+                }
+            }
+
+            if writable_ok {
+                match read_text_file_safe(&hooks_path) {
+                    Ok(Some((_raw, _bom, text))) => {
+                        match parse_json_object_or_empty(&text, "hooks.json") {
+                            Ok(doc) => {
+                                hooks_connected = has_cursor_hooks_connected(&doc);
+                            }
+                            Err(msg) => {
+                                writable_ok = false;
+                                err_detail = Some(msg);
+                            }
+                        }
+                    }
+                    Ok(None) => {
+                        if let Err(msg) = validate_safe_target_path(home, &hooks_path) {
+                            writable_ok = false;
+                            err_detail = Some(msg);
+                        }
+                    }
+                    Err(msg) => {
+                        writable_ok = false;
+                        err_detail = Some(msg);
+                    }
+                }
+            }
+
+            connected = mcp_connected || hooks_connected;
+            can_revert = connected
+                && writable_ok
+                && ((mcp_connected && config_path.is_file())
+                    || (hooks_connected && hooks_path.is_file()));
+            if writable_ok && connected {
+                if mcp_connected && hooks_connected {
+                    custom_detail = Some(
+                        "已接入 Cursor 生命周期 Hooks 与 MCP，写码/报错/完工自动联动，支持一键无痕撤销"
+                            .to_string(),
+                    );
+                } else if mcp_connected {
+                    custom_detail = Some(
+                        "已检测到旧版 Cursor MCP 接入，可先撤销后重新一键接入以补齐生命周期自动联动"
+                            .to_string(),
+                    );
+                } else {
+                    custom_detail = Some(
+                        "已接入 Cursor 生命周期 Hooks，支持一键无痕撤销".to_string(),
+                    );
+                }
+            }
         }
-        Err(msg) => {
-            writable_ok = false;
-            err_detail = Some(msg);
-        }
+        AiToolId::Codex => match read_text_file_safe(&config_path) {
+            Ok(Some((_raw, _bom, text))) => match inspect_codex_toml(&text) {
+                Ok((CodexConnectionState::ManagedByMarker, _)) => {
+                    connected = true;
+                    // Strictly bound to an actual valid marker span so revert can never deadlock.
+                    can_revert = matches!(find_toml_marker_span(&text), Ok(Some(_)))
+                        && config_path.is_file();
+                    custom_detail = Some(
+                        "已通过标记块接入 Codex MCP 工具（对话中按需调用），支持一键无痕撤销；如需完工自动提醒可手动配置顶层 notify"
+                            .to_string(),
+                    );
+                }
+                Ok((CodexConnectionState::ManualUnmarked, _)) => {
+                    connected = true;
+                    writable_ok = false;
+                    can_revert = false;
+                    custom_detail = Some(
+                        "已手动接入（无摸摸鱼标记块，需手动清理 ~/.codex/config.toml）"
+                            .to_string(),
+                    );
+                }
+                Ok((CodexConnectionState::NotConnected, _)) => {
+                    connected = false;
+                    can_revert = false;
+                }
+                Err(msg) => {
+                    writable_ok = false;
+                    can_revert = false;
+                    err_detail = Some(msg);
+                }
+            },
+            Ok(None) => {
+                if let Err(msg) = validate_safe_target_path(home, &config_path) {
+                    writable_ok = false;
+                    err_detail = Some(msg);
+                }
+            }
+            Err(msg) => {
+                writable_ok = false;
+                err_detail = Some(msg);
+            }
+        },
     }
 
     let can_auto_apply = detected && writable_ok;
-    let can_revert = connected && writable_ok && config_path.is_file();
 
     let detail = if let Some(err) = err_detail {
         err
+    } else if let Some(custom) = custom_detail {
+        custom
     } else if connected {
         match tool {
-            AiToolId::ClaudeCode => "已接入摸摸鱼 Hooks，支持一键无痕撤销".to_string(),
-            AiToolId::Cursor => "已写入 momoyu MCP 条目，支持一键无痕撤销".to_string(),
-            AiToolId::Codex => "已写入 Codex 标记块，支持一键无痕撤销".to_string(),
+            AiToolId::ClaudeCode => {
+                "已接入 Claude Code 生命周期 Hooks（干活/审批/报错/完工自动演），支持一键无痕撤销"
+                    .to_string()
+            }
+            AiToolId::Cursor => {
+                "已接入 Cursor 生命周期 Hooks 与 MCP，支持一键无痕撤销".to_string()
+            }
+            AiToolId::Codex => {
+                "已通过标记块接入 Codex MCP 工具，支持一键无痕撤销".to_string()
+            }
         }
     } else if detected {
         match tool {
-            AiToolId::ClaudeCode => "已检测到 Claude Code，可安全合并 Hooks（保留原有字段）".to_string(),
-            AiToolId::Cursor => "已检测到 Cursor，可安全追加 momoyu MCP 条目".to_string(),
-            AiToolId::Codex => "已检测到 Codex CLI，可安全追加 TOML 标记块".to_string(),
+            AiToolId::ClaudeCode => {
+                "已检测到 Claude Code，可安全合并生命周期 Hooks（干活/审批/报错/完工全自动联动）"
+                    .to_string()
+            }
+            AiToolId::Cursor => {
+                "已检测到 Cursor，将同时安全合并 hooks.json 与 mcp.json（写码/报错/完工自动联动）"
+                    .to_string()
+            }
+            AiToolId::Codex => {
+                "已检测到 Codex CLI，支持安全追加 MCP 工具标记块（对话中按需调用，可手动配置顶层 notify）"
+                    .to_string()
+            }
         }
     } else {
-        "未在本机检测到安装目录，也可复制配置片段手动接入".to_string()
+        match tool {
+            AiToolId::Codex => {
+                "未在本机检测到安装目录，也可复制 MCP 工具配置片段手动接入（可按需手动配 notify）"
+                    .to_string()
+            }
+            _ => "未在本机检测到安装目录，也可复制配置片段手动接入".to_string(),
+        }
     };
 
     AiToolStatus {
@@ -1261,11 +2261,14 @@ fn inspect_single_tool(
         detected,
         connected,
         config_path: config_path.to_string_lossy().to_string(),
+        secondary_config_path: secondary_path.map(|p| p.to_string_lossy().to_string()),
         preview_snippet,
         can_auto_apply,
         can_revert,
         backup_exists,
         format: tool.format_kind().to_string(),
+        capability_mode: tool.capability_mode().to_string(),
+        capability_label: tool.capability_label().to_string(),
         detail,
     }
 }
@@ -1316,7 +2319,6 @@ fn render_json_preserving_style(
     if want_trailing_nl {
         rendered.push_str(if use_crlf { "\r\n" } else { "\n" });
     }
-    // Round-trip integrity verification before touching disk
     let reparsed: Value =
         serde_json::from_str(&rendered).map_err(|e| format!("JSON 落盘前校验失败：{e}"))?;
     if &reparsed != doc {
@@ -1341,6 +2343,86 @@ pub fn apply_ai_tool_integration_in(
     let config_path = tool.config_path(home);
     validate_safe_target_path(home, &config_path)?;
 
+    if tool == AiToolId::Cursor {
+        let hooks_path = tool
+            .secondary_config_path(home)
+            .unwrap_or_else(|| home.join(".cursor").join("hooks.json"));
+        validate_safe_target_path(home, &hooks_path)?;
+
+        let existing_mcp = read_text_file_safe(&config_path)?;
+        let (mcp_orig_bytes, mcp_bom, mcp_orig_text) = match existing_mcp {
+            Some((raw, bom, text)) => (Some(raw), bom, Some(text)),
+            None => (None, false, None),
+        };
+        let mut mcp_doc = match mcp_orig_text.as_deref() {
+            Some(t) => parse_json_object_or_empty(t, "mcp.json")?,
+            None => json!({}),
+        };
+        let mcp_did_change = merge_cursor_mcp_doc(&mut mcp_doc, exe)?;
+        let mcp_new_bytes =
+            render_json_preserving_style(&mcp_doc, mcp_orig_text.as_deref(), mcp_bom)?;
+        let mcp_write_needed = mcp_did_change || mcp_orig_bytes.is_none();
+
+        let existing_hooks = read_text_file_safe(&hooks_path)?;
+        let (hooks_orig_bytes, hooks_bom, hooks_orig_text) = match existing_hooks {
+            Some((raw, bom, text)) => (Some(raw), bom, Some(text)),
+            None => (None, false, None),
+        };
+        let mut hooks_doc = match hooks_orig_text.as_deref() {
+            Some(t) => parse_json_object_or_empty(t, "hooks.json")?,
+            None => json!({}),
+        };
+        let hooks_did_change = merge_cursor_hooks_doc(&mut hooks_doc, exe)?;
+        let hooks_new_bytes =
+            render_json_preserving_style(&hooks_doc, hooks_orig_text.as_deref(), hooks_bom)?;
+        let hooks_write_needed = hooks_did_change || hooks_orig_bytes.is_none();
+
+        let mut backup_path: Option<PathBuf> = None;
+        if mcp_write_needed {
+            backup_path = atomic_write_with_backup(
+                home,
+                &config_path,
+                mcp_orig_bytes.as_deref(),
+                &mcp_new_bytes,
+                BackupPolicy::PreserveOriginalOrCreate,
+            )?;
+        }
+        if hooks_write_needed {
+            let hooks_bak = atomic_write_with_backup(
+                home,
+                &hooks_path,
+                hooks_orig_bytes.as_deref(),
+                &hooks_new_bytes,
+                BackupPolicy::PreserveOriginalOrCreate,
+            )?;
+            if backup_path.is_none() {
+                backup_path = hooks_bak;
+            }
+        }
+
+        let changed = mcp_write_needed || hooks_write_needed;
+        let refreshed = inspect_single_tool(home, tool, exe, path_env, cursor_app_installed);
+        let message = if changed {
+            if backup_path.is_some() {
+                "已为 Cursor 接入生命周期 Hooks 与 MCP，原配置已备份至 .momoyu.bak".to_string()
+            } else {
+                "已为 Cursor 创建并接入生命周期 Hooks 与 MCP 配置".to_string()
+            }
+        } else {
+            "Cursor 已是最新全自动联动状态，无需重复写入".to_string()
+        };
+
+        return Ok(AiToolMutationResult {
+            tool_id: tool.as_str().to_string(),
+            action: "apply".to_string(),
+            changed,
+            backup_path: backup_path.map(|p| p.to_string_lossy().to_string()),
+            config_path: config_path.to_string_lossy().to_string(),
+            message,
+            tool: refreshed,
+        });
+    }
+
     let existing = read_text_file_safe(&config_path)?;
     let (original_bytes, has_bom, original_text) = match existing {
         Some((raw, bom, text)) => (Some(raw), bom, Some(text)),
@@ -1350,21 +2432,10 @@ pub fn apply_ai_tool_integration_in(
     let (changed, new_bytes) = match tool {
         AiToolId::ClaudeCode => {
             let mut doc = match original_text.as_deref() {
-                Some(t) if !t.trim().is_empty() => serde_json::from_str::<Value>(t)
-                    .map_err(|e| format!("解析 Claude Code settings.json 失败：{e}"))?,
-                _ => json!({}),
+                Some(t) => parse_json_object_or_empty(t, "settings.json")?,
+                None => json!({}),
             };
             let did_change = merge_claude_settings_doc(&mut doc, exe)?;
-            let bytes = render_json_preserving_style(&doc, original_text.as_deref(), has_bom)?;
-            (did_change || original_bytes.is_none(), bytes)
-        }
-        AiToolId::Cursor => {
-            let mut doc = match original_text.as_deref() {
-                Some(t) if !t.trim().is_empty() => serde_json::from_str::<Value>(t)
-                    .map_err(|e| format!("解析 Cursor mcp.json 失败：{e}"))?,
-                _ => json!({}),
-            };
-            let did_change = merge_cursor_mcp_doc(&mut doc, exe)?;
             let bytes = render_json_preserving_style(&doc, original_text.as_deref(), has_bom)?;
             (did_change || original_bytes.is_none(), bytes)
         }
@@ -1378,10 +2449,17 @@ pub fn apply_ai_tool_integration_in(
             bytes.extend_from_slice(merged.as_bytes());
             (did_change || original_bytes.is_none(), bytes)
         }
+        AiToolId::Cursor => unreachable!(),
     };
 
     let backup_path = if changed {
-        atomic_write_with_backup(home, &config_path, original_bytes.as_deref(), &new_bytes)?
+        atomic_write_with_backup(
+            home,
+            &config_path,
+            original_bytes.as_deref(),
+            &new_bytes,
+            BackupPolicy::PreserveOriginalOrCreate,
+        )?
     } else {
         None
     };
@@ -1419,6 +2497,66 @@ pub fn revert_ai_tool_integration_in(
     let config_path = tool.config_path(home);
     validate_safe_target_path(home, &config_path)?;
 
+    if tool == AiToolId::Cursor {
+        let hooks_path = tool
+            .secondary_config_path(home)
+            .unwrap_or_else(|| home.join(".cursor").join("hooks.json"));
+        validate_safe_target_path(home, &hooks_path)?;
+
+        let mut any_changed = false;
+        let mut backup_path: Option<PathBuf> = None;
+
+        if let Some((orig_bytes, has_bom, orig_text)) = read_text_file_safe(&config_path)? {
+            let mut doc = parse_json_object_or_empty(&orig_text, "mcp.json")?;
+            if revert_cursor_mcp_doc(&mut doc)? {
+                let new_bytes = render_json_preserving_style(&doc, Some(&orig_text), has_bom)?;
+                backup_path = atomic_write_with_backup(
+                    home,
+                    &config_path,
+                    Some(&orig_bytes),
+                    &new_bytes,
+                    BackupPolicy::PreRevertOnly,
+                )?;
+                any_changed = true;
+            }
+        }
+
+        if let Some((orig_bytes, has_bom, orig_text)) = read_text_file_safe(&hooks_path)? {
+            let mut doc = parse_json_object_or_empty(&orig_text, "hooks.json")?;
+            if revert_cursor_hooks_doc(&mut doc)? {
+                let new_bytes = render_json_preserving_style(&doc, Some(&orig_text), has_bom)?;
+                let hooks_bak = atomic_write_with_backup(
+                    home,
+                    &hooks_path,
+                    Some(&orig_bytes),
+                    &new_bytes,
+                    BackupPolicy::PreRevertOnly,
+                )?;
+                if backup_path.is_none() {
+                    backup_path = hooks_bak;
+                }
+                any_changed = true;
+            }
+        }
+
+        let refreshed = inspect_single_tool(home, tool, exe, path_env, cursor_app_installed);
+        let message = if any_changed {
+            "已从 Cursor 精准移除摸摸鱼 Hooks 与 MCP 条目，你的其余配置与原始备份完整保留".to_string()
+        } else {
+            "Cursor 中没有摸摸鱼写入条目，无需更改".to_string()
+        };
+
+        return Ok(AiToolMutationResult {
+            tool_id: tool.as_str().to_string(),
+            action: "revert".to_string(),
+            changed: any_changed,
+            backup_path: backup_path.map(|p| p.to_string_lossy().to_string()),
+            config_path: config_path.to_string_lossy().to_string(),
+            message,
+            tool: refreshed,
+        });
+    }
+
     let Some((original_bytes, has_bom, original_text)) = read_text_file_safe(&config_path)? else {
         let refreshed = inspect_single_tool(home, tool, exe, path_env, cursor_app_installed);
         return Ok(AiToolMutationResult {
@@ -1434,16 +2572,8 @@ pub fn revert_ai_tool_integration_in(
 
     let (changed, new_bytes) = match tool {
         AiToolId::ClaudeCode => {
-            let mut doc = serde_json::from_str::<Value>(&original_text)
-                .map_err(|e| format!("解析 Claude Code settings.json 失败：{e}"))?;
+            let mut doc = parse_json_object_or_empty(&original_text, "settings.json")?;
             let did_change = revert_claude_settings_doc(&mut doc)?;
-            let bytes = render_json_preserving_style(&doc, Some(&original_text), has_bom)?;
-            (did_change, bytes)
-        }
-        AiToolId::Cursor => {
-            let mut doc = serde_json::from_str::<Value>(&original_text)
-                .map_err(|e| format!("解析 Cursor mcp.json 失败：{e}"))?;
-            let did_change = revert_cursor_mcp_doc(&mut doc)?;
             let bytes = render_json_preserving_style(&doc, Some(&original_text), has_bom)?;
             (did_change, bytes)
         }
@@ -1456,17 +2586,26 @@ pub fn revert_ai_tool_integration_in(
             bytes.extend_from_slice(reverted.as_bytes());
             (did_change, bytes)
         }
+        AiToolId::Cursor => unreachable!(),
     };
 
     let backup_path = if changed {
-        atomic_write_with_backup(home, &config_path, Some(&original_bytes), &new_bytes)?
+        atomic_write_with_backup(
+            home,
+            &config_path,
+            Some(&original_bytes),
+            &new_bytes,
+            BackupPolicy::PreRevertOnly,
+        )?
     } else {
         None
     };
 
     let refreshed = inspect_single_tool(home, tool, exe, path_env, cursor_app_installed);
     let message = if changed {
-        format!("已从 {} 精准移除摸摸鱼条目，你的其余配置完整保留", tool.display_name())
+        format!("已从 {} 精准移除摸摸鱼条目，你的其余配置与原始备份完整保留", tool.display_name())
+    } else if tool == AiToolId::Codex && refreshed.connected && !refreshed.can_revert {
+        "Codex config.toml 为手动接入配置（无摸摸鱼标记块），请手动清理".to_string()
     } else {
         format!("{} 中没有摸摸鱼写入条目，无需更改", tool.display_name())
     };
@@ -1480,6 +2619,23 @@ pub fn revert_ai_tool_integration_in(
         message,
         tool: refreshed,
     })
+}
+
+/// Normalizes a legacy `mcp_port == 0` setting to `27520` and enables `mcp_enabled`.
+/// Returns `(settings_dirty, normalized_port)`.
+pub(crate) fn normalize_and_enable_mcp_settings(
+    settings: &mut crate::config::AppSettings,
+) -> (bool, u16) {
+    let mut dirty = false;
+    if settings.mcp_port == 0 {
+        settings.mcp_port = DEFAULT_MCP_PORT;
+        dirty = true;
+    }
+    if !settings.mcp_enabled {
+        settings.mcp_enabled = true;
+        dirty = true;
+    }
+    (dirty, settings.mcp_port)
 }
 
 #[tauri::command]
@@ -1511,22 +2667,19 @@ pub fn apply_ai_tool_integration(
         default_cursor_app_installed(),
     )?;
 
-    // Ensure local MCP/Hook loopback receiver is active after explicit user confirmation
+    // Ensure local MCP/Hook loopback receiver is active and `mcp_port == 0` is normalized & persisted
     let state = app.state::<crate::AppState>();
-    let (need_enable, port) = {
+    let (dirty, port) = {
         let mut s = state.settings.lock().unwrap();
-        let p = if s.mcp_port == 0 { 27520 } else { s.mcp_port };
-        if !s.mcp_enabled {
-            s.mcp_enabled = true;
+        let (changed, p) = normalize_and_enable_mcp_settings(&mut s);
+        if changed {
             crate::config::save_settings(&s);
-            state.mcp_enabled.store(true, Ordering::Relaxed);
-            (true, p)
-        } else {
-            (false, p)
         }
+        state.mcp_enabled.store(true, Ordering::Relaxed);
+        (changed, p)
     };
     crate::ensure_http_mcp_server_started(&app, port);
-    if need_enable {
+    if dirty {
         let updated = state.settings.lock().unwrap().clone();
         crate::tray::sync_checkmarks(&updated);
         let _ = app.emit("kuro-settings", updated);
@@ -1558,19 +2711,31 @@ pub fn emit_ai_companion_demo(
     let event = build_demo_event(&state, quiet)?;
     let normalized = event.status.clone().unwrap_or_else(|| state.clone());
 
-    if crate::presentation_guard::is_presentation_hidden() {
+    let (paused, presentation_hidden) = is_agent_delivery_suppressed(&app);
+    if paused || presentation_hidden {
+        let guard_msg = if paused {
+            "当前已通过老板键暂停隐藏，小猫保持安静隐身"
+        } else {
+            "当前处于全屏或共享屏幕保护中，小猫已自动安静隐藏"
+        };
         return Ok(DemoEmitResult {
             state: normalized,
             emitted: false,
             suppressed_by_guard: true,
-            message: "当前处于全屏或共享屏幕保护中，小猫已自动安静隐藏".to_string(),
+            message: guard_msg.to_string(),
             event,
         });
     }
 
     let _ = app.emit("kuro-agent-event", &event);
     let msg = match normalized.as_str() {
-        "working" => "桌面小猫正在安静敲键盘试演中",
+        "working" => {
+            if quiet {
+                "桌面小猫正在安静敲键盘（安静模式：不弹高频气泡、不响铃）"
+            } else {
+                "桌面小猫正在敲键盘并展示干活状态气泡"
+            }
+        }
         "waiting" => "桌面小猫正在歪头等你审批",
         "error" => "桌面小猫已发出报错提醒",
         "done" => "桌面小猫已开心完工报喜",
@@ -1632,7 +2797,7 @@ mod tests {
     }
 
     #[test]
-    fn claude_code_merge_preserves_existing_fields_is_idempotent_and_reverts_cleanly() {
+    fn claude_code_merge_preserves_existing_fields_is_idempotent_and_reverts_cleanly_without_clobbering_initial_backup() {
         let home = make_temp_home("claude");
         let _guard = TempGuard(home.clone());
         let settings_path = home.join(".claude").join("settings.json");
@@ -1657,15 +2822,15 @@ mod tests {
         let original_text = serde_json::to_string_pretty(&original).unwrap() + "\n";
         fs::write(&settings_path, &original_text).unwrap();
 
-        // Detect before apply
         let detected = detect_ai_coding_tools_in(&home, FAKE_EXE, None, false);
         let claude = detected.iter().find(|t| t.id == "claude-code").unwrap();
         assert!(claude.detected);
         assert!(!claude.connected);
         assert!(claude.can_auto_apply);
         assert!(!claude.can_revert);
+        assert_eq!(claude.capability_mode, "lifecycle");
 
-        // Apply once
+        // Apply once -> creates initial .momoyu.bak with V0
         let res1 = apply_ai_tool_integration_in(&home, "claude-code", FAKE_EXE, None, false).unwrap();
         assert!(res1.changed);
         assert!(res1.tool.connected);
@@ -1680,26 +2845,28 @@ mod tests {
         assert_eq!(after_apply["permissions"]["allow"][0], "Bash(npm test)");
         assert_eq!(after_apply["env"]["FOO"], "bar");
         assert_eq!(after_apply["hooks"]["CustomEvent"][0]["hooks"][0]["command"], "echo keep-me");
-        // User's existing PreToolUse hook is preserved alongside Momoyu's hook
         let pre = after_apply["hooks"]["PreToolUse"].as_array().unwrap();
         assert_eq!(pre.len(), 2);
         assert_eq!(pre[0]["hooks"][0]["command"], "/usr/local/bin/my-audit-hook");
 
-        // Idempotent second apply: no duplicate hooks, changed == false
+        // Idempotent second apply
         let res2 = apply_ai_tool_integration_in(&home, "claude-code", FAKE_EXE, None, false).unwrap();
         assert!(!res2.changed);
-        let after_second: Value =
-            serde_json::from_str(&fs::read_to_string(&settings_path).unwrap()).unwrap();
-        assert_eq!(after_second["hooks"]["PreToolUse"].as_array().unwrap().len(), 2);
 
-        // User adds another setting AFTER Momoyu applied; revert must keep it!
-        let mut modified = after_second;
+        // User adds another setting AFTER Momoyu applied; revert keeps it AND preserves original .momoyu.bak!
+        let mut modified = after_apply;
         modified["theme"] = json!("dark-daltonized");
-        fs::write(&settings_path, serde_json::to_string_pretty(&modified).unwrap()).unwrap();
+        let modified_text = serde_json::to_string_pretty(&modified).unwrap();
+        fs::write(&settings_path, &modified_text).unwrap();
 
         let rev = revert_ai_tool_integration_in(&home, "claude-code", FAKE_EXE, None, false).unwrap();
         assert!(rev.changed);
         assert!(!rev.tool.connected);
+        // P1-3: Original V0 .momoyu.bak MUST NOT be overwritten by revert!
+        assert_eq!(fs::read_to_string(&bak_path).unwrap(), original_text);
+        let pre_rev_bak = pre_revert_backup_path_for(&settings_path);
+        assert_eq!(fs::read_to_string(&pre_rev_bak).unwrap(), modified_text);
+
         let after_revert: Value =
             serde_json::from_str(&fs::read_to_string(&settings_path).unwrap()).unwrap();
         assert_eq!(after_revert["model"], "claude-opus-4-6");
@@ -1717,51 +2884,123 @@ mod tests {
     }
 
     #[test]
-    fn cursor_mcp_merge_preserves_other_servers_and_reverts_cleanly() {
-        let home = make_temp_home("cursor");
+    fn cursor_merges_both_hooks_and_mcp_preserves_user_entries_and_reverts_cleanly() {
+        let home = make_temp_home("cursor-full");
         let _guard = TempGuard(home.clone());
         let mcp_path = home.join(".cursor").join("mcp.json");
+        let hooks_path = home.join(".cursor").join("hooks.json");
         fs::create_dir_all(mcp_path.parent().unwrap()).unwrap();
 
-        let original = json!({
+        let orig_mcp = json!({
             "mcpServers": {
                 "filesystem": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem"] },
                 "github": { "command": "gh-mcp", "args": [] }
             },
             "customKey": 42
         });
-        fs::write(&mcp_path, serde_json::to_string_pretty(&original).unwrap()).unwrap();
+        let orig_hooks = json!({
+            "version": 1,
+            "hooks": {
+                "postToolUse": [{ "command": "/usr/local/bin/my-cursor-logger", "matcher": ".*" }],
+                "customEvent": [{ "command": "echo keep" }]
+            }
+        });
+        let orig_mcp_text = serde_json::to_string_pretty(&orig_mcp).unwrap() + "\n";
+        let orig_hooks_text = serde_json::to_string_pretty(&orig_hooks).unwrap() + "\n";
+        fs::write(&mcp_path, &orig_mcp_text).unwrap();
+        fs::write(&hooks_path, &orig_hooks_text).unwrap();
 
         let res1 = apply_ai_tool_integration_in(&home, "cursor", FAKE_EXE, None, true).unwrap();
         assert!(res1.changed);
         assert!(res1.tool.connected);
+        assert!(res1.tool.can_revert);
+        assert_eq!(res1.tool.capability_mode, "lifecycle");
         assert!(backup_path_for(&mcp_path).is_file());
+        assert!(backup_path_for(&hooks_path).is_file());
 
-        let doc: Value = serde_json::from_str(&fs::read_to_string(&mcp_path).unwrap()).unwrap();
-        assert_eq!(doc["customKey"], 42);
-        assert!(doc["mcpServers"].get("filesystem").is_some());
-        assert!(doc["mcpServers"].get("github").is_some());
-        assert_eq!(doc["mcpServers"]["momoyu"]["command"], FAKE_EXE);
-        assert_eq!(doc["mcpServers"]["momoyu"]["args"], json!(["--mcp"]));
+        let mcp_doc: Value = serde_json::from_str(&fs::read_to_string(&mcp_path).unwrap()).unwrap();
+        assert_eq!(mcp_doc["customKey"], 42);
+        assert!(mcp_doc["mcpServers"].get("filesystem").is_some());
+        assert_eq!(mcp_doc["mcpServers"]["momoyu"]["command"], FAKE_EXE);
+        assert_eq!(mcp_doc["mcpServers"]["momoyu"]["args"], json!(["--mcp"]));
+
+        let hooks_doc: Value =
+            serde_json::from_str(&fs::read_to_string(&hooks_path).unwrap()).unwrap();
+        assert_eq!(hooks_doc["version"], 1);
+        assert!(hooks_doc["hooks"].get("preToolUse").is_none(), "never add fail-closed preToolUse");
+        assert!(hooks_doc["hooks"].get("beforeSubmitPrompt").is_none());
+        let post_arr = hooks_doc["hooks"]["postToolUse"].as_array().unwrap();
+        assert_eq!(post_arr.len(), 2);
+        assert_eq!(post_arr[0]["command"], "/usr/local/bin/my-cursor-logger");
+        assert!(hooks_doc["hooks"]["postToolUseFailure"].as_array().unwrap().len() == 1);
+        assert!(hooks_doc["hooks"]["stop"].as_array().unwrap().len() == 1);
+        assert_eq!(hooks_doc["hooks"]["customEvent"][0]["command"], "echo keep");
 
         // Idempotent second apply
         let res2 = apply_ai_tool_integration_in(&home, "cursor", FAKE_EXE, None, true).unwrap();
         assert!(!res2.changed);
 
-        // User adds a new MCP server afterwards; revert removes only momoyu
-        let mut with_extra = doc;
-        with_extra["mcpServers"]["postgres"] = json!({ "command": "pg-mcp" });
-        fs::write(&mcp_path, serde_json::to_string_pretty(&with_extra).unwrap()).unwrap();
+        // User adds new MCP server + hook after apply; revert removes only Momoyu entries & preserves V0 .momoyu.bak
+        let mut with_extra_mcp = mcp_doc;
+        with_extra_mcp["mcpServers"]["postgres"] = json!({ "command": "pg-mcp" });
+        fs::write(&mcp_path, serde_json::to_string_pretty(&with_extra_mcp).unwrap()).unwrap();
 
         let rev = revert_ai_tool_integration_in(&home, "cursor", FAKE_EXE, None, true).unwrap();
         assert!(rev.changed);
         assert!(!rev.tool.connected);
-        let after: Value = serde_json::from_str(&fs::read_to_string(&mcp_path).unwrap()).unwrap();
-        assert!(after["mcpServers"].get("momoyu").is_none());
-        assert!(after["mcpServers"].get("filesystem").is_some());
-        assert!(after["mcpServers"].get("github").is_some());
-        assert!(after["mcpServers"].get("postgres").is_some());
-        assert_eq!(after["customKey"], 42);
+        assert_eq!(fs::read_to_string(backup_path_for(&mcp_path)).unwrap(), orig_mcp_text);
+        assert_eq!(fs::read_to_string(backup_path_for(&hooks_path)).unwrap(), orig_hooks_text);
+
+        let after_mcp: Value = serde_json::from_str(&fs::read_to_string(&mcp_path).unwrap()).unwrap();
+        assert!(after_mcp["mcpServers"].get("momoyu").is_none());
+        assert!(after_mcp["mcpServers"].get("filesystem").is_some());
+        assert!(after_mcp["mcpServers"].get("postgres").is_some());
+
+        let after_hooks: Value =
+            serde_json::from_str(&fs::read_to_string(&hooks_path).unwrap()).unwrap();
+        assert_eq!(after_hooks["hooks"]["postToolUse"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            after_hooks["hooks"]["postToolUse"][0]["command"],
+            "/usr/local/bin/my-cursor-logger"
+        );
+        assert!(after_hooks["hooks"].get("postToolUseFailure").is_none());
+        assert!(after_hooks["hooks"].get("stop").is_none());
+        assert_eq!(after_hooks["hooks"]["customEvent"][0]["command"], "echo keep");
+    }
+
+    #[test]
+    fn cursor_ignores_unrelated_kurocat_entry_and_refuses_to_clobber_unrelated_momoyu_entry() {
+        let home = make_temp_home("cursor-non-momoyu");
+        let _guard = TempGuard(home.clone());
+        let mcp_path = home.join(".cursor").join("mcp.json");
+        fs::create_dir_all(mcp_path.parent().unwrap()).unwrap();
+
+        // Non-Momoyu entry named "kurocat" must NOT be treated as connected or deleted on revert
+        let unrelated_kurocat = json!({
+            "mcpServers": {
+                "kurocat": { "command": "python3", "args": ["my_cat_bot.py"] }
+            }
+        });
+        fs::write(&mcp_path, serde_json::to_string_pretty(&unrelated_kurocat).unwrap()).unwrap();
+
+        let detected = detect_ai_coding_tools_in(&home, FAKE_EXE, None, true);
+        let cursor = detected.iter().find(|t| t.id == "cursor").unwrap();
+        assert!(!cursor.connected, "unrelated kurocat server must not report connected");
+        assert!(!cursor.can_revert);
+        assert!(cursor.can_auto_apply);
+
+        // Non-Momoyu entry named "momoyu" must NOT be reported connected and must refuse auto-apply
+        let unrelated_momoyu = json!({
+            "mcpServers": {
+                "momoyu": { "command": "node", "args": ["custom-server.js"] }
+            }
+        });
+        fs::write(&mcp_path, serde_json::to_string_pretty(&unrelated_momoyu).unwrap()).unwrap();
+        let detected2 = detect_ai_coding_tools_in(&home, FAKE_EXE, None, true);
+        let cursor2 = detected2.iter().find(|t| t.id == "cursor").unwrap();
+        assert!(!cursor2.connected);
+        assert!(!cursor2.can_auto_apply);
+        assert!(apply_ai_tool_integration_in(&home, "cursor", FAKE_EXE, None, true).is_err());
     }
 
     #[test]
@@ -1777,6 +3016,8 @@ mod tests {
         let res1 = apply_ai_tool_integration_in(&home, "codex", FAKE_EXE, None, false).unwrap();
         assert!(res1.changed);
         assert!(res1.tool.connected);
+        assert!(res1.tool.can_revert);
+        assert_eq!(res1.tool.capability_mode, "mcp-only");
         assert!(backup_path_for(&toml_path).is_file());
 
         let after_apply = fs::read_to_string(&toml_path).unwrap();
@@ -1790,13 +3031,15 @@ mod tests {
         assert!(!res2.changed);
         assert_eq!(fs::read_to_string(&toml_path).unwrap(), after_apply);
 
-        // User appends another section AFTER Momoyu's marker block; revert removes only marker block
+        // User appends another section AFTER marker block; revert removes only marker block
         let with_tail = format!("{after_apply}\n[notice]\nhide_full_access_warning = true\n");
         fs::write(&toml_path, &with_tail).unwrap();
 
         let rev = revert_ai_tool_integration_in(&home, "codex", FAKE_EXE, None, false).unwrap();
         assert!(rev.changed);
         assert!(!rev.tool.connected);
+        assert!(!rev.tool.can_revert);
+        assert_eq!(fs::read_to_string(backup_path_for(&toml_path)).unwrap(), original);
         let after_revert = fs::read_to_string(&toml_path).unwrap();
         assert!(!after_revert.contains(TOML_MARKER_START));
         assert!(!after_revert.contains(TOML_MARKER_END));
@@ -1804,6 +3047,68 @@ mod tests {
         assert!(after_revert.contains("model = \"gpt-5-codex\""));
         assert!(after_revert.contains("[projects.\"/work/app\"]"));
         assert!(after_revert.contains("hide_full_access_warning = true"));
+    }
+
+    #[test]
+    fn codex_rejects_broken_toml_syntax_and_all_normalized_duplicate_variants_and_prevents_revert_deadlock() {
+        let home = make_temp_home("codex-redteam");
+        let _guard = TempGuard(home.clone());
+        let toml_path = home.join(".codex").join("config.toml");
+        fs::create_dir_all(toml_path.parent().unwrap()).unwrap();
+
+        // 1) Broken TOML syntax cases must set can_auto_apply = false and refuse apply untouched
+        let broken_cases = [
+            "prompt = \"\"\"unclosed multiline basic string\nmodel = \"o3\"\n",
+            "prompt = '''unclosed multiline literal string\n",
+            "model = \"unclosed single line\n",
+            "args = [\"--mcp\"\n",
+            "[mcp_servers.momoyu\ncommand = \"x\"\n",
+            "not_an_assignment_line\n",
+            "[mcp_servers.other]\ncommand = \"a\"\n\n[mcp_servers.other]\ncommand = \"b\"\n",
+        ];
+        for (idx, broken) in broken_cases.iter().enumerate() {
+            fs::write(&toml_path, broken).unwrap();
+            let list = detect_ai_coding_tools_in(&home, FAKE_EXE, None, false);
+            let codex = list.iter().find(|t| t.id == "codex").unwrap();
+            assert!(!codex.can_auto_apply, "case #{idx} must disallow auto-apply");
+            assert!(!codex.can_revert, "case #{idx} must disallow revert");
+            assert!(
+                apply_ai_tool_integration_in(&home, "codex", FAKE_EXE, None, false).is_err(),
+                "case #{idx} apply must fail"
+            );
+            assert_eq!(fs::read_to_string(&toml_path).unwrap(), *broken);
+        }
+
+        // 2) Unmarked normalized variants of mcp_servers.momoyu & legacy notify/kurocat
+        //    MUST report connected=true, can_auto_apply=false, can_revert=false (NO revert deadlock!)
+        let manual_variants = [
+            "[ mcp_servers . momoyu ]\ncommand = \"/usr/local/bin/Momoyu\"\nargs = [\"--mcp\"]\n",
+            "[mcp_servers.\"momoyu\"]\ncommand = \"/usr/local/bin/Momoyu\"\n",
+            "[mcp_servers.'momoyu']\ncommand = \"/usr/local/bin/Momoyu\"\n",
+            "mcp_servers.momoyu.command = \"/usr/local/bin/Momoyu\"\n",
+            "[mcp_servers]\nmomoyu = { command = \"/usr/local/bin/Momoyu\", args = [\"--mcp\"] }\n",
+            "notify = [\"/Applications/Momoyu.app/Contents/MacOS/Momoyu\", \"--hook\", \"--source\", \"Codex\"]\n",
+            "[mcp_servers.kurocat]\ncommand = \"/Applications/KuroCat.app/Contents/MacOS/KuroCat\"\n",
+        ];
+        for (idx, manual) in manual_variants.iter().enumerate() {
+            fs::write(&toml_path, manual).unwrap();
+            let list = detect_ai_coding_tools_in(&home, FAKE_EXE, None, false);
+            let codex = list.iter().find(|t| t.id == "codex").unwrap();
+            assert!(codex.connected, "manual variant #{idx} should report connected");
+            assert!(
+                !codex.can_revert,
+                "manual variant #{idx} MUST disable one-click revert to avoid deadlock"
+            );
+            assert!(
+                !codex.can_auto_apply,
+                "manual variant #{idx} MUST disallow blind auto-append"
+            );
+            assert!(
+                codex.detail.contains("已手动接入"),
+                "manual variant #{idx} detail should honestly state manual setup: {}",
+                codex.detail
+            );
+        }
     }
 
     #[test]
@@ -1815,6 +3120,30 @@ mod tests {
         assert!(!updated.contains("/old/Momoyu"));
         assert!(updated.contains("[tui]\ncolor = true"));
         assert_eq!(updated.matches(TOML_MARKER_START).count(), 1);
+    }
+
+    #[test]
+    fn empty_and_whitespace_json_files_are_handled_consistently_in_detect_and_apply() {
+        let home = make_temp_home("empty-json");
+        let _guard = TempGuard(home.clone());
+        let claude_path = home.join(".claude").join("settings.json");
+        let cursor_mcp = home.join(".cursor").join("mcp.json");
+        fs::create_dir_all(claude_path.parent().unwrap()).unwrap();
+        fs::create_dir_all(cursor_mcp.parent().unwrap()).unwrap();
+
+        fs::write(&claude_path, "").unwrap();
+        fs::write(&cursor_mcp, "   \r\n\t  ").unwrap();
+
+        let detected = detect_ai_coding_tools_in(&home, FAKE_EXE, None, true);
+        let claude = detected.iter().find(|t| t.id == "claude-code").unwrap();
+        let cursor = detected.iter().find(|t| t.id == "cursor").unwrap();
+        assert!(claude.can_auto_apply, "0-byte JSON must be consistent between detect & apply");
+        assert!(cursor.can_auto_apply, "whitespace-only JSON must be consistent between detect & apply");
+
+        let c_res = apply_ai_tool_integration_in(&home, "claude-code", FAKE_EXE, None, true).unwrap();
+        assert!(c_res.tool.connected);
+        let u_res = apply_ai_tool_integration_in(&home, "cursor", FAKE_EXE, None, true).unwrap();
+        assert!(u_res.tool.connected);
     }
 
     #[test]
@@ -1836,13 +3165,17 @@ mod tests {
     }
 
     #[test]
-    fn quiet_policy_and_presentation_guard_filter_agent_events_strictly() {
-        let working = build_demo_event("working", true).unwrap();
-        assert_eq!(working.status.as_deref(), Some("working"));
-        assert_eq!(working.auto_type, Some(true));
-        assert_eq!(working.sound, Some(false));
+    fn quiet_policy_produces_observable_on_vs_off_diff_and_guard_blocks_all() {
+        // ON vs OFF for demo working event
+        let working_quiet = build_demo_event("working", true).unwrap();
+        let working_loud = build_demo_event("working", false).unwrap();
+        assert_eq!(working_quiet.suppress_bubble, Some(true));
+        assert_eq!(working_quiet.sound, Some(false));
+        assert_eq!(working_quiet.auto_type, Some(true));
+        assert_eq!(working_loud.suppress_bubble, Some(false));
+        assert_eq!(working_loud.auto_type, Some(true));
 
-        // Even if a live working event requests sound: true, quiet_while_working silences it
+        // ON vs OFF for live working/thinking event requesting sound: true
         let noisy_working = AgentCompanionEvent {
             kind: "status".to_string(),
             status: Some("working".to_string()),
@@ -1850,18 +3183,41 @@ mod tests {
             auto_type: Some(true),
             ..Default::default()
         };
-        let calmed = filter_agent_event_for_delivery(noisy_working, true, false).unwrap();
-        assert_eq!(calmed.sound, Some(false));
+        let when_on = filter_agent_event_for_delivery(noisy_working.clone(), true, false).unwrap();
+        let when_off = filter_agent_event_for_delivery(noisy_working, false, false).unwrap();
+        assert_eq!(when_on.sound, Some(false));
+        assert_eq!(when_on.suppress_bubble, Some(true));
+        assert_eq!(when_off.sound, Some(true));
+        assert_eq!(when_off.suppress_bubble, Some(false));
 
-        // Waiting / error / done keep gentle sound notification when not in presentation guard
+        // Waiting / error / done keep visible bubble & gentle sound when not guarded
         for st in ["waiting", "error", "done"] {
             let ev = build_demo_event(st, true).unwrap();
             assert_eq!(ev.sound, Some(true), "{st} should allow gentle sound");
+            assert_eq!(ev.suppress_bubble, Some(false), "{st} should show bubble");
             let delivered = filter_agent_event_for_delivery(ev.clone(), true, false).unwrap();
             assert_eq!(delivered.sound, Some(true));
-            // Presentation / screen-sharing guard suppresses ALL events
+            assert_eq!(delivered.suppress_bubble, Some(false));
+            // Presentation / boss-key pause guard suppresses ALL events
             assert!(filter_agent_event_for_delivery(ev, true, true).is_none());
         }
+    }
+
+    #[test]
+    fn normalizes_zero_mcp_port_to_default_and_marks_dirty() {
+        let mut settings = crate::config::AppSettings::default();
+        settings.mcp_port = 0;
+        settings.mcp_enabled = true;
+        let (dirty, port) = normalize_and_enable_mcp_settings(&mut settings);
+        assert!(dirty);
+        assert_eq!(port, DEFAULT_MCP_PORT);
+        assert_eq!(settings.mcp_port, DEFAULT_MCP_PORT);
+        assert!(settings.mcp_enabled);
+
+        // Second call is clean
+        let (dirty2, port2) = normalize_and_enable_mcp_settings(&mut settings);
+        assert!(!dirty2);
+        assert_eq!(port2, DEFAULT_MCP_PORT);
     }
 
     #[test]
@@ -1870,14 +3226,12 @@ mod tests {
         let _guard = TempGuard(home.clone());
         let win_exe = r"C:\Users\alice\AppData\Local\Momoyu\Momoyu.exe";
 
-        // Claude Code fresh creation
         let c = apply_ai_tool_integration_in(&home, "claude-code", win_exe, None, false).unwrap();
         assert!(c.changed);
         assert!(c.backup_path.is_none());
         assert!(c.tool.connected);
         assert!(home.join(".claude").join("settings.json").is_file());
 
-        // Cursor fresh creation
         let u = apply_ai_tool_integration_in(&home, "cursor", win_exe, None, false).unwrap();
         assert!(u.changed);
         assert!(u.backup_path.is_none());
@@ -1887,8 +3241,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(mcp_doc["mcpServers"]["momoyu"]["command"], win_exe);
+        assert!(home.join(".cursor").join("hooks.json").is_file());
 
-        // Codex fresh creation with escaped backslashes in TOML
         let x = apply_ai_tool_integration_in(&home, "codex", win_exe, None, false).unwrap();
         assert!(x.changed);
         assert!(x.tool.connected);
@@ -1940,5 +3294,49 @@ mod tests {
         assert!(!claude.can_auto_apply);
         assert!(apply_ai_tool_integration_in(&home, "claude-code", FAKE_EXE, None, false).is_err());
         assert_eq!(fs::read_to_string(&external).unwrap(), "{\"model\":\"keep\"}\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn preserves_0600_permissions_on_apply_backup_and_revert_and_defaults_new_files_to_0600() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let home = make_temp_home("unix-perms");
+        let _guard = TempGuard(home.clone());
+        let settings_path = home.join(".claude").join("settings.json");
+        fs::create_dir_all(settings_path.parent().unwrap()).unwrap();
+        fs::write(&settings_path, "{\"env\":{\"ANTHROPIC_API_KEY\":\"sk-secret\"}}\n").unwrap();
+        fs::set_permissions(&settings_path, fs::Permissions::from_mode(0o600)).unwrap();
+
+        // Apply must preserve 0600 on both settings.json and .momoyu.bak
+        apply_ai_tool_integration_in(&home, "claude-code", FAKE_EXE, None, false).unwrap();
+        let target_mode = fs::metadata(&settings_path).unwrap().permissions().mode() & 0o777;
+        let bak_mode = fs::metadata(backup_path_for(&settings_path))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(target_mode, 0o600, "target config must stay 0600, never widened to 0644");
+        assert_eq!(bak_mode, 0o600, ".momoyu.bak must stay 0600, never widened to 0644");
+
+        // Revert must preserve 0600 on settings.json, original .momoyu.bak, and .momoyu.pre-revert.bak
+        revert_ai_tool_integration_in(&home, "claude-code", FAKE_EXE, None, false).unwrap();
+        let target_mode_after = fs::metadata(&settings_path).unwrap().permissions().mode() & 0o777;
+        let pre_rev_mode = fs::metadata(pre_revert_backup_path_for(&settings_path))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(target_mode_after, 0o600);
+        assert_eq!(pre_rev_mode, 0o600);
+
+        // Fresh newly created config file must default to 0600
+        apply_ai_tool_integration_in(&home, "codex", FAKE_EXE, None, false).unwrap();
+        let codex_mode = fs::metadata(home.join(".codex").join("config.toml"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(codex_mode, 0o600, "newly created config must default to 0600");
     }
 }

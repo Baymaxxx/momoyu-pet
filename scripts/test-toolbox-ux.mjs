@@ -101,12 +101,15 @@ test('5 intent categories partition all 13 tools cleanly with concise subtitles 
   const companion = mod.TOOLBOX_CATEGORY_MAP.companion;
   const share = mod.TOOLBOX_CATEGORY_MAP.share;
   const office = mod.TOOLBOX_CATEGORY_MAP.office;
-  assert.equal(companion.length, 6);
+  assert.equal(companion.length, 7);
   assert.equal(share.length, 5);
   assert.equal(office.length, 2);
 
   const union = new Set([...companion, ...share, ...office]);
-  assert.equal(union.size, 13);
+  assert.equal(union.size, 14);
+  assert.equal(mod.matchesToolboxCategory('ai-companion', 'companion', []), true);
+  assert.ok(mod.TOOLBOX_SHORT_SUBTITLES['ai-companion']);
+  assert.ok(mod.TOOLBOX_SHORT_SUBTITLES['ai-companion'].length <= 14);
   for (const id of mod.TOOLBOX_DEFAULT_ORDER) {
     assert.equal(union.has(id), true, `missing category mapping for ${id}`);
     assert.ok(mod.TOOLBOX_SHORT_SUBTITLES[id], `missing short subtitle for ${id}`);

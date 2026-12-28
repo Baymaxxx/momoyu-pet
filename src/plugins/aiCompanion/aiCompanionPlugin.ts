@@ -9,9 +9,11 @@ import {
   buildDemoEventPayload,
   createBrowserMockTools,
   escapeHtml,
+  formatToolConfigPathDisplay,
   getDemoPreset,
   normalizeAiCompanionPrefs,
   resolveToolBadge,
+  resolveToolCapability,
   shortenHomePath,
   type AiCompanionPrefs,
   type AiDemoState,
@@ -155,9 +157,9 @@ async function triggerDemo(host: MomoyuPluginHost, state: AiDemoState): Promise<
       viewState.lastDemoNotice = res?.message || preset.reactionHint;
       if (res?.suppressedByGuard) {
         host.pet.showToast(res.message);
-      } else if (state !== 'working') {
-        host.pet.playSound(state === 'done' ? 'unlock' : 'bell');
       }
+      // Audio playback in Tauri is owned exclusively by the desktop pet's AgentCompanionController
+      // (strictly gated by settings.soundEnabled && !settings.soundMuted) to avoid double chimes.
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       host.pet.showToast(`试演触发失败：${msg}`, true);
@@ -167,8 +169,13 @@ async function triggerDemo(host: MomoyuPluginHost, state: AiDemoState): Promise<
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
       window.dispatchEvent(new CustomEvent('momoyu-ai-companion-demo', { detail: payload }));
     }
-    viewState.lastDemoNotice = preset.reactionHint;
-    if (payload.sound) {
+    viewState.lastDemoNotice =
+      state === 'working'
+        ? viewState.prefs.quietWhileWorking
+          ? '安静模式已开启：桌面小猫只悄悄敲键，不弹高频气泡、不响铃'
+          : '桌面小猫敲键盘并展示干活状态气泡'
+        : preset.reactionHint;
+    if (payload.sound && !host.pet.getContext().soundMuted) {
       host.pet.playSound(state === 'done' ? 'unlock' : 'bell');
     }
   }
@@ -210,29 +217,47 @@ async function toggleQuietWhileWorking(host: MomoyuPluginHost): Promise<void> {
   const next = !viewState.prefs.quietWhileWorking;
   viewState.prefs = { quietWhileWorking: next };
   await host.storage.save(viewState.prefs);
+  if (viewState.activeDemo === 'working') {
+    viewState.lastDemoNotice = next
+      ? '安静模式已开启：桌面小猫只悄悄敲键，不弹高频气泡、不响铃'
+      : '已关闭干活静音：桌面小猫会展示干活状态气泡，并遵循全局声音设置';
+  }
   host.pet.showToast(
     next
-      ? '已开启安静陪伴：干活期间不响铃，仅在等你确认、报错或完成时轻提示'
-      : '已关闭干活静音限制，所有状态提醒保持正常',
+      ? '已开启干活安静：写码/思考期间不弹高频气泡、不响铃，仅审批/报错/完工轻提示'
+      : '已关闭干活安静：写码/思考期间展示轻量状态气泡，并遵循全局声音设置',
   );
   host.ui.requestRerender();
 }
 
 function renderToolCardHtml(tool: AiToolStatus): string {
   const badge = resolveToolBadge(tool);
-  const shortPath = shortenHomePath(tool.configPath);
+  const capability = resolveToolCapability(tool);
+  const shortPath = formatToolConfigPathDisplay(tool);
+  const fullPath = tool.secondaryConfigPath
+    ? `${tool.secondaryConfigPath} + ${tool.configPath}`
+    : tool.configPath;
   const isExpanded = viewState.expandedPreviewIds.has(tool.id);
   const isConfirming = viewState.pendingConfirm?.toolId === tool.id;
   const confirmAction = isConfirming ? viewState.pendingConfirm?.action : null;
   const isBusy = viewState.busyToolId === tool.id;
+
+  const extraCapabilityNote =
+    capability.mode === 'mcp-only'
+      ? `<div class="ai-safety-note">
+           ${icon('spark', 13)}
+           <span>Codex CLI 默认以 MCP 工具模式接入（对话中按需调用）；如需完工自动提醒，可手动在文件顶部添加顶层 notify 配置。</span>
+         </div>`
+      : '';
 
   const previewHtml = isExpanded
     ? `<div class="ai-preview-box" data-ai-preview-box="${escapeHtml(tool.id)}">
          <pre class="ai-code-block"><code>${escapeHtml(tool.previewSnippet)}</code></pre>
          <div class="ai-safety-note">
            ${icon('lock', 13)}
-           <span>写入前自动备份 .momoyu.bak，仅合并摸摸鱼条目，完整保留你原有的全部配置。</span>
+           <span>首次写入前自动备份 .momoyu.bak 并严格保留原文件权限，仅合并摸摸鱼条目，撤销时不会覆盖原始备份。</span>
          </div>
+         ${extraCapabilityNote}
        </div>`
     : '';
 
@@ -240,7 +265,7 @@ function renderToolCardHtml(tool: AiToolStatus): string {
     confirmAction === 'apply'
       ? `<div class="ai-confirm-box" role="region" aria-label="确认写入配置">
            <p class="ai-confirm-text">
-             确认将上方片段安全合并至 <strong>${escapeHtml(shortPath)}</strong>？写入前将自动生成 <code>.momoyu.bak</code> 备份，随时可一键无痕撤销。
+             确认将上方片段安全合并至 <strong>${escapeHtml(shortPath)}</strong>？首次写入前将自动生成 <code>.momoyu.bak</code> 备份并保留原文件权限，随时可一键无痕撤销。
            </p>
            <div class="ai-confirm-acts">
              <button type="button" class="cp-btn primary" data-ai-confirm-apply="${escapeHtml(tool.id)}" ${isBusy ? 'disabled' : ''}>
@@ -252,7 +277,7 @@ function renderToolCardHtml(tool: AiToolStatus): string {
       : confirmAction === 'revert'
         ? `<div class="ai-confirm-box" role="region" aria-label="确认撤销接入">
              <p class="ai-confirm-text">
-               确认从 <strong>${escapeHtml(shortPath)}</strong> 移除摸摸鱼写入的条目？你原有及之后新增的其他配置都会完整保留。
+               确认从 <strong>${escapeHtml(shortPath)}</strong> 移除摸摸鱼写入的条目？你原有及之后新增的其他配置，以及首次 <code>.momoyu.bak</code> 原始备份都会完整保留。
              </p>
              <div class="ai-confirm-acts">
                <button type="button" class="cp-btn primary" data-ai-confirm-revert="${escapeHtml(tool.id)}" ${isBusy ? 'disabled' : ''}>
@@ -264,11 +289,15 @@ function renderToolCardHtml(tool: AiToolStatus): string {
         : '';
 
   const primaryActionBtn = tool.connected
-    ? `<button type="button" class="cp-btn ai-btn-main" data-ai-prepare-revert="${escapeHtml(tool.id)}" ${isBusy || !tool.canRevert ? 'disabled' : ''}>
-         ${icon('replay', 14)}<span>一键撤销</span>
-       </button>`
-    : `<button type="button" class="cp-btn ${tool.canAutoApply ? 'primary' : ''} ai-btn-main" data-ai-prepare-apply="${escapeHtml(tool.id)}" ${isBusy || !tool.canAutoApply ? 'disabled' : ''} title="${tool.canAutoApply ? '展开预览并确认写入' : '未检测到本机安装目录，可点击右侧复制配置'}">
-         ${icon('bolt', 14)}<span>${tool.detected ? '一键接入' : '未安装'}</span>
+    ? tool.canRevert
+      ? `<button type="button" class="cp-btn ai-btn-main" data-ai-prepare-revert="${escapeHtml(tool.id)}" ${isBusy ? 'disabled' : ''}>
+           ${icon('replay', 14)}<span>一键撤销</span>
+         </button>`
+      : `<button type="button" class="cp-btn ai-btn-main" disabled title="未检测到摸摸鱼自动写入标记块，请手动编辑配置文件清理">
+           ${icon('lock', 14)}<span>需手动清理</span>
+         </button>`
+    : `<button type="button" class="cp-btn ${tool.canAutoApply ? 'primary' : ''} ai-btn-main" data-ai-prepare-apply="${escapeHtml(tool.id)}" ${isBusy || !tool.canAutoApply ? 'disabled' : ''} title="${tool.canAutoApply ? '展开预览并确认写入' : '当前无法自动写入，可点击右侧复制配置手动处理'}">
+         ${icon('bolt', 14)}<span>${tool.detected ? (tool.canAutoApply ? '一键接入' : '需先检查配置') : '未安装'}</span>
        </button>`;
 
   return `
@@ -280,8 +309,9 @@ function renderToolCardHtml(tool: AiToolStatus): string {
             <span class="ai-status-badge" data-tone="${badge.tone}">
               ${badge.tone === 'connected' ? icon('check', 12) : ''}${escapeHtml(badge.label)}
             </span>
+            <span class="ai-cap-tag" data-cap="${escapeHtml(capability.mode)}">${escapeHtml(capability.label)}</span>
           </div>
-          <div class="ai-tool-path" title="${escapeHtml(tool.configPath)}">${escapeHtml(shortPath)}</div>
+          <div class="ai-tool-path" title="${escapeHtml(fullPath)}">${escapeHtml(shortPath)}</div>
         </div>
       </div>
       <p class="ai-tool-detail">${escapeHtml(tool.detail)}</p>
@@ -325,9 +355,14 @@ const aiCompanionPlugin: MomoyuPluginModule = {
       viewState.suppressedByGuard || viewState.presentationGuard.hiddenByGuard
         ? `<div class="ai-guard-banner" role="status">
              ${icon('bellOff', 14)}
-             <span>当前处于全屏演示或会议共享屏幕保护中，小猫已自动安静隐藏。</span>
+             <span>当前处于全屏演示、会议共享或老板键暂停保护中，小猫已自动安静隐藏。</span>
            </div>`
         : '';
+
+    const defaultStageHint =
+      activePreset.state === 'working' && !viewState.prefs.quietWhileWorking
+        ? '桌面小猫敲键盘并展示干活状态气泡（关闭安静模式时可见）'
+        : activePreset.reactionHint;
 
     const toolsBodyHtml = viewState.toolsLoading && !viewState.toolsLoaded
       ? `<div class="cp-card">正在只读探测本机 AI 编程工具…</div>`
@@ -361,7 +396,7 @@ const aiCompanionPlugin: MomoyuPluginModule = {
                 <span class="ai-sim-source">AI 编程搭子</span>
                 <span class="ai-sim-text">${escapeHtml(activePreset.bubbleText)}</span>
               </div>
-              <p class="ai-stage-hint" id="ai-stage-hint">${escapeHtml(viewState.lastDemoNotice || activePreset.reactionHint)}</p>
+              <p class="ai-stage-hint" id="ai-stage-hint">${escapeHtml(viewState.lastDemoNotice || defaultStageHint)}</p>
             </div>
           </div>
           <div class="ai-demo-pills" role="group" aria-label="切换试演状态">
@@ -394,7 +429,7 @@ const aiCompanionPlugin: MomoyuPluginModule = {
           <div class="ai-quiet-copy">
             <strong>干活中保持安静，只在等你确认、报错或完成时轻提示</strong>
             <small>
-              开启后 AI 敲代码期间不响铃打扰；全屏演示或会议共享屏幕时自动隐藏并静默。
+              开启后写代码与思考期间不弹高频气泡、不响铃，只留小猫安静敲键；关闭后显示干活状态气泡。全屏演示、老板键暂停或息屏时自动静默。
             </small>
           </div>
           <button
@@ -435,7 +470,6 @@ const aiCompanionPlugin: MomoyuPluginModule = {
       btn.addEventListener('click', () => {
         const id = btn.dataset.aiPrepareApply || '';
         if (!id) return;
-        // Always expand the exact write preview when requesting user confirmation
         viewState.expandedPreviewIds.add(id);
         viewState.pendingConfirm = { toolId: id, action: 'apply' };
         host.ui.requestRerender();
@@ -479,7 +513,9 @@ const aiCompanionPlugin: MomoyuPluginModule = {
         if (!tool) return;
         const ok = await copyTextFallback(tool.previewSnippet);
         host.pet.showToast(
-          ok ? `已复制 ${tool.name} 配置片段，可粘贴至 ${shortenHomePath(tool.configPath)}` : '复制失败，请展开片段手动全选复制',
+          ok
+            ? `已复制 ${tool.name} 配置片段，可粘贴至 ${shortenHomePath(tool.configPath)}`
+            : '复制失败，请展开片段手动全选复制',
           !ok,
         );
       });

@@ -220,6 +220,8 @@ pub struct AgentCompanionEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suppress_bubble: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ttl_ms: Option<u64>,
     #[serde(default)]
     pub ts: u64,
@@ -3728,7 +3730,7 @@ mod tests {
     fn parses_antigravity_lifecycle_hooks() {
         let pre_inv = json!({
             "hookEventName": "PreInvocation",
-            "transcriptPath": "C:/Users/me/.gemini/antigravity/transcript.jsonl"
+            "transcriptPath": "C:/Users/alice/.gemini/antigravity/transcript.jsonl"
         });
         let ev = parse_hook_payload(&pre_inv, None, None, None).unwrap();
         assert_eq!(ev.source.as_deref(), Some("Antigravity"));

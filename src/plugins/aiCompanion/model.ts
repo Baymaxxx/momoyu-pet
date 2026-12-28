@@ -2,6 +2,7 @@ import type { IconName } from '../../ui/icons';
 
 export type AiDemoState = 'working' | 'waiting' | 'error' | 'done';
 export type AiToolId = 'claude-code' | 'cursor' | 'codex';
+export type AiCapabilityMode = 'lifecycle' | 'mcp-only';
 
 export interface AiDemoPreset {
   state: AiDemoState;
@@ -19,11 +20,14 @@ export interface AiToolStatus {
   detected: boolean;
   connected: boolean;
   configPath: string;
+  secondaryConfigPath?: string | null;
   previewSnippet: string;
   canAutoApply: boolean;
   canRevert: boolean;
   backupExists: boolean;
   format: 'json' | 'toml' | string;
+  capabilityMode?: AiCapabilityMode | string;
+  capabilityLabel?: string;
   detail: string;
 }
 
@@ -65,7 +69,7 @@ export const AI_DEMO_PRESETS: readonly AiDemoPreset[] = [
     label: '干活中',
     icon: 'keyboard',
     bubbleText: '写代码中…',
-    reactionHint: '桌面小猫安静陪你敲键盘，干活期间不响铃打扰',
+    reactionHint: '桌面小猫安静陪你敲键盘，干活期间不弹高频气泡、不响铃',
     autoType: true,
     defaultSound: false,
   },
@@ -115,17 +119,33 @@ export function normalizeAiCompanionPrefs(raw: unknown): AiCompanionPrefs {
   };
 }
 
-export function resolveToolBadge(tool: Pick<AiToolStatus, 'detected' | 'connected'>): {
+export function resolveToolBadge(
+  tool: Pick<AiToolStatus, 'detected' | 'connected'> & { canRevert?: boolean },
+): {
   label: string;
-  tone: 'connected' | 'detected' | 'missing';
+  tone: 'connected' | 'manual' | 'detected' | 'missing';
 } {
   if (tool.connected) {
+    if (tool.canRevert === false) {
+      return { label: '已手动接入', tone: 'manual' };
+    }
     return { label: '已接入', tone: 'connected' };
   }
   if (tool.detected) {
     return { label: '已检测到', tone: 'detected' };
   }
   return { label: '未安装', tone: 'missing' };
+}
+
+export function resolveToolCapability(
+  tool: Pick<AiToolStatus, 'id' | 'capabilityMode' | 'capabilityLabel'>,
+): { mode: AiCapabilityMode; label: string } {
+  const mode: AiCapabilityMode =
+    tool.capabilityMode === 'mcp-only' || tool.id === 'codex' ? 'mcp-only' : 'lifecycle';
+  const label =
+    tool.capabilityLabel ||
+    (mode === 'lifecycle' ? '全自动生命周期联动' : 'MCP 工具模式');
+  return { mode, label };
 }
 
 export function shortenHomePath(rawPath: string): string {
@@ -135,6 +155,29 @@ export function shortenHomePath(rawPath: string): string {
     return `~${normalized.slice(idx)}`;
   }
   return rawPath;
+}
+
+export function formatToolConfigPathDisplay(
+  tool: Pick<AiToolStatus, 'configPath' | 'secondaryConfigPath'>,
+): string {
+  const primary = shortenHomePath(tool.configPath);
+  if (tool.secondaryConfigPath) {
+    const secondary = shortenHomePath(tool.secondaryConfigPath);
+    return `${secondary} + ${primary}`;
+  }
+  return primary;
+}
+
+export function shouldShowStatusBubble(
+  state: AiDemoState,
+  quietWhileWorking: boolean,
+  presentationHidden: boolean,
+): boolean {
+  if (presentationHidden) return false;
+  if (state === 'working') {
+    return !quietWhileWorking;
+  }
+  return true;
 }
 
 export function shouldDeliverAlertSound(
@@ -160,6 +203,7 @@ export function buildDemoEventPayload(
   text: string;
   autoType: boolean;
   sound: boolean;
+  suppressBubble: boolean;
   ttlMs: number;
   ts: number;
 } {
@@ -172,6 +216,7 @@ export function buildDemoEventPayload(
     text: preset.bubbleText,
     autoType: preset.autoType,
     sound: shouldDeliverAlertSound(preset.state, quietWhileWorking, false),
+    suppressBubble: !shouldShowStatusBubble(preset.state, quietWhileWorking, false),
     ttlMs: preset.state === 'working' ? 4500 : 5500,
     ts: Date.now(),
   };
@@ -180,6 +225,7 @@ export function buildDemoEventPayload(
 export function createBrowserMockTools(): AiToolStatus[] {
   const exe = '/Applications/Momoyu.app/Contents/MacOS/Momoyu';
   const claudeCmd = `'${exe}' --hook --source Claude`;
+  const cursorCmd = `'${exe}' --hook --source Cursor`;
   const claudeSnippet = JSON.stringify(
     {
       hooks: {
@@ -195,7 +241,19 @@ export function createBrowserMockTools(): AiToolStatus[] {
     null,
     2,
   );
-  const cursorSnippet = JSON.stringify(
+  const cursorHooksSnippet = JSON.stringify(
+    {
+      version: 1,
+      hooks: {
+        postToolUse: [{ command: cursorCmd, matcher: '.*' }],
+        postToolUseFailure: [{ command: cursorCmd, matcher: '.*' }],
+        stop: [{ command: cursorCmd }],
+      },
+    },
+    null,
+    2,
+  );
+  const cursorMcpSnippet = JSON.stringify(
     {
       mcpServers: {
         momoyu: {
@@ -207,6 +265,13 @@ export function createBrowserMockTools(): AiToolStatus[] {
     null,
     2,
   );
+  const cursorSnippet = [
+    '// ~/.cursor/hooks.json（写码 / 报错 / 完工自动联动）',
+    cursorHooksSnippet,
+    '',
+    '// ~/.cursor/mcp.json（Stdio MCP 工具）',
+    cursorMcpSnippet,
+  ].join('\n');
   const codexSnippet = [
     '# >>> momoyu-ai-companion >>>',
     '[mcp_servers.momoyu]',
@@ -227,7 +292,9 @@ export function createBrowserMockTools(): AiToolStatus[] {
       canRevert: false,
       backupExists: false,
       format: 'json',
-      detail: '已检测到 Claude Code，可安全合并 Hooks（保留原有字段）',
+      capabilityMode: 'lifecycle',
+      capabilityLabel: '全自动生命周期联动',
+      detail: '已检测到 Claude Code，可安全合并生命周期 Hooks（干活/审批/报错/完工全自动联动）',
     },
     {
       id: 'cursor',
@@ -235,12 +302,15 @@ export function createBrowserMockTools(): AiToolStatus[] {
       detected: true,
       connected: false,
       configPath: '~/.cursor/mcp.json',
+      secondaryConfigPath: '~/.cursor/hooks.json',
       previewSnippet: cursorSnippet,
       canAutoApply: true,
       canRevert: false,
       backupExists: false,
       format: 'json',
-      detail: '已检测到 Cursor，可安全追加 momoyu MCP 条目',
+      capabilityMode: 'lifecycle',
+      capabilityLabel: '全自动生命周期联动',
+      detail: '已检测到 Cursor，将同时安全合并 hooks.json 与 mcp.json（写码/报错/完工自动联动）',
     },
     {
       id: 'codex',
@@ -253,7 +323,9 @@ export function createBrowserMockTools(): AiToolStatus[] {
       canRevert: false,
       backupExists: false,
       format: 'toml',
-      detail: '未在本机检测到安装目录，也可复制配置片段手动接入',
+      capabilityMode: 'mcp-only',
+      capabilityLabel: 'MCP 工具模式',
+      detail: '未在本机检测到安装目录，也可复制 MCP 工具配置片段手动接入（可按需手动配 notify）',
     },
   ];
 }
@@ -278,12 +350,16 @@ export function applyMockToolTransition(
     backupExists: connected ? true : target.backupExists,
     detail: connected
       ? target.id === 'claude-code'
-        ? '已接入摸摸鱼 Hooks，支持一键无痕撤销'
+        ? '已接入 Claude Code 生命周期 Hooks（干活/审批/报错/完工自动演），支持一键无痕撤销'
         : target.id === 'cursor'
-          ? '已写入 momoyu MCP 条目，支持一键无痕撤销'
-          : '已写入 Codex 标记块，支持一键无痕撤销'
+          ? '已接入 Cursor 生命周期 Hooks 与 MCP，写码/报错/完工自动联动，支持一键无痕撤销'
+          : '已通过标记块接入 Codex MCP 工具（对话中按需调用），支持一键无痕撤销'
       : target.detected
-        ? `已检测到 ${target.name}，可安全合并配置（写入前自动备份）`
+        ? target.id === 'cursor'
+          ? '已检测到 Cursor，将同时安全合并 hooks.json 与 mcp.json（写码/报错/完工自动联动）'
+          : target.id === 'codex'
+            ? '已检测到 Codex CLI，支持安全追加 MCP 工具标记块（对话中按需调用，可手动配置顶层 notify）'
+            : '已检测到 Claude Code，可安全合并生命周期 Hooks（干活/审批/报错/完工全自动联动）'
         : '未在本机检测到安装目录，也可复制配置片段手动接入',
   };
   const nextTools = tools.map((t) => (t.id === toolId ? updated : t));
@@ -295,7 +371,7 @@ export function applyMockToolTransition(
     configPath: target.configPath,
     message: connected
       ? `已为 ${target.name} 接入摸摸鱼，原配置已备份至 .momoyu.bak`
-      : `已从 ${target.name} 精准移除摸摸鱼条目，你的其余配置完整保留`,
+      : `已从 ${target.name} 精准移除摸摸鱼条目，你的其余配置与原始备份完整保留`,
     tool: updated,
   };
   return { nextTools, result };
