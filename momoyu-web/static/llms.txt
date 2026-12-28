@@ -59,10 +59,16 @@
 ## 官网核心页面与开源仓库
 
 - [摸摸鱼官网首页（在线撸猫 & 核心试玩台）](https://lingjidan.cn/): 零下载浏览器实玩敲键小猫、贴纸光标、换猫大招与双猫串门。
+- [可爱猫咪鼠标光标皮肤免费下载](https://lingjidan.cn/cat-cursor/): 9 只全局贴纸小动物实时试戴，支持隐藏桌宠只留全局猫咪光标。
+- [Bongo Cat 10 维实名平替横评](https://lingjidan.cn/vs-bongocat/): 实名对比摸摸鱼、Steam Bongo Cat、开源 BongoCat、CatTuber、BitBuddy 与 KuroCat。
+- [输密码自动捂眼与 0 上传开源安全架构](https://lingjidan.cn/security/): 模拟密码框在线实测，公开 Windows UIA / macOS Secure Input / Ed25519 与 SHA256SUMS 校验链。
+- [Claude Code / Cursor 桌宠联动 & 豆包/WorkBuddy 一句话装猫](https://lingjidan.cn/ai-coding-cat/): 在线体验 3 种 AI 编程状态，复制代装口令与 MCP 配置（默认关闭、0 对话上传）。
+- [English Landing Page (Global Mac & Windows)](https://lingjidan.cn/en/): Cute Cat Cursor & Free Open-Source Bongo Cat Alternative for macOS & Windows.
 - [2026 免费桌宠选型对比](https://lingjidan.cn/desktop-pet-guide/): 客观横评主流桌面小猫与打字宠物。
 - [Mac 桌面养猫指南](https://lingjidan.cn/mac-desktop-cat/): Apple 公证 0 拦截、Apple Silicon 轻量运行与安装指引。
 - [办公室打字小猫](https://lingjidan.cn/office-typing-cat/): 零弹窗零红点、密码框自动闭眼、静音专注陪伴说明。
-- [双人桌宠跨屏串门](https://lingjidan.cn/dual-cat-visit/): Mac 与 Windows 跨电脑双猫串门与互动玩法。
+- [异地恋情侣 & 工位搭子双人桌宠跨屏串门](https://lingjidan.cn/dual-cat-visit/): Mac 与 Windows 跨电脑双猫串门、拍爪与 1v1 邀请明信片玩法。
 - [奶盖 · 花卷 · 黑米三猫图鉴](https://lingjidan.cn/breed-cats/): 官方三只主猫设定与免费换装介绍。
+- [桌角养猫群与小猫许愿箱](https://lingjidan.cn/join/): 社区反馈、新帽子投票与猫友交流入口。
 - [隐私政策](https://lingjidan.cn/privacy/): 桌面客户端、官网与浏览器扩展的透明隐私承诺。
 - [GitHub 开源仓库](https://github.com/Baymaxxx/momoyu-pet): 完整 MIT 开源代码与 Release 校验记录。

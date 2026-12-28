@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#a9e3ff" />
+    <meta
+      name="description"
+      content="打字桌宠会记录密码吗？摸摸鱼 Momoyu 开源安全架构白皮书：在线实测「模拟密码框」触发小猫自动捂眼闭眼，公开 Windows UIA / macOS Secure Input / Linux AT-SPI2 检测机制、Ed25519 双验签、Apple Team 4M83399R23 公证与 SHA256SUMS 校验命令。"
+    />
+    <meta
+      name="keywords"
+      content="打字桌宠会记录密码吗,桌宠安全吗,摸摸鱼输密码自动捂眼,开源打字猫隐私架构,Apple 公证桌宠,SHA256SUMS 校验,摸摸鱼 Momoyu"
+    />
+    <link rel="canonical" href="https://lingjidan.cn/security/" />
+    <meta itemprop="name" content="打字桌宠会记录密码吗？摸摸鱼输密码自动捂眼与 0 上传安全架构" />
+    <meta
+      itemprop="description"
+      content="在本页「模拟密码框」里亲手测试：一旦切入密码框，小猫瞬间闭眼捂眼停拍！0 键码离开本地 Rust 隐私闸门，MIT 全量源码可审计。"
+    />
+    <meta itemprop="image" content="https://lingjidan.cn/og-cat-desk.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:site_name" content="摸摸鱼 Momoyu" />
+    <meta property="og:url" content="https://lingjidan.cn/security/" />
+    <meta property="og:title" content="打字桌宠会记录密码吗？摸摸鱼输密码自动捂眼与 0 上传安全架构" />
+    <meta
+      property="og:description"
+      content="在线实测密码框自动捂眼机制，完整公开 Windows UIA / macOS Secure Input / Ed25519 热更验签与 SHA-256 校验链。"
+    />
+    <meta property="og:image" content="https://lingjidan.cn/og-cat-desk.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="摸摸鱼 Momoyu 输密码自动捂眼与 0 上传开源安全架构" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="打字桌宠会记录密码吗？摸摸鱼输密码自动捂眼与 0 上传安全架构" />
+    <meta
+      name="twitter:description"
+      content="0 键码离开本地 Rust 隐私闸门：在线体验密码框自动捂眼，直达 GitHub 隐私检测源码。"
+    />
+    <meta name="twitter:image" content="https://lingjidan.cn/og-cat-desk.png" />
+    <title>打字桌宠会记录密码吗？摸摸鱼输密码自动捂眼与 0 上传安全架构</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32x32.png" />
+    <link rel="icon" type="image/x-icon" href="../favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "TechArticle",
+            "headline": "打字桌宠会记录密码吗？摸摸鱼 Momoyu 输密码自动捂眼与 0 上传开源安全架构",
+            "url": "https://lingjidan.cn/security/",
+            "image": "https://lingjidan.cn/og-cat-desk.png",
+            "dateModified": "2026-12-29",
+            "author": {
+              "@type": "Organization",
+              "name": "摸摸鱼 Momoyu",
+              "url": "https://lingjidan.cn/"
+            },
+            "about": [
+              "Windows UIA / ES_PASSWORD 密码框检测",
+              "macOS IsSecureEventInputEnabled / AXSecureTextField 检测",
+              "Linux AT-SPI2 密码输入框检测",
+              "Ed25519 热更新双层验签与 Apple Developer ID 公证"
+            ],
+            "description": "详解摸摸鱼 Momoyu 桌面小猫的零上传本地隐私架构：按键事件在本地 Rust 隐私闸门即被丢弃文本语义，遇到密码框自动闭眼捂眼，全量 MIT 源码与 SHA256SUMS.txt 公开可审计。"
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "摸摸鱼打字桌宠会记录我输入的密码或聊天内容吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "绝对不会。摸摸鱼仅在本地 Rust 进程监听按键抬落节拍驱动猫爪动画，绝不组装字符串、不写本地日志、不上传任何按键字符或剪贴板内容；检测到密码框时立即触发隐私闸门，小猫闭眼捂眼并暂停拍键。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "摸摸鱼是怎么在 Windows 和 macOS 上识别密码框并自动捂眼的？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Windows 端通过 UI Automation（IsPassword 属性）与传统 Win32 控件 ES_PASSWORD 样式检测；macOS 端通过系统 API IsSecureEventInputEnabled 与辅助功能 AXSecureTextField 角色检测；Linux 端通过 AT-SPI2 PASSWORD_TEXT 角色识别。检测逻辑完全开源在 src-tauri/src/privacy.rs。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "如何亲自校验下载的摸摸鱼安装包未被篡改？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "官网三源与 GitHub Release 分发完全相同的单一构建包。macOS Universal DMG 经 Apple Developer ID（Team 4M83399R23，Bundle ID site.dianmm.momoyu）官方签名公证，可使用 codesign --verify --deep --strict 与官方 SHA256SUMS.txt 逐字节校验；Windows 可直接通过 Microsoft Store（9MWJ1R4VJP6S）微软托管签名安装。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "摸摸鱼的热更新或百宝箱小道具安全吗？会不会偷偷下发未知代码？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "全部热更新内容包与直装版按需小道具均强制通过内置公钥的 Ed25519 严验签，验签失败直接拒绝落盘；微软商店 MSIX 版严格遵守 Microsoft Store Policy 10.2.2，自动关闭远程代码热更，仅接收纯 JSON 内容包。"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+    <script type="module" src="../../src/seo-pages/main.ts"></script>
+  </head>
+  <body data-seo-slug="/security/" data-seo-src="seo_security" data-default-cat="black">
+    <section class="seo-hero">
+      <canvas id="seoCoast" class="coast-bg" aria-hidden="true"></canvas>
+      <div class="wrap">
+        <header class="topbar">
+          <a class="brand" href="../?src=seo_security">
+            <img class="brand-mark" data-cat-art="black" alt="摸摸鱼 Momoyu" />
+            摸摸鱼 <span>Momoyu</span>
+          </a>
+          <nav class="top-nav" aria-label="主导航">
+            <a class="pill-link" href="../?src=seo_security">官网首页</a>
+            <a class="pill-link" href="../privacy/">隐私政策</a>
+            <a class="pill-link" href="https://github.com/Baymaxxx/momoyu-pet" target="_blank" rel="noopener noreferrer">开源审计</a>
+            <a class="pill-link primary" href="#download">安全下载</a>
+          </nav>
+        </header>
+
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <div class="eyebrow">
+              <span class="eyebrow-dot" aria-hidden="true"></span>
+              MIT 全开源可审计 · 0 键码上传 · 输密码自动捂眼
+            </div>
+            <h1>
+              打字桌宠会记录密码吗？<br />
+              亲手试一试<em>输密码自动捂眼</em>
+            </h1>
+            <p class="hero-lead">
+              很多上班族不敢装打字猫，就是担心键盘监听泄露密码。右侧放好了与桌面端同源的<strong>「模拟输入密码沙盒框」</strong>：切进普通框小猫欢快拍键，点进密码框的瞬间，小猫<strong>立刻捂眼闭眼并停止拍键</strong>——0 键码离开本地 Rust 隐私闸门。
+            </p>
+            <div class="cta-row">
+              <a class="btn btn-gold" href="#audit-arch">查看 Rust 隐私架构与源码</a>
+              <a class="btn" href="#verify-commands">复制 SHA-256 验签命令</a>
+            </div>
+            <p class="trust-line">
+              Apple Team 4M83399R23 公证 · Microsoft Store 9MWJ1R4VJP6S 0 蓝框 · 0 第三方统计 SDK
+            </p>
+          </div>
+
+          <div class="playable-card" data-playable="password-guard" data-default-breed="black" aria-label="模拟输入密码沙盒实测">
+            <div class="playable-head">
+              <span id="secGuardBadge" class="playable-badge">
+                普通文本模式 · 仅本地触发拍键节奏
+              </span>
+              <span class="playable-meter">本地沙盒 · 0 数据上传</span>
+            </div>
+
+            <div class="stage-bubble" data-playable-bubble role="status">
+              分别点击下方两个输入框试试：切到密码框的一瞬间小猫立刻捂眼！
+            </div>
+
+            <div class="live-cat-stage">
+              <canvas data-live-cat-canvas aria-label="摸摸鱼隐私捂眼实测小猫画布"></canvas>
+            </div>
+
+            <div class="sec-sandbox-fields">
+              <div class="sec-field">
+                <label for="secNormalInput">1. 普通输入框（小猫跟着拍）</label>
+                <input id="secNormalInput" type="text" autocomplete="off" placeholder="随便敲几个字试试..." />
+              </div>
+              <div class="sec-field">
+                <label for="secPasswordInput">2. 密码输入框（小猫秒捂眼）</label>
+                <input id="secPasswordInput" type="password" autocomplete="new-password" placeholder="点这里或输入测试密码..." />
+              </div>
+            </div>
+
+            <div id="secTelemetryLine" class="sec-telemetry" role="status" aria-live="polite">
+              本地节奏引擎：仅触发左/右爪动画 · 0 字符记录 · 0 网络上报
+            </div>
+
+            <div class="sec-quick-row">
+              <button id="secDemoNormalBtn" type="button" class="state-pill">一键模拟普通打字</button>
+              <button id="secDemoPassBtn" type="button" class="state-pill active">一键模拟输入密码（看猫捂眼）</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <main class="wrap seo-main">
+      <section id="audit-arch" aria-labelledby="arch-heading">
+        <div class="section-head">
+          <h2 id="arch-heading">三端系统级隐私闸门：从操作系统层隔离敏感输入</h2>
+          <p>
+            按键仅映射为匿名“左爪/右爪/空格”节拍脉冲，不经过 IME 字符组装、不落盘、不外发。
+          </p>
+        </div>
+        <div class="story-grid">
+          <article class="story-card">
+            <span class="story-tag">Windows UIA / ES_PASSWORD</span>
+            <h3>Win 10/11 双重焦点控件探测</h3>
+            <p>
+              通过 Windows UI Automation 的 <code>IsPassword</code> 属性与传统 Win32 控件 <code>ES_PASSWORD</code> 样式实时识别密码框，命中即锁闭按键派发并触发猫爪捂眼动画。
+            </p>
+          </article>
+          <article class="story-card">
+            <span class="story-tag">macOS Secure Input</span>
+            <h3>系统安全输入与辅助角色直连</h3>
+            <p>
+              优先读取 macOS 内核级 <code>IsSecureEventInputEnabled()</code>（终端 sudo、钥匙串、浏览器密码框均会置位），叠加 <code>AXSecureTextField</code> 校验，双重兜底零遗漏。
+            </p>
+          </article>
+          <article class="story-card">
+            <span class="story-tag">Linux AT-SPI2 + Ed25519</span>
+            <h3>三端一致 + 双层热更严验签</h3>
+            <p>
+              Linux 通过 AT-SPI2 <code>PASSWORD_TEXT</code> 角色联动闭眼；所有内容包与直装按需扩展均需通过内置公钥的 Ed25519 签名验证，失败立即熔断拒绝加载。
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="verify-commands" aria-labelledby="verify-heading">
+        <div class="section-head">
+          <h2 id="verify-heading">可自行复核的供应链签名与源码入口</h2>
+          <p>
+            官网三源与 GitHub Release 逐字节同 SHA-256；macOS 单一公证包由 Apple Developer ID Team <code>4M83399R23</code>（Bundle ID <code>site.dianmm.momoyu</code>）签发。
+          </p>
+        </div>
+
+        <div class="code-grid">
+          <article class="code-card">
+            <div class="code-card-head">
+              <h3>macOS 公证与 SHA-256 校验命令</h3>
+              <button
+                type="button"
+                class="btn btn-sm"
+                data-copy-text="curl -fsSL https://lingjidan.cn/downloads/SHA256SUMS.txt && codesign --verify --deep --strict --verbose=2 /Applications/Momoyu.app"
+                data-copy-kind="security_mac_verify"
+              >
+                复制命令
+              </button>
+            </div>
+            <pre class="code-block">curl -fsSL https://lingjidan.cn/downloads/SHA256SUMS.txt
+shasum -a 256 ~/Downloads/Momoyu_0.6.8_macos.dmg
+codesign --verify --deep --strict --verbose=2 /Applications/Momoyu.app</pre>
+          </article>
+
+          <article class="code-card">
+            <div class="code-card-head">
+              <h3>Windows SHA-256 校验与微软商店验证</h3>
+              <button
+                type="button"
+                class="btn btn-sm"
+                data-copy-text="Get-FileHash .\Momoyu_0.6.8_windows_x64.zip -Algorithm SHA256"
+                data-copy-kind="security_win_verify"
+              >
+                复制命令
+              </button>
+            </div>
+            <pre class="code-block"># PowerShell 校验官方压缩包 / 安装包哈希
+Get-FileHash .\Momoyu_0.6.8_windows_x64.zip -Algorithm SHA256
+# 或直接通过 Microsoft Store（0 蓝框托管签名）安装：
+winget install 9MWJ1R4VJP6S</pre>
+          </article>
+        </div>
+
+        <div class="cluster-nav" style="margin-top: 16px;">
+          <strong>直达核心安全源码（GitHub MIT）：</strong>
+          <a href="https://github.com/Baymaxxx/momoyu-pet/blob/main/src-tauri/src/privacy.rs" target="_blank" rel="noopener noreferrer">src-tauri/src/privacy.rs（密码框检测）</a>
+          <a href="https://github.com/Baymaxxx/momoyu-pet/blob/main/src-tauri/src/input_hook.rs" target="_blank" rel="noopener noreferrer">src-tauri/src/input_hook.rs（本地节拍钩子）</a>
+          <a href="https://github.com/Baymaxxx/momoyu-pet/blob/main/src-tauri/src/hot_update.rs" target="_blank" rel="noopener noreferrer">src-tauri/src/hot_update.rs（Ed25519 验签）</a>
+          <a href="https://lingjidan.cn/downloads/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">官方 SHA256SUMS.txt</a>
+        </div>
+      </section>
+
+      <section aria-labelledby="sec-faq-heading">
+        <div class="section-head">
+          <h2 id="sec-faq-heading">隐私与企业电脑合规高频问题</h2>
+          <p>写给关注数据安全的开发者、企业员工与 IT 管理员。</p>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>摸摸鱼打字桌宠会记录我输入的密码或聊天内容吗？</summary>
+            <div class="faq-body">
+              绝不记录。按键信号只在本地 Rust 层用于驱动猫爪动画，不组装文本、不读剪贴板、不截屏，也绝不上传服务器；断网离线 100% 可用。
+            </div>
+          </details>
+          <details class="faq-item">
+            <summary>官网和客户端有接入 Google Analytics 或第三方广告追踪吗？</summary>
+            <div class="faq-body">
+              没有。本项目唯一官方主站为 lingjidan.cn，唯一开源仓库为 github.com/Baymaxxx/momoyu-pet，未接入 Google Analytics（gtag）等任何第三方统计 SDK，与「悦嘉科技」及市面上同名计时器、动态壁纸软件无任何关联。
+            </div>
+          </details>
+          <details class="faq-item">
+            <summary>在公司电脑上没有管理员权限，能否安心安装？</summary>
+            <div class="faq-body">
+              可以。Windows 支持 Microsoft Store（9MWJ1R4VJP6S，0 蓝框托管签名）与约 10.0 MB（9.96 MiB）免安装绿色便携 ZIP，全程不请求 UAC 管理员提权；macOS 公证 DMG（23.77 MiB / 约 23.8 MB）可直接放入用户目录 <code>~/Applications</code> 运行。
+            </div>
+          </details>
+          <details class="faq-item">
+            <summary>开启跨屏搭子串门会暴露我的屏幕或工作内容吗？</summary>
+            <div class="faq-body">
+              不会。好友串门默认关闭，且仅在你主动添加搭子并点击互动时传输猫种昵称与预定义动作事件（如拍爪、递冰美式），不传输任何按键、窗口标题或屏幕画面。
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="download" class="download-box" aria-labelledby="sec-dl-title">
+        <h2 id="sec-dl-title">放心领养一只开源透明、输密码自动捂眼的桌面小猫</h2>
+        <p>v0.6.8 · Apple 公证 DMG（23.77 MiB / 约 23.8 MB）· 微软商店 0 蓝框直装（9MWJ1R4VJP6S）· MIT 公开审计。</p>
+        <div class="download-actions">
+          <a class="btn btn-gold" href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.8_macos.dmg" data-download-placement="seo_security_mac_dmg">下载 macOS 公证版（约 23.8 MB）</a>
+          <a class="btn" href="https://apps.microsoft.com/detail/9MWJ1R4VJP6S" target="_blank" rel="noopener noreferrer" data-download-placement="seo_security_ms_store">微软商店 0 蓝框一键获取</a>
+          <a class="btn" href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.8_windows_x64.zip" data-download-placement="seo_security_win_zip">Windows 便携版（约 10.0 MB）</a>
+        </div>
+        <div class="download-sub">
+          <span>当前版本 v0.6.8</span>
+          <a href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.8_x64-setup.exe" data-download-placement="seo_security_win_exe">Windows 直装 .exe（约 10.0 MB）</a>
+          <a href="../privacy/">完整隐私政策</a>
+          <a href="https://github.com/Baymaxxx/momoyu-pet">GitHub 开源仓库</a>
+        </div>
+      </section>
+
+      <nav class="cluster-nav" aria-label="更多探索">
+        <strong>相关专题：</strong>
+        <a href="../office-typing-cat/?src=seo_security">办公室打字小猫</a>
+        <a href="../vs-bongocat/?src=seo_security">Bongo Cat 10 维实名对比</a>
+        <a href="../cat-cursor/?src=seo_security">可爱猫咪鼠标光标</a>
+        <a href="../ai-coding-cat/?src=seo_security">Claude Code / Cursor 桌宠联动</a>
+        <a href="../privacy/">完整隐私政策</a>
+      </nav>
+    </main>
+
+    <footer class="seo-footer">
+      <div class="wrap seo-footer-inner">
+        <b>摸摸鱼 Momoyu · 免费开源跨平台桌面小猫</b>
+        <a href="../?src=seo_security">官网首页</a>
+        <a href="../join/?src=web_footer">桌角养猫群</a>
+        <a href="../privacy/">隐私政策</a>
+        <a href="../en/">English</a>
+        <div class="seo-footer-icp">
+          <a class="momoyu-icp-link" data-momoyu-icp href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">%MOMOYU_ICP_NUMBER%</a>
+        </div>
+      </div>
+    </footer>
+
+    <div id="seoToast" class="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

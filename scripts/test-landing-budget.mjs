@@ -26,10 +26,23 @@ for (const name of Object.keys(sources)) {
 assert.throws(() => rewriteLatest({assets:[{browser_download_url:base+'../../escape.zip'}]}));
 
 const dir = path.resolve(process.argv[2] || 'dist-landing');
+const STRICT_25K_PAGES = new Set([
+  '',
+  'cat-cursor',
+  'vs-bongocat',
+  'security',
+  'ai-coding-cat',
+  'en',
+  'mac-desktop-cat',
+  'office-typing-cat',
+  'dual-cat-visit',
+  'desktop-pet-guide',
+  'breed-cats',
+]);
 for (const page of ['','cat','join','join-admin','mac-desktop-cat','office-typing-cat','dual-cat-visit','desktop-pet-guide','breed-cats',
-  'cat-age-sign','cat-purr-sound',
+  'cat-age-sign','cat-purr-sound','cat-cursor','vs-bongocat','security','ai-coding-cat','en',
   'tools','tools/pdf','tools/card','tools/receipt','tools/salary','tools/room',
-  'tools/copybook','tools/resume','invite','privacy','preview/astra','preview/neon']) {
+  'tools/copybook','tools/resume','invite','privacy']) {
   const root = path.join(dir,page);
   const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
   assert.ok(!html.includes('%MOMOYU_DOWNLOAD_BASE%'));
@@ -42,7 +55,6 @@ for (const page of ['','cat','join','join-admin','mac-desktop-cat','office-typin
   if (['','invite'].includes(page)) {
     for (const file of installers.slice(0, page ? 2 : 3)) assert.ok(html.includes(base + file), file);
   }
-  if (page.startsWith('preview')) continue;
   const scripts = new Set();
   let gzip = 0;
   function visit(file) {
@@ -61,10 +73,13 @@ for (const page of ['','cat','join','join-admin','mac-desktop-cat','office-typin
   for (const match of html.matchAll(/<(?:script|link)\b[^>]*?(?:src|href)="([^"]+\.js)"/g)) {
     visit(path.resolve(root,match[1]));
   }
-  assert.ok(scripts.size > 0 && gzip <= (page ? 55000 : 25000), page + ' initial JS ' + gzip);
+  const maxGzip = STRICT_25K_PAGES.has(page) ? 25000 : 55000;
+  assert.ok(scripts.size > 0 && gzip <= maxGzip, page + ' initial JS ' + gzip + ' > ' + maxGzip);
   if (page === 'tools') {
     const code = [...scripts].map(f=>fs.readFileSync(f,'utf8')).join('\n');
     assert.ok(code.includes(base) && installers.slice(0,2).every(file => code.includes(file)));
   }
   console.log('PASS',page || '/',scripts.size,gzip);
 }
+assert.equal(fs.existsSync(path.join(dir, 'preview/astra/index.html')), false, 'preview/astra must not be in dist-landing');
+assert.equal(fs.existsSync(path.join(dir, 'preview/neon/index.html')), false, 'preview/neon must not be in dist-landing');

@@ -125,6 +125,11 @@ function landingHtml(): Plugin {
           '/breed-cats/index.html',
           '/cat-age-sign/index.html',
           '/cat-purr-sound/index.html',
+          '/cat-cursor/index.html',
+          '/vs-bongocat/index.html',
+          '/security/index.html',
+          '/ai-coding-cat/index.html',
+          '/en/index.html',
         ]);
         if (!ctx.bundle || (!inlineRoutes.has(ctx.path) && !ctx.path.startsWith('/tools/'))) return html;
         return html.replace(/<link rel="stylesheet"[^>]+href="([^"]+)"[^>]*>/g, (tag, href) => {
@@ -179,8 +184,12 @@ export default defineConfig({
         seoBreed: path.resolve(__dirname, 'momoyu-web/breed-cats/index.html'),
         catAgeSign: path.resolve(__dirname, 'momoyu-web/cat-age-sign/index.html'),
         catPurrSound: path.resolve(__dirname, 'momoyu-web/cat-purr-sound/index.html'),
+        catCursor: path.resolve(__dirname, 'momoyu-web/cat-cursor/index.html'),
+        vsBongocat: path.resolve(__dirname, 'momoyu-web/vs-bongocat/index.html'),
+        security: path.resolve(__dirname, 'momoyu-web/security/index.html'),
+        aiCodingCat: path.resolve(__dirname, 'momoyu-web/ai-coding-cat/index.html'),
+        en: path.resolve(__dirname, 'momoyu-web/en/index.html'),
         play: path.resolve(__dirname, 'momoyu-web/play/index.html'),
-        previewAstra: path.resolve(__dirname, 'momoyu-web/preview/astra/index.html'),
         tools: path.resolve(__dirname, 'momoyu-web/tools/index.html'),
         toolsPdf: path.resolve(__dirname, 'momoyu-web/tools/pdf/index.html'),
         toolsReceipt: path.resolve(__dirname, 'momoyu-web/tools/receipt/index.html'),
@@ -193,7 +202,6 @@ export default defineConfig({
         join: path.resolve(__dirname, 'momoyu-web/join/index.html'),
         joinAdmin: path.resolve(__dirname, 'momoyu-web/join-admin/index.html'),
         privacy: path.resolve(__dirname, 'momoyu-web/privacy/index.html'),
-        previewNeon: path.resolve(__dirname, 'momoyu-web/preview/neon/index.html'),
       },
     },
   },

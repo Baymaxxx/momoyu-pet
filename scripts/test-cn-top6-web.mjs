@@ -208,7 +208,7 @@ test('/invite/ OpenGraph card for IM unfurl & one-click cat pass card copy', () 
   assert.match(html, /<link rel="canonical" href="https:\/\/lingjidan\.cn\/invite\/"/);
   assert.match(html, /property="og:title"\s+content="我家小猫想去你电脑桌角串门/);
   assert.match(html, /property="og:description"\s+content="[^"]*双猫跨屏串门[^"]*"/);
-  assert.match(html, /property="og:image"\s+content="https:\/\/momoyu\.dianmm\.site\/og-cat-desk\.png"/);
+  assert.match(html, /property="og:image"\s+content="https:\/\/lingjidan\.cn\/og-cat-desk\.png"/);
   assert.ok(html.includes('id="btn-copy-card"'), '/invite/ 缺少一键复制递猫名片按钮');
   assert.ok(html.includes('递猫名片'), '/invite/ 缺少递猫名片文案');
 
