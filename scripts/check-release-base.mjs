@@ -10,6 +10,7 @@
  *    personal absolute paths, and optional out-of-repo custom blocklist (~/.config/momoyu-hot-update/public-blocklist.txt).
  */
 import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -284,9 +285,202 @@ function checkPublicSafety() {
   }
 }
 
+// 4. Legacy cat avatar & procedural social-avatar regression guardrail
+function checkLegacyCatAvatarsGuard() {
+  const forbiddenLegacyAvatarPaths = [
+    'src/assets/atelier/cats/black.webp',
+    'src/assets/atelier/cats/calico.webp',
+    'src/assets/atelier/cats/golden-chinchilla.webp',
+    'src/assets/atelier/cats/orange-tabby.webp',
+    'src/assets/atelier/cats/ragdoll.webp',
+    'src/assets/atelier/cats/sakura-mochi.webp',
+    'src/assets/atelier/cats/siamese.webp',
+    'src/assets/atelier/cats/tuxedo.webp',
+    'src/assets/atelier/stamps/breed_golden_chinchilla.webp',
+    'src/assets/atelier/stamps/breed_sakura_mochi.webp',
+    'src/landing-v2/thumb/black.webp',
+    'src/landing-v2/thumb/calico.webp',
+    'src/landing-v2/thumb/ragdoll.webp',
+    'wechat-game/assets/black.webp',
+    'wechat-game/assets/calico.webp',
+    'wechat-game/assets/ragdoll.webp',
+  ];
+
+  // SHA-256 digests of all 16 permanently deleted legacy watercolor cat avatar/stamp webps
+  const forbiddenLegacyAvatarHashes = new Set([
+    'da2fff46d5a493f95ab23d9652678f3e29dc542ec85e686d32fcf66fb4159e0f',
+    '1bfd66de24150ce577dfa1c51038f7e030b6bae32195fd762fdeabf42db4218c',
+    'e0844d198673d0b8ba47a6aa9d0e5145658ec5e85e7c2fd1cd6873e7e52f8dbd',
+    '571e9b6ea6868f74fab5e30d34222d12e4c6c81f1d6c8a868d06d4a30259525b',
+    'ebdb6f6560ae2bf0a468af55958263a07ee00c5a759a0dc723a10344bf42ccba',
+    'ab1679c994d281e6822246d95964d01f8b61f2019b078f50c992cfd6ac8c325d',
+    '1d398bc9e5d79a26a16a68f57fc00954dbbe09696747b20e7da10ce9547a747a',
+    'f73dc4b02bba4229cc70e9563f3cd4a45769461992a2983eb2283c665f6183b2',
+    '8d2eec18ea79471823e43903de621da1545e34ec60cb5d0caf469fbc8a5adc9a',
+    '06ae79b24398d3908f81564eceab018342d962433b3d5da575a428421b9dcc03',
+    'dec31f594f10b2e591e35e3c1f8f511fa8c38d1517265df9cf50e2422105744c',
+    '789e3f92caa8774289590541ada2b51b4e333469beb26523b6d731fb1e00947e',
+    'f8b34fb93bd994082cee951f284e73dbe20d78a8f4c44d405dfcd9e8cf18399a',
+  ]);
+
+  // 4a. Ensure none of the 16 deleted legacy webp paths exist on disk or in git index
+  const trackedSet = new Set((runGit(['ls-files'], { allowFailure: true }) || '').split('\n').filter(Boolean));
+  for (const rel of forbiddenLegacyAvatarPaths) {
+    if (trackedSet.has(rel) || fs.existsSync(path.join(repoRoot, rel))) {
+      errors.push(`旧版废弃猫咪头像文件禁止回流：${rel}`);
+    }
+  }
+
+  // 4b. Scan all asset trees (including plugins-src, src-tauri, store-assets) & image extensions for banned SHA-256
+  const imageExtRe = /\.(?:webp|png|jpg|jpeg|avif|gif|ico)$/i;
+  const skipDirs = new Set(['node_modules', '.git', 'dist', 'dist-landing', 'dist-web', 'target', '.build']);
+  const walkImages = (dirRel) => {
+    const absDir = path.join(repoRoot, dirRel);
+    if (!fs.existsSync(absDir)) return;
+    for (const ent of fs.readdirSync(absDir, { withFileTypes: true })) {
+      const childRel = path.posix.join(dirRel, ent.name);
+      const childAbs = path.join(absDir, ent.name);
+      if (ent.isDirectory()) {
+        if (skipDirs.has(ent.name)) continue;
+        walkImages(childRel);
+      } else if (imageExtRe.test(ent.name)) {
+        const digest = crypto.createHash('sha256').update(fs.readFileSync(childAbs)).digest('hex');
+        if (forbiddenLegacyAvatarHashes.has(digest)) {
+          errors.push(`检测到已删除旧版猫咪头像内容哈希回流（即使重命名亦禁止）：${childRel} (${digest.slice(0, 12)})`);
+        }
+      }
+    }
+  };
+  for (const rootDir of ['src', 'public', 'wechat-game', 'momoyu-web', 'plugins-src', 'src-tauri', 'store-assets']) {
+    walkImages(rootDir);
+  }
+
+  // 4c. Recursively block social/avatar entrypoints from importing catEngine (with/without extension, case-insensitive, split concat, or KuroCatEngine identifier)
+  const catEngineForbiddenPatterns = [
+    /\bcatEngine(?:\.(?:ts|tsx|js|mjs|cjs))?(?:['"?]|\b)/i,
+    /['"][^'"]*cat['"]\s*\+\s*['"]engine[^'"]*['"]/i,
+    /\bKuroCatEngine\b/,
+  ];
+  const checkCatEngineFile = (rel) => {
+    const abs = path.join(repoRoot, rel);
+    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) return;
+    const content = readRel(rel);
+    for (const re of catEngineForbiddenPatterns) {
+      if (re.test(content)) {
+        errors.push(`社交/头像入口禁止导入或引用 catEngine / KuroCatEngine：${rel} (${re})`);
+        break;
+      }
+    }
+  };
+  const walkSocialAvatarDirs = (dirRel) => {
+    const absDir = path.join(repoRoot, dirRel);
+    if (!fs.existsSync(absDir)) return;
+    for (const ent of fs.readdirSync(absDir, { withFileTypes: true })) {
+      const childRel = path.posix.join(dirRel, ent.name);
+      if (ent.isDirectory()) {
+        if (skipDirs.has(ent.name)) continue;
+        walkSocialAvatarDirs(childRel);
+      } else if (/\.(?:ts|tsx|js|mjs|cjs)$/i.test(ent.name)) {
+        checkCatEngineFile(childRel);
+      }
+    }
+  };
+  for (const d of ['src/social', 'src/cat-square', 'src/cat-adopt', 'src/community']) {
+    walkSocialAvatarDirs(d);
+  }
+  for (const f of ['src/companionMain.ts', 'src/inviteMain.ts']) {
+    checkCatEngineFile(f);
+  }
+
+  // 4d. Block references to deleted legacy avatar/stamp paths and ATELIER_CAT_ART across all code, HTML, public, plugins-src, src-tauri, wechat-game, momoyu-web
+  const refForbiddenPatterns = [
+    /assets\/atelier\/cats\//i,
+    /atelier\/stamps\/breed_(?:golden_chinchilla|sakura_mochi)/i,
+    /\bATELIER_CAT_ART\b/,
+    /landing-v2\/thumb\/(?:black|calico|ragdoll)\.webp/i,
+    /wechat-game\/assets\/(?:black|calico|ragdoll)\.webp/i,
+  ];
+  const guardSelfExempt = new Set([
+    'scripts/check-release-base.mjs',
+    'scripts/test-live-cat-avatar.mjs',
+  ]);
+  const scanLegacyRefsInFile = (rel) => {
+    if (guardSelfExempt.has(rel)) return;
+    const abs = path.join(repoRoot, rel);
+    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) return;
+    const content = readRel(rel);
+    for (const re of refForbiddenPatterns) {
+      if (re.test(content)) {
+        errors.push(`检测到已删除旧版猫咪头像路径或标识引用：${rel} (${re})`);
+      }
+    }
+  };
+  const walkCode = (dirRel) => {
+    const absDir = path.join(repoRoot, dirRel);
+    if (!fs.existsSync(absDir)) return;
+    for (const ent of fs.readdirSync(absDir, { withFileTypes: true })) {
+      const childRel = path.posix.join(dirRel, ent.name);
+      if (ent.isDirectory()) {
+        if (childRel === 'scripts/baselines' || skipDirs.has(ent.name)) continue;
+        walkCode(childRel);
+      } else if (/\.(?:ts|tsx|js|mjs|cjs|rs|html|css|json|md|toml)$/i.test(ent.name)) {
+        scanLegacyRefsInFile(childRel);
+      }
+    }
+  };
+  // Scan root *.html files too
+  for (const ent of fs.readdirSync(repoRoot, { withFileTypes: true })) {
+    if (ent.isFile() && /\.html$/i.test(ent.name)) {
+      scanLegacyRefsInFile(ent.name);
+    }
+  }
+  for (const codeDir of ['src', 'scripts', 'public', 'plugins-src', 'src-tauri', 'wechat-game', 'momoyu-web']) {
+    walkCode(codeDir);
+  }
+
+  // 4e. Recursively scan all of src/ and scripts/ (excluding guard & its test) for legacy "汤圆" sample friend regressions
+  const walkTangyuan = (dirRel) => {
+    const absDir = path.join(repoRoot, dirRel);
+    if (!fs.existsSync(absDir)) return;
+    for (const ent of fs.readdirSync(absDir, { withFileTypes: true })) {
+      const childRel = path.posix.join(dirRel, ent.name);
+      if (ent.isDirectory()) {
+        if (childRel === 'scripts/baselines' || skipDirs.has(ent.name)) continue;
+        walkTangyuan(childRel);
+      } else if (/\.(?:ts|tsx|js|mjs|cjs|html)$/i.test(ent.name)) {
+        if (guardSelfExempt.has(childRel)) continue;
+        const text = readRel(childRel);
+        if (text.includes('汤圆')) {
+          errors.push(`检测到已废弃的早年「汤圆」旧橘猫演示好友残留：${childRel}`);
+        }
+        if (childRel === 'scripts/ui-craft-sample.ts' && /orange-tabby/i.test(text)) {
+          errors.push(`检测到旧橘猫演示好友回流：${childRel}`);
+        }
+      }
+    }
+  };
+  walkTangyuan('src');
+  walkTangyuan('scripts');
+
+  // 4f. Verify all image assets referenced by wechat-game/game.js exist on disk (prevents 404 in WeChat DevTools)
+  const wxGameJsPath = path.join(repoRoot, 'wechat-game/game.js');
+  if (fs.existsSync(wxGameJsPath)) {
+    const wxSrc = fs.readFileSync(wxGameJsPath, 'utf8');
+    const spriteRe = /loadWxSprite\(\s*['"]([^'"]+)['"]\s*\)/g;
+    let m;
+    while ((m = spriteRe.exec(wxSrc)) !== null) {
+      const relAsset = path.posix.join('wechat-game', m[1]);
+      if (!fs.existsSync(path.join(repoRoot, relAsset))) {
+        errors.push(`wechat-game/game.js 引用的贴图资产不存在（微信开发者工具将 404）：${relAsset}`);
+      }
+    }
+  }
+}
+
 checkGitBaseline();
 checkUiBaseline();
 checkPublicSafety();
+checkLegacyCatAvatarsGuard();
 
 for (const w of warnings) {
   console.warn(`[WARN] ${w}`);

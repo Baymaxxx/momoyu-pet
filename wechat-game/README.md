@@ -14,7 +14,7 @@ node scripts/build-wechat-game.mjs
 
 执行后将自动生成：
 - `wechat-game/dist-core/index.js`（CommonJS 单文件，可直接被 `game.js` `require`）
-- `wechat-game/assets/{black,calico,ragdoll}.webp`（黑米、花卷、奶盖 512×512 高清原图）
+- `wechat-game/trio-avatars/{black,calico,ragdoll}.webp`（由构建脚本同步的现行官方黑米、花卷、奶盖 512×512 高清原图）
 
 ## 2. 微信开发者工具导入与真机调试
 

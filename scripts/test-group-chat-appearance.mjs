@@ -95,6 +95,7 @@ test('群聊外观默认保留真人资料，代号仅在办公外观下按需�
     assert.match(html(), /午休小组/);
     assert.match(html(), /花卷/);
     assert.match(html(), /data-breed="ragdoll"/);
+    assert.match(html(), /data-group-member-id="other"/);
     assert.equal(html().match(/class="cp-chat-tool"/g)?.length, 5);
     assert.equal(html().match(/data-group-signal=/g)?.length, 3);
     if (style === 'regular') continue;

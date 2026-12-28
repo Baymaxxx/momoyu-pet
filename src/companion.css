@@ -98,13 +98,13 @@ small { font-size: var(--ui-note); }
 .cp-cat-swatch {
   width: 28px;
   height: 28px;
-  border-radius: 9px;
-  background: var(--glass-elev);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, .10);
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
+  overflow: visible;
   flex-shrink: 0;
 }
 .cp-title-col { display: flex; align-items: center; gap: 7px; min-width: 0; }
@@ -519,7 +519,6 @@ small { font-size: var(--ui-note); }
 .cp-card .cp-card { padding: 0; background: transparent; border: 0; box-shadow: none; }
 
 .cp-cat-portrait { background: var(--cp-avatar-bg); }
-.cp-cat-portrait.is-dark-coat { background: #ded6c8; }
 .cp-live-cat-canvas { filter: drop-shadow(0 2px 2px rgba(15, 23, 42, .12)); }
 
 /* ==================== Tab 1: 搭子 & 宽屏双栏 ==================== */
@@ -807,6 +806,43 @@ small { font-size: var(--ui-note); }
   width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%;
 }
 .cp-breed[aria-pressed="true"] i { background: var(--glass-amber-solid); color: #ffffff; }
+.cp-breed-coat-emblem {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: inline-block;
+  position: relative;
+  border: 1.5px solid var(--glass-line);
+  background: var(--cp-avatar-bg);
+}
+.cp-breed-coat-emblem::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  right: 6px;
+  bottom: 6px;
+  border: 1.5px solid var(--cp-card);
+  background: #68b438;
+}
+.cp-breed-coat-emblem[data-breed="orange-tabby"] {
+  background: linear-gradient(135deg, #f2a44c 0%, #dc7c28 58%, #fdf6e8 58%, #fdf6e8 100%);
+}
+.cp-breed-coat-emblem[data-breed="tuxedo"] {
+  background: linear-gradient(135deg, #22252d 0%, #22252d 56%, #faf9f5 56%, #faf9f5 100%);
+}
+.cp-breed-coat-emblem[data-breed="siamese"] {
+  background: radial-gradient(circle at 50% 48%, #4a382c 0%, #5f4b3e 42%, #f2e6d4 44%, #f2e6d4 100%);
+}
+.cp-breed-coat-emblem[data-breed="siamese"]::after { background: #42a5f5; }
+.cp-breed-coat-emblem[data-breed="golden-chinchilla"] {
+  background: linear-gradient(135deg, #dca44a 0%, #f5cf84 58%, #fff6e0 58%, #fff6e0 100%);
+}
+.cp-breed-coat-emblem[data-breed="sakura-mochi"] {
+  background: linear-gradient(135deg, #e7a4b5 0%, #f7cdd8 54%, #fdf0f3 54%, #fdf0f3 100%);
+}
+.cp-breed-coat-emblem[data-breed="sakura-mochi"]::after { background: #4aa8f5; }
 
 .cp-desk-options {
   background: var(--glass-elev);
@@ -1087,6 +1123,26 @@ details[open] > :not(summary) { animation: ui-enter 180ms var(--ui-ease); }
   color: var(--cp-ink);
   background: var(--glass-elev-hover);
 }
+.cp-cursor-sprite {
+  display: inline-block;
+  width: 36px;
+  height: 36px;
+  background-image: url('./plugins/catCursor/cats.png');
+  background-size: 288px 648px;
+  background-repeat: no-repeat;
+  image-rendering: auto;
+}
+.cp-cursor-sprite.is-lg {
+  width: 44px;
+  height: 44px;
+  background-size: 352px 792px;
+}
+.cp-cursor-sprite[data-cursor-pet="black"] { background-position: 0 0; }
+.cp-cursor-sprite[data-cursor-pet="calico"] { background-position: 0 -216px; }
+.cp-cursor-sprite[data-cursor-pet="ragdoll"] { background-position: 0 -432px; }
+.cp-cursor-sprite.is-lg[data-cursor-pet="black"] { background-position: 0 0; }
+.cp-cursor-sprite.is-lg[data-cursor-pet="calico"] { background-position: 0 -264px; }
+.cp-cursor-sprite.is-lg[data-cursor-pet="ragdoll"] { background-position: 0 -528px; }
 .cp-cursor-studio-acts {
   display: flex; gap: 8px; flex-wrap: wrap;
 }

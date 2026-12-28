@@ -166,10 +166,20 @@ test('groupAvatar picks owner-first deterministic collage members, computes geom
   assert.deepEqual(picked.map((m) => m.petId), ['p1', 'p2', 'p3']);
 
   assert.equal(av.getGroupCollageSlots(1).length, 1);
-  assert.equal(av.getGroupCollageSlots(2).length, 2);
+  const slots2 = av.getGroupCollageSlots(2, 42);
+  assert.equal(slots2.length, 2);
+  assert.ok(
+    Math.hypot(slots2[0].cx - slots2[1].cx, slots2[0].cy - slots2[1].cy) >= slots2[0].r + slots2[1].r,
+    '2-cat mosaic slots must not overlap',
+  );
   const slots3 = av.getGroupCollageSlots(3, 42);
   assert.equal(slots3.length, 3);
-  assert.deepEqual(slots3[0], { cx: 21, cy: 13, r: 10.5 });
+  for (let i = 0; i < slots3.length; i++) {
+    for (let j = i + 1; j < slots3.length; j++) {
+      const dist = Math.hypot(slots3[i].cx - slots3[j].cx, slots3[i].cy - slots3[j].cy);
+      assert.ok(dist >= slots3[i].r + slots3[j].r, `3-cat mosaic slots ${i} and ${j} must not overlap`);
+    }
+  }
 
   assert.equal(av.isDarkCoatMember({ breed: 'black', skin: null }), true);
   assert.equal(av.isDarkCoatMember({ breed: 'tuxedo', skin: null }), true);

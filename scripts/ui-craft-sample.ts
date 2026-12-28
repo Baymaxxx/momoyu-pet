@@ -45,7 +45,6 @@ export function installConversationSample(api: GroupChatApiClient, self: string,
     groupId: group.id,
     others: [
       {id: 'sample-2', name: '黑米', breed: 'black', mood: '暂时离开', friend: true, dnd: true},
-      {id: 'sample-3', name: '汤圆', breed: 'orange-tabby', mood: '在窗边晒太阳', friend: true},
     ],
   };
 }

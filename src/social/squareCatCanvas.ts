@@ -1,13 +1,7 @@
-import { KuroCatEngine } from '../catEngine';
 import type { CatSkinConfig } from '../catSkins';
-import { drawAccessories2D } from '../wardrobeAccessories';
-import { drawHeterochromiaEyeOverlay2D } from '../wardrobeParts2d';
 import type { AccessoryLoadout } from '../wardrobeTypes';
-import {
-  buildLoadoutFromSquareCard,
-  buildSkinConfigFromSquareCard,
-  type SquareCatCard,
-} from './catSquareData';
+import type { SquareCatCard } from './catSquareData';
+import { getOfficialTrioAvatarUrl, resolveOfficialTrioBreed } from './officialTrioAvatars';
 
 export interface SquareCatStageHandle {
   triggerPurrSmile: () => void;
@@ -17,137 +11,140 @@ export interface SquareCatStageHandle {
 }
 
 export interface SquareCatStageOptions {
-  /** 'animated' for /square/ web cards (IntersectionObserver gated rAF); 'compact' for avatar/companion cards (first frame synchronous + 1.2s burst on hover/pet) */
+  /** 'animated' for /square/ web cards; 'compact' for avatar/companion cards (0 idle CPU, short bounce on hover/click) */
   mode?: 'animated' | 'compact';
   sizeCss?: number;
-  /** 'head' for head close-up avatars (hides desk/keyboard); 'bust' for upper-body portrait; 'none' for full mini-desk stage */
+  /** Framing hint retained for caller compatibility */
   framing?: 'none' | 'head' | 'bust' | 'portrait';
   renderScale?: number;
   skinOverride?: CatSkinConfig;
   loadoutOverride?: AccessoryLoadout;
 }
 
+const IMAGE_CACHE = new Map<string, HTMLImageElement>();
+
+function loadOfficialPortrait(url: string, onLoaded: () => void): HTMLImageElement | null {
+  if (typeof Image === 'undefined' || !url) return null;
+  const cached = IMAGE_CACHE.get(url);
+  if (cached) {
+    if (!cached.complete) {
+      cached.addEventListener('load', onLoaded, { once: true });
+    }
+    return cached;
+  }
+  const img = new Image();
+  img.decoding = 'async';
+  img.addEventListener('load', onLoaded, { once: true });
+  img.src = url;
+  IMAGE_CACHE.set(url, img);
+  return img;
+}
+
 /**
- * Shared 1:1 square 2D live cat mini-stage renderer for /square/, Companion Panel, and Landing Page.
- * Uses KuroCatEngine + drawAccessories2D + drawHeterochromiaEyeOverlay2D with strict 1:1 DPR-aware sizing (zero stretching).
+ * Shared 1:1 DPR-aware official trio portrait stage renderer for /square/ and canvas avatar slots.
+ * Uses the official Option B Retina trio assets (black / calico / ragdoll) with zero procedural 2D engine dependency.
  */
 export function mountSquareCatStage(
   canvas: HTMLCanvasElement,
   card: Pick<SquareCatCard, 'breed' | 'recipe' | 'displayName'>,
   opts: SquareCatStageOptions = {},
 ): SquareCatStageHandle {
-  const mode = opts.mode || 'animated';
-  const framing = opts.framing || 'none';
-  const skin = opts.skinOverride || buildSkinConfigFromSquareCard(card);
-  const loadout = opts.loadoutOverride || buildLoadoutFromSquareCard(card);
-  const hasAcc = Boolean(loadout.headTop || loadout.face || loadout.neck || loadout.deskProp || loadout.headset);
+  const cssSize = Math.max(18, Math.round(opts.sizeCss || canvas.clientWidth || 112));
+  const breed = resolveOfficialTrioBreed(opts.skinOverride?.id || card.breed);
+  const avatarUrl = getOfficialTrioAvatarUrl(breed);
+  const renderScale = Math.max(0.75, Math.min(1.25, opts.renderScale ?? 1));
 
-  const cssSize = opts.sizeCss || canvas.clientWidth || 112;
   canvas.style.width = `${cssSize}px`;
   canvas.style.height = `${cssSize}px`;
+  canvas.dataset.avatarRenderer = 'official-trio';
+  canvas.dataset.breed = breed;
 
-  const engine = new KuroCatEngine(canvas, {
-    embedded: true,
-    allowDeepSleepFreeze: false,
-    observeResize: mode !== 'compact',
-  });
-  engine.setFpsCap(mode === 'compact' ? 24 : 30);
-  engine.setAvatarFraming(framing);
-  engine.setRenderScale(opts.renderScale ?? (framing === 'head' ? 1.04 : 0.95));
-  engine.setMouseVisible(false);
-  engine.setKeyboardConfig('65', 'cat', true);
-  engine.setCatAppearance(skin.id || card.breed, skin);
-  engine.setHeadphones(Boolean(loadout.headset));
-
-  let animPhase = 0;
-  let lastTs = performance.now();
-  let running = false;
-  let compactStopTimer: number | null = null;
   let destroyed = false;
+  let running = false;
+  let rafId: number | null = null;
+  let bounceStart = 0;
+  let img: HTMLImageElement | null = null;
 
-  engine.onAfterRender = () => {
+  const drawFrame = (bounceProgress = 0): void => {
+    if (destroyed) return;
+    const dpr = Math.max(2, typeof window !== 'undefined' ? window.devicePixelRatio || 2 : 2);
+    const phys = Math.round(cssSize * dpr);
+    if (canvas.width !== phys || canvas.height !== phys) {
+      canvas.width = phys;
+      canvas.height = phys;
+    }
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    drawHeterochromiaEyeOverlay2D(ctx, engine, skin, { inCatSpace: false });
-    const now = performance.now();
-    const dt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
-    lastTs = now;
-    animPhase = (animPhase + dt) % 628;
-    if (hasAcc) {
-      drawAccessories2D(ctx, engine, loadout, animPhase, false, false);
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssSize, cssSize);
+
+    if (img && img.complete && img.naturalWidth > 0) {
+      const pulse = bounceProgress > 0 && bounceProgress < 1
+        ? Math.sin(bounceProgress * Math.PI) * Math.exp(-bounceProgress * 2.2)
+        : 0;
+      const sx = renderScale * (1 + 0.06 * pulse);
+      const sy = renderScale * (1 - 0.05 * pulse);
+      const dy = -cssSize * 0.045 * pulse;
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.translate(cssSize * 0.5, cssSize * 0.5 + dy);
+      ctx.scale(sx, sy);
+      ctx.drawImage(img, -cssSize * 0.5, -cssSize * 0.5, cssSize, cssSize);
     }
+    ctx.restore();
   };
 
-  const startLoop = () => {
-    if (destroyed || running) return;
-    running = true;
-    lastTs = performance.now();
-    engine.start();
-  };
+  img = loadOfficialPortrait(avatarUrl, () => drawFrame(0));
+  drawFrame(0);
 
-  const stopLoop = () => {
-    if (!running) return;
+  const stopAnim = (): void => {
     running = false;
-    engine.stop();
-  };
-
-  const renderSingleFrame = () => {
-    if (destroyed) return;
-    lastTs = performance.now();
-    engine.renderOnce();
-  };
-
-  let observer: IntersectionObserver | null = null;
-
-  if (mode === 'compact') {
-    // Render crisp first frame synchronously with 0 active rAF loops to save CPU
-    renderSingleFrame();
-  } else if (typeof IntersectionObserver !== 'undefined') {
-    observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) startLoop();
-          else stopLoop();
-        }
-      },
-      { rootMargin: '60px' },
-    );
-    observer.observe(canvas);
-    startLoop();
-  } else {
-    startLoop();
-  }
-
-  const triggerPurrSmile = () => {
-    if (destroyed) return;
-    startLoop();
-    engine.triggerHappyDemo(1150);
-    if (mode === 'compact') {
-      if (compactStopTimer !== null) window.clearTimeout(compactStopTimer);
-      compactStopTimer = window.setTimeout(() => {
-        compactStopTimer = null;
-        if (destroyed) return;
-        engine.triggerWakeDemo();
-        renderSingleFrame();
-        stopLoop();
-      }, 1250);
+    if (rafId !== null && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(rafId);
+      rafId = null;
     }
   };
+
+  const triggerPurrSmile = (): void => {
+    if (destroyed || typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      return;
+    }
+    stopAnim();
+    running = true;
+    bounceStart = performance.now();
+    const step = (now: number) => {
+      if (destroyed || !running) return;
+      const t = Math.min(1, (now - bounceStart) / 420);
+      drawFrame(t);
+      if (t < 1) {
+        rafId = window.requestAnimationFrame(step);
+      } else {
+        running = false;
+        rafId = null;
+        drawFrame(0);
+      }
+    };
+    rafId = window.requestAnimationFrame(step);
+  };
+
+  const onResize = () => drawFrame(0);
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('resize', onResize, { passive: true });
+  }
 
   return {
     triggerPurrSmile,
-    refresh: renderSingleFrame,
+    refresh: () => drawFrame(0),
     isRunning: () => running,
     destroy: () => {
       destroyed = true;
-      if (compactStopTimer !== null) {
-        window.clearTimeout(compactStopTimer);
-        compactStopTimer = null;
+      stopAnim();
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('resize', onResize);
       }
-      observer?.disconnect();
-      observer = null;
-      running = false;
-      engine.destroy();
     },
   };
 }

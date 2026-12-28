@@ -163,7 +163,7 @@ import {
   loadSavedAgilityTuning,
   saveAgilityTuning,
   type CatAgilityTuning,
-} from './catEngine';
+} from './agilityTuning';
 import {
   ATELIER_CAT_CATALOG,
   ATELIER_ICONS,
@@ -1410,7 +1410,7 @@ function resolveCompanionAvatarOptions(ctx: HydrateAvatarContext): Partial<LiveC
 
 function renderChrome(): void {
   headerAvatarScope.disposeAll();
-  headerSwatch.innerHTML = renderCatPortraitSvg(settings.catBreed, 26, settings.collarColor || 'none', {
+  headerSwatch.innerHTML = renderCatPortraitSvg(settings.catBreed, 28, settings.collarColor || 'none', {
     syncMine: true,
   });
   headerTitle.textContent = '摸摸鱼';
@@ -4068,9 +4068,7 @@ function renderCatsGallery(): void {
   const hasCustomThumb = Boolean(getCustomCatThumb());
   const quickBreeds = [
     ...(hasCustomThumb ? [{ id: CUSTOM_CAT_ID, label: '专属猫' }] : []),
-    ...['ragdoll', 'calico', 'black', 'orange-tabby']
-      .slice(0, hasCustomThumb ? 3 : 4)
-      .map(id => ({ id, label: getBreedMeta(id).name })),
+    ...(['ragdoll', 'calico', 'black'] as const).map(id => ({ id, label: getBreedMeta(id).name })),
   ];
   const pendingBoxCount = loadSoloRewards().pendingBoxes.length;
 
@@ -4148,8 +4146,13 @@ function renderCatsGallery(): void {
           const meta = getBreedMeta(cat.id);
           const locked = !!meta.unlockRewardId && !isRewardUnlocked(prog, meta.unlockRewardId);
           const selected = settings.catBreed === cat.id;
+          const isOfficialPortraitBreed =
+            cat.id === 'ragdoll' || cat.id === 'calico' || cat.id === 'black' || isCustomCatId(cat.id);
+          const previewHtml = isOfficialPortraitBreed
+            ? renderCatPortraitSvg(cat.id, 42, selected ? settings.collarColor || 'none' : 'none', { syncMine: selected, framing: 'bust' })
+            : `<span class="cp-breed-coat-emblem" data-breed="${esc(cat.id)}" aria-hidden="true"></span>`;
           return `<button type="button" class="cp-breed ${locked ? 'is-locked' : ''}" data-pick-breed="${cat.id}" aria-pressed="${selected}" title="${esc(meta.unlockHint || meta.vibe)}">
-            ${renderCatPortraitSvg(cat.id, 42, selected ? settings.collarColor || 'none' : 'none', { syncMine: selected, framing: 'bust' })}
+            ${previewHtml}
             <span>${esc(cat.label)}</span>
             ${locked || selected ? `<i>${icon(locked ? 'lock' : 'check', 11)}</i>` : ''}
           </button>`;
@@ -5879,7 +5882,7 @@ function buildToolboxSquareCardHtml(): string {
         <button class="cp-spot-open" type="button" id="cp-tb-square-card" data-open-square-card="1" aria-label="打开猫咪广场"></button>
         <div class="cp-spot-top">
           <div class="cp-spot-cats" aria-hidden="true">
-            ${renderCatPortraitSvg('orange-tabby', 34, 'none', { framing: 'bust' })}
+            ${renderCatPortraitSvg('calico', 34, 'none', { framing: 'bust' })}
             ${renderCatPortraitSvg('black', 34, 'none', { framing: 'bust' })}
           </div>
           <span class="cp-spot-arrow" aria-hidden="true">${icon('next', 12)}</span>
@@ -6500,13 +6503,13 @@ const CURSOR_STYLE_OPTIONS = [
   { id: 'ragdoll', name: '奶盖布偶' },
   { id: 'calico', name: '花卷三花' },
   { id: 'black', name: '黑米小黑' },
-  { id: 'orange-tabby', name: '大橘猫' },
-  { id: 'tuxedo', name: '警长奶牛' },
-  { id: 'siamese', name: '焦糖暹罗' },
-  { id: 'golden-chinchilla', name: '招财金渐层' },
-  { id: 'sakura-mochi', name: '樱花奶糕' },
-  { id: 'british-blue', name: '英短蓝胖' },
 ] as const;
+
+function resolveCursorPreviewPet(breedId: string): 'ragdoll' | 'calico' | 'black' {
+  const key = (breedId || '').trim().toLowerCase();
+  if (key === 'black' || key === 'calico' || key === 'ragdoll') return key;
+  return 'ragdoll';
+}
 
 function renderCursorPlaygroundView(): void {
   const scope = cursorScope();
@@ -6514,6 +6517,7 @@ function renderCursorPlaygroundView(): void {
   const cursorFault = pluginSnapshot.faulted[CURSOR_ID];
   const cursorOn = pluginSnapshot.enabled.includes(CURSOR_ID) && !cursorFault;
   const backLabel = getViewLabel(peekReturnView('toolbox'));
+  const activeCursorPet = resolveCursorPreviewPet(cursorPreviewBreed);
 
   bodyEl.innerHTML = `
     <div class="cp-sub-hdr" data-tauri-drag-region>
@@ -6525,7 +6529,7 @@ function renderCursorPlaygroundView(): void {
     <div class="cp-cursor-pad" id="cp-cursor-pad" tabindex="0" role="button" aria-label="光标试玩区，移动鼠标或按空格试玩">
       <span class="cp-cursor-pad-hint">把鼠标移到这里试滑，点击小猫会蹦一下</span>
       <div class="cp-pad-follower" id="cp-pad-follower">
-        ${renderCatPortraitSvg(cursorPreviewBreed, 40, 'none', { framing: 'bust' })}
+        <span class="cp-cursor-sprite is-lg" data-cursor-pet="${activeCursorPet}" aria-hidden="true"></span>
       </div>
     </div>
 
@@ -6563,8 +6567,8 @@ function renderCursorPlaygroundView(): void {
     </div>
     <div class="cp-cursor-grid" id="cp-cursor-grid">
       ${CURSOR_STYLE_OPTIONS.map((opt) => `
-        <button type="button" class="cp-cursor-opt ${opt.id === cursorPreviewBreed ? 'active' : ''}" aria-pressed="${opt.id === cursorPreviewBreed}" data-cur-breed="${esc(opt.id)}">
-          ${renderCatPortraitSvg(opt.id, 34, 'none', { framing: 'bust' })}
+        <button type="button" class="cp-cursor-opt ${opt.id === activeCursorPet ? 'active' : ''}" aria-pressed="${opt.id === activeCursorPet}" data-cur-breed="${esc(opt.id)}">
+          <span class="cp-cursor-sprite" data-cursor-pet="${opt.id}" aria-hidden="true"></span>
           <span>${esc(opt.name)}</span>
         </button>
       `).join('')}

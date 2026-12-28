@@ -424,41 +424,30 @@ function drawFallbackCatSilhouette(
   breedId: string,
 ): void {
   const dark = breedId === 'black' || breedId === 'tuxedo';
-  const fur = dark ? '#222024' : breedId === 'calico' ? '#fcf8f0' : '#f7efe3';
-  const outline = '#3a2d24';
+  const fill = dark ? '#2d313d' : breedId === 'calico' ? '#f7eee0' : '#eef1f6';
+  const accent = dark ? '#f2b84b' : breedId === 'calico' ? '#e48640' : '#639ee6';
   const cx = box.x + box.w * 0.5;
-  const cy = box.y + box.h * 0.54;
+  const cy = box.y + box.h * 0.52;
   const r = Math.min(box.w, box.h) * 0.34;
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(box.rotateRad);
-  ctx.fillStyle = fur;
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 4;
-  // Ears
-  for (const s of [-1, 1] as const) {
-    ctx.beginPath();
-    ctx.moveTo(s * r * 0.35, -r * 0.72);
-    ctx.lineTo(s * r * 0.88, -r * 1.18);
-    ctx.lineTo(s * r * 0.88, -r * 0.34);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
-  // Head & torso
+  ctx.fillStyle = fill;
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(38, 38, 60, 0.16)';
+  ctx.lineWidth = 3;
   ctx.stroke();
-  // Happy arc eyes
-  ctx.strokeStyle = dark ? '#e5ff6e' : '#2c221b';
-  ctx.lineWidth = 4;
-  ctx.lineCap = 'round';
-  for (const s of [-1, 1] as const) {
+  // Clean non-geometric paw-pad emblem placeholder (never draws old procedural cat heads)
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.12, r * 0.24, r * 0.19, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (const [dx, dy] of [[-0.28, -0.14], [-0.1, -0.26], [0.1, -0.26], [0.28, -0.14]] as const) {
     ctx.beginPath();
-    ctx.moveTo(s * r * 0.36 - 10, -4);
-    ctx.quadraticCurveTo(s * r * 0.36, -16, s * r * 0.36 + 10, -4);
-    ctx.stroke();
+    ctx.arc(dx * r, dy * r, r * 0.085, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }

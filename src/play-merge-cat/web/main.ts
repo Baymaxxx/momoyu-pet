@@ -6,9 +6,9 @@
  * - 结算生成 900×1200「今日摸鱼段位证」PNG + 6 位海边配饰兑换码
  */
 import './play.css';
-import blackUrl from '../../assets/atelier/cats/black.webp';
-import calicoUrl from '../../assets/atelier/cats/calico.webp';
-import ragdollUrl from '../../assets/atelier/cats/ragdoll.webp';
+import blackUrl from '../../assets/trio-avatars/black.webp';
+import calicoUrl from '../../assets/trio-avatars/calico.webp';
+import ragdollUrl from '../../assets/trio-avatars/ragdoll.webp';
 import { initWebAnalytics, trackBadgeShare, trackWebEvent } from '../../analytics/webAnalytics.ts';
 import {
   DEFAULT_BOARD,

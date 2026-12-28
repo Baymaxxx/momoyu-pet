@@ -39,7 +39,7 @@
   --cp-red: #dc2626;
   --cp-red-soft: rgba(220, 38, 38, .1);
   --cp-scroll: rgba(120, 128, 140, .25);
-  --cp-avatar-bg: rgba(15, 23, 42, .055);
+  --cp-avatar-bg: #eef0f4;
   --cp-avatar-ring: rgba(15, 23, 42, .08);
   --cp-avatar-bell-rim: #ffffff;
   --cp-tool-icon-bg: rgba(15, 23, 42, .055);
@@ -108,7 +108,7 @@
   --cp-gold-soft: rgba(245, 158, 11, .18);
   --cp-red: #f87171;
   --cp-red-soft: rgba(248, 113, 113, .16);
-  --cp-avatar-bg: rgba(255, 255, 255, .08);
+  --cp-avatar-bg: rgba(255, 255, 255, .13);
   --cp-avatar-bell-rim: #262a34;
   /* Plan C Frosted Glass translucent surface tokens (Dark) */
   --glass-bg: rgba(26, 28, 35, .88);
@@ -156,6 +156,7 @@
   --cp-card: #fffef7;
   --cp-soft: #f4e8cd;
   --cp-soft-hover: #ffe6a4;
+  --cp-avatar-bg: #efe3c6;
   --cp-ink: #26263c;
   --cp-ink-2: #55536a;
   --cp-border: rgba(38,38,60,.2);
@@ -184,6 +185,7 @@
   --cp-card: #1d243c;
   --cp-soft: #26304f;
   --cp-soft-hover: #323f66;
+  --cp-avatar-bg: rgba(184, 206, 255, .16);
   --cp-ink: #f6f3e8;
   --cp-ink-2: #c0cae0;
   --cp-border: rgba(176, 198, 248, .22);

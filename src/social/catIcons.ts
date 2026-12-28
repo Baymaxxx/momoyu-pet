@@ -1,4 +1,5 @@
 import { icon } from '../ui/icons';
+import { getOfficialTrioAvatarUrl } from './officialTrioAvatars';
 import itemBackpackUrl from '../assets/atelier/items/backpack.webp';
 import itemFocusTimerUrl from '../assets/atelier/items/focus-timer.webp';
 import itemStampBoxUrl from '../assets/atelier/items/stamp-box.webp';
@@ -8,12 +9,10 @@ import itemWeatherUrl from '../assets/atelier/items/weather.webp';
 import itemLunchWheelUrl from '../assets/atelier/items/lunch-wheel.webp';
 import stampHeadphonesUrl from '../assets/atelier/stamps/headphones.webp';
 import stampCoffeeUrl from '../assets/atelier/stamps/move_coffee.webp';
-import stampGoldenUrl from '../assets/atelier/stamps/breed_golden_chinchilla.webp';
 import stampCrownUrl from '../assets/atelier/stamps/crown.webp';
 import stampSunglassesUrl from '../assets/atelier/stamps/sunglasses.webp';
 import stampMatchaKbUrl from '../assets/atelier/stamps/kb_matcha.webp';
 import stampFireworksUrl from '../assets/atelier/stamps/move_fireworks.webp';
-import stampSakuraUrl from '../assets/atelier/stamps/breed_sakura_mochi.webp';
 import stampGoldHonorUrl from '../assets/atelier/stamps/gold_stamp.webp';
 import propFishUrl from '../assets/atelier/props/fish.webp';
 import propCoffeeUrl from '../assets/atelier/props/coffee.webp';
@@ -34,12 +33,12 @@ export const ATELIER_TOOL_ART = {
 export const ATELIER_STAMP_ART: Record<string, string> = {
   headphones: stampHeadphonesUrl,
   move_coffee: stampCoffeeUrl,
-  breed_golden_chinchilla: stampGoldenUrl,
+  breed_golden_chinchilla: itemStampBoxUrl,
   crown: stampCrownUrl,
   sunglasses: stampSunglassesUrl,
   kb_matcha: stampMatchaKbUrl,
   move_fireworks: stampFireworksUrl,
-  breed_sakura_mochi: stampSakuraUrl,
+  breed_sakura_mochi: itemStampBoxUrl,
   gold_stamp: stampGoldHonorUrl,
 };
 
@@ -58,14 +57,6 @@ export interface CatPortraitMeta {
   id: string;
   name: string;
   vibe: string;
-  fur: string;
-  patchL: string;
-  patchR: string;
-  earIn: string;
-  eye: string;
-  glow: string;
-  muzzle?: string;
-  mask?: string;
   unlockRewardId?: 'breed_golden_chinchilla' | 'breed_sakura_mochi';
   unlockHint?: string;
 }
@@ -75,80 +66,36 @@ export const ATELIER_CAT_CATALOG: CatPortraitMeta[] = [
     id: 'ragdoll',
     name: '布偶猫',
     vibe: '冰蓝甜眸',
-    fur: '#faf5ec',
-    patchL: '#8a7b70',
-    patchR: '#7b6c61',
-    earIn: '#f3c6c6',
-    eye: '#3b8df5',
-    glow: 'rgba(84,166,255,0.42)',
   },
   {
     id: 'calico',
     name: '三花猫',
     vibe: '戏精甜妹',
-    fur: '#fffdf9',
-    patchL: '#e88b43',
-    patchR: '#313238',
-    earIn: '#f5b8ba',
-    eye: '#4cb944',
-    glow: 'rgba(244,162,89,0.45)',
   },
   {
     id: 'black',
     name: '小黑猫',
-    vibe: '绿眼机灵',
-    fur: '#23252c',
-    patchL: '#23252c',
-    patchR: '#23252c',
-    earIn: '#6e525d',
-    eye: '#a4ea3f',
-    glow: 'rgba(155,224,62,0.34)',
+    vibe: '琥珀机灵',
   },
   {
     id: 'orange-tabby',
     name: '大橘猫',
     vibe: '干饭话痨',
-    fur: '#f2a44c',
-    patchL: '#dc7c28',
-    patchR: '#dc7c28',
-    earIn: '#f6c3b6',
-    eye: '#68b438',
-    glow: 'rgba(245,166,66,0.46)',
   },
   {
     id: 'tuxedo',
     name: '奶牛猫',
     vibe: '拆家喜剧',
-    fur: '#262830',
-    patchL: '#262830',
-    patchR: '#262830',
-    earIn: '#d89ca4',
-    eye: '#66d458',
-    glow: 'rgba(120,145,190,0.35)',
-    muzzle: '#ffffff',
   },
   {
     id: 'siamese',
     name: '暹罗猫',
     vibe: '挖煤高冷',
-    fur: '#f2e6d4',
-    patchL: '#5f4b3e',
-    patchR: '#5f4b3e',
-    earIn: '#d8b4a6',
-    eye: '#42a5f5',
-    glow: 'rgba(130,178,240,0.40)',
-    mask: '#544136',
   },
   {
     id: 'golden-chinchilla',
     name: '招财金渐层',
     vibe: '邀 3 人限定',
-    fur: '#f5cf84',
-    patchL: '#dca44a',
-    patchR: '#dca44a',
-    earIn: '#f7c5be',
-    eye: '#4ca644',
-    glow: 'rgba(240,180,67,0.48)',
     unlockRewardId: 'breed_golden_chinchilla',
     unlockHint: '累计邀请 3 位工位搭子免费解锁',
   },
@@ -156,12 +103,6 @@ export const ATELIER_CAT_CATALOG: CatPortraitMeta[] = [
     id: 'sakura-mochi',
     name: '樱花奶糕猫',
     vibe: '360 分限定',
-    fur: '#fdf0f3',
-    patchL: '#e7a4b5',
-    patchR: '#e7a4b5',
-    earIn: '#ffdce5',
-    eye: '#4aa8f5',
-    glow: 'rgba(236,122,140,0.44)',
     unlockRewardId: 'breed_sakura_mochi',
     unlockHint: '累计互动值达到 360 分免费解锁',
   },
@@ -240,6 +181,15 @@ export const ATELIER_ICONS = {
 export interface RenderCatPortraitOptions {
   syncMine?: boolean;
   framing?: 'head' | 'bust';
+  groupMemberId?: string;
+}
+
+function escapeAttrValue(value: string): string {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 }
 
 export function renderCatPortraitSvg(
@@ -250,12 +200,14 @@ export function renderCatPortraitSvg(
 ): string {
   const b = getBreedMeta(breedId);
   const isCustom = isCustomCatId(breedId);
-  const isDarkCoat = !isCustom && (b.id === 'black' || b.id === 'tuxedo');
+  const customThumb = isCustom ? getCustomCatThumb() : null;
+  const avatarUrl = customThumb || getOfficialTrioAvatarUrl(b.id);
+  const isDarkCoat = !customThumb && (b.id === 'black' || b.id === 'tuxedo');
   const framing = opts.framing || 'head';
   const cls = [
     'cp-cat-portrait',
     isDarkCoat ? 'is-dark-coat' : '',
-    'is-live-avatar',
+    'is-official-trio-avatar',
     isCustom ? 'is-custom' : '',
   ]
     .filter(Boolean)
@@ -263,5 +215,7 @@ export function renderCatPortraitSvg(
   const collar = /^(red|blue|pink|green|none|#[0-9a-f]{6})$/i.test(collarColor) ? collarColor : 'none';
   const bellDot = collar !== 'none' && size >= 28 ? '<span class="cp-cat-bell-dot"></span>' : '';
   const syncAttr = opts.syncMine ? ' data-sync-mine="1"' : '';
-  return `<span class="${cls}" data-live-cat-avatar="1" data-breed="${b.id}" data-size="${size}" data-collar="${collar}" data-framing="${framing}"${syncAttr} aria-hidden="true"><canvas class="cp-live-cat-canvas" width="${size}" height="${size}" aria-hidden="true"></canvas>${bellDot}</span>`;
+  const memberAttr =
+    opts.groupMemberId !== undefined ? ` data-group-member-id="${escapeAttrValue(opts.groupMemberId)}"` : '';
+  return `<span class="${cls}" data-trio-avatar="1"${memberAttr} data-avatar-renderer="official-trio" data-breed="${b.id}" data-size="${size}" data-collar="${collar}" data-framing="${framing}"${syncAttr} aria-hidden="true"><img class="cp-cat-portrait-img" src="${avatarUrl}" alt="" width="${size}" height="${size}" draggable="false" decoding="async" data-avatar-renderer="official-trio" data-breed="${b.id}" />${bellDot}</span>`;
 }

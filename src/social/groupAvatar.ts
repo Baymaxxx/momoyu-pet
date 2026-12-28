@@ -33,23 +33,24 @@ export function pickGroupCollageMembers(
 }
 
 /**
- * Exact 1/2/3 cat collage geometry based on the 42×42 design coordinate system.
+ * Non-occluding 1/2/3 cat mosaic geometry based on the 42×42 design coordinate system.
+ * Every cell has strict positive separation (zero face occlusion across all member counts).
  */
 export function getGroupCollageSlots(count: number, sizeCss = 42): GroupCollageSlot[] {
   const s = sizeCss / 42;
   if (count <= 1) {
-    return [{ cx: 21 * s, cy: 21 * s, r: 17 * s }];
+    return [{ cx: 21 * s, cy: 21 * s, r: 17.5 * s }];
   }
   if (count === 2) {
     return [
-      { cx: 14.5 * s, cy: 14.5 * s, r: 11.5 * s },
-      { cx: 27.5 * s, cy: 27.5 * s, r: 11.5 * s },
+      { cx: 11.25 * s, cy: 21 * s, r: 9.25 * s },
+      { cx: 30.75 * s, cy: 21 * s, r: 9.25 * s },
     ];
   }
   return [
-    { cx: 21 * s, cy: 13 * s, r: 10.5 * s },
-    { cx: 12.5 * s, cy: 28 * s, r: 10.5 * s },
-    { cx: 29.5 * s, cy: 28 * s, r: 10.5 * s },
+    { cx: 21 * s, cy: 11 * s, r: 9 * s },
+    { cx: 11 * s, cy: 30.5 * s, r: 9 * s },
+    { cx: 31 * s, cy: 30.5 * s, r: 9 * s },
   ];
 }
 
@@ -73,7 +74,14 @@ export function detectGroupAvatarThemeMode(): GroupAvatarThemeMode {
   const root = document.documentElement;
   const theme = (root.dataset.momoyuTheme || 'light').trim().toLowerCase();
   if (theme === 'seaside') return 'seaside';
-  if (root.dataset.momoyuDark === '1' || theme === 'dark' || theme === 'midnight' || theme === 'forest') {
+  if (
+    root.dataset.momoyuDark === '1' ||
+    theme === 'dark' ||
+    theme === 'starlight' ||
+    theme === 'walnut' ||
+    theme === 'midnight' ||
+    theme === 'forest'
+  ) {
     return 'dark';
   }
   return 'light';
@@ -130,18 +138,8 @@ function resolveMemberSkinOverride(
   return base;
 }
 
-function readCssColorVar(element: Element, varName: string, fallback: string): string {
-  if (typeof document === 'undefined' || typeof window === 'undefined') return fallback;
-  try {
-    const val = window.getComputedStyle(element).getPropertyValue(varName).trim();
-    return val || fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 /**
- * Renders a crisp DPR-aware 1/2/3 live-cat collage onto a single canvas with zero active rAF loops.
+ * Renders a crisp DPR-aware 1/2/3 non-occluding official trio mosaic onto a single canvas with zero active rAF loops.
  */
 export async function renderGroupCollageCanvas(
   canvas: HTMLCanvasElement,
@@ -194,7 +192,7 @@ export async function renderGroupCollageCanvas(
   canvas.style.width = `${sizeCss}px`;
   canvas.style.height = `${sizeCss}px`;
 
-  // Generate synchronous Track 0 transparent PNG data URLs for each cat
+  // Resolve official Option B Retina trio portrait URLs for each member
   const dataUrls = resolvedMembers.map((m) => {
     const skin = resolveMemberSkinOverride(m, opts.customSkins);
     const loadout = normalizeLiveLoadout(m.accessories);
@@ -219,70 +217,69 @@ export async function renderGroupCollageCanvas(
   ctx.clearRect(0, 0, sizeCss, sizeCss);
 
   const slots = getGroupCollageSlots(resolvedMembers.length, sizeCss);
-  const ringColor = readCssColorVar(canvas, '--cp-card', themeMode === 'dark' ? '#27211d' : '#ffffff');
-  const ringWidth = 1.25;
+  const cellBg =
+    themeMode === 'dark'
+      ? 'rgba(255, 255, 255, 0.08)'
+      : themeMode === 'seaside'
+        ? 'rgba(255, 254, 247, 0.72)'
+        : 'rgba(255, 255, 255, 0.78)';
 
-  resolvedMembers.forEach((member, idx) => {
+  const traceRoundedRect = (
+    c: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    rad: number,
+  ) => {
+    const rr = Math.min(rad, w * 0.5, h * 0.5);
+    c.beginPath();
+    c.moveTo(x + rr, y);
+    c.arcTo(x + w, y, x + w, y + h, rr);
+    c.arcTo(x + w, y + h, x, y + h, rr);
+    c.arcTo(x, y + h, x, y, rr);
+    c.arcTo(x, y, x + w, y, rr);
+    c.closePath();
+  };
+
+  resolvedMembers.forEach((_member, idx) => {
     const slot = slots[idx];
     if (!slot) return;
-    const isDarkCoat = isDarkCoatMember(member);
+    const cellSize = slot.r * 2;
+    const cellX = slot.cx - slot.r;
+    const cellY = slot.cy - slot.r;
+    const cellRadius = Math.max(3, slot.r * 0.42);
 
-    // 1. Circular warm backing disc (with mandatory dark-coat backlight in dark themes)
+    // Single subtle rounded mosaic cell inside the unified group avatar container (no overlapping discs or thick rings)
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(slot.cx, slot.cy, slot.r, 0, Math.PI * 2);
-    ctx.closePath();
-
-    if (themeMode === 'dark') {
-      ctx.fillStyle = isDarkCoat ? 'rgba(255, 238, 214, 0.34)' : 'rgba(255, 240, 222, 0.24)';
-    } else if (themeMode === 'seaside') {
-      ctx.fillStyle = isDarkCoat ? '#fff7d6' : 'rgba(255, 255, 255, 0.94)';
-    } else {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
-    }
+    traceRoundedRect(ctx, cellX, cellY, cellSize, cellSize, cellRadius);
+    ctx.fillStyle = cellBg;
     ctx.fill();
-
-    // Extra soft radial glow behind dark-coat cats in dark themes so ears & green eyes stay crisp
-    if (themeMode === 'dark' && isDarkCoat) {
-      const grad = ctx.createRadialGradient(slot.cx, slot.cy, 0, slot.cx, slot.cy, slot.r);
-      grad.addColorStop(0, 'rgba(255, 242, 220, 0.32)');
-      grad.addColorStop(1, 'rgba(255, 234, 206, 0.08)');
-      ctx.fillStyle = grad;
-      ctx.fill();
-    }
-
-    // 2. Clip to circle and draw Track 0 live cat portrait (4% top headroom to preserve ears)
     ctx.clip();
+
     const img = images[idx];
     if (img) {
-      const drawSize = slot.r * 2.08;
-      const topMargin = slot.r * 0.08;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      const drawSize = cellSize * 1.04;
       ctx.drawImage(
         img,
         slot.cx - drawSize / 2,
-        slot.cy - drawSize / 2 + topMargin,
+        slot.cy - drawSize / 2,
         drawSize,
         drawSize,
       );
     }
     ctx.restore();
-
-    // 3. Crisp separator ring around each member badge
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(slot.cx, slot.cy, slot.r, 0, Math.PI * 2);
-    ctx.strokeStyle = ringColor;
-    ctx.lineWidth = ringWidth;
-    ctx.stroke();
-    ctx.restore();
   });
 
   ctx.restore();
   canvas.dataset.collageReady = '1';
+  canvas.dataset.avatarRenderer = 'official-trio';
   canvas.dataset.memberCount = String(resolvedMembers.length);
 }
 
-export function renderGroupAvatarPlaceholderHtml(group: Pick<GroupSummary, 'id' | 'memberCount'>, sizeCss = 42): string {
+export function renderGroupAvatarPlaceholderHtml(group: Pick<GroupSummary, 'id' | 'memberCount'>, sizeCss = 36): string {
   const safeId = String(group.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
   const size = Math.max(28, Math.round(sizeCss || 42));
   return `<span class="cp-group-avatar" data-group-collage="${safeId}" data-size="${size}" aria-hidden="true"><canvas class="cp-group-avatar-canvas" width="${size}" height="${size}"></canvas></span>`;

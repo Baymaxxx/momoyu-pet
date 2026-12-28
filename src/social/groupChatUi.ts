@@ -555,12 +555,11 @@ export class GroupChatController {
         joinedAt: 0,
       });
     }
-    const base = renderCatPortraitSvg(member.breed || 'ragdoll', size, 'none', {
+    return renderCatPortraitSvg(member.breed || 'ragdoll', size, 'none', {
       syncMine: isMine,
       framing: 'head',
+      groupMemberId: member.petId || '',
     });
-    const safePid = escGroupHtml(member.petId || '');
-    return base.replace('data-live-cat-avatar="1"', `data-live-cat-avatar="1" data-group-member-id="${safePid}"`);
   }
 
   public async refreshGroups(): Promise<void> {
@@ -875,7 +874,7 @@ export class GroupChatController {
 
     return `
       <div class="cp-group-card" data-group-card="${escGroupHtml(g.id)}" role="button" tabindex="0">
-        ${renderGroupAvatarPlaceholderHtml(g, 42)}
+        ${renderGroupAvatarPlaceholderHtml(g, 36)}
         <div class="cp-group-card-mid">
           <div class="cp-group-name-row">
             <span class="cp-group-name">${escGroupHtml(this.getDisplayName(g))}</span>

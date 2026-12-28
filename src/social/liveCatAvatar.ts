@@ -1,7 +1,9 @@
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from '../catSkins';
 import { createEmptyLoadout, type AccessoryLoadout } from '../wardrobeTypes';
-import { mountSquareCatStage, type SquareCatStageHandle } from './squareCatCanvas';
+import { getCustomCatThumb, isCustomCatId } from './catIcons';
 import type { SquareBreedId } from './catSquareData';
+import { getOfficialTrioAvatarUrl, resolveOfficialTrioBreed } from './officialTrioAvatars';
+import { mountSquareCatStage, type SquareCatStageHandle } from './squareCatCanvas';
 
 export type LiveCatFraming = 'head' | 'bust' | 'none' | 'portrait';
 
@@ -14,7 +16,7 @@ export interface LiveCatAvatarOptions {
   customSkins?: readonly CatSkinConfig[] | null;
   loadout?: Partial<AccessoryLoadout> | null;
   interactive?: boolean;
-  /** Optional element that receives pointerenter/click to trigger purr smile (defaults to target container) */
+  /** Optional element that receives pointerenter/click to trigger purr bounce (defaults to target container) */
   interactionTarget?: HTMLElement | null;
 }
 
@@ -22,16 +24,12 @@ export interface LiveCatAvatarHandle extends SquareCatStageHandle {
   canvas: HTMLCanvasElement;
 }
 
-const OFFICIAL_SQUARE_BREEDS = new Set<string>(['ragdoll', 'calico', 'black']);
-
 export function normalizeSquareBreed(breedId?: string): SquareBreedId {
-  const k = (breedId || 'ragdoll').trim().toLowerCase();
-  return OFFICIAL_SQUARE_BREEDS.has(k) ? (k as SquareBreedId) : 'ragdoll';
+  return resolveOfficialTrioBreed(breedId);
 }
 
 /**
- * Resolves the full CatSkinConfig for any builtin breed (ragdoll, calico, black, orange-tabby,
- * tuxedo, siamese, golden-chinchilla, sakura-mochi) or user-customized skin (custom fur/face/heterochromia).
+ * Resolves the CatSkinConfig metadata for any breed or custom skin.
  */
 export function resolveLiveCatSkin(
   breedId?: string,
@@ -61,11 +59,18 @@ export function normalizeLiveLoadout(loadout?: Partial<AccessoryLoadout> | null)
   };
 }
 
+function resolveAvatarSrc(breedId?: string, skin?: CatSkinConfig | null): string {
+  const key = skin?.id || breedId || 'ragdoll';
+  if (isCustomCatId(key)) {
+    const customThumb = getCustomCatThumb();
+    if (customThumb) return customThumb;
+  }
+  return getOfficialTrioAvatarUrl(key);
+}
+
 /**
- * Mounts a 1:1 DPR-aware live 2D cat avatar (Track 0) into a container or canvas.
- * - Zero idle CPU/rAF: renders a crisp synchronous first frame and stays idle until hovered/clicked.
- * - Real-time sync: reflects wardrobeAccessories (sunglasses, headset, straw-hat, etc.), custom fur/face/heterochromia.
- * - Leak-free: destroy() tears down ResizeObserver, window resize listeners, DOM listeners, and timers.
+ * Mounts a crisp Retina official trio avatar (Option B, backed by src/assets/trio-avatars/*)
+ * into a container element or canvas, with zero procedural 2D canvas rendering.
  */
 export function mountLiveCatAvatar(
   target: HTMLElement | HTMLCanvasElement,
@@ -86,95 +91,140 @@ export function mountLiveCatAvatar(
   const framing: LiveCatFraming = opts.framing || 'head';
   const skin = resolveLiveCatSkin(opts.breedId, opts.customSkins, opts.skin);
   const loadout = normalizeLiveLoadout(opts.loadout);
+  const trioBreed = resolveOfficialTrioBreed(opts.breedId || skin.id);
 
-  let canvas: HTMLCanvasElement;
-  let createdCanvas = false;
+  // If caller explicitly passed a raw <canvas>, draw the official trio Retina portrait onto it via mountSquareCatStage.
   if (isCanvas) {
-    canvas = target;
-  } else {
-    const existing = target.querySelector<HTMLCanvasElement>('canvas.cp-live-cat-canvas');
-    if (existing) {
-      canvas = existing;
-    } else {
-      canvas = document.createElement('canvas');
-      canvas.className = 'cp-live-cat-canvas';
-      canvas.setAttribute('aria-hidden', 'true');
-      canvas.style.display = 'block';
-      canvas.style.borderRadius = 'inherit';
-      canvas.style.pointerEvents = 'none';
-      canvas.style.userSelect = 'none';
-      // Remove any legacy fallback img inside the avatar slot while keeping bell dots or badges
-      target.querySelectorAll('img.cp-cat-portrait-img').forEach((img) => img.remove());
-      target.prepend(canvas);
-      createdCanvas = true;
+    const stage = mountSquareCatStage(
+      target,
+      {
+        breed: trioBreed,
+        displayName: skin.name || '小猫',
+        recipe: {},
+      },
+      {
+        mode: 'compact',
+        sizeCss,
+        framing,
+        renderScale: opts.renderScale,
+        skinOverride: skin,
+        loadoutOverride: loadout,
+      },
+    );
+    const interactive = opts.interactive !== false;
+    const triggerEl = opts.interactionTarget || target;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const onInteract = () => {
+      if (!reducedMotion) stage.triggerPurrSmile();
+    };
+    if (interactive && triggerEl) {
+      triggerEl.addEventListener('pointerenter', onInteract, { passive: true });
+      triggerEl.addEventListener('click', onInteract, { passive: true });
     }
+    let disposed = false;
+    return {
+      canvas: target,
+      triggerPurrSmile: stage.triggerPurrSmile,
+      refresh: stage.refresh,
+      isRunning: stage.isRunning,
+      destroy: () => {
+        if (disposed) return;
+        disposed = true;
+        if (interactive && triggerEl) {
+          triggerEl.removeEventListener('pointerenter', onInteract);
+          triggerEl.removeEventListener('click', onInteract);
+        }
+        stage.destroy();
+      },
+    };
   }
 
-  canvas.style.width = `${sizeCss}px`;
-  canvas.style.height = `${sizeCss}px`;
-  canvas.dataset.liveCatReady = '1';
-  canvas.dataset.breed = skin.id || opts.breedId || 'ragdoll';
-  canvas.dataset.framing = framing;
-  if (loadout.face) canvas.dataset.accFace = loadout.face;
-  else delete canvas.dataset.accFace;
-  if (loadout.headTop) canvas.dataset.accHead = loadout.headTop;
-  else delete canvas.dataset.accHead;
-  if (loadout.headset) canvas.dataset.accHeadset = '1';
-  else delete canvas.dataset.accHeadset;
-  if (skin.rightEyeColorTop) canvas.dataset.heterochromia = '1';
-  else delete canvas.dataset.heterochromia;
+  // Container mode (menu.html, sidebar, chat header, bubbles, landing cards):
+  // Render crisp Retina <img> using official trio assets and strip any legacy canvas element.
+  target.querySelectorAll('canvas.cp-live-cat-canvas').forEach((node) => node.remove());
+  let img = target.querySelector<HTMLImageElement>('img.cp-cat-portrait-img');
+  let createdImg = false;
+  if (!img) {
+    img = document.createElement('img');
+    img.className = 'cp-cat-portrait-img';
+    img.alt = '';
+    img.draggable = false;
+    img.decoding = 'async';
+    target.prepend(img);
+    createdImg = true;
+  }
 
-  const stage = mountSquareCatStage(
-    canvas,
-    {
-      breed: normalizeSquareBreed(opts.breedId || skin.id),
-      displayName: skin.name || '小猫',
-      recipe: {},
-    },
-    {
-      mode: 'compact',
-      sizeCss,
-      framing,
-      renderScale: opts.renderScale,
-      skinOverride: skin,
-      loadoutOverride: loadout,
-    },
-  );
+  const avatarSrc = resolveAvatarSrc(opts.breedId, skin);
+  img.src = avatarSrc;
+  img.width = sizeCss;
+  img.height = sizeCss;
+  img.style.width = `${sizeCss}px`;
+  img.style.height = `${sizeCss}px`;
+  img.dataset.avatarRenderer = 'official-trio';
+  img.dataset.breed = trioBreed;
+  img.dataset.framing = framing;
+  target.dataset.avatarRenderer = 'official-trio';
 
   const interactive = opts.interactive !== false;
-  const triggerEl = opts.interactionTarget || (isCanvas ? target : container) || canvas;
+  const triggerEl = opts.interactionTarget || container || img;
   const reducedMotion =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const onInteract = () => {
-    if (!reducedMotion) {
-      stage.triggerPurrSmile();
-    }
+  let bounceTimer: number | null = null;
+  let running = false;
+
+  const triggerPurrSmile = () => {
+    if (reducedMotion || !img) return;
+    running = true;
+    img.classList.remove('is-purr-bounce');
+    void img.offsetWidth;
+    img.classList.add('is-purr-bounce');
+    if (bounceTimer !== null) window.clearTimeout(bounceTimer);
+    bounceTimer = window.setTimeout(() => {
+      bounceTimer = null;
+      running = false;
+      img?.classList.remove('is-purr-bounce');
+    }, 360);
   };
 
+  const onInteract = () => triggerPurrSmile();
   if (interactive && triggerEl) {
     triggerEl.addEventListener('pointerenter', onInteract, { passive: true });
     triggerEl.addEventListener('click', onInteract, { passive: true });
   }
 
+  const stubCanvas =
+    typeof document !== 'undefined'
+      ? document.createElement('canvas')
+      : ({} as HTMLCanvasElement);
+
   let disposed = false;
   return {
-    canvas,
-    triggerPurrSmile: stage.triggerPurrSmile,
-    refresh: stage.refresh,
-    isRunning: stage.isRunning,
+    canvas: stubCanvas,
+    triggerPurrSmile,
+    refresh: () => {
+      if (img) img.src = resolveAvatarSrc(opts.breedId, skin);
+    },
+    isRunning: () => running,
     destroy: () => {
       if (disposed) return;
       disposed = true;
+      if (bounceTimer !== null && typeof window !== 'undefined') {
+        window.clearTimeout(bounceTimer);
+        bounceTimer = null;
+      }
+      running = false;
       if (interactive && triggerEl) {
         triggerEl.removeEventListener('pointerenter', onInteract);
         triggerEl.removeEventListener('click', onInteract);
       }
-      stage.destroy();
-      if (createdCanvas && canvas.parentElement) {
-        canvas.remove();
+      if (createdImg && img?.parentElement) {
+        img.remove();
       }
     },
   };
@@ -190,8 +240,8 @@ export interface HydrateAvatarContext {
 }
 
 /**
- * Manages a group of live cat avatars inside a panel or section so re-renders cleanly dispose
- * all previous engines, canvases, and listeners with zero memory leaks.
+ * Manages a group of official trio avatars inside a panel or section so re-renders cleanly dispose
+ * all listeners and timers with zero memory leaks.
  */
 export class LiveCatAvatarScope {
   private handles: LiveCatAvatarHandle[] = [];
@@ -215,13 +265,16 @@ export class LiveCatAvatarScope {
   }
 
   /**
-   * Hydrates all `[data-live-cat-avatar="1"]` placeholders inside `root`.
+   * Hydrates all official trio (`[data-trio-avatar="1"]`) and legacy-slot (`[data-live-cat-avatar="1"]`)
+   * placeholders inside `root`.
    */
   public hydrate(
     root: ParentNode,
     resolveOptions?: (ctx: HydrateAvatarContext) => Partial<LiveCatAvatarOptions> | null | undefined,
   ): LiveCatAvatarHandle[] {
-    const nodes = Array.from(root.querySelectorAll<HTMLElement>('[data-live-cat-avatar="1"]'));
+    const nodes = Array.from(
+      root.querySelectorAll<HTMLElement>('[data-trio-avatar="1"], [data-live-cat-avatar="1"]'),
+    );
     const mounted: LiveCatAvatarHandle[] = [];
     for (const el of nodes) {
       if (el.dataset.liveCatMounted === '1') continue;
@@ -264,13 +317,10 @@ export class LiveCatAvatarScope {
   }
 }
 
-const PORTRAIT_DATA_URL_CACHE = new Map<string, string>();
-const MAX_PORTRAIT_CACHE = 48;
-
 /**
- * Renders a synchronous transparent PNG data URL of the Track 0 live cat (head or bust close-up)
- * for canvas export pipelines (badges, posters, postcards, static img fallbacks) without using
- * legacy static round-pie WebP files.
+ * Returns the official Option B Retina trio portrait asset URL (black / calico / ragdoll)
+ * for canvas export pipelines (group collages, badges, posters, postcards, static img fallbacks)
+ * with zero procedural 2D canvas rendering.
  */
 export function renderLiveCatPortraitDataUrl(
   breedId?: string,
@@ -282,66 +332,6 @@ export function renderLiveCatPortraitDataUrl(
     loadout?: Partial<AccessoryLoadout> | null;
   } = {},
 ): string {
-  if (typeof document === 'undefined') return '';
   const skin = resolveLiveCatSkin(breedId, opts.customSkins, opts.skin);
-  const loadout = normalizeLiveLoadout(opts.loadout);
-  const sizePx = Math.max(64, Math.min(512, Math.round(opts.sizePx || 256)));
-  const framing: LiveCatFraming = opts.framing || 'head';
-
-  const cacheKey = JSON.stringify([
-    skin.id,
-    sizePx,
-    framing,
-    skin.furColor,
-    skin.faceShape,
-    skin.eyeColorTop,
-    skin.rightEyeColorTop,
-    skin.rightEyeColorBottom,
-    loadout.headTop,
-    loadout.face,
-    loadout.neck,
-    loadout.headset,
-  ]);
-  const cached = PORTRAIT_DATA_URL_CACHE.get(cacheKey);
-  if (cached) return cached;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = sizePx;
-  canvas.height = sizePx;
-  canvas.style.width = `${sizePx}px`;
-  canvas.style.height = `${sizePx}px`;
-
-  const stage = mountSquareCatStage(
-    canvas,
-    {
-      breed: normalizeSquareBreed(breedId || skin.id),
-      displayName: skin.name || '小猫',
-      recipe: {},
-    },
-    {
-      mode: 'compact',
-      sizeCss: sizePx,
-      framing,
-      skinOverride: skin,
-      loadoutOverride: loadout,
-    },
-  );
-
-  let dataUrl = '';
-  try {
-    dataUrl = canvas.toDataURL('image/png');
-  } catch {
-    dataUrl = '';
-  } finally {
-    stage.destroy();
-  }
-
-  if (dataUrl) {
-    if (PORTRAIT_DATA_URL_CACHE.size >= MAX_PORTRAIT_CACHE) {
-      const firstKey = PORTRAIT_DATA_URL_CACHE.keys().next().value;
-      if (firstKey) PORTRAIT_DATA_URL_CACHE.delete(firstKey);
-    }
-    PORTRAIT_DATA_URL_CACHE.set(cacheKey, dataUrl);
-  }
-  return dataUrl;
+  return resolveAvatarSrc(breedId, skin);
 }

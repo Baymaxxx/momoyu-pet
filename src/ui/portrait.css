@@ -1,4 +1,5 @@
-.cp-cat-portrait.is-live-avatar {
+.cp-cat-portrait.is-live-avatar,
+.cp-cat-portrait.is-official-trio-avatar {
   position: relative;
   display: inline-flex;
   flex: none;
@@ -8,11 +9,21 @@
   vertical-align: middle;
   overflow: hidden;
 }
-.cp-cat-portrait .cp-live-cat-canvas {
+.cp-cat-portrait .cp-live-cat-canvas,
+.cp-cat-portrait .cp-cat-portrait-img {
   display: block;
   border-radius: inherit;
+  object-fit: cover;
   pointer-events: none;
   user-select: none;
+}
+@keyframes cpTrioPurrBounce {
+  0% { transform: scale(1) translateY(0); }
+  45% { transform: scale(1.07, 0.94) translateY(-1.5px); }
+  100% { transform: scale(1) translateY(0); }
+}
+.cp-cat-portrait .cp-cat-portrait-img.is-purr-bounce {
+  animation: cpTrioPurrBounce 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .cp-cat-bell-dot {
   position: absolute;

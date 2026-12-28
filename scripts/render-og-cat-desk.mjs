@@ -9,21 +9,18 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 
-const PLAYWRIGHT_MODULE =
-  process.env.PLAYWRIGHT_MODULE ||
-  '/Users/zhongshuai/Documents/ChatGPT/zimt/personal-qa/node_modules/playwright-core/index.mjs';
+const PLAYWRIGHT_MODULE = process.env.PLAYWRIGHT_MODULE || 'playwright-core';
 const CHROME_BIN =
-  process.env.CHROME_BIN ||
-  '/Users/zhongshuai/Library/Caches/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell';
+  process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 function dataUri(relPath, mime = 'image/webp') {
   const buf = fs.readFileSync(path.join(repoRoot, relPath));
   return `data:${mime};base64,${buf.toString('base64')}`;
 }
 
-const ragdollUri = dataUri('src/assets/atelier/cats/ragdoll.webp');
-const calicoUri = dataUri('src/assets/atelier/cats/calico.webp');
-const blackUri = dataUri('src/assets/atelier/cats/black.webp');
+const ragdollUri = dataUri('src/assets/trio-avatars/ragdoll.webp');
+const calicoUri = dataUri('src/assets/trio-avatars/calico.webp');
+const blackUri = dataUri('src/assets/trio-avatars/black.webp');
 
 const html = `<!doctype html>
 <html lang="zh-CN">

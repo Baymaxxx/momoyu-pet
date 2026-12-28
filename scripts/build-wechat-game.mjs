@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 将零 DOM 核心 src/play-merge-cat/core/ 打包为微信小游戏可直接 require 的单文件 CJS 模块，
- * 并同步复制黑米 / 花卷 / 奶盖高清原图至 wechat-game/assets/。
+ * 并同步复制黑米 / 花卷 / 奶盖现行官方三猫高清原图至 wechat-game/trio-avatars/。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,8 +12,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 const entry = path.join(repoRoot, 'src/play-merge-cat/core/index.ts');
 const outDir = path.join(repoRoot, 'wechat-game/dist-core');
-const assetsSrcDir = path.join(repoRoot, 'src/assets/atelier/cats');
-const assetsOutDir = path.join(repoRoot, 'wechat-game/assets');
+const assetsSrcDir = path.join(repoRoot, 'src/assets/trio-avatars');
+const assetsOutDir = path.join(repoRoot, 'wechat-game/trio-avatars');
 
 await build({
   configFile: false,

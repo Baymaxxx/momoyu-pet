@@ -314,9 +314,9 @@ function drawSettlementOverlay() {
 }
 
 Promise.all([
-  loadWxSprite('assets/black.webp'),
-  loadWxSprite('assets/calico.webp'),
-  loadWxSprite('assets/ragdoll.webp'),
+  loadWxSprite('trio-avatars/black.webp'),
+  loadWxSprite('trio-avatars/calico.webp'),
+  loadWxSprite('trio-avatars/ragdoll.webp'),
 ]).then(([black, calico, ragdoll]) => {
   sprites.black = black;
   sprites.calico = calico;

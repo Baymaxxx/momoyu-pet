@@ -99,7 +99,7 @@ async function verify(page, origin) {
     }
     assert(!await page.locator('#sw-mcp').isVisible(), '默认展开了高级项');
     await open(menu(variant === 'green' ? 'group-room' : 'room', theme, chat), 860, 620);
-    assert(await page.locator('.chat-contact').count() === 4, '需在 Vite 开发服务使用离线群聊样例');
+    assert(await page.locator('.chat-contact').count() === 3, '需在 Vite 开发服务使用离线群聊样例');
     await capture(variant + '-room', theme, chat);
     await open('index.html?cat=ragdoll&mode=2d&scale=1.0&theme=' + theme + '&bg=' + (theme === 'light' ? 'warm' : theme), 420, 440);
     await page.locator('#pet-canvas').click({ ...opts, button: 'right', position: { x: 200, y: 153 } });

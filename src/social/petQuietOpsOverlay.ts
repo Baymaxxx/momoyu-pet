@@ -1,4 +1,4 @@
-import type { KuroCatEngine } from '../catEngine';
+export type QuietOpsEngineRef = object;
 import {
   clampTouchQuote,
   evaluateTouchNoteTrigger,
@@ -20,7 +20,7 @@ export interface PetQuietOpsController {
 
 function resolveCatHeadAnchor(
   stageEl: HTMLElement,
-  engine: KuroCatEngine | null,
+  engine: QuietOpsEngineRef | null,
 ): { headCenterX: number; headTopY: number; headRadius: number } {
   const rect = stageEl.getBoundingClientRect();
   const fallbackW = rect.width || window.innerWidth || 320;
@@ -54,7 +54,7 @@ function resolveCatHeadAnchor(
 
 export function createPetQuietOpsController(
   stageEl: HTMLElement,
-  getEngine: () => KuroCatEngine | null,
+  getEngine: () => QuietOpsEngineRef | null,
   onLayoutChange?: () => void,
 ): PetQuietOpsController {
   let lastHeartAt = 0;
