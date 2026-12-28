@@ -9,19 +9,20 @@
 /* Begin PBXBuildFile section */
 		13CC358B701D28CC705F8951 /* Companion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69AA728143AB399DC34A4C5C /* Companion.swift */; };
 		14CDC1D41861D46D11BBEACA /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 40561D9BA9AB88F45D1DC6F3 /* PrivacyInfo.xcprivacy */; };
-		48CEAEB6CC8D420E5B86C8BC /* CatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABD46780F6174FFD9CFC445D /* CatView.swift */; };
+		3E3778E0E3A9B509D757DDAC /* ProtagonistAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 44E1A8502EB7C8B2F9F1FFB5 /* ProtagonistAssets.xcassets */; };
 		4F50EBE5A2057E8BB5675ADD /* IslandController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97911490C2F132BB68541431 /* IslandController.swift */; };
-		5E445379989939D9EA248AF6 /* CatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABD46780F6174FFD9CFC445D /* CatView.swift */; };
 		74EF39B96AFE38173223266C /* IslandController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97911490C2F132BB68541431 /* IslandController.swift */; };
+		819B17C727B237FEEB7194D4 /* ProtagonistPack.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9950CB6CB0F9F639E65489A /* ProtagonistPack.swift */; };
 		89879BA16AA512E71322E2BC /* MomoyuIslandApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4642146CA20CF50F556A76DA /* MomoyuIslandApp.swift */; };
 		8A7CD1151A598E8C4CE4DDE1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 40561D9BA9AB88F45D1DC6F3 /* PrivacyInfo.xcprivacy */; };
 		93982DA1DEAF2EF411E149DD /* MomoyuWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA3F4409D04882185C5036E1 /* MomoyuWidgets.swift */; };
 		A6241FFE11566C3FE1C0CD6C /* Companion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69AA728143AB399DC34A4C5C /* Companion.swift */; };
-		AC2D44D642E6E162976DC655 /* CatArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 245AE11E80A47A80A2193604 /* CatArt.swift */; };
+		B5742A9F1F22D6D42D00B9A0 /* ProtagonistAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 44E1A8502EB7C8B2F9F1FFB5 /* ProtagonistAssets.xcassets */; };
 		B913DED9731782EC19A7663D /* MomoyuIslandWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4F9CC421BB1F6ACF2B85BFB8 /* MomoyuIslandWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C8AECEC6676429D8DA201156 /* ProtagonistHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85F5B8D0C66E228BA8531D60 /* ProtagonistHaptics.swift */; };
+		EE15120B5278693E8B4B24BF /* ProtagonistPack.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9950CB6CB0F9F639E65489A /* ProtagonistPack.swift */; };
 		F5ADBE146116305EBD3521D3 /* LANTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 207F068554E8B3AAB56AACC2 /* LANTransport.swift */; };
 		F5EF33ABF2CE8B97CC74C8D0 /* LANTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 207F068554E8B3AAB56AACC2 /* LANTransport.swift */; };
-		F9ADDCECE6E6099558E4B19C /* CatArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 245AE11E80A47A80A2193604 /* CatArt.swift */; };
 		FA14B32A2E9EFB1901A83E2A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7AA678C952CA9E5E8D326404 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -51,8 +52,8 @@
 
 /* Begin PBXFileReference section */
 		207F068554E8B3AAB56AACC2 /* LANTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LANTransport.swift; sourceTree = "<group>"; };
-		245AE11E80A47A80A2193604 /* CatArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatArt.swift; sourceTree = "<group>"; };
 		40561D9BA9AB88F45D1DC6F3 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		44E1A8502EB7C8B2F9F1FFB5 /* ProtagonistAssets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = ProtagonistAssets.xcassets; sourceTree = "<group>"; };
 		45A9AB4F2823F8D78C714C65 /* Widget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Widget.entitlements; sourceTree = "<group>"; };
 		4642146CA20CF50F556A76DA /* MomoyuIslandApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MomoyuIslandApp.swift; sourceTree = "<group>"; };
 		4F9CC421BB1F6ACF2B85BFB8 /* MomoyuIslandWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = MomoyuIslandWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -60,8 +61,9 @@
 		69AA728143AB399DC34A4C5C /* Companion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Companion.swift; sourceTree = "<group>"; };
 		7AA678C952CA9E5E8D326404 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		80E5F912064980A7A740B7FF /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		85F5B8D0C66E228BA8531D60 /* ProtagonistHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtagonistHaptics.swift; sourceTree = "<group>"; };
 		97911490C2F132BB68541431 /* IslandController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandController.swift; sourceTree = "<group>"; };
-		ABD46780F6174FFD9CFC445D /* CatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatView.swift; sourceTree = "<group>"; };
+		A9950CB6CB0F9F639E65489A /* ProtagonistPack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtagonistPack.swift; sourceTree = "<group>"; };
 		CA3F4409D04882185C5036E1 /* MomoyuWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MomoyuWidgets.swift; sourceTree = "<group>"; };
 		D862B45F7DF52259C715A94E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		F46E938A33D22823D657D5D7 /* MomoyuIsland.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MomoyuIsland.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -81,12 +83,12 @@
 		9CA3ADD2C325692E06F3E15B /* Shared */ = {
 			isa = PBXGroup;
 			children = (
-				245AE11E80A47A80A2193604 /* CatArt.swift */,
-				ABD46780F6174FFD9CFC445D /* CatView.swift */,
 				69AA728143AB399DC34A4C5C /* Companion.swift */,
 				97911490C2F132BB68541431 /* IslandController.swift */,
 				207F068554E8B3AAB56AACC2 /* LANTransport.swift */,
 				40561D9BA9AB88F45D1DC6F3 /* PrivacyInfo.xcprivacy */,
+				44E1A8502EB7C8B2F9F1FFB5 /* ProtagonistAssets.xcassets */,
+				A9950CB6CB0F9F639E65489A /* ProtagonistPack.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -98,6 +100,7 @@
 				7AA678C952CA9E5E8D326404 /* Assets.xcassets */,
 				D862B45F7DF52259C715A94E /* Info.plist */,
 				4642146CA20CF50F556A76DA /* MomoyuIslandApp.swift */,
+				85F5B8D0C66E228BA8531D60 /* ProtagonistHaptics.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -180,7 +183,6 @@
 				};
 			};
 			buildConfigurationList = A7FF3FECDFCAE14EC09172AC /* Build configuration list for PBXProject "MomoyuIsland" */;
-			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = "zh-Hans";
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -190,6 +192,7 @@
 			mainGroup = D924528D3B1CC301A997BAB0;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
+			productRefGroup = EBE945C26FB059D74D37D331 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
@@ -206,6 +209,7 @@
 			files = (
 				FA14B32A2E9EFB1901A83E2A /* Assets.xcassets in Resources */,
 				14CDC1D41861D46D11BBEACA /* PrivacyInfo.xcprivacy in Resources */,
+				3E3778E0E3A9B509D757DDAC /* ProtagonistAssets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -214,6 +218,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				8A7CD1151A598E8C4CE4DDE1 /* PrivacyInfo.xcprivacy in Resources */,
+				B5742A9F1F22D6D42D00B9A0 /* ProtagonistAssets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -224,12 +229,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				F9ADDCECE6E6099558E4B19C /* CatArt.swift in Sources */,
-				5E445379989939D9EA248AF6 /* CatView.swift in Sources */,
 				13CC358B701D28CC705F8951 /* Companion.swift in Sources */,
 				4F50EBE5A2057E8BB5675ADD /* IslandController.swift in Sources */,
 				F5ADBE146116305EBD3521D3 /* LANTransport.swift in Sources */,
 				89879BA16AA512E71322E2BC /* MomoyuIslandApp.swift in Sources */,
+				C8AECEC6676429D8DA201156 /* ProtagonistHaptics.swift in Sources */,
+				EE15120B5278693E8B4B24BF /* ProtagonistPack.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -237,12 +242,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				AC2D44D642E6E162976DC655 /* CatArt.swift in Sources */,
-				48CEAEB6CC8D420E5B86C8BC /* CatView.swift in Sources */,
 				A6241FFE11566C3FE1C0CD6C /* Companion.swift in Sources */,
 				74EF39B96AFE38173223266C /* IslandController.swift in Sources */,
 				F5EF33ABF2CE8B97CC74C8D0 /* LANTransport.swift in Sources */,
 				93982DA1DEAF2EF411E149DD /* MomoyuWidgets.swift in Sources */,
+				819B17C727B237FEEB7194D4 /* ProtagonistPack.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -326,7 +330,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -409,7 +413,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;

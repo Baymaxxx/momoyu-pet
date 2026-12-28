@@ -121,6 +121,11 @@ struct CompanionState: Codable, Sendable {
     var pending: [Interaction] = []
     var sequence = 0
     var revision: Int64 = 0
+    var protagonistId: String?
+
+    var activeProtagonistId: String {
+        protagonistId ?? "naigai"
+    }
 
     @discardableResult
     mutating func touch(_ action: Interaction.Action) -> Interaction? {
