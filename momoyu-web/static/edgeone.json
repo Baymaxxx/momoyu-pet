@@ -25,6 +25,144 @@
           "value": "GET, HEAD, OPTIONS"
         }
       ]
+    },
+    {
+      "source": "/hot-update/manifest.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/hot-update/manifest-canary.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/hot-update/content-pack.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/hot-update/plugins-catalog.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/releases/latest.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/downloads/SHA256SUMS.txt",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/fx-packs/v1/fx-catalog.v1.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/downloads/*.dmg",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/downloads/*.zip",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/downloads/*.exe",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/downloads/*.tar.gz",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/hot-update/*.tar.gz",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000, immutable"
+        }
+      ]
+    }
+  ],
+  "caches": [
+    {
+      "source": "/hot-update/manifest.json",
+      "cacheTtl": 0
+    },
+    {
+      "source": "/hot-update/manifest-canary.json",
+      "cacheTtl": 0
+    },
+    {
+      "source": "/hot-update/content-pack.json",
+      "cacheTtl": 0
+    },
+    {
+      "source": "/hot-update/plugins-catalog.json",
+      "cacheTtl": 0
+    },
+    {
+      "source": "/releases/latest.json",
+      "cacheTtl": 0
+    },
+    {
+      "source": "/downloads/SHA256SUMS.txt",
+      "cacheTtl": 0
+    },
+    {
+      "source": "/fx-packs/v1/fx-catalog.v1.json",
+      "cacheTtl": 0
     }
   ]
 }

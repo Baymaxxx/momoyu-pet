@@ -395,4 +395,95 @@ test('release docs record gh_release attribution and Baymaxxx/homebrew-tap Casks
       `${label} should require SHA-256 parity check with SHA256SUMS.txt`,
     );
   }
+  assert.ok(
+    distDoc.includes('momoyu-web/static/edgeone.json') && distDoc.includes('cacheTtl'),
+    'distribution-and-hot-update-architecture.md should document edgeone.json cache rules',
+  );
+});
+
+test('momoyu-web/static/edgeone.json configures CORS, mutable no-cache + cacheTtl:0, and immutable archive headers', () => {
+  const edgeonePath = path.join(REPO_ROOT, 'momoyu-web', 'static', 'edgeone.json');
+  const raw = fs.readFileSync(edgeonePath, 'utf8');
+  const cfg = JSON.parse(raw);
+
+  assert.ok(Array.isArray(cfg.headers), 'edgeone.json must have headers array');
+  assert.ok(Array.isArray(cfg.caches), 'edgeone.json must have caches array');
+
+  // EdgeOne source pattern constraint: at most 1 wildcard "*" per source rule
+  for (const rule of [...cfg.headers, ...cfg.caches]) {
+    assert.equal(typeof rule.source, 'string', 'every rule must define string source');
+    const starCount = (rule.source.match(/\*/g) || []).length;
+    assert.ok(
+      starCount <= 1,
+      `EdgeOne source rule may contain at most 1 "*": "${rule.source}" has ${starCount}`,
+    );
+  }
+
+  const headerRuleBySource = new Map(cfg.headers.map((r) => [r.source, r.headers || []]));
+  const cacheRuleBySource = new Map(cfg.caches.map((r) => [r.source, r]));
+  const getHeaderValue = (source, key) => {
+    const entries = headerRuleBySource.get(source);
+    if (!entries) return null;
+    const found = entries.find((h) => String(h.key).toLowerCase() === key.toLowerCase());
+    return found ? found.value : null;
+  };
+
+  // Preserve existing /fx-packs/* and /fx-packs/v1/assets/* CORS headers
+  for (const corsSource of ['/fx-packs/*', '/fx-packs/v1/assets/*']) {
+    assert.equal(
+      getHeaderValue(corsSource, 'Access-Control-Allow-Origin'),
+      '*',
+      `${corsSource} must preserve Access-Control-Allow-Origin: *`,
+    );
+    assert.equal(
+      getHeaderValue(corsSource, 'Access-Control-Allow-Methods'),
+      'GET, HEAD, OPTIONS',
+      `${corsSource} must preserve Access-Control-Allow-Methods`,
+    );
+  }
+
+  // 7 mutable manifest / checksum endpoints: no-cache + cacheTtl: 0
+  const mutableSources = [
+    '/hot-update/manifest.json',
+    '/hot-update/manifest-canary.json',
+    '/hot-update/content-pack.json',
+    '/hot-update/plugins-catalog.json',
+    '/releases/latest.json',
+    '/downloads/SHA256SUMS.txt',
+    '/fx-packs/v1/fx-catalog.v1.json',
+  ];
+  for (const source of mutableSources) {
+    assert.equal(
+      getHeaderValue(source, 'Cache-Control'),
+      'no-cache, must-revalidate',
+      `${source} must set Cache-Control: no-cache, must-revalidate`,
+    );
+    const cacheRule = cacheRuleBySource.get(source);
+    assert.ok(cacheRule, `${source} must be present in caches[]`);
+    assert.equal(cacheRule.cacheTtl, 0, `${source} must set cacheTtl: 0`);
+  }
+
+  // 5 immutable versioned/hashed archive rules: 30d immutable cache
+  const immutableSources = [
+    '/downloads/*.dmg',
+    '/downloads/*.zip',
+    '/downloads/*.exe',
+    '/downloads/*.tar.gz',
+    '/hot-update/*.tar.gz',
+  ];
+  for (const source of immutableSources) {
+    const cc = getHeaderValue(source, 'Cache-Control');
+    assert.equal(
+      cc,
+      'public, max-age=2592000, immutable',
+      `${source} must set Cache-Control: public, max-age=2592000, immutable`,
+    );
+  }
+
+  // Verify vite.landing.config.ts mirrors momoyu-web/static into dist-landing
+  const viteLanding = fs.readFileSync(path.join(REPO_ROOT, 'vite.landing.config.ts'), 'utf8');
+  assert.ok(
+    viteLanding.includes("momoyu-web/static") && viteLanding.includes('mirrorLandingStaticFiles'),
+    'vite.landing.config.ts must mirror momoyu-web/static (including edgeone.json) into dist-landing',
+  );
 });

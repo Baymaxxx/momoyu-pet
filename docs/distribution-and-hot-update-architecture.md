@@ -115,3 +115,11 @@
 4. **四源一致 + Homebrew Tap 双核收口**：
    - 核验官网三源与 GitHub Release 的 `Momoyu_X.Y.Z_universal.dmg` 逐字节同 SHA-256；
    - 双核 `Baymaxxx/homebrew-tap` 的 `Casks/momoyu.rb` 中 `version`、`sha256` 与 GitHub Release `SHA256SUMS.txt` 中 `Momoyu_X.Y.Z_universal.dmg` 完全一致（且 `homepage` 保持 `https://momoyu.dianmm.site/?src=homebrew`）。
+
+### EdgeOne 静态缓存头规范（`momoyu-web/static/edgeone.json`）与日志推送边界
+
+- **声明式纠偏**：`momoyu.dianmm.site` 与 `lingjidan.cn` 由腾讯云 EdgeOne Makers 项目 `momoyu-cn` 托管，官网构建（`vite.landing.config.ts`）会自动把 `momoyu-web/static/edgeone.json` 拷贝至 `dist-landing/edgeone.json` 随部署生效（每条 `source` 规则最多只允许 1 个 `*`）：
+  - **7 个易变清单与校验文件**（`/hot-update/manifest.json`、`/hot-update/manifest-canary.json`、`/hot-update/content-pack.json`、`/hot-update/plugins-catalog.json`、`/releases/latest.json`、`/downloads/SHA256SUMS.txt`、`/fx-packs/v1/fx-catalog.v1.json`）统一在 `"headers"` 设为 `Cache-Control: no-cache, must-revalidate` 且在 `"caches"` 设 `"cacheTtl": 0`，避免平台默认 1 年缓存导致客户端读到过期清单。
+  - **5 类不可变带版本号/哈希安装包**（`/downloads/*.dmg`、`/downloads/*.zip`、`/downloads/*.exe`、`/downloads/*.tar.gz`、`/hot-update/*.tar.gz`）统一设为 `Cache-Control: public, max-age=2592000, immutable`（30 天强缓存），避免平台默认 `max-age=0` 造成重复回源。
+  - 完整保留 `/fx-packs/*` 与 `/fx-packs/v1/assets/*` 的 CORS 响应头。
+- **日志推送边界**：`edgeone.json` 仅控制边缘响应头、缓存 TTL 与静态路由行为；EdgeOne 实时访问日志推送（如投递至 CLS / COS / 自定义端点以分析下载/热更命中率）属于腾讯云 EdgeOne 控制台侧能力，无法通过仓库内 `edgeone.json` 声明开启，需在控制台按合规与成本策略单独配置。
