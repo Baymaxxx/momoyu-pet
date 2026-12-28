@@ -53,6 +53,11 @@ const ALL_ROUTES = [
   'breed-cats',
   'cat-age-sign',
   'cat-purr-sound',
+  'cat-cursor',
+  'vs-bongocat',
+  'security',
+  'ai-coding-cat',
+  'en',
   'play',
   'tools',
   'tools/pdf',
@@ -66,8 +71,6 @@ const ALL_ROUTES = [
   'join',
   'join-admin',
   'privacy',
-  'preview/astra',
-  'preview/neon',
 ];
 
 test('single-source ICP constants & domain resolution cover exact, subdomain, fallback, and spoofing boundaries', () => {
@@ -119,7 +122,7 @@ test('single-source ICP constants & domain resolution cover exact, subdomain, fa
   }
 });
 
-test('all 25 built landing HTML pages statically include MIIT link, default ICP number, and inline hostname switcher', () => {
+test(`all ${ALL_ROUTES.length} built landing HTML pages statically include MIIT link, default ICP number, and inline hostname switcher`, () => {
   const linkRe =
     /<a\b[^>]*data-momoyu-icp[^>]*href="https:\/\/beian\.miit\.gov\.cn\/"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>([^<]+)<\/a>/;
 
