@@ -1043,6 +1043,7 @@ test('KuroCatEngine 2.5D deck integration: Layer 1/4.95 Z-order, peripheral/bubb
   try {
   const catMod = await vite.ssrLoadModule('/src/catEngine.ts');
   const { KuroCatEngine } = catMod;
+  const { createPetSquashSpring } = await vite.ssrLoadModule('/src/petFeel.ts');
 
   const musicEngine = createDeskMusicStageEngine({
     state: { active: true, mode: 'piano', songId: 'canon', volume: 0 },
@@ -1067,6 +1068,8 @@ test('KuroCatEngine 2.5D deck integration: Layer 1/4.95 Z-order, peripheral/bubb
   });
 
   const engine = Object.assign(Object.create(KuroCatEngine.prototype), {
+    yarn: { current: null },
+    petFeelSpring: createPetSquashSpring(),
     canvas: {
       width: 420,
       height: 440,
