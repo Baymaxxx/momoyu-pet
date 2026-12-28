@@ -70,7 +70,6 @@ export async function mountLiveCursorOverlay(opts: {
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   if (!finePointer || reducedMotion) return null;
 
-  const isEn = opts.lang === 'en';
   let activeId = opts.initialAnimalId || 'black';
   let paused = false;
   let destroyed = false;
@@ -115,61 +114,9 @@ export async function mountLiveCursorOverlay(opts: {
   const shakes = new ShakeDetector();
   let pointer: [number, number] = [startPt[0] - 28, startPt[1] - 12];
 
-  // Subtle floating cursor toggle pill
-  const pill = document.createElement('div');
-  pill.className = 'seo-cursor-pill';
-  pill.setAttribute('role', 'region');
-  pill.setAttribute('aria-label', isEn ? 'Live cat cursor try-on' : '实时猫咪光标试戴');
-
-  const toggleBtn = document.createElement('button');
-  toggleBtn.type = 'button';
-  toggleBtn.className = 'seo-cursor-pill-btn';
-
-  const nextBtn = document.createElement('button');
-  nextBtn.type = 'button';
-  nextBtn.className = 'seo-cursor-pill-swap';
-  nextBtn.setAttribute('aria-label', isEn ? 'Switch cursor cat' : '换一只光标小猫');
-  nextBtn.textContent = isEn ? 'Next' : '换只猫';
-
-  const EN_NAMES: Record<string, string> = {
-    black: 'Heimi',
-    calico: 'Huajuan',
-    ragdoll: 'Naigai',
-    orange: 'Marmalade',
-    'brown-dog': 'Puppy',
-    pug: 'Pug',
-    dachshund: 'Dachshund',
-    hamster: 'Hamster',
-    bunny: 'Bunny',
-  };
-
-  function getAnimalLabel(id: string): string {
-    if (isEn) return EN_NAMES[id] || 'Heimi';
-    return CURSOR_ANIMALS.find((a) => a.id === id)?.name || '黑米';
-  }
-
-  function renderPill(): void {
-    const label = getAnimalLabel(activeId);
-    toggleBtn.setAttribute('aria-pressed', paused ? 'false' : 'true');
-    toggleBtn.innerHTML = `
-      <span class="seo-cursor-dot ${paused ? 'is-off' : ''}" aria-hidden="true"></span>
-      <span>${
-        paused
-          ? isEn
-            ? 'Resume Cat Cursor'
-            : '开启光标小猫'
-          : isEn
-            ? `Live Cursor: ${label} · Pause`
-            : `光标小猫：${label} · 暂停`
-      }</span>
-    `;
-    nextBtn.hidden = paused;
-  }
-
   function setPaused(next: boolean): void {
     paused = next;
     layer.style.display = paused ? 'none' : 'block';
-    renderPill();
     opts.onPauseChange?.(paused);
   }
 
@@ -179,20 +126,8 @@ export async function mountLiveCursorOverlay(opts: {
     cat.dress(pet, ensureMeasured(pet));
     cat.handle('volume');
     if (paused) setPaused(false);
-    renderPill();
     opts.onAnimalChange?.(activeId);
   }
-
-  toggleBtn.addEventListener('click', () => setPaused(!paused));
-  nextBtn.addEventListener('click', () => {
-    const idx = CURSOR_ANIMALS.findIndex((a) => a.id === activeId);
-    const next = CURSOR_ANIMALS[(idx + 1) % CURSOR_ANIMALS.length];
-    setAnimal(next.id);
-  });
-
-  pill.append(toggleBtn, nextBtn);
-  document.body.appendChild(pill);
-  renderPill();
 
   const onMove = (e: PointerEvent) => {
     pointer = [e.clientX, e.clientY];
@@ -204,8 +139,6 @@ export async function mountLiveCursorOverlay(opts: {
   };
   const onDown = (e: PointerEvent) => {
     if (paused) return;
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('.seo-cursor-pill')) return;
     cat.handle('press', e.button === 2 ? 'right' : 'left');
   };
   const onUp = () => {
@@ -216,6 +149,12 @@ export async function mountLiveCursorOverlay(opts: {
     if (paused) return;
     cat.handle('scroll');
   };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    setPaused(!paused);
+  };
   const onResize = () => {
     cat.yard = { min: [0, 0], max: [window.innerWidth, window.innerHeight] };
   };
@@ -224,6 +163,7 @@ export async function mountLiveCursorOverlay(opts: {
   window.addEventListener('pointerdown', onDown, { passive: true });
   window.addEventListener('pointerup', onUp, { passive: true });
   window.addEventListener('wheel', onWheel, { passive: true });
+  window.addEventListener('keydown', onKeyDown);
   window.addEventListener('resize', onResize, { passive: true });
 
   let rafId = 0;
@@ -304,9 +244,9 @@ export async function mountLiveCursorOverlay(opts: {
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', onResize);
       layer.remove();
-      pill.remove();
     },
   };
 }

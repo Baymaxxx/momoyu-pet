@@ -769,32 +769,31 @@ summary:focus-visible {
 }
 
 .toast {
+  display: none;
   position: fixed;
   left: 50%;
-  bottom: 24px;
-  transform: translate(-50%, 16px);
-  opacity: 0;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
   pointer-events: none;
-  background: var(--ink);
+  background: #1f2328;
   color: #fffdf7;
-  padding: 10px 16px;
+  border: 2px solid #ffd447;
+  padding: 11px 18px;
   border-radius: 999px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 800;
   max-width: calc(100vw - 32px);
   text-align: center;
-  box-shadow: 0 8px 20px rgba(39, 32, 27, 0.28);
-  transition: opacity 0.2s ease, transform 0.2s ease;
-  z-index: 120;
-  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 10px 26px rgba(31, 35, 40, 0.42);
+  z-index: 9999;
 }
 
 .toast.show {
+  display: block;
   opacity: 1;
-  transform: translate(-50%, 0);
 }
 
-/* Global Live Cat Cursor Overlay & Subtle Floating Toggle Pill */
+/* Global Live Cat Cursor Overlay (Esc toggles pause/resume) */
 .seo-cursor-layer {
   position: fixed;
   inset: 0;
@@ -809,57 +808,6 @@ summary:focus-visible {
   left: 0;
   pointer-events: none;
   will-change: transform;
-}
-
-.seo-cursor-pill {
-  position: fixed;
-  right: 16px;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  z-index: 98;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px;
-  background: rgba(255, 253, 247, 0.94);
-  border: 2px solid var(--line);
-  border-radius: 999px;
-  box-shadow: 0 3px 0 var(--line);
-  backdrop-filter: blur(6px);
-}
-
-.seo-cursor-pill-btn,
-.seo-cursor-pill-swap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 13px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink);
-  font-size: 12.5px;
-  font-weight: 800;
-}
-
-.seo-cursor-pill-swap {
-  background: var(--paper-warm);
-  border: 1.5px solid var(--line);
-}
-
-.seo-cursor-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #2f9e44;
-  border: 1.5px solid var(--line);
-  flex: none;
-}
-
-.seo-cursor-dot.is-off {
-  background: #adb5bd;
 }
 
 /* Live Interactive Playable Stages */
@@ -1028,6 +976,30 @@ summary:focus-visible {
 .cursor-grid .state-pill {
   padding: 0 8px;
   font-size: 12.5px;
+}
+
+.playable-card[data-playable="cursor-studio"] .state-pill-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.playable-card[data-playable="cursor-studio"] .state-pill-row .vkey-btn {
+  padding: 0 6px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.playable-card[data-playable="dual-visit"] .state-pill-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.92fr) minmax(0, 1fr);
+  gap: 7px;
+}
+
+.playable-card[data-playable="dual-visit"] .state-pill-row > button {
+  padding: 0 8px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .state-pill {
@@ -1377,6 +1349,12 @@ summary:focus-visible {
   .dual-desk-grid {
     grid-template-columns: 1fr;
   }
+  .playable-card[data-playable="cursor-studio"] .state-pill-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .playable-card[data-playable="dual-visit"] .state-pill-row {
+    grid-template-columns: 1fr;
+  }
   .playable-card[data-playable="password-guard"] .live-cat-stage {
     min-height: 144px;
     height: 144px;
@@ -1395,9 +1373,6 @@ summary:focus-visible {
   }
   .seo-footer b {
     flex-basis: 100%;
-  }
-  .seo-cursor-pill {
-    display: none;
   }
 }
 
