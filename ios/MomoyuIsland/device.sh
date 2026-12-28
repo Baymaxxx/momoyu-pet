@@ -20,7 +20,7 @@ common=(
   CODE_SIGN_IDENTITY="Apple Development"
 )
 if ! xcodebuild "${common[@]}" build; then
-  echo "提示：未能自动匹配 App Group（group.$bundle），尝试跳过 App Group 权限继续为真机编译（主应用与灵动岛/锁屏实时活动仍完整可用）。" >&2
+  echo "提示：未能自动匹配 App Group（group.${bundle}），尝试跳过 App Group 权限继续为真机编译（主应用与灵动岛/锁屏实时活动仍完整可用）。" >&2
   xcodebuild "${common[@]}" CODE_SIGN_ENTITLEMENTS="" build
 fi
 xcrun devicectl device install app --device "$device" "$out/Build/Products/${config}-iphoneos/MomoyuIsland.app"
