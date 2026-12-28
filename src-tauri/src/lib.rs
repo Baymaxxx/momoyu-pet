@@ -1,6 +1,7 @@
 #![recursion_limit = "256"]
 
 mod activity_stats;
+mod ai_companion_setup;
 mod bubble_headroom;
 mod cats;
 mod clipboard_image;
@@ -2076,6 +2077,10 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
         }
 
         state.mcp_enabled.store(patch.mcp_enabled, Ordering::Relaxed);
+        if patch.mcp_enabled {
+            let mcp_port = if patch.mcp_port == 0 { 27520 } else { patch.mcp_port };
+            ensure_http_mcp_server_started(&app, mcp_port);
+        }
         input_hook::set_expression_hotkeys_enabled(patch.expression_hotkeys);
         if patch.pause_hotkey != prev_pause_hotkey {
             input_hook::set_pause_hotkey(&patch.pause_hotkey);
@@ -3627,7 +3632,32 @@ fn plugin_kv_get(plugin_id: String) -> Result<Option<serde_json::Value>, String>
 
 #[tauri::command]
 fn plugin_kv_set(plugin_id: String, value: serde_json::Value) -> Result<(), String> {
+    if plugin_id == ai_companion_setup::PLUGIN_ID {
+        ai_companion_setup::sync_quiet_preference_from_kv(&value);
+    }
     hot_update::runtime().plugin_kv_set(&plugin_id, value)
+}
+
+pub(crate) fn ensure_http_mcp_server_started(app: &AppHandle, port: u16) {
+    static HTTP_MCP_SERVER_STARTED: AtomicBool = AtomicBool::new(false);
+    if HTTP_MCP_SERVER_STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let mcp_flag = app.state::<AppState>().mcp_enabled.clone();
+    let http_handle = app.clone();
+    let agent_handle = app.clone();
+    mcp::start_http_mcp_server(
+        port,
+        mcp_flag,
+        move || {
+            reload_and_emit_all(&http_handle);
+        },
+        move |ev| {
+            if let Some(filtered) = ai_companion_setup::filter_incoming_agent_event(ev) {
+                let _ = agent_handle.emit("kuro-agent-event", &filtered);
+            }
+        },
+    );
 }
 
 #[tauri::command]
@@ -12242,20 +12272,11 @@ pub fn run() {
             updater::start_background_update_checker(handle.clone());
             hot_update::start_background_hot_update_sync(handle.clone());
 
+            ai_companion_setup::init_quiet_preference_from_kv();
             let mcp_port = if s.mcp_port == 0 { 27520 } else { s.mcp_port };
             if s.mcp_enabled {
-                let http_handle = handle.clone();
-                let agent_handle = handle.clone();
-                mcp::start_http_mcp_server(
-                    mcp_port,
-                    mcp_for_setup,
-                    move || {
-                        reload_and_emit_all(&http_handle);
-                    },
-                    move |ev| {
-                        let _ = agent_handle.emit("kuro-agent-event", &ev);
-                    },
-                );
+                let _ = &mcp_for_setup;
+                ensure_http_mcp_server_started(&handle, mcp_port);
             }
 
             obs::sync_obs_server(&handle, s.obs_enabled, s.obs_port);
@@ -12425,6 +12446,10 @@ pub fn run() {
             plugin_clear_fault,
             plugin_kv_get,
             plugin_kv_set,
+            ai_companion_setup::detect_ai_coding_tools,
+            ai_companion_setup::apply_ai_tool_integration,
+            ai_companion_setup::revert_ai_tool_integration,
+            ai_companion_setup::emit_ai_companion_demo,
             emit_friends_typing_tap,
             open_wardrobe_window,
             close_wardrobe_window,

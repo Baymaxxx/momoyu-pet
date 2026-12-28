@@ -516,7 +516,15 @@ let lastShellBatchResults: OpenShellBoxResult[] = [];
 let lastSmeltBanner: { item: ShellLootItem; isDuplicate: boolean } | null = null;
 let cachedFactionBoard: FactionWeeklyBoard | null = null;
 let lastBattlePosterUrl: string | null = null;
-let activePluginId: string | null = null;
+let activePluginId: string | null = (() => {
+  try {
+    const qp = new URLSearchParams(window.location.search);
+    const hashRaw = window.location.hash ? window.location.hash.replace(/^#/, '') : '';
+    const pid = hashRaw.startsWith('plugin:') ? hashRaw.slice('plugin:'.length) : qp.get('plugin');
+    return pid && activeView === 'plugin' ? pid : null;
+  } catch {}
+  return null;
+})();
 let pluginSnapshot: PluginSystemSnapshot = {
   isStorePackaged: false,
   otaPluginsAllowed: true,
@@ -2031,7 +2039,7 @@ const toolIcons = new Map<string, IconName>([
   ['habit-rpg', 'paw'], ['receipt-paper', 'stamp'], ['card-layout', 'grid'],
   ['paw-image', 'camera'], ['paper-pdf', 'copy'], ['backpack', 'backpack'],
   ['timer', 'timer'], ['lamp', 'timer'], ['calendar', 'calendar'],
-  ['weather', 'sun'], ['lunch', 'bowl'],
+  ['weather', 'sun'], ['lunch', 'bowl'], ['ai-companion', 'keyboard'],
 ]);
 
 function stopSyncSession(completed: boolean): void {
@@ -5777,6 +5785,7 @@ const TOOLBOX_FUZZY_ALIASES: Record<string, string> = {
   'desk-weather': '窗边小天气 天气 温度 下雨 带伞 穿搭 预报 tianqi',
   'focus-timer': '番茄喝水钟 番茄钟 专注 喝水 久坐 计时器 fanqie heshui',
   'desk-music-stage': '摸鱼演奏台 演奏 钢琴 卡农 致爱丽丝 梦中的婚礼 青花瓷 DJ 打碟 蹦迪 音乐 yanzou gangqin yinyue',
+  'ai-companion': 'AI 编程搭子 ai claude cursor codex hook mcp 编程 代码 助手 报错 完工 biancheng dazi',
 };
 
 function matchesToolboxQuery(item: ReturnType<typeof buildMergedToolboxCatalog>[number], rawQ: string): boolean {

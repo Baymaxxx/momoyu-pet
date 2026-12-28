@@ -24,6 +24,7 @@ const BUILTIN_LAZY_LOADERS: Record<string, () => Promise<{ default: MomoyuPlugin
   'cat-image-studio': () => import('./catImageStudioPlugin'),
   'paper-pdf-workshop': () => import('./paperPdfWorkshopPlugin'),
   'desk-music-stage': () => import('./deskMusicStagePlugin'),
+  'ai-companion': () => import('./aiCompanion/aiCompanionPlugin'),
 };
 
 export const BUILTIN_TOOLBOX_CATALOG: ToolboxPluginMeta[] = [
@@ -157,6 +158,17 @@ export const BUILTIN_TOOLBOX_CATALOG: ToolboxPluginMeta[] = [
     iconKey: 'music-stage',
     delivery: 'builtin-lazy',
     sizeHint: '随取随用 · 极轻道具',
+    hasBuiltinChunk: true,
+  },
+  {
+    id: 'ai-companion',
+    version: '1.0.0',
+    name: 'AI 编程搭子',
+    subtitle: 'Claude Code / Cursor / Codex 干活敲键、报错与完工报喜',
+    badge: '新上架',
+    iconKey: 'ai-companion',
+    delivery: 'builtin-lazy',
+    sizeHint: '纯本地 · 可撤销',
     hasBuiltinChunk: true,
   },
 ];
