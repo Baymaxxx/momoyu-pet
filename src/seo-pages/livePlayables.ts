@@ -1,5 +1,5 @@
-import { createCat, setBreed } from '../landing-v2/liveCat';
-import type { KuroCatEngine } from '../catEngine';
+import { setBreed } from '../landing-v2/liveCat';
+import { KuroCatEngine } from '../catEngine';
 import { renderLiveCatPortraitDataUrl } from '../social/liveCatAvatar';
 import type { LiveCursorController } from './liveCursorOverlay';
 import { trackWebEvent } from '../analytics/webAnalytics';
@@ -13,8 +13,24 @@ export interface PlayableContext {
 
 const SAMPLE_VKS = [65, 83, 68, 70, 74, 75, 76, 81, 87, 69, 82, 32];
 
+function createCenteredStageCat(canvas: HTMLCanvasElement, defaultBreed: string): KuroCatEngine {
+  const engine = new KuroCatEngine(canvas, {
+    embedded: true,
+    allowDeepSleepFreeze: false,
+  });
+  engine.setKeyboardConfig('65', 'viewer', true);
+  engine.setRenderScale(1.22);
+  engine.showKeyBubbles = false;
+  setBreed(engine, defaultBreed);
+  canvas.classList.add('live');
+  engine.resize();
+  engine.start();
+  return engine;
+}
+
 function sizeEngineCanvas(_canvas: HTMLCanvasElement, engine: KuroCatEngine): void {
-  engine.setRenderScale(1.12);
+  engine.resize();
+  engine.setRenderScale(1.22);
   engine.renderOnce?.();
 }
 
@@ -26,10 +42,8 @@ function keyCodeFromEvent(e: KeyboardEvent): number {
 function mountTypingCatPlayable(root: HTMLElement, ctx: PlayableContext): void {
   const canvas = root.querySelector<HTMLCanvasElement>('[data-live-cat-canvas]');
   if (!canvas) return;
-  const engine = createCat(canvas, 'viewer');
   const defaultBreed = root.dataset.defaultBreed || 'black';
-  setBreed(engine, defaultBreed);
-  sizeEngineCanvas(canvas, engine);
+  const engine = createCenteredStageCat(canvas, defaultBreed);
   window.addEventListener('resize', () => sizeEngineCanvas(canvas, engine), { passive: true });
 
   const bubbleEl = root.querySelector<HTMLElement>('[data-playable-bubble]');
@@ -116,9 +130,7 @@ function mountTypingCatPlayable(root: HTMLElement, ctx: PlayableContext): void {
 function mountPasswordGuardPlayable(root: HTMLElement, ctx: PlayableContext): void {
   const canvas = root.querySelector<HTMLCanvasElement>('[data-live-cat-canvas]');
   if (!canvas) return;
-  const engine = createCat(canvas, 'viewer');
-  setBreed(engine, root.dataset.defaultBreed || 'black');
-  sizeEngineCanvas(canvas, engine);
+  const engine = createCenteredStageCat(canvas, root.dataset.defaultBreed || 'black');
   window.addEventListener('resize', () => sizeEngineCanvas(canvas, engine), { passive: true });
 
   const normalInput = root.querySelector<HTMLInputElement>('#secNormalInput');
@@ -154,7 +166,17 @@ function mountPasswordGuardPlayable(root: HTMLElement, ctx: PlayableContext): vo
     }
   }
 
-  normalInput?.addEventListener('focus', () => setGuard(false));
+  function ensureCompactViewportVisible(): void {
+    if (window.innerHeight <= 560 || window.innerWidth <= 640) {
+      root.scrollIntoView({ behavior: 'instant' as ScrollBehavior, block: 'start' });
+    }
+  }
+
+  normalInput?.addEventListener('focus', () => {
+    setGuard(false);
+    ensureCompactViewportVisible();
+  });
+  normalInput?.addEventListener('click', () => setGuard(false));
   normalInput?.addEventListener('input', () => {
     setGuard(false);
     const vk = SAMPLE_VKS[Math.floor(Math.random() * SAMPLE_VKS.length)];
@@ -164,7 +186,12 @@ function mountPasswordGuardPlayable(root: HTMLElement, ctx: PlayableContext): vo
 
   passInput?.addEventListener('focus', () => {
     setGuard(true);
+    ensureCompactViewportVisible();
     trackWebEvent('web_engage', { action: 'security_password_focus', page: ctx.pageSlug });
+  });
+  passInput?.addEventListener('click', () => {
+    setGuard(true);
+    ensureCompactViewportVisible();
   });
   passInput?.addEventListener('input', () => {
     setGuard(true, true);
@@ -208,9 +235,7 @@ function mountPasswordGuardPlayable(root: HTMLElement, ctx: PlayableContext): vo
 function mountAiCodingPlayable(root: HTMLElement, ctx: PlayableContext): void {
   const canvas = root.querySelector<HTMLCanvasElement>('[data-live-cat-canvas]');
   if (!canvas) return;
-  const engine = createCat(canvas, 'viewer');
-  setBreed(engine, root.dataset.defaultBreed || 'black');
-  sizeEngineCanvas(canvas, engine);
+  const engine = createCenteredStageCat(canvas, root.dataset.defaultBreed || 'black');
   window.addEventListener('resize', () => sizeEngineCanvas(canvas, engine), { passive: true });
 
   const bubbleEl = root.querySelector<HTMLElement>('[data-playable-bubble]');
@@ -364,9 +389,7 @@ function mountCursorStudioPlayable(root: HTMLElement, ctx: PlayableContext): voi
 function mountDualVisitPlayable(root: HTMLElement, ctx: PlayableContext): void {
   const hostCanvas = root.querySelector<HTMLCanvasElement>('[data-dual-host-canvas]');
   if (!hostCanvas) return;
-  const hostEngine = createCat(hostCanvas, 'viewer');
-  setBreed(hostEngine, 'calico');
-  sizeEngineCanvas(hostCanvas, hostEngine);
+  const hostEngine = createCenteredStageCat(hostCanvas, 'calico');
   window.addEventListener('resize', () => sizeEngineCanvas(hostCanvas, hostEngine), { passive: true });
 
   const visitorBadge = root.querySelector<HTMLElement>('#dualVisitorPop');

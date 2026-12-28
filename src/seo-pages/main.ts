@@ -370,6 +370,14 @@ function bindDownloadAndCopyListeners(): void {
       const ok = await copyText(prompt);
       trackDownloadClick('ai_prompt_copy', `${defaultPageSrc}_ai_prompt`, buildFallbackAttributionProps());
       if (ok) {
+        const origHtml = btn.dataset.origHtml || btn.innerHTML;
+        btn.dataset.origHtml = origHtml;
+        btn.classList.add('is-copied');
+        btn.textContent = isEn ? 'Copied AI Prompt' : '已复制 AI 领养口令';
+        window.setTimeout(() => {
+          btn.classList.remove('is-copied');
+          btn.innerHTML = origHtml;
+        }, 2200);
         showToast(
           isEn
             ? 'Copied! Paste this into your AI desktop assistant to verify & install Momoyu.'
@@ -398,6 +406,16 @@ function bindDownloadAndCopyListeners(): void {
           action: `copy_${kind}`,
           ...buildFallbackAttributionProps(),
         });
+      }
+      if (ok) {
+        const origText = btn.dataset.origText || btn.textContent || '';
+        btn.dataset.origText = origText;
+        btn.classList.add('is-copied');
+        btn.textContent = isEn ? 'Copied!' : '已复制';
+        window.setTimeout(() => {
+          btn.classList.remove('is-copied');
+          btn.textContent = origText;
+        }, 2200);
       }
       showToast(
         ok

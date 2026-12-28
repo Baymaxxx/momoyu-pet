@@ -117,7 +117,9 @@ summary:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 7px 14px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 15px;
   border-radius: 999px;
   border: 2px solid var(--line);
   background: var(--paper);
@@ -330,9 +332,8 @@ summary:focus-visible {
 }
 
 .stage-chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   width: 100%;
 }
@@ -340,14 +341,18 @@ summary:focus-visible {
 .cat-chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 5px 11px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 10px;
   border-radius: 999px;
   border: 2px solid var(--line);
   background: var(--bg);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 800;
   color: var(--ink);
+  white-space: nowrap;
 }
 
 .cat-chip.active {
@@ -535,6 +540,7 @@ summary:focus-visible {
   flex-direction: column;
   align-items: flex-start;
   gap: 10px;
+  font-size: 14px;
 }
 
 .breed-card-head {
@@ -562,7 +568,7 @@ summary:focus-visible {
 }
 
 .breed-meta {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 800;
   color: var(--accent-deep);
 }
@@ -575,7 +581,7 @@ summary:focus-visible {
 
 .breed-link {
   margin-top: auto;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 800;
   color: var(--accent-deep);
   text-decoration: underline;
@@ -825,14 +831,16 @@ summary:focus-visible {
 .seo-cursor-pill-swap {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  min-height: 34px;
-  padding: 0 11px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 13px;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--ink);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 800;
 }
 
@@ -979,7 +987,7 @@ summary:focus-visible {
   border: 2px solid var(--line);
   background: #ffffff;
   color: var(--ink);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -1005,11 +1013,21 @@ summary:focus-visible {
 }
 
 .sec-quick-row,
-.state-pill-row,
-.cursor-grid {
+.state-pill-row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.cursor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.cursor-grid .state-pill {
+  padding: 0 8px;
+  font-size: 12.5px;
 }
 
 .state-pill {
@@ -1018,6 +1036,7 @@ summary:focus-visible {
   justify-content: center;
   gap: 6px;
   min-height: 44px;
+  min-width: 44px;
   padding: 0 13px;
   border-radius: 12px;
   border: 2px solid var(--line);
@@ -1032,6 +1051,12 @@ summary:focus-visible {
   background: var(--gold);
 }
 
+.btn.is-copied {
+  background: #e6f7ec;
+  color: #14532d;
+  border-color: #14532d;
+}
+
 /* Cursor Studio Mode Preview */
 .cursor-desk-preview {
   display: flex;
@@ -1040,9 +1065,9 @@ summary:focus-visible {
   gap: 14px;
   padding: 14px 16px;
   border-radius: 16px;
-  border: 2px solid var(--line);
-  background: linear-gradient(145deg, #fffdf7 0%, #fff4dc 100%);
-  min-height: 124px;
+  border: 0;
+  background: linear-gradient(145deg, #fff8e8 0%, #fff1d2 100%);
+  min-height: 108px;
 }
 
 .cursor-desk-cat {
@@ -1053,8 +1078,8 @@ summary:focus-visible {
 }
 
 .cursor-desk-cat img {
-  width: 72px;
-  height: 72px;
+  width: 68px;
+  height: 68px;
   object-fit: contain;
 }
 
@@ -1067,32 +1092,33 @@ summary:focus-visible {
 .cursor-desk-badge {
   font-size: 12.5px;
   font-weight: 800;
-  color: var(--ink);
+  color: var(--accent-deep);
   background: var(--paper);
-  border: 1.5px solid var(--line);
-  border-radius: 12px;
-  padding: 8px 11px;
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 12px;
+  box-shadow: 0 2px 8px rgba(39, 32, 27, 0.08);
 }
 
 /* Dual-Screen Visit Playable */
 .dual-desk-grid {
   display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
   gap: 10px;
 }
 
 .dual-pane {
-  border: 2px solid var(--line);
+  border: 0;
   border-radius: 14px;
   background: var(--bg);
-  padding: 10px;
+  padding: 9px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .dual-pane-label {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 800;
   color: var(--ink-mute);
 }
@@ -1101,13 +1127,13 @@ summary:focus-visible {
   position: relative;
   min-height: 152px;
   border-radius: 12px;
-  background: var(--paper);
-  border: 1.5px dashed rgba(39, 32, 27, 0.26);
+  background: var(--paper-warm);
+  border: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 10px;
+  padding: 12px 10px;
   gap: 8px;
   text-align: center;
 }
@@ -1134,10 +1160,11 @@ summary:focus-visible {
   font-size: 12px;
   font-weight: 800;
   color: var(--ink);
-  background: var(--paper-warm);
-  border: 1.5px solid var(--line);
+  background: var(--paper);
+  border: 0;
   border-radius: 10px;
-  padding: 6px 9px;
+  padding: 6px 10px;
+  box-shadow: 0 2px 8px rgba(39, 32, 27, 0.08);
 }
 
 /* Code & CLI Copy Cards */
@@ -1253,12 +1280,12 @@ summary:focus-visible {
     width: 92%;
   }
   .seo-hero {
-    padding-bottom: 28px;
+    padding-bottom: 22px;
   }
   .topbar {
-    padding: 12px 0 10px;
+    padding: 10px 0 8px;
     gap: 8px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
   .brand {
     font-size: 17px;
@@ -1270,19 +1297,57 @@ summary:focus-visible {
     gap: 6px;
     flex-wrap: nowrap;
   }
-  .top-nav .pill-link:not(.primary):nth-child(n+3) {
+  .top-nav .pill-link:not(.primary):nth-child(n+2) {
     display: none;
   }
   .pill-link {
     min-height: 44px;
-    padding: 0 11px;
+    padding: 0 12px;
     font-size: 12px;
   }
+  .hero-grid {
+    gap: 12px;
+    margin-top: 4px;
+  }
   .hero-copy {
-    padding: 18px 16px 16px;
+    padding: 14px 14px 12px;
+  }
+  .eyebrow {
+    margin-bottom: 8px;
+    padding: 3px 10px;
+    font-size: 11px;
   }
   .hero-copy h1 {
-    font-size: clamp(23px, 6.2vw, 28px);
+    font-size: clamp(21px, 5.8vw, 25px);
+    margin: 0 0 8px;
+  }
+  .hero-lead {
+    font-size: 13px;
+    line-height: 1.48;
+    margin: 0 0 10px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .spec-pills,
+  .trust-line {
+    display: none;
+  }
+  .cta-row {
+    gap: 8px;
+    margin-bottom: 0;
+  }
+  .cta-row .btn:not(.btn-gold) {
+    display: none;
+  }
+  .playable-card {
+    padding: 12px;
+    gap: 9px;
+  }
+  .live-cat-stage {
+    min-height: 156px;
+    aspect-ratio: 16 / 9;
   }
   .stage-pet-btn {
     min-height: 172px;
@@ -1312,6 +1377,11 @@ summary:focus-visible {
   .dual-desk-grid {
     grid-template-columns: 1fr;
   }
+  .playable-card[data-playable="password-guard"] .live-cat-stage {
+    min-height: 144px;
+    height: 144px;
+    aspect-ratio: auto;
+  }
   .cta-row .btn,
   .download-actions .btn {
     width: 100%;
@@ -1328,5 +1398,41 @@ summary:focus-visible {
   }
   .seo-cursor-pill {
     display: none;
+  }
+}
+
+/* Soft-keyboard half-screen physical guard (e.g. 390x420 iOS/Android viewport) */
+@media (max-width: 640px) and (max-height: 520px) {
+  .playable-card[data-playable="password-guard"] {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .playable-card[data-playable="password-guard"] .playable-head,
+  .playable-card[data-playable="password-guard"] .sec-telemetry,
+  .playable-card[data-playable="password-guard"] .sec-quick-row {
+    display: none;
+  }
+  .playable-card[data-playable="password-guard"] .stage-bubble {
+    padding: 5px 10px;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .playable-card[data-playable="password-guard"] .live-cat-stage {
+    min-height: 128px;
+    height: 128px;
+    aspect-ratio: auto;
+  }
+  .playable-card[data-playable="password-guard"] .sec-sandbox-fields {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .playable-card[data-playable="password-guard"] .sec-field label {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .playable-card[data-playable="password-guard"] .sec-field input {
+    padding: 6px 8px;
   }
 }

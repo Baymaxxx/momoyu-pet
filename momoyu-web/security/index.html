@@ -203,21 +203,21 @@
             <span class="story-tag">Windows UIA / ES_PASSWORD</span>
             <h3>Win 10/11 双重焦点控件探测</h3>
             <p>
-              通过 Windows UI Automation 的 <code>IsPassword</code> 属性与传统 Win32 控件 <code>ES_PASSWORD</code> 样式实时识别密码框，命中即锁闭按键派发并触发猫爪捂眼动画。
+              结合 UIA <code>IsPassword</code> 与 Win32 <code>ES_PASSWORD</code> 实时识别密码框，命中即锁闭按键并捂眼。
             </p>
           </article>
           <article class="story-card">
             <span class="story-tag">macOS Secure Input</span>
             <h3>系统安全输入与辅助角色直连</h3>
             <p>
-              优先读取 macOS 内核级 <code>IsSecureEventInputEnabled()</code>（终端 sudo、钥匙串、浏览器密码框均会置位），叠加 <code>AXSecureTextField</code> 校验，双重兜底零遗漏。
+              直读内核 <code>IsSecureEventInputEnabled()</code>（终端 sudo、钥匙串全覆盖）并叠加 <code>AXSecureTextField</code> 兜底。
             </p>
           </article>
           <article class="story-card">
             <span class="story-tag">Linux AT-SPI2 + Ed25519</span>
             <h3>三端一致 + 双层热更严验签</h3>
             <p>
-              Linux 通过 AT-SPI2 <code>PASSWORD_TEXT</code> 角色联动闭眼；所有内容包与直装按需扩展均需通过内置公钥的 Ed25519 签名验证，失败立即熔断拒绝加载。
+              Linux 同步支持 AT-SPI2 密码框闭眼；所有扩展均须通过内置公钥 Ed25519 验签，失败立即熔断。
             </p>
           </article>
         </div>

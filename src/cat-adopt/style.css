@@ -585,7 +585,7 @@ input[type="text"] {
   border: 2px solid var(--line);
   background: #fff;
   color: var(--ink);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
   font-family: inherit;
   outline: none;
