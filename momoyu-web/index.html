@@ -291,7 +291,7 @@
           >
             <i data-art="down"></i>
             微软商店
-            <small>Win 10/11 · v0.6.7.0 · 0 蓝框</small>
+            <small>Win 10/11 · 0 蓝框</small>
           </a>
           <a class="key" id="windows" href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.7_windows_x64.zip">
             <i data-art="down"></i>
@@ -317,30 +317,6 @@
             <span class="brew-copy-btn" id="brewCopyBtn">复制</span>
           </button>
         </div>
-        <div class="win-cli-row" id="winCliRow">
-          <button
-            type="button"
-            class="brew-pill"
-            id="winWingetCopy"
-            data-win-winget-cmd="winget install 9MWJ1R4VJP6S"
-            aria-label="复制 Windows 微软商店源 Winget 安装命令"
-          >
-            <span class="brew-tag">Win · Store Winget</span>
-            <code><span class="brew-prompt" aria-hidden="true">&gt;</span> winget install 9MWJ1R4VJP6S</code>
-            <span class="brew-copy-btn" id="winWingetCopyBtn">复制</span>
-          </button>
-          <button
-            type="button"
-            class="brew-pill"
-            id="scoopCopy"
-            data-scoop-cmd="scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu && scoop install momoyu/momoyu"
-            aria-label="复制 Windows Scoop 安装命令"
-          >
-            <span class="brew-tag">Win · Scoop</span>
-            <code><span class="brew-prompt" aria-hidden="true">&gt;</span> scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu &amp;&amp; scoop install momoyu/momoyu</code>
-            <span class="brew-copy-btn" id="scoopCopyBtn">复制</span>
-          </button>
-        </div>
         <div class="ai-adopt-row" id="aiAdoptRow">
           <button
             type="button"
@@ -354,15 +330,39 @@
             <span class="ai-adopt-copy-btn" id="aiAdoptCopyBtn">复制口令</span>
           </button>
         </div>
+        <details class="cli-more" id="winCliRow">
+          <summary>更多命令行安装（Homebrew / Winget / Scoop）</summary>
+          <div class="cli-more-list" id="cliMoreList">
+            <button
+              type="button"
+              class="brew-pill"
+              id="winWingetCopy"
+              data-win-winget-cmd="winget install 9MWJ1R4VJP6S"
+              aria-label="复制 Windows 微软商店源 Winget 安装命令"
+            >
+              <span class="brew-tag">Win · Store Winget</span>
+              <code><span class="brew-prompt" aria-hidden="true">&gt;</span> winget install 9MWJ1R4VJP6S</code>
+              <span class="brew-copy-btn" id="winWingetCopyBtn">复制</span>
+            </button>
+            <button
+              type="button"
+              class="brew-pill"
+              id="scoopCopy"
+              data-scoop-cmd="scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu && scoop install momoyu/momoyu"
+              aria-label="复制 Windows Scoop 安装命令"
+            >
+              <span class="brew-tag">Win · Scoop</span>
+              <code><span class="brew-prompt" aria-hidden="true">&gt;</span> scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu &amp;&amp; scoop install momoyu/momoyu</code>
+              <span class="brew-copy-btn" id="scoopCopyBtn">复制</span>
+            </button>
+          </div>
+        </details>
         <div class="links">
           v0.6.7
-          <a id="winStoreApp" href="ms-windows-store://pdp/?productid=9MWJ1R4VJP6S">唤起微软商店客户端</a>
+          <a id="winStoreApp" href="ms-windows-store://pdp/?productid=9MWJ1R4VJP6S">唤起微软商店</a>
           <a id="windowsExe" href="%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.7_x64-setup.exe">Windows 直装 .exe</a>
           <a href="https://github.com/Baymaxxx/momoyu-pet/releases">历史版本</a>
         </div>
-        <p class="cli-status-note">
-          Microsoft Store（9MWJ1R4VJP6S）已正式上架 v0.6.7.0（0 SmartScreen 蓝框），Scoop（Baymaxxx/scoop-momoyu）已生效 v0.6.7；Winget 社区源 MomoyuStudio.Momoyu（PR #519476）仍在微软人工复核待合并。
-        </p>
       </section>
       <section id="ecosystem" class="wrap eco-strip" aria-label="更多养猫方式">
         <h3 class="eco-heading">不止电脑桌角，这些地方也能养猫</h3>

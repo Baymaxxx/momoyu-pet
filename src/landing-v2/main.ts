@@ -91,6 +91,16 @@ if (mobile) {
   const secondary = isMac ? winStore : macBtn;
   primary.classList.add('gold');
   downloads.prepend(primary);
+  if (!isMac) {
+    const brewRow = document.getElementById('brewRow');
+    const brewPill = document.getElementById('brewCopy');
+    const winWingetPill = document.getElementById('winWingetCopy');
+    const cliMoreList = document.getElementById('cliMoreList');
+    if (brewRow && brewPill && winWingetPill && cliMoreList) {
+      brewRow.replaceChildren(winWingetPill);
+      cliMoreList.prepend(brewPill);
+    }
+  }
   const mainLink = document.createElement('a');
   mainLink.href = primary.href;
   if (!isMac) {

@@ -1361,23 +1361,50 @@ footer b {
   justify-content: center;
   margin-top: 18px;
 }
-.win-cli-row {
+.cli-more {
+  margin: 14px auto 0;
+  max-width: 100%;
+  text-align: center;
+}
+.cli-more summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 750;
+  color: #5b5463;
+  transition: color 0.14s, background 0.14s;
+}
+.cli-more summary::-webkit-details-marker {
+  display: none;
+}
+.cli-more summary::before {
+  content: '▸';
+  display: inline-block;
+  font-size: 12px;
+  transition: transform 0.14s;
+}
+.cli-more[open] summary::before {
+  transform: rotate(90deg);
+}
+.cli-more summary:hover {
+  color: #a5391a;
+  background: rgba(36, 37, 55, 0.05);
+}
+.cli-more-list {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px 12px;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
   margin-top: 10px;
 }
-.win-cli-row .brew-pill {
+.cli-more-list .brew-pill {
   max-width: 100%;
   min-width: 0;
-}
-#get .cli-status-note {
-  margin: 12px auto 0;
-  max-width: 780px;
-  font-size: 12.5px;
-  line-height: 1.65;
-  color: #6b635a;
 }
 .brew-pill {
   display: inline-flex;

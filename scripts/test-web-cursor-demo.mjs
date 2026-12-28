@@ -529,15 +529,19 @@ test('官网多端生态入口、Homebrew 命令、站内彩蛋、隐私页扩�
 
   assert.match(homeHtml, /id="winStore"/);
   assert.ok(homeHtml.includes('https://apps.microsoft.com/detail/9MWJ1R4VJP6S'));
+  assert.ok(homeHtml.includes('Win 10/11 · 0 蓝框'));
+  assert.doesNotMatch(homeHtml, /cli-status-note|PR #519476|MomoyuStudio\.Momoyu/, '面向 C 端的官网 #get 不应堆叠内部发版状态长段');
   assert.match(homeHtml, /id="winStoreApp"/);
   assert.ok(homeHtml.includes('ms-windows-store://pdp/?productid=9MWJ1R4VJP6S'));
-  assert.match(homeHtml, /id="winCliRow"/);
+  assert.match(homeHtml, /<details class="cli-more" id="winCliRow">/);
+  assert.ok(homeHtml.includes('更多命令行安装（Homebrew / Winget / Scoop）'));
   assert.match(homeHtml, /id="winWingetCopy"/);
   assert.ok(homeHtml.includes('winget install 9MWJ1R4VJP6S'));
   assert.match(homeHtml, /id="scoopCopy"/);
   assert.ok(homeHtml.includes('scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu'));
   assert.ok(homeHtml.includes('scoop install momoyu/momoyu'));
-  assert.match(homeHtml, /MomoyuStudio\.Momoyu[^\n<]*(?:待合并|复核)/);
+  assert.match(landingMainSrc, /brewRow\.replaceChildren\(winWingetPill\)/);
+  assert.match(landingMainSrc, /cliMoreList\.prepend\(brewPill\)/);
   assert.match(landingMainSrc, /trackHomeDownload\('ms_store',\s*'footer'\)/);
   assert.match(landingMainSrc, /trackHomeDownload\('winget_store_copy',\s*'footer'\)/);
   assert.match(landingMainSrc, /trackHomeDownload\('scoop_copy',\s*'footer'\)/);
