@@ -523,11 +523,57 @@ test('edgeone.json 实时校验与 UTF-8 头、robots.txt AI 爬虫放行、首�
     );
   }
   assert.match(robots, /User-agent:\s*\*\r?\nAllow:\s*\/\r?\nDisallow:\s*\/join-admin\//);
-  assert.match(robots, /Sitemap:\s*https:\/\/momoyu\.dianmm\.site\/sitemap\.xml/);
+  assert.match(robots, /Sitemap:\s*https:\/\/lingjidan\.cn\/sitemap\.xml/);
 
-  // 3. 官网 #get AI 代装胶囊（双端可见）与埋点
+  // 2b. sitemap.xml 主域名统一对齐 https://lingjidan.cn
+  const sitemapXml = read('momoyu-web/static/sitemap.xml');
+  assert.ok(sitemapXml.includes('<loc>https://lingjidan.cn/</loc>'), 'sitemap.xml 缺少主站 https://lingjidan.cn/');
+  assert.ok(sitemapXml.includes('<loc>https://lingjidan.cn/desktop-pet-guide/</loc>'), 'sitemap.xml 缺少 /desktop-pet-guide/');
+  assert.doesNotMatch(sitemapXml, /https:\/\/momoyu\.dianmm\.site\//, 'sitemap.xml 不应残留旧主域名');
+
+  // 2c. README / 官网 / SEO / llms.txt 交叉事实口径一致（v0.6.7 包体积 + M4 Pro 双口径 CPU + 零禁词）
+  const readmeMd = read('README.md');
+  const guideHtml = read('momoyu-web/desktop-pet-guide/index.html');
+  const macGuideHtml = read('momoyu-web/mac-desktop-cat/index.html');
+  const llmsTxt = read('momoyu-web/static/llms.txt');
+  const llmsFull = read('momoyu-web/static/llms-full.txt');
+  for (const re of BANNED_PATTERNS) {
+    assert.doesNotMatch(readmeMd, re, `README.md 命中禁词规则: ${re}`);
+  }
+  for (const token of [
+    'v0.6.7',
+    '23.6 MB',
+    '9.9 MB',
+    '2.4%',
+    '8.55%',
+    'https://lingjidan.cn/',
+    'https://lingjidan.cn/ai-install.md',
+    'curl -fsSL https://lingjidan.cn/install.sh | sh',
+    'irm https://lingjidan.cn/install.ps1 | iex',
+    'brew install --cask Baymaxxx/tap/momoyu',
+  ]) {
+    assert.ok(readmeMd.includes(token), `README.md 缺少口径锚点: ${token}`);
+  }
+  assert.doesNotMatch(readmeMd, /v0\.4\.0|4\.5 MB|6\.8 MB/, 'README.md 不应残留历史 v0.4.0 旧口径');
+  for (const [label, text] of [
+    ['llms.txt', llmsTxt],
+    ['llms-full.txt', llmsFull],
+    ['desktop-pet-guide', guideHtml],
+  ]) {
+    assert.ok(text.includes('2.4%') && text.includes('8.55%'), `${label} 应包含 M4 Pro 主进程 2.4% 与合计 8.55% CPU 口径`);
+    assert.ok(text.includes('23.6') && text.includes('9.9'), `${label} 应包含 v0.6.7 真实包体积（23.6 / 9.9）`);
+    assert.doesNotMatch(text, /16\.2\s*MB|6\.9\s*MB/, `${label} 不应残留旧体积 16.2MB/6.9MB`);
+  }
+  assert.ok(macGuideHtml.includes('23.6 MB') && macGuideHtml.includes('9.9 MB'), 'mac-desktop-cat 应同步最新包体积');
+  assert.doesNotMatch(macGuideHtml, /16\.2\s*MB|6\.9\s*MB/, 'mac-desktop-cat 不应残留旧体积');
+
+  // 3. 官网 #get AI 代装胶囊（双端可见）与埋点 + 最新体积
   const indexHtml = read('momoyu-web/index.html');
   const mainTs = read('src/landing-v2/main.ts');
+  assert.ok(indexHtml.includes('约 23.6 MB') && indexHtml.includes('约 9.9 MB'), 'index.html 应使用 v0.6.7 真实体积');
+  assert.doesNotMatch(indexHtml, /16\.2\s*MB|6\.9\s*MB/, 'index.html 不应残留旧体积');
+  assert.match(indexHtml, /<link\s+rel="canonical"\s+href="https:\/\/lingjidan\.cn\/"\s*\/>/);
+  assert.ok(!mainTs.includes('6.9 MB'), 'main.ts 不应残留旧体积 6.9 MB');
   assert.match(indexHtml, /id="aiAdoptRow"/);
   assert.match(indexHtml, /id="aiAdoptCopy"/);
   assert.ok(indexHtml.includes('AI 助手代装'));

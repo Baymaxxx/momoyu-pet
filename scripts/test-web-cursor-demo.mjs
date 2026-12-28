@@ -560,7 +560,7 @@ test('官网多端生态入口、Homebrew 命令、站内彩蛋、隐私页扩�
   assert.match(homeHtml, /<div class="footer-topics"[\s\S]*href="\.\/cat-age-sign\/"/);
   assert.match(homeHtml, /<div class="footer-topics"[\s\S]*href="\.\/cat-purr-sound\/"/);
   assert.match(homeHtml, /<div class="footer-topics"[\s\S]*href="\.\/square\/"/);
-  assert.ok(sitemapXml.includes('https://momoyu.dianmm.site/play/'));
+  assert.ok(sitemapXml.includes('https://lingjidan.cn/play/'));
 
   const toolPages = [
     'momoyu-web/tools/index.html',

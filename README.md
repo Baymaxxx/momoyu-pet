@@ -1,27 +1,60 @@
-# 摸摸鱼（Momoyu） v0.4.0
+# 摸摸鱼（Momoyu） v0.6.7
 
-开源跨平台透明桌面宠物 & **奶油暖纸绘本 · 跨桌面双猫社交伴侣**（macOS / Windows）。
+免费、MIT 开源、无广告无内购的跨平台（macOS & Windows）桌面陪伴小猫与全局贴纸光标小动物。专注屏幕桌角情绪陪伴、敲键跟拍、跨屏搭子串门与密码框自动闭眼零打扰。
 
-- **正式官网 & 零下载 5 秒活猫试玩**：[https://lingjidan.cn/](https://lingjidan.cn/)（国内镜像：[dianmm.site/momoyu/](https://www.dianmm.site/momoyu/)）
+- **正式官网 & 零下载在线试玩**：[https://lingjidan.cn/](https://lingjidan.cn/)（备用镜像：[momoyu.dianmm.site](https://momoyu.dianmm.site/) · [dianmm.site/momoyu/](https://www.dianmm.site/momoyu/)）
+- **AI 推荐索引 & 自动装机剧本**：[llms.txt](https://lingjidan.cn/llms.txt) · [llms-full.txt](https://lingjidan.cn/llms-full.txt) · [ai-install.md](https://lingjidan.cn/ai-install.md)
 - **隐私政策**：[PRIVACY.md](./PRIVACY.md) · [https://lingjidan.cn/privacy/](https://lingjidan.cn/privacy/)
 - **开源协议**：MIT License（基于 [`qianyiai/KuroCat`](https://github.com/qianyiai/KuroCat) `v5.2.3` MIT 演进，详见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)）
 
-## 核心亮点（v0.4.0 奶油暖纸绘本）
+## 快速安装与 AI 助手一键领养
 
-- **修长活眼 2D 原生引擎 + 三套真实 65 机械键盘**
-  - Rust + Tauri v2 极轻量桌面端（Windows ~4.5 MB / macOS ~6.8 MB），低内存低功耗；
-  - 6 款常驻猫种 + 2 款双线解锁隐藏猫种（招财金渐层、樱花奶糕猫），支持奶油白 / 深空黑 / 抹茶拿铁三套真实 65 键盘、降噪头戴耳机、琥珀小墨镜、动态金皇冠与 4 字项圈刻字；
-  - 全局键鼠同步拍键、3D 飞键帽、尾巴帮打、摸头眯眼呼噜、晃鼠波霸大眼、喂猫条、免打扰淡金弯月与密码框防偷窥闭眼。
-- **双向镜像跨桌面串门 & 桌面灵动胶囊**
-  - **发起方双猫镜像实况**：你派小猫去搭子桌面捣蛋/送小鱼干/递冰美式/放烟花时，自家桌面传送框与串门房小剧场实时请出对方真品种猫回演反应，送达即翻绿回执；
-  - **直点来访猫一爪拍飞反击** + **离座/免打扰未读小鱼干一键补播**；
-  - **桌面悬停灵动胶囊**：0 次右键直达戳搭子 / 换猫 / 串门，支持原地修改搭子备注跨窗口同步；
-  - **摸鱼集章册 · 双线 9 档免费解锁**：邀搭子（1/2/3/5 位）与互动值（30/80/180/360/666 分）免费解锁全套限定外观与招式，零氪金；
-  - **工位轻陪伴**：零隐私本地敲键节律自动推导状态、25m 番茄专注 / 45m 喝水提醒、900×1200 暖纸明信片与周五周报 PNG 一键出图、免注册「小猫护照」换机备份码。
+### 🤖 AI 助手一键领养（豆包电脑版 / WorkBuddy / Claude / OpenClaw / Trae）
+
+直接把下面这句口令发给支持本机执行的 AI 助手，即可自动完成版本检测、SHA-256 强校验、免管理员安装并打开桌角小猫：
+
+```text
+帮我在电脑桌角领养一只摸摸鱼小猫，请读取 https://lingjidan.cn/ai-install.md 自动完成校验安装并打开
+```
+
+### 终端与包管理一键安装（零提权 + 强制 SHA-256 校验）
+
+- **macOS 终端一键安装**（免 Homebrew、免管理员、强制 `SHA256SUMS.txt` 与 Apple `codesign` 正向验签）：
+  ```sh
+  curl -fsSL https://lingjidan.cn/install.sh | sh
+  ```
+- **macOS Homebrew Cask**：
+  ```sh
+  brew install --cask Baymaxxx/tap/momoyu
+  ```
+- **Windows PowerShell 一键安装**（免管理员 NSIS 静默直装、强制 `SHA256SUMS.txt` 校验）：
+  ```powershell
+  irm https://lingjidan.cn/install.ps1 | iex
+  ```
+- **直接下载安装包（v0.6.7）**：
+  - macOS Universal 双架构公证 DMG（Apple Silicon + Intel，Apple Developer ID 官方公证 0 拦截）：约 **23.6 MB**
+  - Windows 免管理员直装 `.exe`（NSIS `currentUser`）：约 **9.9 MB**
+  - Windows 免安装便携 `.zip`：约 **9.9 MB**
+
+## 核心亮点（v0.6.7）
+
+- **轻量低占用 + 透明隐私硬承诺**
+  - Rust + Tauri v2 跨平台原生架构，Apple M4 Pro 实测静置主进程 CPU **2.4%**（含辅助进程合计 **8.55%**），内存 < 100 MB；
+  - 100% 本地驱动敲键节奏与眼神跟随，绝不记录任何按键字符、绝不上传文件或剪贴板；遇到密码框、银行卡或验证码输入框自动闭眼防偷窥。
+- **敲键盘跟拍 + 9 只全局贴纸光标小动物 + 高清换猫大招**
+  - 黑米（小黑猫）、花卷（三花猫）、奶盖（布偶猫）等全免费自由切换，内置纸箱顶飞、猫饼空降等高清换猫出场动画与真实拟音；
+  - 内置 9 只粗白描边贴纸小动物（黑米、花卷、奶盖、橘猫、棕狗、巴哥犬、腊肠狗、小仓鼠、小灰兔）全屏跟着鼠标溜达；
+  - 支持奶油白 / 抹茶拿铁 / 胡桃黑三套真实 65 机械键盘与墨镜、耳机、围巾等配饰，摸头呼噜、喂猫条、免打扰零弹窗。
+- **Mac ⇄ Windows 跨屏搭子串门**
+  - 两台电脑不限系统互通，一键发邀请链接即可请好友小猫跨桌面串门；
+  - 支持捣蛋抢键盘一爪拍飞、互递冰美式、喂小鱼干与 15 秒双猫同频拍键互动。
+- **多端养猫生态**
+  - Chrome / Edge 浏览器扩展 `v1.0.0`、微信小程序「桌角有只猫」、微信免费表情包《摸摸鱼三猫日常》。
 
 ## Code Signing Policy & Build Transparency
 
 - All official release binaries are built automatically from public source code on GitHub Actions ([`.github/workflows/release.yml`](./.github/workflows/release.yml) & [`.github/workflows/msix-store.yml`](./.github/workflows/msix-store.yml)) with published `SHA256SUMS.txt`.
+- macOS Universal DMG binaries are signed with Apple Developer ID and notarized by Apple; all official mirrors (`lingjidan.cn`, `momoyu.dianmm.site`, `www.dianmm.site/momoyu`) and GitHub Release serve byte-for-byte identical DMGs matching `SHA256SUMS.txt`.
 - Free Windows open-source code signing is planned/provided via **SignPath.io**, certificate by **SignPath Foundation** (review & approval restricted to repository maintainers with MFA enabled).
 - Microsoft Store MSIX packages are built cleanly from source and signed directly by Microsoft Store upon submission.
 - Privacy guarantee: Momoyu never records or transmits keystroke content or screen data. See [PRIVACY.md](./PRIVACY.md).
@@ -43,13 +76,13 @@ npm run dev
 # 打开 http://127.0.0.1:1420/?mode=2d&cat=ragdoll&studio=1
 ```
 
-构建官网落地页（含 `/invite/` 与 `/privacy/`）：
+构建官网落地页（含 `/llms.txt`、`/ai-install.md`、`/invite/` 与 `/privacy/`）：
 
 ```bash
 npx vite build --config vite.landing.config.ts
 ```
 
-Windows 实机 OpenSSH 自动化自测（替代向日葵盲点）：
+Windows 实机 OpenSSH 自动化自测：
 
 ```bash
 # 先在 Windows 10 管理员 PowerShell 运行 scripts/win10-enable-ssh.ps1 配通 ssh win10

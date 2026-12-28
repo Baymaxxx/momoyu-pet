@@ -7,12 +7,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 
-const PLAYWRIGHT_MODULE =
-  process.env.PLAYWRIGHT_MODULE ||
-  '/Users/zhongshuai/Documents/ChatGPT/zimt/personal-qa/node_modules/playwright-core/index.mjs';
-const CHROME_BIN =
-  process.env.CHROME_BIN ||
-  '/Users/zhongshuai/Library/Caches/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell';
+const PLAYWRIGHT_MODULE = process.env.PLAYWRIGHT_MODULE || 'playwright-core';
+const CHROME_BIN = process.env.CHROME_BIN || '';
 
 const root = path.resolve(process.argv[2] || 'dist-landing');
 const shotDir = path.resolve(process.argv[3] || '/tmp/momoyu-seo-cluster-qa');
@@ -53,7 +49,7 @@ for (const page of PAGES) {
   assert.doesNotMatch(html, FORBIDDEN_TOOLS, `${page.slug} 命中办公工具禁词`);
   assert.doesNotMatch(html, FORBIDDEN_BREEDS, `${page.slug} 命中禁用猫种`);
   assert.ok(html.includes('奶盖') && html.includes('花卷') && html.includes('黑米'), `${page.slug} 缺少官方三猫定名`);
-  assert.match(html, new RegExp(`<link rel="canonical" href="https://momoyu\\.dianmm\\.site/${page.slug}/"`));
+  assert.match(html, new RegExp(`<link rel="canonical" href="https://lingjidan\\.cn/${page.slug}/"`));
   assert.match(html, /property="og:image" content="https:\/\/momoyu\.dianmm\.site\/og-cat-desk\.png"/);
   assert.ok(html.includes(`src=${page.src}`), `${page.slug} 缺少 ?src=${page.src} 归因链接`);
 
@@ -66,7 +62,7 @@ for (const page of PAGES) {
   assert.ok(appNode && appNode.offers?.price === '0', `${page.slug} JSON-LD 缺少免费 SoftwareApplication`);
   assert.ok(faqNode && Array.isArray(faqNode.mainEntity) && faqNode.mainEntity.length >= 4, `${page.slug} JSON-LD FAQPage 少于 4 题`);
 
-  assert.ok(sitemap.includes(`https://momoyu.dianmm.site/${page.slug}/`), `sitemap.xml 缺少 ${page.slug}`);
+  assert.ok(sitemap.includes(`https://lingjidan.cn/${page.slug}/`), `sitemap.xml 缺少 ${page.slug}`);
   assert.ok(homeHtml.includes(`./${page.slug}/`), `首页 footer 缺少 ${page.slug} 内链`);
   assert.ok(catHtml.includes(`../${page.slug}/`), `/cat/ footer 缺少 ${page.slug} 内链`);
 }
@@ -93,7 +89,7 @@ const baseUrl = `http://127.0.0.1:${port}`;
 
 const { chromium } = await import(PLAYWRIGHT_MODULE);
 const browser = await chromium.launch({
-  executablePath: CHROME_BIN,
+  ...(CHROME_BIN ? { executablePath: CHROME_BIN } : {}),
   args: ['--no-proxy-server'],
 });
 

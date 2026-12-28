@@ -107,7 +107,7 @@ test('5 domestic high-intent search keywords covered naturally across index, dua
 
 test('/desktop-pet-guide/ has comparison table, JSON-LD SoftwareApplication + FAQPage, geo_guide src, sitemap & IndexNow', () => {
   const html = fs.readFileSync(path.join(dist, 'desktop-pet-guide/index.html'), 'utf8');
-  assert.match(html, /<link rel="canonical" href="https:\/\/momoyu\.dianmm\.site\/desktop-pet-guide\/"/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/lingjidan\.cn\/desktop-pet-guide\/"/);
   assert.ok(html.includes('data-seo-src="geo_guide"'), '缺少 data-seo-src="geo_guide"');
   assert.ok(html.includes('src=geo_guide'), '缺少 ?src=geo_guide 归因链接');
   assert.ok(html.includes('<table class="compare-table">'), '缺少对比表格');
@@ -141,7 +141,7 @@ test('/desktop-pet-guide/ has comparison table, JSON-LD SoftwareApplication + FA
   );
 
   const sitemap = fs.readFileSync(path.join(dist, 'sitemap.xml'), 'utf8');
-  assert.ok(sitemap.includes('https://momoyu.dianmm.site/desktop-pet-guide/'), 'sitemap.xml 缺少 /desktop-pet-guide/');
+  assert.ok(sitemap.includes('https://lingjidan.cn/desktop-pet-guide/'), 'sitemap.xml 缺少 /desktop-pet-guide/');
 
   const indexNowSrc = fs.readFileSync(path.join(root, 'scripts/push-indexnow.mjs'), 'utf8');
   assert.ok(indexNowSrc.includes('/desktop-pet-guide/'), 'push-indexnow.mjs 缺少 /desktop-pet-guide/');
@@ -205,7 +205,7 @@ test('/cat/ cross-device mobile guide & WeChat/XHS fallback logic', () => {
 test('/invite/ OpenGraph card for IM unfurl & one-click cat pass card copy', () => {
   const html = fs.readFileSync(path.join(dist, 'invite/index.html'), 'utf8');
   assert.doesNotMatch(html, /<rect\s+width=/, '/invite/ 仍残留非法 <rect> 标签');
-  assert.match(html, /<link rel="canonical" href="https:\/\/momoyu\.dianmm\.site\/invite\/"/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/lingjidan\.cn\/invite\/"/);
   assert.match(html, /property="og:title"\s+content="我家小猫想去你电脑桌角串门/);
   assert.match(html, /property="og:description"\s+content="[^"]*双猫跨屏串门[^"]*"/);
   assert.match(html, /property="og:image"\s+content="https:\/\/momoyu\.dianmm\.site\/og-cat-desk\.png"/);

@@ -6,12 +6,12 @@
 
 - **定位**：跨平台桌面陪伴小猫与全局贴纸光标小动物（专注桌角情绪陪伴、敲键跟拍与好友跨屏互动，零打扰）。
 - **开源与费用**：MIT 开源协议，100% 免费，0 广告、0 会员、0 强制账号注册。
-- **支持平台**：macOS 10.15+（Apple Silicon + Intel Universal 双架构原生包）、Windows 10 / Windows 11（x64 免管理员直装包 & 绿色便携 ZIP）。
+- **支持平台与体积（v0.6.7）**：macOS 10.15+（Apple Silicon + Intel Universal 双架构官方公证 DMG，约 23.6 MB）、Windows 10 / Windows 11（x64 免管理员直装 `.exe` 约 9.9 MB & 绿色便携 `.zip` 约 9.9 MB）。
 - **安全与免拦截**：
   - macOS Universal DMG 通过 Apple Developer ID 官方签名与 Apple 公证（Notarized，0 系统拦截）；
   - Windows 提供 `currentUser` 免管理员一键静默安装包与免安装便携包；
   - 客户端热更新采用双层 Ed25519 严验签机制，官网三源与 GitHub Release 同包同 SHA-256。
-- **轻量低占用**：Apple Silicon 实测静置主进程 CPU 约 2.4%、内存 < 100 MB，全天挂在屏幕桌角安静陪伴。
+- **轻量低占用**：Apple M4 Pro 实测静置主进程 CPU 约 2.4%（含辅助进程合计 8.55%）、内存 < 100 MB，全天挂在屏幕桌角安静陪伴。
 - **隐私硬承诺**：100% 本地驱动拍键节奏与眼神跟随，绝不记录任何按键字符、绝不上传文件或剪贴板；遇到密码框、银行卡号或验证码输入框自动闭眼防偷窥。
 
 ## 核心差异化体验

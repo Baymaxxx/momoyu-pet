@@ -6,12 +6,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const PLAYWRIGHT_MODULE =
-  process.env.PLAYWRIGHT_MODULE ||
-  '/Users/zhongshuai/Documents/ChatGPT/zimt/personal-qa/node_modules/playwright-core/index.mjs';
-const CHROME_BIN =
-  process.env.CHROME_BIN ||
-  '/Users/zhongshuai/Library/Caches/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell';
+const PLAYWRIGHT_MODULE = process.env.PLAYWRIGHT_MODULE || 'playwright-core';
+const CHROME_BIN = process.env.CHROME_BIN || '';
 
 const root = path.resolve(process.argv[2] || 'dist-landing');
 const shotDir = path.resolve(process.argv[3] || '/tmp/momoyu-cat-growth-qa');
@@ -22,7 +18,7 @@ const FORBIDDEN_SEO = /(8\s*款|离线办公|办公工具|压图|PDF|拼豆|简�
 
 const { chromium } = await import(PLAYWRIGHT_MODULE);
 const browser = await chromium.launch({
-  executablePath: CHROME_BIN,
+  ...(CHROME_BIN ? { executablePath: CHROME_BIN } : {}),
   args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND'],
 });
 
@@ -39,9 +35,9 @@ try {
   assert.match(headHtml, /application\/ld\+json/);
 
   const robots = fs.readFileSync(path.join(root, 'robots.txt'), 'utf8');
-  assert.match(robots, /Sitemap:\s*https:\/\/momoyu\.dianmm\.site\/sitemap\.xml/);
+  assert.match(robots, /Sitemap:\s*https:\/\/lingjidan\.cn\/sitemap\.xml/);
   const sitemap = fs.readFileSync(path.join(root, 'sitemap.xml'), 'utf8');
-  assert.match(sitemap, /https:\/\/momoyu\.dianmm\.site\/cat\//);
+  assert.match(sitemap, /https:\/\/lingjidan\.cn\/cat\//);
   const keyTxt = fs.readFileSync(path.join(root, 'a8c4e9f2b7d140639e5c2a1f8b4d6e30.txt'), 'utf8').trim();
   assert.equal(keyTxt, 'a8c4e9f2b7d140639e5c2a1f8b4d6e30');
 
