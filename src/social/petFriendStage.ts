@@ -9,6 +9,7 @@ import {
   type ActiveDualCatSnapshot,
 } from './guestCatStage';
 import { decodeCoopMessage, stripCoopWireMarker } from './coopProtocol';
+import { formatChatImageSummary } from './chatPasteImage';
 import { isFeatureRolledOut } from '../rollout';
 import {
   markReceivedPartnerGiftTriedOn,
@@ -809,9 +810,9 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
       });
     }
 
-    const rawWhisper = decodedCoop
-      ? cleanedCoopFallback
-      : stripCoopWireMarker(payload.body || '');
+    const rawWhisper = formatChatImageSummary(
+      decodedCoop ? cleanedCoopFallback : stripCoopWireMarker(payload.body || ''),
+    );
     const whisperBody =
       effectiveVisitKind === 'whisper' && rawWhisper ? rawWhisper.trim().slice(0, 44) : '';
     let line = whisperBody ? `${sender}：${whisperBody}` : `${sender}${meta.verb}`;
@@ -938,7 +939,7 @@ export async function initPetFriendStage(opts: FriendStageOptions): Promise<Frie
         : decodedCoop
           ? stripCoopWireMarker(decodedCoop.fallbackText).trim().slice(0, 44)
           : payload.kind === 'whisper' && payload.body
-            ? stripCoopWireMarker(payload.body).trim().slice(0, 44)
+            ? formatChatImageSummary(stripCoopWireMarker(payload.body)).trim().slice(0, 44)
             : `发往 ${targetName} · ${meta.verb}`;
 
     const outgoingActions: CounterActionDef[] =

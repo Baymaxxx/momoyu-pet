@@ -424,9 +424,35 @@
   top: calc(100% + 5px);
 }
 
-.cp-react-picker.is-overlay {
+.cp-react-picker.is-side-left {
   bottom: auto;
-  top: 6px;
+  top: 2px;
+  right: calc(100% + 8px);
+  left: auto;
+}
+
+.cp-react-picker.is-side-right {
+  bottom: auto;
+  top: 2px;
+  left: calc(100% + 8px);
+  right: auto;
+}
+
+.cp-chat-box.has-top-react-room {
+  padding-top: 52px;
+}
+
+.cp-hint-compact {
+  display: none;
+}
+
+@media (max-width: 419px) {
+  .cp-hint-wide {
+    display: none;
+  }
+  .cp-hint-compact {
+    display: inline;
+  }
 }
 
 .cp-react-opt {

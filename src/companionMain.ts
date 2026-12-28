@@ -130,15 +130,19 @@ import {
   type AutoDayNightMode,
 } from './ui/autoThemeSchedule';
 import {
+  CHAT_IMAGE_PREFIX,
   compressClipboardImageBlob,
   decodeChatImageMessage,
-  encodeChatImageWireMessage,
+  DM_IMAGE_LOCAL_NOTICE,
+  encodeDmImageWireText,
   extractClipboardImageFile,
   formatByteSize,
+  formatChatImageSummary,
+  getLocalChatImageAttachment,
   openChatImageLightbox,
-  rememberHiResPreview,
   renderPendingImagePreviewHtml,
   resolveHiResPreview,
+  saveLocalChatImageAttachment,
   type PendingPastedImage,
 } from './social/chatPasteImage';
 import {
@@ -1585,15 +1589,25 @@ function syncNativeWindowTheme(): void {
 }
 
 let autoDayNightCtrl: AutoDayNightController | null = null;
+let autoDayNightBatchDepth = 0;
+let autoDayNightNeedsRender = false;
 let qaMockNowDate: Date | null = null;
 let qaMockSystemDark: boolean | null = null;
 const pendingDmImages = new Map<string, PendingPastedImage>();
 let activeDmRenderPeerId = '';
 
+function requestAutoDayNightRender(): void {
+  if (autoDayNightBatchDepth > 0) {
+    autoDayNightNeedsRender = true;
+    return;
+  }
+  renderView();
+}
+
 function applyAutoManagedTheme(theme: 'seaside' | 'starlight'): void {
   saveAndBroadcastAppleTheme(theme);
   syncNativeWindowTheme();
-  renderView();
+  requestAutoDayNightRender();
 }
 
 function switchThemePreference(theme: AppleThemePreference): void {
@@ -1682,7 +1696,8 @@ function syncConversationLayout(): void {
     const messages = selected ? roomMessages : previewRoomMessagesByPeer.get(c.id);
     const last = messages?.[messages.length - 1];
     const preview = last && (last.kind === 'text' || last.kind === 'whisper')
-      ? last.body : c.mood || (c.dnd ? '免打扰' : '点击聊天');
+      ? formatChatImageSummary(stripCoopWireMarker(getReadableStickerFallbackText(last.kind, last.body)))
+      : c.mood || (c.dnd ? '免打扰' : '点击聊天');
     return {
       id: c.id, breed: c.breed, title: chatName(c), selected, preview,
       unread: c.muted ? 0 : (c.unread || 0) + getMissedVisitsForPeer(c.id).length,
@@ -2116,7 +2131,12 @@ async function captureCompanionDualPolaroid(opts: {
   }
 }
 
-async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<void> {
+async function sendAction(
+  peer: ContactCard,
+  kind: string,
+  body = '',
+  opts: { pendingImage?: PendingPastedImage | null; captionDraft?: string } = {},
+): Promise<boolean> {
   const displayName = resolveFriendDisplayName(prog, peer.id, peer.name);
   const res = awardInteractionPoints(prog, {
     peerId: peer.id,
@@ -2166,6 +2186,9 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
       pomodoro: '和小橘官猫开启 25m 番茄专注 ✓',
     };
     const msgId = `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    if (opts.pendingImage) {
+      saveLocalChatImageAttachment(makeReactionMessageKey('dm', peer.id, msgId), opts.pendingImage);
+    }
     if (sentSticker) {
       freshStickerMsgIds.add(msgId);
       window.setTimeout(() => freshStickerMsgIds.delete(msgId), 650);
@@ -2205,7 +2228,7 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
           preview: false,
         }).catch(() => {});
       }, 1900);
-      return;
+      return true;
     }
     // Coach playfully visits back after 1.6s so user immediately experiences direct-click bonk!
     window.setTimeout(() => {
@@ -2217,12 +2240,15 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
         preview: false,
       }).catch(() => {});
     }, 1600);
-    return;
+    return true;
   }
 
   if (peer.id === MOCK_PREVIEW_PEER_ID || !isTauriDesktopEnv()) {
     const baseList = previewRoomMessagesByPeer.get(peer.id) ?? [...roomMessages];
     const msgId = `mock_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    if (opts.pendingImage) {
+      saveLocalChatImageAttachment(makeReactionMessageKey('dm', peer.id, msgId), opts.pendingImage);
+    }
     if (decodeStickerMessage(kind, body)) {
       freshStickerMsgIds.add(msgId);
       window.setTimeout(() => freshStickerMsgIds.delete(msgId), 650);
@@ -2241,11 +2267,11 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
     }
     renderView();
     if (kind !== 'whisper' && kind !== 'text' && kind !== 'sticker') showToast('已在本地预览互动');
-    return;
+    return true;
   }
 
   try {
-    await invoke('social_rpc', {
+    const sendRes = await invoke<{ id?: string; message?: { id?: string } }>('social_rpc', {
       operation: 'send',
       payload: {
         petId: peer.id,
@@ -2256,23 +2282,56 @@ async function sendAction(peer: ContactCard, kind: string, body = ''): Promise<v
         clientId: newClientId(),
       },
     });
+    const sentId = sendRes?.id || sendRes?.message?.id || '';
+    if (opts.pendingImage && sentId) {
+      saveLocalChatImageAttachment(makeReactionMessageKey('dm', peer.id, sentId), opts.pendingImage);
+    }
     if ((activeView === 'room' || (activeView === 'friends' && wideLayout())) && selectedPeerId === peer.id) {
       await loadRoomMessages(peer.id);
+      if (opts.pendingImage && !sentId) {
+        const latestMine = [...roomMessages]
+          .reverse()
+          .find((m) => m.mine && m.body === body && m.id);
+        if (latestMine?.id) {
+          saveLocalChatImageAttachment(makeReactionMessageKey('dm', peer.id, latestMine.id), opts.pendingImage);
+          renderView();
+        }
+      }
     }
+    if (opts.pendingImage) {
+      showToast(DM_IMAGE_LOCAL_NOTICE);
+    }
+    return true;
   } catch (err) {
-    // Restore a failed message without overwriting later edits or another conversation.
+    // Restore failed text draft and pending pasted image cleanly across both narrow & split DM composers.
+    const restoreImg = opts.pendingImage ?? null;
+    if (restoreImg && !pendingDmImages.has(peer.id)) {
+      pendingDmImages.set(peer.id, restoreImg);
+    }
     const decodedFailedImg = decodeChatImageMessage(body);
-    const restoreText = decodedFailedImg ? decodedFailedImg.caption : body;
+    const restoreText = restoreImg
+      ? (opts.captionDraft ?? '')
+      : (decodedFailedImg ? decodedFailedImg.caption : body);
     if (kind === 'whisper' && restoreText && !roomDrafts.has(peer.id)) {
       roomDrafts.set(peer.id, restoreText);
-      const composer = document.querySelector<HTMLTextAreaElement>('#cp-whisper-input');
-      if (composer?.dataset.peer === peer.id && !composer.value) {
-        composer.value = restoreText;
+      const narrowComposer = document.querySelector<HTMLTextAreaElement>('#cp-whisper-input');
+      if (narrowComposer?.dataset.peer === peer.id && !narrowComposer.value) {
+        narrowComposer.value = restoreText;
         const send = document.querySelector<HTMLButtonElement>('#btn-room-send');
         if (send) send.disabled = false;
       }
+      const splitComposer = document.querySelector<HTMLTextAreaElement>('#cp-split-input');
+      if (splitComposer && selectedPeerId === peer.id && !splitComposer.value) {
+        splitComposer.value = restoreText;
+        const send = document.querySelector<HTMLButtonElement>('#btn-split-send');
+        if (send) send.disabled = false;
+      }
+    }
+    if (restoreImg && (activeView === 'room' || (activeView === 'friends' && wideLayout()))) {
+      renderView();
     }
     showToast(`发送失败：${String(err)}`, true);
+    return false;
   }
 }
 
@@ -2672,7 +2731,7 @@ function renderFriendsHub(): void {
         <form class="cp-composer cp-chat-composer" id="cp-split-composer">
           <textarea class="cp-input" id="cp-split-input" rows="3" maxlength="160" aria-label="输入消息" placeholder="发消息、粘贴截图或点上方互动">${esc(roomDrafts.get(splitPeer.id) || '')}</textarea>
           <div class="cp-composer-foot">
-            <span class="cp-composer-hint">Enter 发送 · Shift+Enter 换行 · 支持粘贴截图</span>
+            <span class="cp-composer-hint"><span class="cp-hint-wide">Enter 发送 · Shift+Enter 换行 · 支持粘贴截图</span><span class="cp-hint-compact">Enter 发送 · 可粘贴截图</span></span>
             <button type="submit" class="cp-send-btn" id="btn-split-send" ${(roomDrafts.get(splitPeer.id) || '').trim() || splitPendingImg ? '' : 'disabled'}>发送</button>
           </div>
         </form>
@@ -2982,19 +3041,18 @@ function renderFriendsHub(): void {
       if (!val && !pendingImg) return;
       let wireBody = val;
       if (pendingImg) {
-        const encoded = encodeChatImageWireMessage(pendingImg.wireDataUrl, val);
+        const encoded = encodeDmImageWireText(val);
         if (!encoded.ok) {
           showToast(encoded.message, true);
           return;
         }
-        rememberHiResPreview(pendingImg.wireDataUrl, pendingImg.previewDataUrl);
         wireBody = encoded.body;
         pendingDmImages.delete(splitPeer.id);
       }
       roomDrafts.delete(splitPeer.id);
       resetComposerAfterSend(splitInput, true);
       syncSplitComposerUi();
-      void sendAction(splitPeer, 'whisper', wireBody).then(() => {
+      void sendAction(splitPeer, 'whisper', wireBody, { pendingImage: pendingImg, captionDraft: val }).then(() => {
         if (activeView === 'friends') {
           renderFriendsHub();
           (document.getElementById('cp-split-input') as HTMLTextAreaElement | null)?.focus();
@@ -3145,18 +3203,26 @@ function renderDmMessagesHtml(msgs: ChatMessage[], displayName: string): string 
       }
       const msgKey = makeReactionMessageKey('dm', peerKey, m.id || `idx_${idx}`);
       const decodedImg = decodeChatImageMessage(m.body);
-      if (decodedImg) {
+      const localImg = !decodedImg && m.body.startsWith(CHAT_IMAGE_PREFIX)
+        ? getLocalChatImageAttachment(msgKey)
+        : null;
+      if (decodedImg || localImg) {
         const sideCls = m.mine ? 'mine' : 'theirs';
-        const displayUrl = resolveHiResPreview(decodedImg.dataUrl);
-        const metaText = formatByteSize(decodedImg.approxBytes);
-        const captionHtml = decodedImg.caption
-          ? `<div class="cp-msg-img-caption">${esc(decodedImg.caption)}</div>`
+        const displayUrl = decodedImg ? resolveHiResPreview(decodedImg.dataUrl) : localImg!.dataUrl;
+        const captionRaw = decodedImg
+          ? decodedImg.caption
+          : m.body.slice(CHAT_IMAGE_PREFIX.length).trim();
+        const metaText = decodedImg
+          ? formatByteSize(decodedImg.approxBytes)
+          : `${localImg!.width}×${localImg!.height} · ${formatByteSize(localImg!.bytes)}`;
+        const captionHtml = captionRaw
+          ? `<div class="cp-msg-img-caption">${esc(captionRaw)}</div>`
           : '';
         return `<div class="cp-msg-react-shell ${sideCls}" data-react-shell="${esc(msgKey)}">
           <div class="cp-msg-bubble-row">
             <div class="cp-msg ${sideCls} is-image">
-              <button type="button" class="cp-msg-img-btn" data-chat-img-open="1" data-chat-img-caption="${esc(decodedImg.caption)}" data-chat-img-meta="${esc(metaText)}" aria-label="查看大图">
-                <img class="cp-msg-img-thumb" src="${esc(displayUrl)}" alt="${esc(decodedImg.caption || '聊天图片')}" draggable="false" />
+              <button type="button" class="cp-msg-img-btn" data-chat-img-open="1" data-chat-img-caption="${esc(captionRaw)}" data-chat-img-meta="${esc(metaText)}" aria-label="查看大图">
+                <img class="cp-msg-img-thumb" src="${esc(displayUrl)}" alt="${esc(captionRaw || '聊天图片')}" draggable="false" />
               </button>
               ${captionHtml}
             </div>
@@ -3264,7 +3330,7 @@ function renderFriendRoom(): void {
       <form class="cp-composer cp-chat-composer" id="cp-whisper-form">
         <textarea class="cp-input" id="cp-whisper-input" data-peer="${esc(peer.id)}" rows="3" maxlength="160" aria-label="输入消息" placeholder="输入消息或粘贴截图">${esc(roomDrafts.get(peer.id) || '')}</textarea>
         <div class="cp-composer-foot">
-          <span class="cp-composer-hint">Enter 发送 · Shift+Enter 换行 · 支持粘贴截图</span>
+          <span class="cp-composer-hint"><span class="cp-hint-wide">Enter 发送 · Shift+Enter 换行 · 支持粘贴截图</span><span class="cp-hint-compact">Enter 发送 · 可粘贴截图</span></span>
           <button type="submit" class="cp-send-btn" id="btn-room-send">发送</button>
         </div>
       </form>
@@ -3455,12 +3521,11 @@ function renderFriendRoom(): void {
     if (!val && !pendingImg) return;
     let wireBody = val;
     if (pendingImg) {
-      const encoded = encodeChatImageWireMessage(pendingImg.wireDataUrl, val);
+      const encoded = encodeDmImageWireText(val);
       if (!encoded.ok) {
         showToast(encoded.message, true);
         return;
       }
-      rememberHiResPreview(pendingImg.wireDataUrl, pendingImg.previewDataUrl);
       wireBody = encoded.body;
       pendingDmImages.delete(peer.id);
     }
@@ -3471,7 +3536,7 @@ function renderFriendRoom(): void {
       inputEl.focus();
     }
     syncRoomComposerUi();
-    void sendAction(peer, 'whisper', wireBody);
+    void sendAction(peer, 'whisper', wireBody, { pendingImage: pendingImg, captionDraft: val });
   });
 
   const chatBox = document.getElementById('cp-chat-box');
@@ -4935,7 +5000,7 @@ function renderSettingsView(): void {
                       <span class="cp-daynight-status" id="cp-auto-daynight-status">${esc(autoDayNightStatus)}</span>
                     </div>
                   </div>
-                  <button type="button" class="cp-switch ${autoDayNightOn ? 'on' : ''}" id="sw-auto-daynight" aria-label="随昼夜自动切换"></button>
+                  <button type="button" class="cp-switch ${autoDayNightOn ? 'on' : ''}" id="sw-auto-daynight" aria-pressed="${autoDayNightOn}" aria-label="随昼夜自动切换"></button>
                 </div>
                 ${autoDayNightOn ? `<div class="cp-daynight-modes" role="radiogroup" aria-label="昼夜自动切换方式">
                   <button type="button" class="cp-daynight-mode-btn ${autoDayNightMode === 'schedule' ? 'active' : ''}" data-daynight-mode="schedule" role="radio" aria-checked="${autoDayNightMode === 'schedule'}">06:30 / 18:30 定时</button>
@@ -5350,29 +5415,44 @@ function renderSettingsView(): void {
       switchThemePreference((btn.dataset.theme as AppleThemePreference) || 'auto');
     });
   });
+  const runBatchedAutoDayNightChange = (fn: () => void) => {
+    autoDayNightBatchDepth += 1;
+    autoDayNightNeedsRender = false;
+    try {
+      fn();
+    } finally {
+      autoDayNightBatchDepth = Math.max(0, autoDayNightBatchDepth - 1);
+      if (autoDayNightBatchDepth === 0 && (autoDayNightNeedsRender || activeView === 'settings')) {
+        autoDayNightNeedsRender = false;
+        renderView();
+      }
+    }
+  };
   document.getElementById('sw-auto-daynight')?.addEventListener('click', () => {
     if (!autoDayNightCtrl) return;
     const cur = autoDayNightCtrl.getMode();
-    if (cur === 'off') {
-      const target = autoDayNightCtrl.setMode('schedule');
-      showToast(target === 'starlight' ? '已开启昼夜流转 · 当前星夜工位' : '已开启昼夜流转 · 当前海边工位');
-    } else {
-      autoDayNightCtrl.setMode('off');
-      showToast('已关闭随昼夜自动切换');
-    }
-    if (activeView === 'settings') renderSettingsView();
+    runBatchedAutoDayNightChange(() => {
+      if (cur === 'off') {
+        const target = autoDayNightCtrl!.setMode('schedule');
+        showToast(target === 'starlight' ? '已开启昼夜流转 · 当前星夜工位' : '已开启昼夜流转 · 当前海边工位');
+      } else {
+        autoDayNightCtrl!.setMode('off');
+        showToast('已关闭随昼夜自动切换');
+      }
+    });
   });
   bodyEl.querySelectorAll<HTMLButtonElement>('[data-daynight-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (!autoDayNightCtrl) return;
       const mode = btn.dataset.daynightMode === 'system' ? 'system' : 'schedule';
-      const target = autoDayNightCtrl.setMode(mode);
-      showToast(
-        mode === 'system'
-          ? `已切换跟随系统深浅色 · ${target === 'starlight' ? '星夜工位' : '海边工位'}`
-          : `已切换 06:30 / 18:30 定时 · ${target === 'starlight' ? '星夜工位' : '海边工位'}`,
-      );
-      if (activeView === 'settings') renderSettingsView();
+      runBatchedAutoDayNightChange(() => {
+        const target = autoDayNightCtrl!.setMode(mode);
+        showToast(
+          mode === 'system'
+            ? `已切换跟随系统深浅色 · ${target === 'starlight' ? '星夜工位' : '海边工位'}`
+            : `已切换 06:30 / 18:30 定时 · ${target === 'starlight' ? '星夜工位' : '海边工位'}`,
+        );
+      });
     });
   });
   document.getElementById('btn-unlock-pet')?.addEventListener('click', async () => {
@@ -6950,7 +7030,7 @@ document.addEventListener('keydown', (event) => {
   if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')) {
     return;
   }
-  if (document.querySelector('.cp-sq-drawer-mask, .cp-group-backdrop, .cp-comm-backdrop, .cp-postcard-backdrop:not(.hidden), .cp-sticker-popover:not(.hidden)')) {
+  if (document.querySelector('.cp-sq-drawer-mask, .cp-group-backdrop, .cp-comm-backdrop, .cp-postcard-backdrop:not(.hidden), .cp-sticker-popover:not(.hidden), .cp-react-picker')) {
     return;
   }
   const openMove = document.querySelector<HTMLElement>('.cp-moves:not([hidden])');
@@ -7216,7 +7296,7 @@ async function boot(): Promise<void> {
       applyAutoManagedTheme(target);
     },
     onModeChanged: () => {
-      if (bootInitialized && activeView === 'settings') renderSettingsView();
+      if (bootInitialized && activeView === 'settings') requestAutoDayNightRender();
     },
     nowFn: () => qaMockNowDate ?? new Date(),
     systemDarkFn: () =>

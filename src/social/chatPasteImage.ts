@@ -1,39 +1,52 @@
 /**
- * WeChat-desktop-style clipboard screenshot paste, progressive compression,
- * safe wire encoding/decoding, local attachment fallback for length-capped group channels,
- * and theme-adapted lightbox preview.
+ * WeChat-desktop-style clipboard screenshot paste, crisp local compression (640px / <= 80 KB),
+ * 100% legacy-safe clean wire text (`[图片]` / `[图片] <caption>`), local attachment persistence,
+ * defensive historical base64 summary stripping, and theme-adapted lightbox preview.
  *
- * Transport audit:
- * - DM (`social_rpc` -> `/rest/v1/rpc/pet_social`): gateway JSON cap is 32,000 bytes and
- *   PostgreSQL `pet_social` enforces `char_length(body) <= 4000`.
- *   We progressively compress to <= 3,600 chars WebP/JPEG Data URL so `[图片] <caption>\n<dataUrl>`
- *   stays strictly <= 3,800 chars (< 4,000 limit) and transmits end-to-end safely.
- * - Group chat (`server/groupChat.cjs` -> `/api/groups/:id/messages`): live server enforces
- *   `MAX_MESSAGE_BODY_LEN = 200` chars. Sending raw base64 there would get truncated into
- *   garbled text for all group members, so group sends clean readable `[图片]` / `[图片] <caption>`
- *   on wire and binds the crisp local preview attachment to the created message ID (while still
- *   decoding full inline image payloads if a server/sample supports them).
+ * Protocol safety (P0-1 & P0-2):
+ * - Neither `social_rpc` (`whisper`) nor `server/groupChat.cjs` has a dedicated media/image upload
+ *   endpoint or client capability negotiation yet.
+ * - Sending raw `data:image/...;base64,...` over `whisper.body` would flood un-upgraded clients
+ *   (<= v0.6.7) with thousands of characters of visible base64 garbage.
+ * - Therefore BOTH DM and Group Chat transmit strictly clean readable Chinese on wire:
+ *   `[图片]` or `[图片] <caption (up to 160 chars in DM / 195 chars in Group)>` (zero base64),
+ *   and persist the crisp 640px / <= 80 KB image locally bound to the created message ID.
+ * - `formatChatImageSummary` defensively strips any inline `data:image/...` payload so sidebar
+ *   previews and desktop cat bubbles can never leak base64 even on historical messages.
  */
 
 export const CHAT_IMAGE_PREFIX = '[图片]';
-export const DM_WIRE_CHAR_LIMIT = 3800;
-export const DM_IMAGE_MAX_DATA_URL_CHARS = 3600;
-export const DM_IMAGE_MAX_CAPTION_CHARS = 120;
+export const DM_IMAGE_MAX_CAPTION_CHARS = 160;
+export const DM_IMAGE_MAX_WIRE_CHARS = 180;
 export const GROUP_WIRE_CHAR_LIMIT = 200;
-export const MAX_PASTE_RAW_BYTES = 16 * 1024 * 1024; // 16 MiB safety cap before decode
+export const GROUP_IMAGE_MAX_CAPTION_CHARS = GROUP_WIRE_CHAR_LIMIT - CHAT_IMAGE_PREFIX.length - 1; // 195
+
+/** Crisp local image budget: up to 640px long edge, <= 80 KB binary (~110,000 base64 chars). */
+export const LOCAL_IMAGE_MAX_EDGE = 640;
+export const LOCAL_IMAGE_MAX_BYTES = 80 * 1024; // 80 KB
+export const LOCAL_IMAGE_MAX_DATA_URL_CHARS = 110_000;
+export const MAX_PASTE_RAW_BYTES = 16 * 1024 * 1024; // 16 MiB raw input safety cap
 export const LOCAL_CHAT_IMAGES_STORAGE_KEY = 'momoyu_chat_local_images_v1';
 const MAX_LOCAL_IMAGE_ENTRIES = 24;
 
+export const DM_IMAGE_LOCAL_NOTICE =
+  '图片已本机清晰呈现，并向搭子发送文字提醒（跨端原图直传待网关媒体接口升级后自动开启）';
+export const GROUP_IMAGE_LOCAL_NOTICE =
+  '图片已本机清晰呈现，并向群友发送文字提醒（跨端原图直传待网关媒体接口升级后自动开启）';
+
 export interface PendingPastedImage {
-  /** Compact wire-safe Data URL (<= DM_IMAGE_MAX_DATA_URL_CHARS). */
+  /** Crisp compressed local Data URL (<= 640px, <= 80 KB binary). */
+  dataUrl: string;
+  /** Backwards-compatible aliases pointing to crisp local Data URL. */
   wireDataUrl: string;
-  /** Higher-res local preview Data URL for crisp thumbnail & lightbox display. */
   previewDataUrl: string;
   width: number;
   height: number;
   /** Original file/blob size in bytes. */
   originalBytes: number;
-  /** Compressed wire payload byte size (decoded bytes). */
+  /** Compressed binary byte size. */
+  compressedBytes: number;
+  /** Alias for compressedBytes. */
   wireBytes: number;
   mime: 'image/webp' | 'image/jpeg' | 'image/png';
 }
@@ -55,21 +68,23 @@ export interface CompressionLadderStep {
   mime: 'image/webp' | 'image/jpeg';
 }
 
+/** Crisp 640px / <= 80 KB progressive ladder (WebP preferred, JPEG fallback). */
 export const DEFAULT_COMPRESSION_LADDER: readonly CompressionLadderStep[] = [
-  { maxEdge: 320, quality: 0.76, mime: 'image/webp' },
-  { maxEdge: 260, quality: 0.68, mime: 'image/webp' },
-  { maxEdge: 220, quality: 0.58, mime: 'image/webp' },
-  { maxEdge: 180, quality: 0.5, mime: 'image/webp' },
-  { maxEdge: 150, quality: 0.42, mime: 'image/webp' },
-  { maxEdge: 120, quality: 0.34, mime: 'image/webp' },
-  { maxEdge: 240, quality: 0.62, mime: 'image/jpeg' },
-  { maxEdge: 192, quality: 0.52, mime: 'image/jpeg' },
-  { maxEdge: 150, quality: 0.44, mime: 'image/jpeg' },
-  { maxEdge: 116, quality: 0.36, mime: 'image/jpeg' },
-  { maxEdge: 96, quality: 0.3, mime: 'image/jpeg' },
+  { maxEdge: 640, quality: 0.84, mime: 'image/webp' },
+  { maxEdge: 640, quality: 0.74, mime: 'image/webp' },
+  { maxEdge: 540, quality: 0.68, mime: 'image/webp' },
+  { maxEdge: 440, quality: 0.62, mime: 'image/webp' },
+  { maxEdge: 360, quality: 0.54, mime: 'image/webp' },
+  { maxEdge: 280, quality: 0.46, mime: 'image/webp' },
+  { maxEdge: 640, quality: 0.8, mime: 'image/jpeg' },
+  { maxEdge: 540, quality: 0.72, mime: 'image/jpeg' },
+  { maxEdge: 440, quality: 0.64, mime: 'image/jpeg' },
+  { maxEdge: 360, quality: 0.56, mime: 'image/jpeg' },
+  { maxEdge: 260, quality: 0.48, mime: 'image/jpeg' },
 ];
 
 const SAFE_DATA_URL_RE = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/;
+const INLINE_DATA_URL_STRIP_RE = /data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/gi;
 
 export function estimateDataUrlBinaryBytes(dataUrl: string): number {
   const comma = dataUrl.indexOf(',');
@@ -110,48 +125,68 @@ export function isSafeChatImageDataUrl(raw: string): boolean {
 }
 
 /**
- * Encodes an image message for DM wire delivery:
- * `[图片]\n<dataUrl>` or `[图片] <caption>\n<dataUrl>`, strictly checked against `maxTotalChars`.
+ * Encodes a 100% legacy-safe clean readable text wire message for DM image sends:
+ * `[图片]` or `[图片] <caption>` with full 160-char caption support (zero silent truncation,
+ * zero raw base64 on the wire).
  */
-export function encodeChatImageWireMessage(
-  dataUrl: string,
+export function encodeDmImageWireText(
   caption = '',
-  maxTotalChars = DM_WIRE_CHAR_LIMIT,
-): { ok: true; body: string } | { ok: false; message: string } {
-  const cleanUrl = String(dataUrl || '').trim();
-  if (!isSafeChatImageDataUrl(cleanUrl)) {
-    return { ok: false, message: '图片格式无效，请重新粘贴截图' };
-  }
+  maxCaptionChars = DM_IMAGE_MAX_CAPTION_CHARS,
+): { ok: true; body: string; caption: string } | { ok: false; message: string } {
   const cleanCaption = String(caption || '')
     .replace(/\r\n?/g, '\n')
-    .replace(/data:image\/[^\s]+/gi, '')
-    .trim()
-    .slice(0, DM_IMAGE_MAX_CAPTION_CHARS);
-  const header = cleanCaption ? `${CHAT_IMAGE_PREFIX} ${cleanCaption}` : CHAT_IMAGE_PREFIX;
-  const body = `${header}\n${cleanUrl}`;
-  if (body.length > maxTotalChars) {
+    .replace(INLINE_DATA_URL_STRIP_RE, '')
+    .trim();
+  const captionLen = Array.from(cleanCaption).length;
+  if (captionLen > maxCaptionChars) {
     return {
       ok: false,
-      message: '图片和配文总长度超出安全传输上限，请精简配文或裁剪图片后再发',
+      message: `图片配文最多 ${maxCaptionChars} 字，请精简后再发送`,
     };
   }
-  return { ok: true, body };
+  const body = cleanCaption ? `${CHAT_IMAGE_PREFIX} ${cleanCaption}` : CHAT_IMAGE_PREFIX;
+  return { ok: true, body, caption: cleanCaption };
 }
 
 /**
- * Encodes a clean readable group fallback text (<= 200 chars, zero base64 garbage)
- * for live group chat gateways that cap `body` at 200 chars.
+ * Encodes a clean readable group text wire message (<= 200 chars, zero base64 garbage).
+ * Returns explicit error if caption exceeds 195 chars instead of silently truncating.
+ */
+export function encodeGroupImageWireText(
+  caption = '',
+  maxCaptionChars = GROUP_IMAGE_MAX_CAPTION_CHARS,
+): { ok: true; body: string; caption: string } | { ok: false; message: string } {
+  const cleanCaption = String(caption || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(INLINE_DATA_URL_STRIP_RE, '')
+    .trim();
+  const captionLen = Array.from(cleanCaption).length;
+  if (captionLen > maxCaptionChars) {
+    return {
+      ok: false,
+      message: `群聊图片配文最多 ${maxCaptionChars} 字，请精简后再发送`,
+    };
+  }
+  const body = cleanCaption ? `${CHAT_IMAGE_PREFIX} ${cleanCaption}` : CHAT_IMAGE_PREFIX;
+  return { ok: true, body, caption: cleanCaption };
+}
+
+/**
+ * Backwards-compatible helper producing safe readable group text (clipped only if explicitly called).
  */
 export function encodeGroupImageFallbackText(caption = ''): string {
-  const cleanCaption = String(caption || '').replace(/\r\n?/g, '\n').trim();
+  const cleanCaption = String(caption || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(INLINE_DATA_URL_STRIP_RE, '')
+    .trim();
   if (!cleanCaption) return CHAT_IMAGE_PREFIX;
-  const maxCaption = GROUP_WIRE_CHAR_LIMIT - CHAT_IMAGE_PREFIX.length - 1;
-  const clipped = Array.from(cleanCaption).slice(0, maxCaption).join('');
+  const clipped = Array.from(cleanCaption).slice(0, GROUP_IMAGE_MAX_CAPTION_CHARS).join('');
   return `${CHAT_IMAGE_PREFIX} ${clipped}`;
 }
 
 /**
- * Decodes `[图片] <optional caption>\n<data:image/...;base64,...>` from a chat message body.
+ * Defensive read-side decoder for any historical or sample inline image payload
+ * (`[图片] <optional caption>\n<data:image/...;base64,...>`).
  * Returns null for normal text or malformed/unsafe URLs.
  */
 export function decodeChatImageMessage(body: string | null | undefined): DecodedChatImageMessage | null {
@@ -173,16 +208,32 @@ export function decodeChatImageMessage(body: string | null | undefined): Decoded
 }
 
 /**
- * Human-readable single-line summary for sidebar previews / notifications / plain fallbacks.
+ * Human-readable single-line summary for sidebar previews, desktop cat bubbles,
+ * and notifications. Defensively strips ANY inline base64 image data so raw base64
+ * can never leak into UI summaries even on historical or malformed messages.
  */
 export function formatChatImageSummary(body: string | null | undefined): string {
-  const decoded = decodeChatImageMessage(body);
-  if (!decoded) return String(body ?? '');
-  return decoded.caption ? `${CHAT_IMAGE_PREFIX} ${decoded.caption}` : CHAT_IMAGE_PREFIX;
+  const raw = String(body ?? '');
+  if (!raw) return '';
+  const decoded = decodeChatImageMessage(raw);
+  if (decoded) {
+    return decoded.caption ? `${CHAT_IMAGE_PREFIX} ${decoded.caption}` : CHAT_IMAGE_PREFIX;
+  }
+  if (/data:image\//i.test(raw)) {
+    const stripped = raw
+      .replace(INLINE_DATA_URL_STRIP_RE, '')
+      .replace(/data:image\/[^\s]*/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!stripped) return CHAT_IMAGE_PREFIX;
+    return stripped.startsWith(CHAT_IMAGE_PREFIX) ? stripped : `${CHAT_IMAGE_PREFIX} ${stripped}`;
+  }
+  return raw;
 }
 
 /**
  * Pure progressive encoder runner (testable in Node without DOM canvas).
+ * Targets crisp 640px / <= 80 KB binary (`LOCAL_IMAGE_MAX_DATA_URL_CHARS`).
  */
 export function runProgressiveCompression(
   srcWidth: number,
@@ -190,12 +241,13 @@ export function runProgressiveCompression(
   encodeFrame: (width: number, height: number, mime: 'image/webp' | 'image/jpeg', quality: number) => string | null,
   opts: {
     maxDataUrlChars?: number;
+    maxBinaryBytes?: number;
     ladder?: readonly CompressionLadderStep[];
     originalBytes?: number;
-    previewDataUrl?: string;
   } = {},
 ): ImageCompressResult {
-  const maxChars = opts.maxDataUrlChars ?? DM_IMAGE_MAX_DATA_URL_CHARS;
+  const maxChars = opts.maxDataUrlChars ?? LOCAL_IMAGE_MAX_DATA_URL_CHARS;
+  const maxBytes = opts.maxBinaryBytes ?? LOCAL_IMAGE_MAX_BYTES;
   const ladder = opts.ladder ?? DEFAULT_COMPRESSION_LADDER;
   const originalBytes = Math.max(0, Number(opts.originalBytes) || 0);
 
@@ -212,18 +264,21 @@ export function runProgressiveCompression(
     if (step.mime === 'image/webp' && !out.startsWith('data:image/webp;')) {
       continue;
     }
-    if (out.length <= maxChars) {
+    const binBytes = estimateDataUrlBinaryBytes(out);
+    if (out.length <= maxChars && binBytes <= maxBytes) {
       const mimeMatch = out.match(SAFE_DATA_URL_RE);
       const mime = (mimeMatch?.[1] ?? step.mime) as 'image/webp' | 'image/jpeg' | 'image/png';
       return {
         ok: true,
         image: {
+          dataUrl: out,
           wireDataUrl: out,
-          previewDataUrl: opts.previewDataUrl && isSafeChatImageDataUrl(opts.previewDataUrl) ? opts.previewDataUrl : out,
+          previewDataUrl: out,
           width: Math.round(srcWidth),
           height: Math.round(srcHeight),
           originalBytes,
-          wireBytes: estimateDataUrlBinaryBytes(out),
+          compressedBytes: binBytes,
+          wireBytes: binBytes,
           mime,
         },
       };
@@ -237,7 +292,7 @@ export function runProgressiveCompression(
     ok: false,
     reason: 'over_budget',
     message: bestOverBudget
-      ? `图片压缩后仍超出安全发送上限（${formatByteSize(estimateDataUrlBinaryBytes(bestOverBudget))}），请裁剪区域后再试`
+      ? `图片压缩后仍超出安全上限（${formatByteSize(estimateDataUrlBinaryBytes(bestOverBudget))}），请裁剪区域后再试`
       : '未能处理该图片，请重试或换一张截图',
   };
 }
@@ -282,12 +337,12 @@ function loadImageElementFromBlob(blob: Blob): Promise<HTMLImageElement> {
 }
 
 /**
- * Browser-side clipboard image compressor producing both a crisp local preview Data URL
- * and a wire-safe compressed Data URL strictly within `DM_IMAGE_MAX_DATA_URL_CHARS`.
+ * Browser-side clipboard image compressor producing a crisp local Data URL
+ * (up to 640px, <= 80 KB binary) suitable for clear inline display and lightbox preview.
  */
 export async function compressClipboardImageBlob(
   blob: Blob,
-  opts: { maxDataUrlChars?: number } = {},
+  opts: { maxDataUrlChars?: number; maxBinaryBytes?: number } = {},
 ): Promise<ImageCompressResult> {
   if (!blob || (blob.type && !blob.type.startsWith('image/'))) {
     return { ok: false, reason: 'unsupported', message: '剪贴板内容不是支持的图片格式' };
@@ -334,25 +389,17 @@ export async function compressClipboardImageBlob(
       }
     };
 
-    // Build crisp local preview (max 800px) so sender's lightbox stays sharp
-    const prevDim = computeScaledDimensions(srcW, srcH, 800);
-    const webpPreview = encodeFrame(prevDim.width, prevDim.height, 'image/webp', 0.84);
-    const previewDataUrl =
-      webpPreview && webpPreview.startsWith('data:image/webp;')
-        ? webpPreview
-        : (encodeFrame(prevDim.width, prevDim.height, 'image/jpeg', 0.84) || undefined);
-
     return runProgressiveCompression(srcW, srcH, encodeFrame, {
-      maxDataUrlChars: opts.maxDataUrlChars ?? DM_IMAGE_MAX_DATA_URL_CHARS,
+      maxDataUrlChars: opts.maxDataUrlChars ?? LOCAL_IMAGE_MAX_DATA_URL_CHARS,
+      maxBinaryBytes: opts.maxBinaryBytes ?? LOCAL_IMAGE_MAX_BYTES,
       originalBytes: blob.size,
-      previewDataUrl,
     });
   } catch {
     return { ok: false, reason: 'decode_failed', message: '无法解析剪贴板图片，请重新截图再试' };
   }
 }
 
-/* ---------- High-Res Local Preview & Local Group Image Store ---------- */
+/* ---------- Bounded Persistent Local Image Attachment Store ---------- */
 
 export interface StoredLocalChatImage {
   dataUrl: string;
@@ -412,17 +459,24 @@ function saveLocalImageMap(map: Record<string, StoredLocalChatImage>): void {
 
 export function saveLocalChatImageAttachment(
   msgKey: string,
-  image: Pick<PendingPastedImage, 'wireDataUrl' | 'previewDataUrl' | 'width' | 'height' | 'wireBytes'>,
+  image: Pick<PendingPastedImage, 'width' | 'height'> & {
+    dataUrl?: string;
+    previewDataUrl?: string;
+    wireDataUrl?: string;
+    compressedBytes?: number;
+    wireBytes?: number;
+  },
 ): void {
   if (!msgKey) return;
-  const preferredUrl = image.previewDataUrl.length <= 160_000 ? image.previewDataUrl : image.wireDataUrl;
+  const preferredUrl = image.dataUrl || image.previewDataUrl || image.wireDataUrl || '';
   if (!isSafeChatImageDataUrl(preferredUrl)) return;
+  const bytes = image.compressedBytes ?? image.wireBytes ?? estimateDataUrlBinaryBytes(preferredUrl);
   const map = loadLocalImageMap();
   map[msgKey] = {
     dataUrl: preferredUrl,
     width: image.width,
     height: image.height,
-    bytes: image.wireBytes,
+    bytes,
     updatedAt: Date.now(),
   };
   saveLocalImageMap(map);
@@ -453,10 +507,11 @@ export function renderPendingImagePreviewHtml(
 ): string {
   if (!pending) return '';
   const dimText = `${pending.width}×${pending.height}`;
-  const sizeText = formatByteSize(pending.wireBytes);
+  const sizeText = formatByteSize(pending.compressedBytes ?? pending.wireBytes);
+  const src = pending.dataUrl || pending.previewDataUrl || pending.wireDataUrl;
   return `
     <div class="cp-paste-preview" data-paste-preview="${escHtml(scopeId)}" role="region" aria-label="待发送图片预览">
-      <img class="cp-paste-preview-thumb" src="${escHtml(pending.previewDataUrl)}" alt="待发送截图" draggable="false" />
+      <img class="cp-paste-preview-thumb" src="${escHtml(src)}" alt="待发送截图" draggable="false" />
       <div class="cp-paste-preview-meta">
         <strong>剪贴板图片已就绪</strong>
         <small>${escHtml(dimText)} · 压缩后 ${escHtml(sizeText)}</small>

@@ -175,6 +175,7 @@ export function renderReactionTriggerHtml(messageKey: string): string {
 }
 
 let activePickerEl: HTMLElement | null = null;
+let activePickerContainer: HTMLElement | null = null;
 let activePickerKey = '';
 let globalDismissWired = false;
 
@@ -182,6 +183,10 @@ export function closeReactionPicker(): void {
   if (activePickerEl) {
     activePickerEl.remove();
     activePickerEl = null;
+  }
+  if (activePickerContainer) {
+    activePickerContainer.classList.remove('has-top-react-room');
+    activePickerContainer = null;
   }
   activePickerKey = '';
 }
@@ -197,11 +202,19 @@ function ensureGlobalDismissListeners(): void {
     }
     closeReactionPicker();
   });
-  document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && activePickerEl) {
-      closeReactionPicker();
-    }
-  });
+  // Capture phase + preventDefault + stopPropagation ensures Esc closes ONLY the picker
+  // and never bubbles down to pop the narrow chat room back to the friends list.
+  document.addEventListener(
+    'keydown',
+    (ev) => {
+      if (ev.key === 'Escape' && activePickerEl && activePickerEl.isConnected) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeReactionPicker();
+      }
+    },
+    true,
+  );
 }
 
 function updatePillsInContainer(container: HTMLElement, messageKey: string): void {
@@ -226,6 +239,46 @@ function updatePillsInContainer(container: HTMLElement, messageKey: string): voi
   }
 }
 
+export type ReactionPickerPlacement = 'above' | 'below' | 'side-left' | 'side-right' | 'above-headroom';
+
+/**
+ * Pure placement planner guaranteeing the 4-emoji reaction picker NEVER overlaps
+ * the message text or image body.
+ */
+export function planReactionPickerPlacement(metrics: {
+  isMine: boolean;
+  spaceAbove: number;
+  spaceBelow: number;
+  outerSideSpace: number;
+  scrollTop: number;
+  minVerticalSpace?: number;
+  minSideSpace?: number;
+}): { placement: ReactionPickerPlacement; scrollByY: number; needsTopHeadroom: boolean } {
+  const minV = metrics.minVerticalSpace ?? 46;
+  const minSide = metrics.minSideSpace ?? 148;
+  if (metrics.spaceAbove >= minV) {
+    return { placement: 'above', scrollByY: 0, needsTopHeadroom: false };
+  }
+  // If scrolling up slightly reveals >= 48px above the bubble without clipping, scroll gently
+  const neededScrollUp = minV + 4 - metrics.spaceAbove;
+  if (metrics.scrollTop >= neededScrollUp) {
+    return { placement: 'above', scrollByY: -neededScrollUp, needsTopHeadroom: false };
+  }
+  if (metrics.spaceBelow >= minV) {
+    return { placement: 'below', scrollByY: 0, needsTopHeadroom: false };
+  }
+  // Place cleanly beside the bubble in the open outer margin (zero overlap with bubble/image)
+  if (metrics.outerSideSpace >= minSide) {
+    return {
+      placement: metrics.isMine ? 'side-left' : 'side-right',
+      scrollByY: 0,
+      needsTopHeadroom: false,
+    };
+  }
+  // Narrow viewport fallback: grant dedicated top headroom above top bubble so picker stays clear
+  return { placement: 'above-headroom', scrollByY: 0, needsTopHeadroom: true };
+}
+
 export function openReactionPickerForShell(
   container: HTMLElement,
   shell: HTMLElement,
@@ -238,24 +291,40 @@ export function openReactionPickerForShell(
   }
   closeReactionPicker();
 
+  const isMine = shell.classList.contains('mine');
   const current = new Map(getMessageReactions(messageKey).map((p) => [p.key, p]));
   const picker = document.createElement('div');
-  picker.className = `cp-react-picker${shell.classList.contains('mine') ? ' mine' : ' theirs'}`;
+  picker.className = `cp-react-picker${isMine ? ' mine' : ' theirs'}`;
   picker.setAttribute('role', 'toolbar');
   picker.setAttribute('aria-label', '选择轻回应');
   picker.dataset.reactPickerFor = messageKey;
 
-  // Decide picker vertical placement so it never clips in tight scrollboxes
   const containerRect = container.getBoundingClientRect();
   const shellRect = shell.getBoundingClientRect();
-  const spaceAbove = shellRect.top - containerRect.top;
-  const spaceBelow = containerRect.bottom - shellRect.bottom;
-  if (spaceAbove < 46) {
-    if (spaceBelow >= 44) {
-      picker.classList.add('is-below');
-    } else {
-      picker.classList.add('is-overlay');
-    }
+  const plan = planReactionPickerPlacement({
+    isMine,
+    spaceAbove: shellRect.top - containerRect.top,
+    spaceBelow: containerRect.bottom - shellRect.bottom,
+    outerSideSpace: isMine
+      ? shellRect.left - containerRect.left
+      : containerRect.right - shellRect.right,
+    scrollTop: container.scrollTop || 0,
+  });
+
+  if (plan.scrollByY !== 0) {
+    container.scrollTop = Math.max(0, (container.scrollTop || 0) + plan.scrollByY);
+  }
+  if (plan.needsTopHeadroom) {
+    container.classList.add('has-top-react-room');
+    activePickerContainer = container;
+    container.scrollTop = 0;
+  }
+  if (plan.placement === 'below') {
+    picker.classList.add('is-below');
+  } else if (plan.placement === 'side-left') {
+    picker.classList.add('is-side-left');
+  } else if (plan.placement === 'side-right') {
+    picker.classList.add('is-side-right');
   }
 
   picker.innerHTML = CHAT_REACTION_OPTIONS.map((opt) => {
@@ -297,6 +366,11 @@ export function wireChatReactionsContainer(container: HTMLElement | null): void 
     const messageKey = shell?.dataset.reactShell;
     if (!shell || !messageKey) return;
     ev.preventDefault();
+    try {
+      window.getSelection?.()?.removeAllRanges();
+    } catch {
+      // ignore selection API errors
+    }
     openReactionPickerForShell(container, shell, messageKey);
   });
 

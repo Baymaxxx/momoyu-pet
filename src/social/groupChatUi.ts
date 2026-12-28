@@ -10,11 +10,12 @@ import {
   CHAT_IMAGE_PREFIX,
   compressClipboardImageBlob,
   decodeChatImageMessage,
-  encodeGroupImageFallbackText,
+  encodeGroupImageWireText,
   extractClipboardImageFile,
   formatByteSize,
   formatChatImageSummary,
   getLocalChatImageAttachment,
+  GROUP_IMAGE_LOCAL_NOTICE,
   openChatImageLightbox,
   renderPendingImagePreviewHtml,
   resolveHiResPreview,
@@ -702,6 +703,7 @@ export class GroupChatController {
         needRefreshList = true;
         if ((ev.type === 'member_removed' || ev.type === 'member_left') && ev.petId === myPetId) {
           this.drafts.delete(ev.groupId);
+          this.pendingImages.delete(ev.groupId);
           if (this.activeGroupId === ev.groupId) activeGroupDissolved = true;
         } else if (this.activeGroupId === ev.groupId) {
           needRefreshActiveDetail = true;
@@ -709,6 +711,7 @@ export class GroupChatController {
       } else if (ev.type === 'group_dissolved') {
         needRefreshList = true;
         this.drafts.delete(ev.groupId);
+        this.pendingImages.delete(ev.groupId);
         if (this.activeGroupId === ev.groupId) {
           activeGroupDissolved = true;
         }
@@ -993,7 +996,7 @@ export class GroupChatController {
         <form class="cp-composer cp-chat-composer" id="cp-group-composer-form">
           <textarea class="cp-input" id="cp-group-msg-input" placeholder="发消息、粘贴截图，或输入 @ 提及成员" aria-label="群消息" aria-controls="cp-mention-popover" aria-autocomplete="list" rows="3" maxlength="200" autocomplete="off" ${detail ? '' : 'disabled'}>${escGroupHtml(draft)}</textarea>
           <div class="cp-composer-foot">
-            <span class="cp-composer-hint">Enter 发送 · Shift+Enter 换行 · 支持粘贴截图</span>
+            <span class="cp-composer-hint"><span class="cp-hint-wide">Enter 发送 · Shift+Enter 换行 · 支持粘贴截图</span><span class="cp-hint-compact">Enter 发送 · 可粘贴截图</span></span>
             <button type="submit" class="cp-send-btn" id="btn-group-send" ${draft.trim() || pendingImg ? '' : 'disabled'}>发送</button>
           </div>
         </form>
@@ -1491,7 +1494,12 @@ export class GroupChatController {
         const prepared = text
           ? prepareGroupMessage(text, members, myPetId, (id, raw) => this.resolveUiMemberName(id, raw))
           : { body: '', mentions: [] };
-        body = encodeGroupImageFallbackText(prepared.body);
+        const encoded = encodeGroupImageWireText(prepared.body);
+        if (!encoded.ok) {
+          this.deps.showToast(encoded.message, true);
+          return;
+        }
+        body = encoded.body;
         mentions = prepared.mentions;
         this.pendingImages.delete(groupId);
       } else {
@@ -1528,7 +1536,7 @@ export class GroupChatController {
       if (pendingImg) {
         saveLocalChatImageAttachment(makeReactionMessageKey('group', groupId, msg.id), pendingImg);
         if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
-          this.deps.showToast('群聊限 200 字，图片已本机呈现并向群友发送文字提醒');
+          this.deps.showToast(GROUP_IMAGE_LOCAL_NOTICE);
         }
       }
       if (!this.activeMessages.some((m) => m.id === msg.id)) {

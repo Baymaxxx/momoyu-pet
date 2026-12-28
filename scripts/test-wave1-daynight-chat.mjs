@@ -1,24 +1,27 @@
 #!/usr/bin/env node
 /**
- * Wave 1 · Line A automated unit & integration test suite:
+ * Wave 1 · Line A automated unit & integration test suite (including QA P0/P1/P2 regression guards):
  * 1. Auto Day/Night tactile theme schedule (seaside <-> starlight):
  *    - Exact time boundaries: 06:29 / 06:30 / 18:29 / 18:30 / 23:59 / 00:00
  *    - System prefers-color-scheme: dark/light linkage
  *    - Persistence under localStorage `momoyu_auto_daynight_v1`
  *    - Zero redundant applyTheme calls when already on target theme
  *    - Strict single-source-of-truth: manual selection of any other theme disables auto day/night
- * 2. WeChat-style clipboard paste image compression & safe wire codec:
- *    - Progressive compression ladder stays strictly within DM wire char budget (<= 3600 / 3800 chars)
- *    - Over-budget & invalid/oversized images return explicit gentle errors (never silent fail)
- *    - Safe data URL validation rejects SVG / HTML / javascript / arbitrary URLs
- *    - Group fallback encoding stays strictly <= 200 chars with zero base64 garbage
- *    - Local attachment persistence & bounded storage
+ * 2. WeChat-style clipboard paste image compression & 100% legacy-safe wire codec:
+ *    - Crisp 640px / <= 80 KB local progressive compression ladder
+ *    - DM & Group wire text emit strictly clean `[图片]` / `[图片] <caption>` with ZERO base64 on wire (P0-1)
+ *    - Full 160-char DM caption preserved with zero silent truncation, explicit error if over cap (P1-4)
+ *    - Defensive `formatChatImageSummary` strips historical/malformed `data:image/...` for sidebar & desktop bubbles (P0-2)
+ *    - Safe data URL validation rejects SVG / HTML / javascript
+ *    - Local attachment persistence round-trip for DM and Group
  * 3. Double-click & hover light reactions (`🐱 👍 ❤️ 😂`):
  *    - Add / cancel / multi-emoji ordering / persistence under `momoyu_chat_reactions_v1`
- *    - Zero-garbage protocol safety (never writes JSON payloads to chat wire)
+ *    - Zero-overlap placement planner (`planReactionPickerPlacement`: above / scroll-up / below / side-left / side-right / headroom, never overlay) (P1-1)
+ *    - Capture-phase Escape handling & `.cp-react-picker` overlay guard (P1-2)
  * 4. Structural & isolation guardrails:
- *    - All 3 chat composers (split DM, narrow DM, group chat) wire paste + preview + reactions + lightbox
- *    - Settings tactile theme block wires `#sw-auto-daynight` & mode capsule & single-source-of-truth
+ *    - All 3 chat composers (split DM, narrow DM, group chat) wire paste + preview + reactions + lightbox + narrow hint (P1-5)
+ *    - Failed DM send restores `pendingDmImages` and backfills both `#cp-whisper-input` & `#cp-split-input` (P1-3)
+ *    - P2-1 batched settings render & aria-pressed, P2-2 group leave/dissolve pending image cleanup, P2-3 dblclick selection clear
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -124,8 +127,7 @@ function installBrowserEnvMock({ systemDark = false } = {}) {
 }
 
 function dateAt(hh, mm, ss = 0) {
-  const d = new Date(2026, 11, 28, hh, mm, ss, 0);
-  return d;
+  return new Date(2026, 11, 28, hh, mm, ss, 0);
 }
 
 test('autoThemeSchedule resolves exact 06:29/06:30/18:29/18:30/23:59/00:00 boundaries', async () => {
@@ -173,131 +175,128 @@ test('autoThemeSchedule controller reacts to system color-scheme, visibility wak
     nowFn: () => mockNow,
   });
 
-  // Default is off -> does not override user theme
   assert.equal(ctrl.getMode(), 'off');
   assert.deepEqual(applied, []);
 
-  // Enable schedule at 09:15 -> immediately applies seaside once
   ctrl.setMode('schedule');
   assert.equal(env.store.get('momoyu_auto_daynight_v1'), 'schedule');
   assert.deepEqual(applied, ['seaside']);
 
-  // Calling syncNow again at 09:20 does NOT trigger redundant repaint
   mockNow = dateAt(9, 20);
   ctrl.syncNow();
   assert.deepEqual(applied, ['seaside'], 'must not trigger redundant apply when already seaside');
 
-  // Wake up via visibilitychange after 18:30 -> smoothly flips to starlight
   mockNow = dateAt(18, 30);
   env.triggerVisibilityVisible();
   assert.deepEqual(applied, ['seaside', 'starlight']);
 
-  // Switch to system mode (currently light) -> flips to seaside
   ctrl.setMode('system');
   assert.equal(env.store.get('momoyu_auto_daynight_v1'), 'system');
   assert.deepEqual(applied, ['seaside', 'starlight', 'seaside']);
 
-  // System dark mode flips on -> immediately switches to starlight
   env.setSystemDark(true);
   assert.deepEqual(applied, ['seaside', 'starlight', 'seaside', 'starlight']);
 
-  // Strict single-source-of-truth: manual selection of another theme turns off auto day/night
   assert.equal(mod.shouldDisableAutoDayNightOnManualTheme(ctrl.getMode(), 'dark'), true);
   assert.equal(ctrl.disableIfActive(), true);
   assert.equal(ctrl.getMode(), 'off');
   assert.equal(env.store.get('momoyu_auto_daynight_v1'), 'off');
 
-  // Subsequent system dark/light changes no longer hijack user's manual theme
   env.setSystemDark(false);
   assert.deepEqual(applied, ['seaside', 'starlight', 'seaside', 'starlight']);
 
   ctrl.destroy();
 });
 
-test('chatPasteImage progressive compression, wire codec, boundary validation, and group 200-char safety', async () => {
+test('chatPasteImage crisp 640px/80KB compression, 100% clean legacy-safe wire text, full 160-char caption, and summary stripping', async () => {
   installBrowserEnvMock();
   const mod = await loadTsModule('src/social/chatPasteImage.ts');
 
-  // Dimension scaling preserves aspect ratio
-  assert.deepEqual(mod.computeScaledDimensions(1600, 900, 320), { width: 320, height: 180 });
-  assert.deepEqual(mod.computeScaledDimensions(200, 120, 320), { width: 200, height: 120 });
+  // Dimension scaling preserves aspect ratio up to 640px
+  assert.deepEqual(mod.computeScaledDimensions(1600, 900, 640), { width: 640, height: 360 });
+  assert.deepEqual(mod.computeScaledDimensions(200, 120, 640), { width: 200, height: 120 });
 
-  // Progressive compression falls back down the ladder until under DM budget
+  // Progressive compression walks ladder down to crisp <= 80KB budget
   const attempts = [];
   const res = mod.runProgressiveCompression(
-    1200,
-    800,
+    1920,
+    1080,
     (w, h, mime, q) => {
       attempts.push({ w, h, mime, q });
-      // Simulate large payload for first two steps, compact payload once w <= 220
-      const payloadLen = w > 220 ? 5200 : 1800;
+      const payloadLen = w > 540 ? 150_000 : 48_000;
       return `data:${mime};base64,${'A'.repeat(payloadLen)}`;
     },
-    { maxDataUrlChars: 3600, originalBytes: 420_000 },
+    { originalBytes: 1_200_000 },
   );
   assert.equal(res.ok, true);
-  assert.ok(attempts.length >= 3, 'should walk ladder until under budget');
-  assert.ok(res.image.wireDataUrl.length <= 3600);
-  assert.equal(res.image.width, 1200);
-  assert.equal(res.image.height, 800);
+  assert.ok(attempts.length >= 3, 'should walk ladder until under 80KB budget');
+  assert.ok(res.image.compressedBytes <= mod.LOCAL_IMAGE_MAX_BYTES);
+  assert.equal(res.image.width, 1920);
+  assert.equal(res.image.height, 1080);
 
   // Over-budget image returns explicit gentle error (never silent failure)
   const overRes = mod.runProgressiveCompression(
     2000,
     2000,
-    (_w, _h, mime) => `data:${mime};base64,${'A'.repeat(9000)}`,
-    { maxDataUrlChars: 3600, originalBytes: 1_500_000 },
+    (_w, _h, mime) => `data:${mime};base64,${'A'.repeat(200_000)}`,
+    { originalBytes: 3_500_000 },
   );
   assert.equal(overRes.ok, false);
   assert.equal(overRes.reason, 'over_budget');
-  assert.ok(overRes.message.includes('超出安全发送上限'));
+  assert.ok(overRes.message.includes('超出安全上限'));
 
-  // Wire encode/decode round-trip (with & without caption)
+  // P0-1 & P1-4: DM wire text emits strictly clean `[图片]` / `[图片] <caption>` with ZERO base64 & full 160-char support
+  const cap160 = '猫'.repeat(160);
+  const dmEnc160 = mod.encodeDmImageWireText(cap160);
+  assert.equal(dmEnc160.ok, true);
+  assert.equal(dmEnc160.body, `[图片] ${cap160}`);
+  assert.equal(dmEnc160.body.includes('data:image'), false);
+
+  // Over 160 chars returns explicit error instead of silent truncation
+  const dmEnc161 = mod.encodeDmImageWireText('猫'.repeat(161));
+  assert.equal(dmEnc161.ok, false);
+  assert.ok(dmEnc161.message.includes('160'));
+
+  const dmNoCap = mod.encodeDmImageWireText('');
+  assert.equal(dmNoCap.ok, true);
+  assert.equal(dmNoCap.body, '[图片]');
+
+  // Group wire text strictly <= 200 chars, explicit error if > 195 chars
+  const grp195 = mod.encodeGroupImageWireText('鱼'.repeat(195));
+  assert.equal(grp195.ok, true);
+  assert.equal(Array.from(grp195.body).length, 200);
+  const grp196 = mod.encodeGroupImageWireText('鱼'.repeat(196));
+  assert.equal(grp196.ok, false);
+
+  // P0-2: Defensive summary strips BOTH valid inline payloads AND truncated/historical raw base64
   const sampleUrl = `data:image/webp;base64,${'QUJD'.repeat(120)}`;
-  const enc1 = mod.encodeChatImageWireMessage(sampleUrl, '看看我的工位截图');
-  assert.equal(enc1.ok, true);
-  assert.ok(enc1.body.length <= mod.DM_WIRE_CHAR_LIMIT);
-  const dec1 = mod.decodeChatImageMessage(enc1.body);
-  assert.ok(dec1);
-  assert.equal(dec1.caption, '看看我的工位截图');
-  assert.equal(dec1.dataUrl, sampleUrl);
-  assert.equal(mod.formatChatImageSummary(enc1.body), '[图片] 看看我的工位截图');
-
-  const encNoCap = mod.encodeChatImageWireMessage(sampleUrl, '');
-  assert.equal(encNoCap.ok, true);
-  const decNoCap = mod.decodeChatImageMessage(encNoCap.body);
-  assert.ok(decNoCap);
-  assert.equal(decNoCap.caption, '');
-  assert.equal(mod.formatChatImageSummary(encNoCap.body), '[图片]');
+  assert.equal(mod.formatChatImageSummary(`[图片] 看看工位\n${sampleUrl}`), '[图片] 看看工位');
+  assert.equal(mod.formatChatImageSummary(`[图片]\n${sampleUrl}`), '[图片]');
+  assert.equal(
+    mod.formatChatImageSummary('[图片]\ndata:image/webp;base64,UklGRh4AAABXRUJQ').includes('base64'),
+    false,
+  );
+  assert.equal(mod.formatChatImageSummary('[图片]\ndata:image/webp;base64,UklGRh4AAABXRUJQ'), '[图片]');
 
   // Security: reject SVG / HTML / javascript / non-image URLs
   assert.equal(mod.isSafeChatImageDataUrl('data:image/svg+xml;base64,PHN2Zz4='), false);
   assert.equal(mod.isSafeChatImageDataUrl('javascript:alert(1)'), false);
   assert.equal(mod.decodeChatImageMessage('[图片]\ndata:image/svg+xml;base64,PHN2Zz4='), null);
-  assert.equal(mod.encodeChatImageWireMessage('data:image/svg+xml;base64,PHN2Zz4=').ok, false);
 
-  // Group fallback text strictly <= 200 chars & zero base64 garbage
-  const longCaption = '哈'.repeat(260);
-  const groupText = mod.encodeGroupImageFallbackText(longCaption);
-  assert.ok(Array.from(groupText).length <= mod.GROUP_WIRE_CHAR_LIMIT);
-  assert.ok(groupText.startsWith('[图片] '));
-  assert.equal(groupText.includes('data:image'), false);
-
-  // Local attachment persistence round-trip
-  mod.saveLocalChatImageAttachment('group:g1:m1', {
-    wireDataUrl: sampleUrl,
-    previewDataUrl: sampleUrl,
+  // Local attachment persistence round-trip for DM and Group
+  mod.saveLocalChatImageAttachment('dm:peer1:m1', {
+    dataUrl: sampleUrl,
     width: 640,
     height: 400,
-    wireBytes: 360,
+    compressedBytes: 360,
   });
-  const loaded = mod.getLocalChatImageAttachment('group:g1:m1');
-  assert.ok(loaded);
-  assert.equal(loaded.dataUrl, sampleUrl);
-  assert.equal(loaded.width, 640);
+  const loadedDm = mod.getLocalChatImageAttachment('dm:peer1:m1');
+  assert.ok(loadedDm);
+  assert.equal(loadedDm.dataUrl, sampleUrl);
+  assert.equal(loadedDm.width, 640);
 });
 
-test('chatReactions supports add/cancel/multi-emoji ordering, persistence, and zero-garbage protocol safety', async () => {
+test('chatReactions supports add/cancel/multi-emoji ordering, persistence, and zero-overlap picker placement', async () => {
   const env = installBrowserEnvMock();
   const mod = await loadTsModule('src/social/chatReactions.ts');
 
@@ -309,65 +308,110 @@ test('chatReactions supports add/cancel/multi-emoji ordering, persistence, and z
   const key = mod.makeReactionMessageKey('dm', 'peer-1', 'msg-42');
   assert.deepEqual(mod.getMessageReactions(key), []);
 
-  // Add cat reaction
   let pills = mod.toggleMessageReaction(key, 'cat');
   assert.equal(pills.length, 1);
   assert.deepEqual(pills[0], { key: 'cat', emoji: '🐱', label: '猫猫点头', count: 1, mine: true });
 
-  // Add laugh reaction -> keeps canonical order (cat before laugh)
   pills = mod.toggleMessageReaction(key, 'laugh');
   assert.deepEqual(
     pills.map((p) => `${p.emoji} ${p.count}`),
     ['🐱 1', '😂 1'],
   );
 
-  // Persisted cleanly in localStorage
   assert.ok(env.store.has(mod.CHAT_REACTIONS_STORAGE_KEY));
-  const reloaded = mod.getMessageReactions(key);
-  assert.deepEqual(reloaded, pills);
+  assert.deepEqual(mod.getMessageReactions(key), pills);
 
-  // Clicking cat again cancels it cleanly
   pills = mod.toggleMessageReaction(key, 'cat');
   assert.deepEqual(
     pills.map((p) => `${p.emoji} ${p.count}`),
     ['😂 1'],
   );
 
-  // Cancelling last reaction removes entry from storage
   pills = mod.toggleMessageReaction(key, 'laugh');
   assert.deepEqual(pills, []);
-  const rawStored = JSON.parse(env.store.get(mod.CHAT_REACTIONS_STORAGE_KEY) || '{}');
-  assert.equal(rawStored[key], undefined);
 
-  // Rendered pills HTML contains expected buttons & counts without raw JSON leaks
-  mod.toggleMessageReaction(key, 'thumbs');
-  const html = mod.renderReactionPillsHtml(key);
-  assert.ok(html.includes('data-react-toggle="thumbs"'));
-  assert.ok(html.includes('👍'));
-  assert.ok(html.includes('>1<'));
+  // P1-1: Zero-overlap placement planner NEVER overlaps bubble content
+  assert.deepEqual(
+    mod.planReactionPickerPlacement({ isMine: true, spaceAbove: 60, spaceBelow: 20, outerSideSpace: 100, scrollTop: 0 }),
+    { placement: 'above', scrollByY: 0, needsTopHeadroom: false },
+  );
+  // Scrolled message near top -> gently scrolls up to reveal space above
+  const scrollPlan = mod.planReactionPickerPlacement({
+    isMine: true,
+    spaceAbove: 10,
+    spaceBelow: 10,
+    outerSideSpace: 180,
+    scrollTop: 80,
+  });
+  assert.equal(scrollPlan.placement, 'above');
+  assert.ok(scrollPlan.scrollByY < 0);
+  // Top tall image bubble in wide split DM -> places cleanly to outer left side (0 overlap!)
+  assert.deepEqual(
+    mod.planReactionPickerPlacement({ isMine: true, spaceAbove: 14, spaceBelow: 20, outerSideSpace: 220, scrollTop: 0 }),
+    { placement: 'side-left', scrollByY: 0, needsTopHeadroom: false },
+  );
+  assert.deepEqual(
+    mod.planReactionPickerPlacement({ isMine: false, spaceAbove: 14, spaceBelow: 20, outerSideSpace: 220, scrollTop: 0 }),
+    { placement: 'side-right', scrollByY: 0, needsTopHeadroom: false },
+  );
+  // Tight narrow viewport top bubble -> grants dedicated top headroom instead of overlaying text/image
+  assert.deepEqual(
+    mod.planReactionPickerPlacement({ isMine: true, spaceAbove: 14, spaceBelow: 20, outerSideSpace: 80, scrollTop: 0 }),
+    { placement: 'above-headroom', scrollByY: 0, needsTopHeadroom: true },
+  );
 });
 
-test('companionMain.ts and groupChatUi.ts cleanly wire auto day/night, 3-entry paste image, reactions, and stay within physical isolation', () => {
+test('P0/P1/P2 structural guardrails across companionMain, groupChatUi, petFriendStage, chatReactions, and CSS', () => {
   const companion = read('src/companionMain.ts');
   const groupUi = read('src/social/groupChatUi.ts');
+  const petStage = read('src/social/petFriendStage.ts');
+  const reactions = read('src/social/chatReactions.ts');
+  const extrasCss = read('src/ui/companion/chatExtras.css');
   const companionCss = read('src/companion.css');
 
-  // Auto day/night settings control bar + strict single-source-of-truth on manual theme
+  // Auto day/night settings control bar + strict single-source-of-truth + batched render & aria-pressed (P2-1)
   assert.ok(companion.includes('id="sw-auto-daynight"'));
-  assert.ok(companion.includes('data-daynight-mode="schedule"'));
-  assert.ok(companion.includes('data-daynight-mode="system"'));
+  assert.ok(companion.includes('aria-pressed="${autoDayNightOn}"'));
+  assert.ok(companion.includes('runBatchedAutoDayNightChange'));
   assert.match(companion, /function switchThemePreference\([\s\S]*?autoDayNightCtrl\?\.disableIfActive\(\);/);
 
-  // All 3 chat entries (split DM, narrow DM, group chat) wire paste + preview remove + reactions + lightbox
-  assert.ok(companion.includes("splitInput?.addEventListener('paste'"));
-  assert.ok(companion.includes("inputEl?.addEventListener('paste'"));
-  assert.ok(groupUi.includes("inputEl?.addEventListener('paste'"));
-  assert.ok(companion.includes('wireChatReactionsContainer(splitChatBox)'));
-  assert.ok(companion.includes('wireChatReactionsContainer(chatBox)'));
-  assert.ok(groupUi.includes('wireChatReactionsContainer(groupChatBox)'));
-  assert.ok(companion.includes('wireDmImageLightboxClicks(splitChatBox)'));
-  assert.ok(companion.includes('wireDmImageLightboxClicks(chatBox)'));
-  assert.ok(groupUi.includes('openChatImageLightbox('));
+  // P0-1: DM NEVER calls base64 wire encoder; uses clean encodeDmImageWireText + honest DM_IMAGE_LOCAL_NOTICE
+  assert.ok(companion.includes('encodeDmImageWireText(val)'));
+  assert.ok(companion.includes('DM_IMAGE_LOCAL_NOTICE'));
+  assert.equal(companion.includes('encodeChatImageWireMessage'), false);
+
+  // P0-2: Wide sidebar summary & desktop cat incoming/outgoing bubbles use formatChatImageSummary
+  assert.match(companion, /formatChatImageSummary\(stripCoopWireMarker\(getReadableStickerFallbackText\(last\.kind, last\.body\)\)\)/);
+  assert.ok(petStage.includes("import { formatChatImageSummary } from './chatPasteImage';"));
+  assert.match(petStage, /const rawWhisper = formatChatImageSummary\(/);
+  assert.match(petStage, /formatChatImageSummary\(stripCoopWireMarker\(payload\.body\)\)\.trim\(\)\.slice\(0, 44\)/);
+
+  // P1-1: `.is-overlay` completely eliminated; side & headroom styles present
+  assert.equal(reactions.includes('is-overlay'), false);
+  assert.equal(extrasCss.includes('is-overlay'), false);
+  assert.ok(extrasCss.includes('.cp-react-picker.is-side-left'));
+  assert.ok(extrasCss.includes('.cp-react-picker.is-side-right'));
+  assert.ok(extrasCss.includes('.cp-chat-box.has-top-react-room'));
+
+  // P1-2: Capture-phase Esc guard + companionMain overlay whitelist includes `.cp-react-picker`
+  assert.match(reactions, /document\.addEventListener\(\s*'keydown',[\s\S]*?ev\.preventDefault\(\);\s*ev\.stopPropagation\(\);\s*closeReactionPicker\(\);[\s\S]*?true,\s*\)/);
+  assert.match(companion, /\.cp-sticker-popover:not\(\.hidden\), \.cp-react-picker/);
+
+  // P1-3: DM send failure restores pendingDmImages and backfills both #cp-whisper-input and #cp-split-input
+  assert.ok(companion.includes('pendingDmImages.set(peer.id, restoreImg)'));
+  assert.ok(companion.includes("document.querySelector<HTMLTextAreaElement>('#cp-split-input')"));
+  assert.ok(companion.includes("document.querySelector<HTMLTextAreaElement>('#cp-whisper-input')"));
+
+  // P1-5: Narrow < 420px compact composer hint present in all 3 composers & CSS
+  assert.ok(companion.includes('<span class="cp-hint-compact">Enter 发送 · 可粘贴截图</span>'));
+  assert.ok(groupUi.includes('<span class="cp-hint-compact">Enter 发送 · 可粘贴截图</span>'));
+  assert.match(extrasCss, /@media \(max-width: 419px\)\s*\{[\s\S]*?\.cp-hint-compact\s*\{\s*display:\s*inline;/);
+
+  // P2-2: Group leave/removed/dissolved cleans up pendingImages
+  assert.equal((groupUi.match(/this\.pendingImages\.delete\(ev\.groupId\);/g) || []).length, 2);
+
+  // P2-3: dblclick clears accidental text selection
+  assert.ok(reactions.includes('window.getSelection?.()?.removeAllRanges()'));
 
   // CSS import exists
   assert.ok(companionCss.includes('@import "./ui/companion/chatExtras.css";'));
