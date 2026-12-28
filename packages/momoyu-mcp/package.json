@@ -1,0 +1,40 @@
+{
+  "name": "momoyu",
+  "version": "0.1.0",
+  "description": "摸摸鱼桌角情绪陪伴 · 领养指引与本机小猫互动（MCP stdio）",
+  "type": "module",
+  "license": "MIT",
+  "author": "Momoyu Contributors",
+  "homepage": "https://lingjidan.cn",
+  "bugs": {
+    "url": "https://lingjidan.cn/join/#wish"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Baymaxxx/momoyu-pet.git",
+    "directory": "packages/momoyu-mcp"
+  },
+  "keywords": [
+    "momoyu",
+    "desktop-cat",
+    "companion",
+    "mcp",
+    "stdio"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "momoyu": "bin/momoyu.mjs",
+    "momoyu-mcp": "bin/momoyu-mcp.mjs"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/mcp.test.mjs"
+  }
+}

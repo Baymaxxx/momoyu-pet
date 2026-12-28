@@ -1,0 +1,7 @@
+# WinGet manifest specification 1.6.0
+
+PackageIdentifier: MomoyuStudio.Momoyu
+PackageVersion: 0.6.7
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.6.0

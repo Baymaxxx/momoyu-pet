@@ -1,0 +1,33 @@
+# WinGet manifest specification 1.6.0
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+
+PackageIdentifier: Baymaxxx.Momoyu
+PackageVersion: 0.6.7
+PackageLocale: en-US
+Publisher: Momoyu Contributors
+PublisherUrl: https://lingjidan.cn/?src=winget
+PublisherSupportUrl: https://lingjidan.cn/join/#wish
+PrivacyUrl: https://lingjidan.cn/privacy/
+Author: Momoyu Contributors
+PackageName: Momoyu
+PackageUrl: https://lingjidan.cn/?src=winget
+License: MIT
+LicenseUrl: https://github.com/Baymaxxx/momoyu-pet/blob/v0.6.7/LICENSE
+Copyright: Copyright (c) 2026 Momoyu Contributors
+ShortDescription: A little cat that keeps you company in the corner of your screen.
+Description: |-
+  Pick Heimi, Huajuan or Naigai. Your cat taps along when you type and purrs when you pet it.
+  Invite a friend's cat over for a visit, or keep just the cat cursor on screen.
+Moniker: momoyu
+Tags:
+  - cat
+  - desktop-pet
+  - companion
+  - cozy
+ReleaseNotes: |-
+  - Turn on the system-wide sticker cat cursor. Drag to catch a ball of yarn or scroll to see a somersault.
+  - Your cat can meow when you adjust the system volume.
+  - Try the new frosted-glass look for the companion panel.
+ReleaseNotesUrl: https://github.com/Baymaxxx/momoyu-pet/releases/tag/v0.6.7
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

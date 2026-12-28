@@ -1,0 +1,32 @@
+# WinGet manifest specification 1.6.0
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.6.0.schema.json
+
+PackageIdentifier: Baymaxxx.Momoyu
+PackageVersion: 0.6.7
+PackageLocale: zh-CN
+Publisher: Momoyu Contributors
+PublisherUrl: https://lingjidan.cn/?src=winget
+PublisherSupportUrl: https://lingjidan.cn/join/#wish
+PrivacyUrl: https://lingjidan.cn/privacy/
+Author: Momoyu Contributors
+PackageName: 摸摸鱼 Momoyu
+PackageUrl: https://lingjidan.cn/?src=winget
+License: MIT
+LicenseUrl: https://github.com/Baymaxxx/momoyu-pet/blob/v0.6.7/LICENSE
+Copyright: Copyright (c) 2026 Momoyu Contributors
+ShortDescription: 在桌角养一只陪你敲键盘、摸摸头就会呼噜的小猫。
+Description: |-
+  选黑米、花卷或奶盖住进桌角。你打字时，它也伸出小爪子跟着敲。
+  想热闹一点，可以邀请好友的小猫来串门。想安静一会儿，也可以只留下猫咪光标。
+Tags:
+  - 猫咪
+  - 桌面宠物
+  - 桌角陪伴
+  - 摸摸鱼
+ReleaseNotes: |-
+  - 开启全局贴纸猫咪光标，拖动时小猫抓毛线，滚动时翻跟头。
+  - 调节系统音量时，小猫可以喵一声回应你。
+  - 伴侣看板新增极简毛玻璃外观。
+ReleaseNotesUrl: https://github.com/Baymaxxx/momoyu-pet/releases/tag/v0.6.7
+ManifestType: locale
+ManifestVersion: 1.6.0

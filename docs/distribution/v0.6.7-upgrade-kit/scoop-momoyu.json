@@ -1,0 +1,31 @@
+{
+    "version": "0.6.7",
+    "description": "Quiet, open-source desktop cat companion that types along with you and visits your buddy's screen.",
+    "homepage": "https://lingjidan.cn/?src=scoop",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/Baymaxxx/momoyu-pet/releases/download/v0.6.7/Momoyu_0.6.7_x64-setup.exe#/dl.7z",
+            "hash": "65accd364ab390ae7c8048fb8a6dda115f689cb96078e629c3911e71e8dfb938"
+        }
+    },
+    "post_install": [
+        "Remove-Item \"$dir\\`$PLUGINSDIR\" -Force -Recurse -ErrorAction SilentlyContinue"
+    ],
+    "shortcuts": [
+        [
+            "Momoyu.exe",
+            "Momoyu"
+        ]
+    ],
+    "checkver": {
+        "github": "https://github.com/Baymaxxx/momoyu-pet"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/Baymaxxx/momoyu-pet/releases/download/v$version/Momoyu_$version_x64-setup.exe#/dl.7z"
+            }
+        }
+    }
+}
