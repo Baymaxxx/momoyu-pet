@@ -26,7 +26,8 @@ export type WebAnalyticsEventName =
   | 'web_mobile_copy_link'
   | 'web_download_click'
   | 'web_tool_use'
-  | 'web_badge_share';
+  | 'web_badge_share'
+  | 'web_demo_action';
 
 export type WebScalarValue = string | number | boolean;
 export type WebProps = Record<string, WebScalarValue | null | undefined>;
@@ -46,6 +47,57 @@ let cachedAttr: WebAttribution | null = null;
 let lastPvKey = '';
 let challengeId = '';
 let challengeStage = '';
+
+const DEMO_SECTION_CODE: Record<string, string> = {
+  hero: 'h',
+  folders: 'f',
+  switch: 's',
+  visit: 'v',
+  skeleton: 'k',
+};
+let demoLastSection = '';
+const demoSectionCodes = new Set<string>();
+let demoActions = 0;
+
+export function setDemoAttribution(patch: {
+  lastSection?: string;
+  sections?: string[];
+  actions?: number;
+}): void {
+  if (patch.lastSection !== undefined) {
+    demoLastSection = cleanToken(patch.lastSection, 24);
+    const code = DEMO_SECTION_CODE[demoLastSection];
+    if (code) demoSectionCodes.add(code);
+  }
+  if (Array.isArray(patch.sections)) {
+    demoSectionCodes.clear();
+    for (const sec of patch.sections) {
+      const code = DEMO_SECTION_CODE[sec] || cleanToken(sec, 4);
+      if (code) demoSectionCodes.add(code);
+    }
+  }
+  if (typeof patch.actions === 'number' && Number.isFinite(patch.actions) && patch.actions >= 0) {
+    demoActions = Math.min(999, Math.floor(patch.actions));
+  }
+}
+
+export function recordDemoInteraction(section: string): void {
+  const clean = cleanToken(section, 24);
+  if (!clean) return;
+  demoLastSection = clean;
+  const code = DEMO_SECTION_CODE[clean] || clean.slice(0, 1);
+  if (code) demoSectionCodes.add(code);
+  demoActions = Math.min(999, demoActions + 1);
+}
+
+export function getDemoAttributionProps(): WebProps {
+  if (demoActions <= 0 && !demoLastSection) return {};
+  const out: WebProps = {};
+  if (demoLastSection) out.demo_last_section = demoLastSection;
+  if (demoSectionCodes.size > 0) out.demo_sections = Array.from(demoSectionCodes).join(',');
+  if (demoActions > 0) out.demo_actions = demoActions;
+  return out;
+}
 
 export function detectBrowser(ua = navigator.userAgent): string {
   if (/xiaohongshu|redapp|xhs\/|xhsdiscover/i.test(ua)) return 'xiaohongshu';
@@ -303,6 +355,10 @@ export function trackWebEvent(name: WebAnalyticsEventName, extraProps: WebProps 
   try {
     const attr = getOrUpdateAttribution();
     const host = typeof window !== 'undefined' ? cleanToken(window.location.hostname, 64) : '';
+    const demoAttr =
+      name === 'web_download_click' || name === 'web_mobile_copy_link'
+        ? getDemoAttributionProps()
+        : {};
     const merged: WebProps = {
       path: lastPvKey.split('|')[0] || normalizeWebPath(),
       os: attr.os.toLowerCase(),
@@ -316,9 +372,19 @@ export function trackWebEvent(name: WebAnalyticsEventName, extraProps: WebProps 
       ...(attr.utm_medium ? { utm_medium: attr.utm_medium } : {}),
       ...(attr.utm_campaign ? { utm_campaign: attr.utm_campaign } : {}),
       ...(attr.ref_host ? { ref_host: attr.ref_host } : {}),
+      ...demoAttr,
       ...extraProps,
     };
-    pending.push({ name, props: sanitizeProps(merged) });
+    const sanitized = sanitizeProps(merged);
+    if (
+      typeof window !== 'undefined' &&
+      ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)
+    ) {
+      const w = window as unknown as { __MOMOYU_WEB_ANALYTICS_LOG__?: PendingEvent[] };
+      (w.__MOMOYU_WEB_ANALYTICS_LOG__ ??= []).push({ name, props: sanitized });
+      if (w.__MOMOYU_WEB_ANALYTICS_LOG__.length > 120) w.__MOMOYU_WEB_ANALYTICS_LOG__.shift();
+    }
+    pending.push({ name, props: sanitized });
     if (pending.length >= 20 || document.visibilityState === 'hidden' ||
         name === 'web_download_click' || name === 'web_engage' || name === 'web_mobile_copy_link') flush();
     else if (pending.length === 1) {
@@ -396,6 +462,27 @@ export function trackToolUse(toolId: string, action: string, extraProps: WebProp
 export function trackBadgeShare(action: string, extraProps: WebProps = {}): void {
   if (challengeId && extraProps.timed !== false) challengeStage = action;
   trackWebEvent('web_badge_share', {
+    action,
+    ...extraProps,
+  });
+}
+
+export function trackMobileCopyLink(extraProps: WebProps = {}): void {
+  trackWebEvent('web_mobile_copy_link', extraProps);
+}
+
+export function trackDemoAction(
+  section: string,
+  action: string,
+  extraProps: WebProps = {},
+  opts?: { countAsInteraction?: boolean },
+): void {
+  const passive = action === 'section_view' || action === 'auto_preview' || action === 'roam_auto_start';
+  if (opts?.countAsInteraction ?? !passive) {
+    recordDemoInteraction(section);
+  }
+  trackWebEvent('web_demo_action', {
+    section,
     action,
     ...extraProps,
   });

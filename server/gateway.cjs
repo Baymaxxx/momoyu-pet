@@ -62,7 +62,10 @@ const WEB_ANALYTICS_ALLOWED_EVENTS = new Set([
   'web_download_click',
   'web_tool_use',
   'web_badge_share',
-  'web_engage', 'web_challenge_start', 'web_mobile_copy_link',
+  'web_engage',
+  'web_challenge_start',
+  'web_mobile_copy_link',
+  'web_demo_action',
 ]);
 const WEB_ANALYTICS_ALLOWED_PLATFORMS = new Set(['web', 'web_desktop', 'web_mobile']);
 const WEB_ANALYTICS_MAX_BATCH = 20;
@@ -962,4 +965,4 @@ if (require.main===module) {
       console.log('好友服务已启动');
     }).catch(error=>{console.error(error.code || '启动失败');process.exitCode=1;});
 }
-module.exports={initDatabase,startGateway,profile,sanitizeWebEventProps,validateFactionTickPayload,createFactionWeeklyStore};
+module.exports={initDatabase,startGateway,profile,sanitizeWebEventProps,validateFactionTickPayload,createFactionWeeklyStore,WEB_ANALYTICS_ALLOWED_EVENTS};

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
+import { build as esbuild } from 'esbuild';
 import { data as purrsorData } from '../src/landing-v2/cursorDemo/purrsorData.js';
 import {
   createInitialDeskState,
@@ -59,6 +60,11 @@ const landingStyleCss = read('src/landing-v2/style.css');
 const audioSrc = read('src/landing-v2/cursorDemo/audio.ts');
 const engineSrc = read('src/landing-v2/cursorDemo/purrsorEngine.js');
 const homeHtml = read('momoyu-web/index.html');
+const webAnalyticsSrc = read('src/analytics/webAnalytics.ts');
+const gatewaySrc = read('server/gateway.cjs');
+const joinMainSrc = read('src/community/joinMain.ts');
+const squareMainSrc = read('src/cat-square/main.ts');
+const analyticsReportSrc = read('scripts/analytics-report.mjs');
 
 test('彻底删除廉价简笔画假猫与色块圆点，全面改用桌面端真实引擎与 fx-packs/v1', () => {
   assert.equal(
@@ -323,12 +329,31 @@ test('换猫特效试玩：6 只真猫、全部 4 套 fx-packs/v1 真实桌面�
   assert.equal(setSwitchPoseMode(st, 'normal'), 'normal');
 });
 
-test('试玩台四模式完整接入且严守文案与合规红线', () => {
-  assert.match(demoSrc, /data-cd-tab="playground"/);
-  assert.match(demoSrc, /data-cd-tab="visit"/);
-  assert.match(demoSrc, /data-cd-tab="switch"/);
-  assert.match(demoSrc, /data-cd-tab="skeleton"/);
-  assert.doesNotMatch(demoCss, /\.cd-tab\s*\{[^}]*transition:[^;]*background/);
+test('去 Tab 化纵向三独立区块 + 默认收起骨骼图鉴 + Scroll-Triggered 自动演示与性能门控', () => {
+  // 彻底移除顶层主 Tab 栏
+  assert.doesNotMatch(demoSrc, /class="cd-tabs"|data-cd-tab=|role="tablist"/);
+  assert.doesNotMatch(demoCss, /\.cd-tabs\b|\.cd-tab\b/);
+
+  // 3 大纵向独立互动区块 + 折叠骨骼图鉴抽屉
+  assert.match(demoSrc, /id="cd-section-folders"[^>]*data-cd-section="folders"/);
+  assert.match(demoSrc, /id="cd-section-switch"[^>]*data-cd-section="switch"/);
+  assert.match(demoSrc, /id="cd-section-visit"[^>]*data-cd-section="visit"/);
+  assert.match(demoSrc, /id="cd-skeleton-drawer"[^>]*data-cd-section="skeleton"/);
+  assert.match(demoSrc, /id="cd-skeleton-body" hidden/);
+  assert.match(demoSrc, /aria-expanded="false"/);
+  assert.match(demoSrc, /ensureLabPainter\(\)/);
+
+  // Scroll-Triggered 滑入自动静音演练 + 滑出暂停引擎
+  assert.match(demoSrc, /catSwitchFx\.triggerAutoPreview\(\)/);
+  assert.match(demoSrc, /partnerVisit\.triggerAutoPreview\(\)/);
+  assert.match(demoSrc, /catSwitchFx\.setActive\(entry\.isIntersecting\)/);
+  assert.match(demoSrc, /partnerVisit\.setActive\(entry\.isIntersecting\)/);
+  assert.match(switchSrc, /public triggerAutoPreview\(\)/);
+  assert.match(switchSrc, /forceMuted:\s*true/);
+  assert.match(visitSrc, /public triggerAutoPreview\(\)/);
+  assert.match(visitSrc, /autoPreviewMuted\s*=\s*true/);
+
+  // 视觉样式红线保持
   assert.match(demoCss, /\.cd-action-btn\.is-mischief\.is-alert\s*\{[^}]*background:\s*#d9381e/);
   assert.match(demoCss, /@media\s*\(max-width:\s*759px\)[\s\S]*\.cd-stage-tip\s*\{[^}]*white-space:\s*normal/);
 
@@ -358,4 +383,134 @@ test('试玩台四模式完整接入且严守文案与合规红线', () => {
   assert.match(homeHtml, /Momoyu_0\.6\.7_x64-setup\.exe/);
   assert.match(homeHtml, /data-momoyu-icp/);
   assert.doesNotMatch(audioSrc, /data:audio\/[^;]+;base64/);
+});
+
+test('全链路埋点：网关白名单、试玩归因、防高频刷爆与 20-key/1024B 严格合规', async (t) => {
+  // 从 server/gateway.cjs 源码解析真实白名单集合（不强依赖 server/node_modules）
+  const wlMatch = gatewaySrc.match(/WEB_ANALYTICS_ALLOWED_EVENTS\s*=\s*new Set\(\[([\s\S]*?)\]\)/);
+  assert.ok(wlMatch, 'server/gateway.cjs 缺少 WEB_ANALYTICS_ALLOWED_EVENTS');
+  const gatewayWhitelist = new Set([...wlMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
+  const reservedRe = /^(?:ip.*|raw_?ip|client_?ip|country|province|city|__proto__|constructor|prototype)$/i;
+  const addressLiteralRe = /(?:\d{1,3}\.){3}\d{1,3}|(?:[a-f\d]{0,4}:){2}/i;
+
+  assert.ok(gatewayWhitelist.has('web_demo_action'));
+  assert.match(webAnalyticsSrc, /'web_demo_action'/);
+  assert.match(analyticsReportSrc, /'demoFunnel'/);
+  assert.match(joinMainSrc, /initWebAnalytics\(\{\s*pagePath:\s*'\/join\/'\s*\}\)/);
+  assert.match(squareMainSrc, /initWebAnalytics\(\{\s*pagePath:\s*'\/square\/'\s*\}\)/);
+
+  // 关键埋点挂钩存在（含修复高危 #cd-cta-primary 漏报、曝光、全页生命周期与首屏里程碑）
+  assert.match(demoSrc, /trackDownloadClick\(isMac \? 'mac_dmg' : 'win_zip', 'cursor_demo'\)/);
+  assert.match(demoSrc, /trackDownloadClick\('anchor_get', 'cursor_demo'\)/);
+  assert.match(demoSrc, /'section_view'/);
+  assert.match(demoSrc, /'roam_auto_start'/);
+  assert.match(demoSrc, /'roam_exit'/);
+  assert.match(demoSrc, /'roam_reenter'/);
+  assert.match(demoSrc, /'drawer_open'/);
+  assert.match(demoSrc, /'action_select'/);
+  assert.match(demoSrc, /'bone_select'/);
+  assert.match(switchSrc, /'auto_preview'/);
+  assert.match(switchSrc, /'acc_toggle'/);
+  assert.match(switchSrc, /'pose_change'/);
+  assert.match(switchSrc, /'kb_theme'/);
+  assert.match(visitSrc, /'partner_select'/);
+  assert.match(visitSrc, /'pk_start'/);
+  assert.match(visitSrc, /'pk_done'/);
+  assert.match(visitSrc, /'cross_tab_connect'/);
+  assert.match(landingMainSrc, /'hero_key_tap'/);
+  assert.match(landingMainSrc, /'hero_boss'/);
+
+  // 运行时验证 webAnalytics 实际产出 payload 严格符合网关白名单、20 key 与 1024 B 限制
+  const { outputFiles } = await esbuild({
+    entryPoints: [path.join(root, 'src/analytics/webAnalytics.ts')],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'browser',
+  });
+  const mod = await import(
+    'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'),
+  );
+
+  const batches = [];
+  const origNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => {
+    delete globalThis.window;
+    delete globalThis.document;
+    if (origNav) Object.defineProperty(globalThis, 'navigator', origNav);
+    else delete globalThis.navigator;
+  });
+  globalThis.window = Object.assign(new EventTarget(), {
+    innerHeight: 900,
+    innerWidth: 1440,
+    scrollY: 0,
+    location: {
+      hostname: 'momoyu.dianmm.site',
+      pathname: '/',
+      search: '?utm_source=xhs&utm_medium=social&utm_campaign=v067&src=xhs_note',
+    },
+    setTimeout,
+  });
+  globalThis.document = Object.assign(new EventTarget(), {
+    documentElement: { scrollHeight: 3200 },
+    visibilityState: 'hidden',
+    referrer: 'https://www.xiaohongshu.com/explore/123',
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/126.0',
+      platform: 'MacIntel',
+      maxTouchPoints: 0,
+      onLine: true,
+      sendBeacon(_, blob) {
+        batches.push(blob);
+        return true;
+      },
+    },
+  });
+
+  mod.initWebAnalytics({ pagePath: '/' });
+  // 未互动前下载不应携带 demo_* 字段
+  mod.trackDownloadClick('mac_dmg', 'hero');
+  // 曝光和自动演示不计入主动互动计数
+  mod.trackDemoAction('switch', 'section_view', {}, { countAsInteraction: false });
+  mod.trackDemoAction('switch', 'auto_preview', { fx: 'box_shove', mode: 'comedy_webp', auto: true }, { countAsInteraction: false });
+  // 主动互动后应自动带入归因字段
+  mod.trackDemoAction('folders', 'drop_folder', { animal: 'black' });
+  mod.trackDemoAction('switch', 'fx_play', { cat: 'calico', fx: 'pancake_drop', mode: 'comedy_webp' });
+  mod.trackDemoAction('visit', 'pk_done', { score: 42, peer: 35, winner: 'host' });
+  mod.trackDownloadClick('mac_dmg', 'cursor_demo');
+  mod.trackMobileCopyLink({ placement: 'hero' });
+
+  const allEvents = (
+    await Promise.all(batches.map(async (b) => JSON.parse(await b.text()).events))
+  ).flat();
+
+  for (const ev of allEvents) {
+    assert.ok(gatewayWhitelist.has(ev.name), `事件不在网关白名单: ${ev.name}`);
+    const entries = Object.entries(ev.props);
+    assert.ok(entries.length <= 20, `事件 props 超过 20 key: ${ev.name} (${entries.length})`);
+    for (const [k, v] of entries) {
+      assert.ok(!reservedRe.test(k), `事件包含保留字段: ${k}`);
+      assert.match(k, /^[a-zA-Z0-9_]{1,32}$/, `字段名非法: ${k}`);
+      if (typeof v === 'string') {
+        assert.ok(!addressLiteralRe.test(v), `字段值包含地址字面量: ${k}=${v}`);
+      }
+    }
+    assert.ok(Buffer.byteLength(JSON.stringify(ev.props), 'utf8') <= 1024, `事件 props 超过 1024B: ${ev.name}`);
+  }
+
+  const dlEvents = allEvents.filter((e) => e.name === 'web_download_click');
+  assert.equal(dlEvents.length, 2);
+  assert.equal(dlEvents[0].props.demo_last_section, undefined, '互动前下载不应携带试玩归因');
+  assert.equal(dlEvents[1].props.placement, 'cursor_demo');
+  assert.equal(dlEvents[1].props.demo_last_section, 'visit');
+  assert.equal(dlEvents[1].props.demo_sections, 'f,s,v');
+  assert.equal(dlEvents[1].props.demo_actions, 3);
+
+  const copyEv = allEvents.find((e) => e.name === 'web_mobile_copy_link');
+  assert.equal(copyEv.props.demo_last_section, 'visit');
+  assert.equal(copyEv.props.demo_sections, 'f,s,v');
+  assert.equal(copyEv.props.demo_actions, 3);
 });

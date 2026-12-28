@@ -279,6 +279,57 @@ SELECT jsonb_pretty(jsonb_build_object(
       'saveCard', (SELECT count(*)::int FROM web_ev WHERE event_name = 'web_badge_share' AND props->>'action' = 'save_card'),
       'copyLink', (SELECT count(*)::int FROM web_ev WHERE event_name = 'web_badge_share' AND props->>'action' = 'copy_link'),
       'uniquePlayers', (SELECT count(distinct anon_id)::int FROM web_ev WHERE event_name = 'web_badge_share')
+    ),
+    'demoFunnel', jsonb_build_object(
+      'overall', (
+        SELECT jsonb_build_object(
+          'viewUv', count(distinct anon_id) FILTER (WHERE event_name = 'web_demo_action' AND props->>'action' = 'section_view')::int,
+          'interactUv', count(distinct anon_id) FILTER (WHERE event_name = 'web_demo_action' AND coalesce(props->>'action','') NOT IN ('section_view','auto_preview','roam_auto_start'))::int,
+          'interactEvents', count(*) FILTER (WHERE event_name = 'web_demo_action' AND coalesce(props->>'action','') NOT IN ('section_view','auto_preview','roam_auto_start'))::int,
+          'attributedDlUv', count(distinct anon_id) FILTER (WHERE event_name = 'web_download_click' AND coalesce(props->>'demo_last_section','') <> '')::int,
+          'attributedDlClicks', count(*) FILTER (WHERE event_name = 'web_download_click' AND coalesce(props->>'demo_last_section','') <> '')::int,
+          'dlConversionPct', CASE
+            WHEN count(distinct anon_id) FILTER (WHERE event_name = 'web_demo_action' AND coalesce(props->>'action','') NOT IN ('section_view','auto_preview','roam_auto_start')) > 0
+            THEN round(
+              count(distinct anon_id) FILTER (WHERE event_name = 'web_download_click' AND coalesce(props->>'demo_last_section','') <> '')::numeric * 100.0 /
+              count(distinct anon_id) FILTER (WHERE event_name = 'web_demo_action' AND coalesce(props->>'action','') NOT IN ('section_view','auto_preview','roam_auto_start'))::numeric,
+              1
+            )
+            ELSE 0
+          END
+        ) FROM web_ev
+      ),
+      'bySection', coalesce((
+        SELECT jsonb_agg(jsonb_build_object(
+          'section', s.sec,
+          'viewUv', coalesce(d.view_uv, 0),
+          'interactUv', coalesce(d.interact_uv, 0),
+          'interactEvents', coalesce(d.interact_events, 0),
+          'attributedDlUv', coalesce(dl.dl_uv, 0),
+          'attributedDlClicks', coalesce(dl.dl_clicks, 0),
+          'dlConversionPct', CASE WHEN coalesce(d.interact_uv, 0) > 0 THEN round(coalesce(dl.dl_uv, 0)::numeric * 100.0 / d.interact_uv::numeric, 1) ELSE 0 END
+        ) ORDER BY s.ord ASC)
+        FROM (VALUES ('hero',1),('folders',2),('switch',3),('visit',4),('skeleton',5)) s(sec, ord)
+        LEFT JOIN (
+          SELECT coalesce(props->>'section', '') AS sec,
+                 count(distinct anon_id) FILTER (WHERE props->>'action' = 'section_view')::int AS view_uv,
+                 count(distinct anon_id) FILTER (WHERE coalesce(props->>'action','') NOT IN ('section_view','auto_preview','roam_auto_start'))::int AS interact_uv,
+                 count(*) FILTER (WHERE coalesce(props->>'action','') NOT IN ('section_view','auto_preview','roam_auto_start'))::int AS interact_events
+          FROM web_ev
+          WHERE event_name = 'web_demo_action'
+          GROUP BY 1
+        ) d ON d.sec = s.sec
+        LEFT JOIN (
+          SELECT coalesce(props->>'demo_last_section', '') AS sec,
+                 count(distinct anon_id)::int AS dl_uv,
+                 count(*)::int AS dl_clicks
+          FROM web_ev
+          WHERE event_name = 'web_download_click' AND coalesce(props->>'demo_last_section','') <> ''
+          GROUP BY 1
+        ) dl ON dl.sec = s.sec
+      ), '[]'::jsonb),
+      'topActions', ${top('web_ev', "(coalesce(props->>'section','unknown')) || '/' || (coalesce(props->>'action','unknown'))", "event_name='web_demo_action'")},
+      'fxModes', ${top('web_ev', "props->>'mode'", "event_name='web_demo_action' AND props->>'section'='switch'")}
     )
   ),
   'desktopFunnel', jsonb_build_object(
@@ -380,6 +431,7 @@ function runReport() {
   const df = data.desktopFunnel || {};
   const dl = wf.downloads || {};
   const bs = wf.badgeShare || {};
+  const dfWeb = wf.demoFunnel || {};
   const toolTotalUses = (wf.byTool || []).reduce((acc, item) => acc + (item.total || 0), 0);
 
   console.log(`=== 摸摸鱼 Momoyu 产品漏斗报告（近 ${data.windowDays} 天 · ${data.generatedAt}）===`);
@@ -418,6 +470,12 @@ function runReport() {
         .slice(0, 8)
         .map((x) => `${x.toolId}(${x.total}次/${x.users}人)`)
         .join(' · ')}`,
+    );
+  }
+  if (dfWeb.overall) {
+    const ov = dfWeb.overall;
+    console.log(
+      `- 试玩漏斗: 曝光 ${ov.viewUv || 0} UV → 主动互动 ${ov.interactUv || 0} UV (${ov.interactEvents || 0} 次) → 试玩归因下载 ${ov.attributedDlUv || 0} UV (${ov.dlConversionPct || 0}%)`,
     );
   }
   console.log('');

@@ -1,4 +1,5 @@
 import './style.css';
+import { initWebAnalytics } from '../analytics/webAnalytics';
 import {
   SQUARE_BREED_LABELS,
   SQUARE_MOOD_MAP,
@@ -313,7 +314,8 @@ breedGroup.querySelectorAll<HTMLButtonElement>('[data-breed]').forEach((btn) => 
     breedGroup.querySelectorAll<HTMLButtonElement>('[data-breed]').forEach((b) => {
       b.classList.toggle('active', b.dataset.breed === activeBreed);
     });
-    void loadAndRender();
+    initWebAnalytics({ pagePath: '/square/' });
+void loadAndRender();
   });
 });
 
@@ -325,8 +327,10 @@ sortGroup.querySelectorAll<HTMLButtonElement>('[data-sort]').forEach((btn) => {
     sortGroup.querySelectorAll<HTMLButtonElement>('[data-sort]').forEach((b) => {
       b.classList.toggle('active', b.dataset.sort === activeSort);
     });
-    void loadAndRender();
+    initWebAnalytics({ pagePath: '/square/' });
+void loadAndRender();
   });
 });
 
+initWebAnalytics({ pagePath: '/square/' });
 void loadAndRender();

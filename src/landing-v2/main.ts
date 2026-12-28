@@ -10,11 +10,19 @@ import {
   initWebAnalytics,
   trackBadgeShare,
   startChallenge,
-  trackWebEvent,
+  trackDemoAction,
+  trackMobileCopyLink,
   trackDownloadClick,
 } from '../analytics/webAnalytics';
 
 initWebAnalytics({ pagePath: '/' });
+
+const heroMilestones = new Set<string>();
+function trackHeroOnce(action: string, extra: Record<string, string | number | boolean> = {}) {
+  if (heroMilestones.has(action)) return;
+  heroMilestones.add(action);
+  trackDemoAction('hero', action, extra);
+}
 
 const inboundHomeSrc = (new URLSearchParams(location.search).get('src') || '')
   .trim()
@@ -363,6 +371,7 @@ breeds.forEach(([id, name], i) => {
   button.append(avCanvas);
   button.onclick = () => {
     choose(i);
+    trackHeroOnce('hero_switch_cat', { cat: id });
     breedAvatarButtons[i]?.handle?.triggerPurrSmile();
     chime();
   };
@@ -514,6 +523,7 @@ function hit(vk: number) {
   if (deadline && performance.now() >= deadline) return;
   tap(vk);
   total++;
+  trackHeroOnce('hero_key_tap', { cat: breeds[active][0] });
   if (deadline) {
     points++;
     updatePace();
@@ -616,7 +626,10 @@ function conceal(value: boolean) {
   el('boss').lastChild!.textContent = hidden ? '叫猫回来' : '老板来了';
   tip.textContent = hidden ? (touch ? '演练中 · 点击叫猫回来' : '演练中 · 再按 Esc 或点击叫猫回来') : intro;
 }
-on('boss', () => conceal(!hidden));
+on('boss', () => {
+  trackHeroOnce('hero_boss');
+  conceal(!hidden);
+});
 on('back', () => conceal(false));
 on('audio', () => {
   sound = !sound;
@@ -626,6 +639,7 @@ on('audio', () => {
   chime();
 });
 on('visit', async () => {
+  trackHeroOnce('hero_visit', { cat: breeds[active][0] });
   if (hidden) conceal(false);
   stopFood();
   clearVisit();
@@ -658,6 +672,7 @@ function feed() {
   engine?.setTreatAutoDemo(true);
 }
 on('food', () => {
+  trackHeroOnce('hero_food', { cat: breeds[active][0] });
   if (hidden) conceal(false);
   if (feeding) {
     stopFood();
@@ -670,6 +685,7 @@ on('food', () => {
   say('金枪鱼味的！再点收起');
 });
 on('shades', () => {
+  trackHeroOnce('hero_shades', { cat: breeds[active][0] });
   if (hidden) conceal(false);
   glasses = !glasses;
   engine?.setSunglassesVisible(glasses);
@@ -684,6 +700,7 @@ function updateKeyboard() {
   engine?.setMechanical65Theme(modes[theme]);
 }
 on('board', () => {
+  trackHeroOnce('hero_board');
   if (hidden) conceal(false);
   theme = (theme + 1) % 3;
   updateKeyboard();
@@ -790,14 +807,14 @@ function buildHomeShareUrl(): string {
   return parsed.toString();
 }
 on('copyUrl', () => {
-  trackWebEvent('web_mobile_copy_link', {
+  trackMobileCopyLink({
     placement: 'footer',
     ...(inboundHomeSrc ? { src: inboundHomeSrc } : {}),
   });
   void copy(buildHomeShareUrl());
 });
 on('quickCopy', () => {
-  trackWebEvent('web_mobile_copy_link', {
+  trackMobileCopyLink({
     placement: 'hero',
     ...(inboundHomeSrc ? { src: inboundHomeSrc } : {}),
   });

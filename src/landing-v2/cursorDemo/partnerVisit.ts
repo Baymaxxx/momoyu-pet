@@ -35,6 +35,7 @@ import {
   loadLandingFxCatalog,
   prewarmLandingFxPacks,
 } from './fxRuntime';
+import { trackDemoAction } from '../../analytics/webAnalytics';
 import type { CursorSoundPlayer } from './audio';
 
 export interface PartnerVisitControllerOptions {
@@ -115,6 +116,10 @@ export class PartnerVisitController {
   private wasSlapPeekBack = false;
   private wasSyncActive = false;
   private keyReleases = new Map<string, number>();
+  private hasAutoPreviewed = false;
+  private hasUserInteracted = false;
+  private autoPreviewMuted = false;
+  private crossTabTracked = false;
 
   private readonly tabId = `tab_${Math.random().toString(36).slice(2, 10)}`;
   private channel: BroadcastChannel | null = null;
@@ -304,6 +309,12 @@ export class PartnerVisitController {
     this.syncUi();
   }
 
+  public prepareMount(): void {
+    this.ensureMounted();
+    prewarmLandingFxPacks();
+    void loadLandingFxCatalog(4500);
+  }
+
   public setActive(next: boolean): void {
     this.active = next;
     if (next) {
@@ -321,6 +332,20 @@ export class PartnerVisitController {
       this.hostEngine?.stop();
       this.partnerEngine?.stop();
     }
+  }
+
+  public triggerAutoPreview(): boolean {
+    if (this.hasAutoPreviewed || this.hasUserInteracted) return false;
+    this.hasAutoPreviewed = true;
+    this.autoPreviewMuted = true;
+    this.triggerAction('mischief', false, { autoPreview: true });
+    trackDemoAction(
+      'visit',
+      'auto_preview',
+      { detail: 'mischief', cat: this.state.partnerBreed, auto: true },
+      { countAsInteraction: false },
+    );
+    return true;
   }
 
   public syncHostBreed(breedId: string): void {
@@ -348,6 +373,8 @@ export class PartnerVisitController {
       partnerSyncScore: this.state.partnerSyncScore,
       syncWinner: this.state.syncWinner,
       engineReady: Boolean(this.hostEngine),
+      active: this.active,
+      autoPreviewed: this.hasAutoPreviewed,
       guestStageActive: Boolean(this.hostGuestStage?.isActive()),
       peerTabCount: this.peerTabCount,
       activeFxSlots: this.hostFxPlayer.getActiveSlots().map((s) => s.packId),
@@ -355,6 +382,10 @@ export class PartnerVisitController {
   }
 
   public sendPhrase(phraseId: string, fromPeer = false): void {
+    if (!fromPeer) {
+      this.hasUserInteracted = true;
+      this.autoPreviewMuted = false;
+    }
     this.opts.onUnlockSound();
     this.ensureMounted();
     const phrase = sendVisitPhrase(this.state, phraseId);
@@ -368,23 +399,35 @@ export class PartnerVisitController {
       this.hostEngine?.triggerHappyDemo(1800);
       this.partnerEngine?.triggerHappyDemo(1800);
     }
-    if (!this.opts.sound.isMuted) {
+    if (!this.opts.sound.isMuted && !this.autoPreviewMuted) {
       void this.opts.sound.play(phrase.reaction === 'chin' ? 'purr' : 'meow', {
         volume: Math.max(0.22, this.opts.getVolume() / 100),
         pitch: 1.08,
       });
     }
     if (!fromPeer) {
+      trackDemoAction('visit', 'phrase', { phrase: phrase.id });
       this.postPeerMessage({ type: 'phrase', phraseId: phrase.id, breed: this.state.hostBreed });
     }
     this.syncUi();
   }
 
-  public triggerAction(action: PartnerVisitAction, fromPeer = false): void {
-    this.opts.onUnlockSound();
+  public triggerAction(
+    action: PartnerVisitAction,
+    fromPeer = false,
+    opts?: { autoPreview?: boolean },
+  ): void {
+    const isAutoPreview = Boolean(opts?.autoPreview);
+    if (!fromPeer && !isAutoPreview) {
+      this.hasUserInteracted = true;
+      this.autoPreviewMuted = false;
+    }
+    if (!isAutoPreview) {
+      this.opts.onUnlockSound();
+    }
     this.ensureMounted();
 
-    if (action === 'mischief' && this.state.mischiefActive) {
+    if (action === 'mischief' && this.state.mischiefActive && !isAutoPreview) {
       this.slapMischief();
       return;
     }
@@ -406,6 +449,7 @@ export class PartnerVisitController {
     const hostMeta = getVisitBreedMeta(this.state.hostBreed);
     const partnerMeta = getVisitBreedMeta(this.state.partnerBreed);
     const vol = Math.max(0.24, this.opts.getVolume() / 100);
+    const muted = this.opts.sound.isMuted || this.autoPreviewMuted;
 
     if (action === 'invite') {
       this.hostGuestStage?.playVisit({
@@ -417,7 +461,7 @@ export class PartnerVisitController {
       });
       this.launchFlyingProp(pawPropUrl, 'right-to-left', 36);
       this.hostEngine?.triggerHappyDemo(1800);
-      if (!this.opts.sound.isMuted) {
+      if (!muted) {
         void this.opts.sound.play('meow', { volume: vol, pitch: 1.14 });
       }
     } else if (action === 'dispatch') {
@@ -439,7 +483,7 @@ export class PartnerVisitController {
       }
       this.launchFlyingProp(pawPropUrl, 'left-to-right', 36);
       this.partnerEngine?.triggerHappyDemo(1800);
-      if (!this.opts.sound.isMuted) {
+      if (!muted) {
         void this.opts.sound.play('meow', { volume: vol, pitch: 1.04 });
       }
     } else if (action === 'coffee') {
@@ -488,13 +532,22 @@ export class PartnerVisitController {
       this.tapEngineKey(this.partnerEngine, 'partner', 74, true);
     }
 
-    if (!fromPeer && action !== 'sync') {
-      this.postPeerMessage({ type: 'action', action, breed: this.state.hostBreed });
+    if (!fromPeer && !isAutoPreview) {
+      trackDemoAction(
+        'visit',
+        action === 'sync' ? 'pk_start' : action,
+        { cat: this.state.partnerBreed },
+      );
+      if (action !== 'sync') {
+        this.postPeerMessage({ type: 'action', action, breed: this.state.hostBreed });
+      }
     }
     this.syncUi();
   }
 
   public slapMischief(): boolean {
+    this.hasUserInteracted = true;
+    this.autoPreviewMuted = false;
     this.opts.onUnlockSound();
     this.ensureMounted();
     const res = slapMischiefCat(this.state);
@@ -520,6 +573,7 @@ export class PartnerVisitController {
         pitch: 1.32,
       });
     }
+    trackDemoAction('visit', 'slap', { cat: this.state.partnerBreed, count: res.slapCount });
     this.syncUi();
     return true;
   }
@@ -592,6 +646,11 @@ export class PartnerVisitController {
             ? `🤝 ${this.state.syncCombo}:${this.state.partnerSyncScore} 默契打平！`
             : `🔥 ${this.state.syncCombo}:${this.state.partnerSyncScore} 再战一局！`,
       );
+      trackDemoAction('visit', 'pk_done', {
+        score: this.state.syncCombo,
+        peer: this.state.partnerSyncScore,
+        winner: this.state.syncWinner || 'tie',
+      });
       this.syncUi();
     }
 
@@ -664,7 +723,7 @@ export class PartnerVisitController {
       getSkinByBreed: (id) => getSkinById(id),
       getHostHeadCrownAnchor: () => hostEngine.getHeadCrownCanvasAnchor(),
       setHostOverride: (override) => hostEngine.setFxAtlasHostOverrideActive(override),
-      isMuted: () => this.opts.sound.isMuted,
+      isMuted: () => this.opts.sound.isMuted || this.autoPreviewMuted,
       onKeySlap: (vk) => this.tapEngineKey(hostEngine, 'host', vk, true),
       onHostReaction: (reaction) => {
         if (reaction === 'cross') hostEngine.triggerCrossDemo();
@@ -697,7 +756,7 @@ export class PartnerVisitController {
       getSkinByBreed: (id) => getSkinById(id),
       getHostHeadCrownAnchor: () => partnerEngine.getHeadCrownCanvasAnchor(),
       setHostOverride: (override) => partnerEngine.setFxAtlasHostOverrideActive(override),
-      isMuted: () => this.opts.sound.isMuted,
+      isMuted: () => this.opts.sound.isMuted || this.autoPreviewMuted,
       onKeySlap: (vk) => this.tapEngineKey(partnerEngine, 'partner', vk, true),
       onHostReaction: (reaction) => {
         if (reaction === 'cross') partnerEngine.triggerCrossDemo();
@@ -718,19 +777,6 @@ export class PartnerVisitController {
       this.resizeObserver = new ResizeObserver(() => this.resizeEngines());
       this.resizeObserver.observe(this.stageEl);
     }
-
-    // Automatically welcome with a gentle partner peek after mount so stage feels immediately alive!
-    window.setTimeout(() => {
-      if (this.active && this.state.mode === 'idle' && this.state.visitCount === 0) {
-        this.hostGuestStage?.playVisit({
-          kind: 'peek',
-          sender: getVisitBreedMeta(this.state.partnerBreed).name,
-          breed: this.state.partnerBreed,
-          direction: 'incoming',
-          durationMs: 3600,
-        });
-      }
-    }, 350);
   }
 
   private resizeEngines(): void {
@@ -861,10 +907,12 @@ export class PartnerVisitController {
           this.knownPeers.add(msg.tabId);
           this.peerTabCount = this.knownPeers.size;
           this.postPeerMessage({ type: 'welcome', breed: this.state.hostBreed });
+          this.trackCrossTabOnce();
           this.syncPeerBadge();
         } else if (msg.type === 'welcome') {
           this.knownPeers.add(msg.tabId);
           this.peerTabCount = this.knownPeers.size;
+          this.trackCrossTabOnce();
           this.syncPeerBadge();
         } else if (msg.type === 'action' && msg.action) {
           if (msg.breed && msg.breed !== this.state.hostBreed) {
@@ -893,6 +941,12 @@ export class PartnerVisitController {
     }
   }
 
+  private trackCrossTabOnce(): void {
+    if (this.crossTabTracked || this.peerTabCount <= 0) return;
+    this.crossTabTracked = true;
+    trackDemoAction('visit', 'cross_tab_connect', { peers: this.peerTabCount });
+  }
+
   private syncPeerBadge(): void {
     if (this.peerTabCount > 0) {
       this.peerBadgeEl.textContent = `🟢 已连线 ${this.peerTabCount} 个隔壁标签页 · 真跨屏`;
@@ -906,6 +960,8 @@ export class PartnerVisitController {
   private bindEvents(): void {
     this.root.querySelectorAll<HTMLButtonElement>('[data-visit-partner]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        this.hasUserInteracted = true;
+        this.autoPreviewMuted = false;
         this.opts.onUnlockSound();
         this.ensureMounted();
         selectVisitPartner(this.state, btn.dataset.visitPartner!);
@@ -923,6 +979,7 @@ export class PartnerVisitController {
             pitch: 1.12,
           });
         }
+        trackDemoAction('visit', 'partner_select', { cat: this.state.partnerBreed });
         this.syncUi();
       });
     });

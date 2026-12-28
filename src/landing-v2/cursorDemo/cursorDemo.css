@@ -24,44 +24,78 @@ html.momoyu-cursor-roam * {
   z-index: 9520;
 }
 
-/* 亮点试玩台主区块 */
+/* 亮点试玩台纵向三屏叙事区块（去 Tab 化、高呼吸感、三屏独立主题氛围） */
 #cursor-demo {
-  margin: 44px auto 0;
+  margin: 46px auto 0;
 }
 
-.cd-shell {
+.cd-showcase {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.cd-chapter {
   position: relative;
-  background: #fffdf6;
   border: var(--line);
-  border-radius: 26px;
-  box-shadow: 0 7px var(--ink);
-  padding: 26px 28px 24px;
+  border-radius: 28px;
+  box-shadow: 0 8px var(--ink);
+  padding: 20px 24px 18px;
   overflow: hidden;
+  scroll-margin-top: 16px;
 }
 
-.cd-shell::before {
+.cd-chapter::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 12% 0%, rgba(255, 207, 69, 0.22), transparent 44%),
-    radial-gradient(circle at 92% 4%, rgba(169, 227, 255, 0.24), transparent 38%);
   pointer-events: none;
 }
 
-.cd-head {
+/* 01 屏 · 暖杏纸面（自然承接海边工位与桌面文件夹） */
+.cd-chapter-folders {
+  background: #fffdf6;
+}
+.cd-chapter-folders::before {
+  background:
+    radial-gradient(circle at 10% 0%, rgba(255, 207, 69, 0.24), transparent 44%),
+    radial-gradient(circle at 92% 4%, rgba(169, 227, 255, 0.24), transparent 40%);
+}
+
+/* 02 屏 · 晨雾暖琥珀（聚焦高清换猫剧场舞台爆发力） */
+.cd-chapter-switch {
+  background: linear-gradient(180deg, #fffdf5 0%, #fff5df 100%);
+}
+.cd-chapter-switch::before {
+  background:
+    radial-gradient(circle at 14% 0%, rgba(255, 166, 84, 0.2), transparent 44%),
+    radial-gradient(circle at 86% 6%, rgba(255, 214, 102, 0.26), transparent 42%);
+}
+
+/* 03 屏 · 海风淡青纸面（呼应首屏海边天色，衬托双屏跨屏互动） */
+.cd-chapter-visit {
+  background: linear-gradient(180deg, #f9fdff 0%, #eef7ff 100%);
+}
+.cd-chapter-visit::before {
+  background:
+    radial-gradient(circle at 12% 0%, rgba(145, 216, 255, 0.28), transparent 46%),
+    radial-gradient(circle at 90% 10%, rgba(255, 221, 133, 0.22), transparent 40%);
+}
+
+.cd-chapter-head {
   position: relative;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 20px;
+  gap: 18px;
   flex-wrap: wrap;
 }
 
 .cd-title-col {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-width: 660px;
+  gap: 9px;
+  max-width: 720px;
 }
 
 .cd-badge {
@@ -69,13 +103,22 @@ html.momoyu-cursor-roam * {
   align-items: center;
   gap: 8px;
   width: max-content;
-  padding: 4px 12px;
+  padding: 4px 13px;
   border-radius: 999px;
   border: 2px solid var(--ink);
   background: var(--gold);
   font-size: 13px;
-  font-weight: 850;
+  font-weight: 900;
   letter-spacing: 0.2px;
+  box-shadow: 0 2px var(--ink);
+}
+
+.cd-badge.is-amber {
+  background: #ffd97a;
+}
+
+.cd-badge.is-sky {
+  background: #bfe8ff;
 }
 
 .cd-badge .cd-dot {
@@ -86,53 +129,153 @@ html.momoyu-cursor-roam * {
   border: 1.5px solid var(--ink);
 }
 
+.cd-badge.is-sky .cd-dot {
+  background: #2794e8;
+}
+
 .cd-title-col h2 {
-  font-size: clamp(24px, 2.5vw, 34px);
+  font-size: clamp(24px, 2.55vw, 34px);
   line-height: 1.18;
-  letter-spacing: -0.6px;
+  letter-spacing: -0.65px;
   font-weight: 950;
 }
 
 .cd-title-col p {
   font-size: 15px;
-  line-height: 1.6;
+  line-height: 1.62;
   color: #4f5063;
   font-weight: 550;
 }
 
-.cd-tabs {
-  display: inline-flex;
-  padding: 4px;
-  border-radius: 15px;
-  border: 2px solid var(--ink);
-  background: #f5eedb;
-  gap: 4px;
+.cd-chapter-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
-.cd-tab {
-  padding: 8px 13px;
-  border-radius: 11px;
-  font-size: 13.5px;
+.cd-chapter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1.8px solid rgba(36, 37, 55, 0.24);
+  background: rgba(255, 253, 246, 0.88);
+  font-size: 12.5px;
   font-weight: 850;
-  color: #4b4c60;
+  color: #4a4b60;
   white-space: nowrap;
-  transition: transform 0.12s ease;
 }
 
-.cd-tab.is-active {
-  background: var(--ink);
-  color: #fffef7;
-  box-shadow: 0 2px 0 rgba(36, 37, 55, 0.2);
+.cd-chapter-chip.is-amber {
+  background: rgba(255, 247, 224, 0.92);
+  border-color: rgba(186, 118, 28, 0.34);
+  color: #6b4512;
+}
+
+.cd-chapter-chip.is-sky {
+  background: rgba(242, 250, 255, 0.94);
+  border-color: rgba(45, 119, 178, 0.32);
+  color: #1f4f77;
+}
+
+/* 第 01 屏底部：轻量可折叠骨骼与动作图鉴抽屉（默认收起，不抢三大主卖点） */
+.cd-skeleton-drawer {
+  position: relative;
+  margin-top: 12px;
+  border-radius: 18px;
+  border: 2px dashed rgba(36, 37, 55, 0.34);
+  background: rgba(255, 250, 234, 0.72);
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.cd-skeleton-drawer:hover {
+  border-color: var(--ink);
+  background: #fff9e5;
+}
+
+.cd-skeleton-drawer.is-open {
+  border-style: solid;
+  border-color: var(--ink);
+  background: #fffdf7;
+  box-shadow: 0 4px rgba(36, 37, 55, 0.12);
+}
+
+.cd-drawer-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  text-align: left;
+  color: var(--ink);
+}
+
+.cd-drawer-toggle-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.cd-drawer-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  border: 1.8px solid var(--ink);
+  background: var(--gold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  flex: none;
+}
+
+.cd-drawer-toggle-main strong {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.cd-drawer-toggle-main small {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #626378;
+}
+
+.cd-drawer-chevron {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1.8px solid var(--ink);
+  background: #fffdf6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 900;
+  flex: none;
+}
+
+.cd-skeleton-body {
+  padding: 2px 16px 16px;
+}
+
+.cd-lab-toggles {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 /* 顶部动物选择器 + 实时大小控制 */
 .cd-toolbar {
   position: relative;
-  margin-top: 20px;
+  margin-top: 14px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 232px;
-  gap: 16px;
+  gap: 14px;
   align-items: center;
 }
 
@@ -286,7 +429,7 @@ html.momoyu-cursor-roam * {
 /* 互动试玩迷你桌面舞台（顶栏与画布分离，杜绝任何按钮遮挡猫咪） */
 .cd-panel {
   position: relative;
-  margin-top: 16px;
+  margin-top: 12px;
 }
 
 .cd-stage-frame {
@@ -361,7 +504,7 @@ html.momoyu-cursor-roam * {
 
 .cd-stage-wrap {
   position: relative;
-  height: 416px;
+  height: 364px;
   background:
     radial-gradient(circle at 58% 45%, rgba(255, 255, 255, 0.9), rgba(252, 244, 223, 0.94)),
     radial-gradient(rgba(36, 37, 55, 0.11) 1.2px, transparent 1.2px);
@@ -955,10 +1098,19 @@ html.momoyu-cursor-roam * {
 }
 
 /* 搭子串门 & 换猫特效专属真实桌面级试玩舞台样式 */
-.cd-visit-stage-wrap,
+.cd-visit-stage-wrap {
+  position: relative;
+  height: 372px;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
 .cd-switch-stage-wrap {
   position: relative;
-  height: 420px;
+  height: 364px;
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
@@ -1365,6 +1517,15 @@ html.momoyu-cursor-roam * {
   padding: 4px 6px;
 }
 
+@keyframes cdCalloutPulse {
+  from {
+    transform: translate(-50%, 0) scale(1);
+  }
+  to {
+    transform: translate(-50%, -2px) scale(1.03);
+  }
+}
+
 .cd-visit-slap-callout {
   position: absolute;
   left: 50%;
@@ -1381,7 +1542,7 @@ html.momoyu-cursor-roam * {
   font-weight: 900;
   box-shadow: 0 3px var(--ink);
   white-space: nowrap;
-  animation: cdAlertPulse 0.65s ease-in-out infinite alternate;
+  animation: cdCalloutPulse 0.65s ease-in-out infinite alternate;
 }
 
 .cd-visit-pk-hud {
@@ -2149,12 +2310,13 @@ html.momoyu-cursor-roam * {
 /* 底部下载承接条 */
 .cd-cta-foot {
   position: relative;
-  margin-top: 18px;
-  padding: 16px 20px;
-  border-radius: 18px;
-  border: 2px solid var(--ink);
+  margin-top: 0;
+  padding: 16px 22px;
+  border-radius: 22px;
+  border: var(--line);
   background: #242537;
   color: #fffef5;
+  box-shadow: 0 7px rgba(36, 37, 55, 0.22);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2235,19 +2397,25 @@ html.momoyu-cursor-roam * {
   #cursor-demo {
     margin-top: 26px;
   }
-  .cd-shell {
-    padding: 16px 12px 16px;
-    border-radius: 20px;
+  .cd-showcase {
+    gap: 22px;
   }
-  .cd-tabs {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .cd-chapter {
+    padding: 18px 13px 16px;
+    border-radius: 22px;
+    box-shadow: 0 6px var(--ink);
   }
-  .cd-tab {
-    padding: 8px 8px;
-    font-size: 12.5px;
-    text-align: center;
+  .cd-chapter-meta {
+    display: none;
+  }
+  .cd-drawer-toggle {
+    padding: 11px 12px;
+  }
+  .cd-drawer-toggle-main small {
+    display: none;
+  }
+  .cd-skeleton-body {
+    padding: 2px 10px 12px;
   }
   .cd-stage-wrap {
     height: 360px;
@@ -2256,11 +2424,14 @@ html.momoyu-cursor-roam * {
     height: 332px;
   }
   .cd-visit-stage-wrap {
-    height: 348px;
+    height: 368px;
   }
-  .cd-authentic-canvas-box,
+  .cd-authentic-canvas-box {
+    height: calc(100% - 42px);
+  }
   .cd-visit-canvas-box {
     height: calc(100% - 42px);
+    padding-top: 24px;
   }
   .cd-switch-sync-badge {
     display: none;
@@ -2275,15 +2446,19 @@ html.momoyu-cursor-roam * {
   }
   .cd-visit-pip {
     display: flex;
+    width: 138px;
+    top: 8px;
+    right: 8px;
+    padding: 6px 7px;
   }
   .cd-visit-bubble.is-host {
-    left: 12px;
+    left: 10px;
     transform: none;
-    top: 42px;
-    max-width: calc(100% - 174px);
+    top: 40px;
+    max-width: calc(100% - 160px);
     text-align: left;
-    font-size: 11.5px;
-    padding: 5px 9px;
+    font-size: 11px;
+    padding: 5px 8px;
   }
   .cd-authentic-bubble {
     font-size: 12px;

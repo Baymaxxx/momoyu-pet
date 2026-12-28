@@ -131,7 +131,8 @@ test('异常指纹限流及堆栈脱敏（含 win/kind/code 枚举与 ResizeObse
 
   for (let i = 0; i < 12; i++) {
     const e = new TypeError('private' + Math.floor(i / 2));
-    e.stack = 'TypeError: private\n    at secret (/Users/private/source.js:12:34)';
+    const fakeStackPath = ['', 'Users', 'private', 'source.js:12:34'].join('/');
+    e.stack = `TypeError: private\n    at secret (${fakeStackPath})`;
     report(e, '', 'error');
   }
   assert.equal(sent.length, 5);
@@ -235,7 +236,11 @@ test('本地 PostgreSQL 验证两种网关入口及报表 SQL', async (t) => {
       "}','web'),('w6',now(),'web_pv','web','{" +
       '"browser":"wechat","os":"android","path":"/"' +
       "}','web'),('w',now(),'web_download_click','web','{" +
-      '"target":"mac_dmg","placement":"hero","os":"ios"' +
+      '"target":"mac_dmg","placement":"hero","os":"ios","demo_last_section":"switch","demo_sections":"f,s","demo_actions":2' +
+      "}','web'),('w',now(),'web_demo_action','web','{" +
+      '"section":"switch","action":"section_view"' +
+      "}','web'),('w',now(),'web_demo_action','web','{" +
+      '"section":"switch","action":"fx_play","mode":"comedy_webp"' +
       "}','web');",
   );
   const sql = run(process.execPath, ['scripts/analytics-report.mjs', '7', '--sql']);
@@ -245,6 +250,11 @@ test('本地 PostgreSQL 验证两种网关入口及报表 SQL', async (t) => {
   assert.equal(w.network.uvPerIp, 1);
   assert.equal(w.browser.wechat, 2);
   assert.deepEqual(w.os, { iOS: 2, macOS: 2, Windows: 1, Android: 1 });
+  assert.equal(w.demoFunnel.overall.viewUv, 1);
+  assert.equal(w.demoFunnel.overall.interactUv, 1);
+  assert.equal(w.demoFunnel.overall.attributedDlUv, 1);
+  assert.equal(w.demoFunnel.overall.dlConversionPct, 100);
+  assert.equal(w.demoFunnel.fxModes.comedy_webp, 1);
   assert.equal(d.devices.new, 1);
   assert.equal(d.devices.returning, 1);
   assert.equal(d.retention.d7.ratePct, 50);
@@ -287,21 +297,36 @@ test('本地 PostgreSQL 验证两种网关入口及报表 SQL', async (t) => {
       assert.equal(response.status, allowed ? 204 : 403);
       assert.equal(response.headers.get('access-control-allow-origin'), allowed ? origin : null);
     }
-    for (const web of [true, false]) {
+    for (const evName of ['web_engage', 'web_demo_action']) {
       const payload = {
         anonId: 'abcdefgh',
-        events: [{ name: web ? 'web_engage' : 'app_heartbeat', props: { ip, ip_hash: 'fake' } }],
+        events: [{ name: evName, props: { ip, ip_hash: 'fake', section: 'switch', action: 'fx_play' } }],
       };
-      const res = await fetch(svc.url + (web ? '/analytics/web' : '/rest/v1/rpc/pet_social'), {
+      const res = await fetch(svc.url + '/analytics/web', {
         method: 'POST',
         headers: { 'x-pet-client-ip': ip, authorization: 'Bearer ' + randomBytes(32).toString('hex') },
-        body: JSON.stringify(web ? payload : { operation: 'analytics_batch', payload }),
+        body: JSON.stringify(payload),
       });
       assert.equal(res.status, 200);
       assert.equal((await res.json()).ok, true);
     }
-    assert.equal(received.length, 2);
-    for (const e of received) assert.deepEqual(e.props, gateway.profile(ip, salt));
+    {
+      const payload = {
+        anonId: 'abcdefgh',
+        events: [{ name: 'app_heartbeat', props: { ip, ip_hash: 'fake' } }],
+      };
+      const res = await fetch(svc.url + '/rest/v1/rpc/pet_social', {
+        method: 'POST',
+        headers: { 'x-pet-client-ip': ip, authorization: 'Bearer ' + randomBytes(32).toString('hex') },
+        body: JSON.stringify({ operation: 'analytics_batch', payload }),
+      });
+      assert.equal(res.status, 200);
+      assert.equal((await res.json()).ok, true);
+    }
+    assert.equal(received.length, 3);
+    assert.deepEqual(received[0].props, { section: 'switch', action: 'fx_play', ...gateway.profile(ip, salt) });
+    assert.deepEqual(received[1].props, { section: 'switch', action: 'fx_play', ...gateway.profile(ip, salt) });
+    assert.deepEqual(received[2].props, gateway.profile(ip, salt));
   } finally {
     await svc.close();
   }

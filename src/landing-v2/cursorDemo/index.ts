@@ -26,8 +26,9 @@ import { PartnerVisitController } from './partnerVisit';
 import { CatSwitchFxController } from './catSwitchFx';
 import type { PartnerVisitAction } from './partnerVisitCore.js';
 import type { SwitchAccessorySlot, SwitchEffectPref, SwitchPoseMode } from './catSwitchFxCore.js';
+import { trackDemoAction, trackDownloadClick } from '../../analytics/webAnalytics';
 
-export type CursorDemoTab = 'playground' | 'visit' | 'switch' | 'skeleton';
+export type CursorDemoSection = 'folders' | 'switch' | 'visit' | 'skeleton';
 
 export interface CursorDemoMountOptions {
   autoRoam?: boolean;
@@ -37,14 +38,15 @@ export interface CursorDemoMountOptions {
 export interface CursorDemoApi {
   selectAnimal(id: string): void;
   setSizePercent(pct: number): void;
-  setTab(tab: CursorDemoTab): void;
+  setSkeletonOpen(open: boolean): void;
+  scrollToSection(section: 'folders' | 'switch' | 'visit'): void;
   setShowBones(show: boolean): void;
   selectClip(clipId: string): void;
   selectDirection(angle: number): void;
   setSpeed(speed: 0.25 | 0.5 | 1): void;
   triggerVolumeMeow(volume?: number): void;
   triggerTrick(trick: string): void;
-  setRoamMode(active: boolean): void;
+  setRoamMode(active: boolean, source?: 'auto' | 'button' | 'esc' | 'api'): void;
   resetDesk(): void;
   openDeskItem(id: string | null): void;
   emptyTrash(): number;
@@ -63,7 +65,10 @@ export interface CursorDemoApi {
   getState(): {
     animalId: string;
     sizePercent: number;
-    tab: CursorDemoTab;
+    skeletonOpen: boolean;
+    foldersVisible: boolean;
+    switchVisible: boolean;
+    visitVisible: boolean;
     showBones: boolean;
     clipId: string;
     heading: number;
@@ -137,7 +142,7 @@ export async function mountCursorDemo(
   if (rootEl.dataset.mounted === '1') {
     const existing = window.__MOMOYU_CURSOR_DEMO__ ?? null;
     if (existing && options.autoRoam) {
-      existing.setRoamMode(true);
+      existing.setRoamMode(true, 'auto');
     }
     return existing;
   }
@@ -149,186 +154,226 @@ export async function mountCursorDemo(
     document.getElementById(isMac ? 'mac' : 'windows')?.getAttribute('href') || '#get';
 
   rootEl.innerHTML = `
-    <div class="cd-shell">
-      <div class="cd-head">
-        <div class="cd-title-col">
-          <span class="cd-badge"><span class="cd-dot" aria-hidden="true"></span>v0.6.7 核心能力 · 零下载在线试玩</span>
-          <h2>文件夹、搭子串门、换猫特效，网页直接玩</h2>
-          <p>桌面端小猫默认已跟着鼠标走。切下面页签就能在线试玩桌面文件夹收纳、双猫跨屏串门拍飞、换猫出场大招与骨骼图鉴。</p>
-        </div>
-        <div class="cd-tabs" role="tablist" aria-label="试玩台模式切换">
-          <button type="button" class="cd-tab is-active" role="tab" aria-selected="true" data-cd-tab="playground">📁 桌面文件夹</button>
-          <button type="button" class="cd-tab" role="tab" aria-selected="false" data-cd-tab="visit">🤝 搭子串门</button>
-          <button type="button" class="cd-tab" role="tab" aria-selected="false" data-cd-tab="switch">✨ 换猫特效</button>
-          <button type="button" class="cd-tab" role="tab" aria-selected="false" data-cd-tab="skeleton">🦴 动作图鉴</button>
-        </div>
-      </div>
-
-      <div class="cd-toolbar" id="cd-toolbar">
-        <div class="cd-pets" role="radiogroup" aria-label="选择 9 只小动物">
-          ${CURSOR_ANIMALS.map(
-            (a, idx) => `
-            <button
-              type="button"
-              class="cd-pet-btn${idx === 0 ? ' is-active' : ''}"
-              role="radio"
-              aria-checked="${idx === 0 ? 'true' : 'false'}"
-              data-cd-pet="${a.id}"
-              title="${a.name}（${a.subtitle}）"
-            >
-              ${a.isOfficialCat ? '<span class="cd-pet-tag">三猫</span>' : ''}
-              <span class="cd-pet-avatar"><canvas width="112" height="112" aria-hidden="true"></canvas></span>
-              <span class="cd-pet-name">${a.name}</span>
-            </button>`,
-          ).join('')}
-        </div>
-
-        <div class="cd-size-card">
-          <div class="cd-size-top">
-            <label for="cd-size-slider">小动物大小</label>
-            <span class="cd-size-val" id="cd-size-val">50%</span>
+    <div class="cd-showcase">
+      <section class="cd-chapter cd-chapter-folders" id="cd-section-folders" data-cd-section="folders" aria-label="01 桌面贴纸猫与迷你文件夹互动试玩">
+        <div class="cd-chapter-head">
+          <div class="cd-title-col">
+            <span class="cd-badge is-gold"><span class="cd-dot" aria-hidden="true"></span>01 · 桌面贴纸猫 & 文件夹</span>
+            <h2>桌面小猫跟着光标跑，文件夹也能一起玩</h2>
+            <p>9 只粗白描边贴纸小动物默认随鼠标游走。点开文件夹、拖文件收纳、清空废纸篓或拍毛线球，实时看小猫扑爪与呼噜反应。</p>
           </div>
-          <input id="cd-size-slider" class="cd-range" type="range" min="25" max="150" step="5" value="50" />
-          <div class="cd-size-scale"><span>25% 迷你</span><span>50% 默认</span><span>150% 大团子</span></div>
-        </div>
-      </div>
-
-      <div class="cd-panel" data-cd-panel="playground">
-        <div class="cd-stage-frame">
-          <div class="cd-stage-bar">
-            <div class="cd-stage-bar-left">
-              <span class="cd-win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-              <div class="cd-status-pill" id="cd-status-pill" role="status">
-                <span class="cd-status-dot" aria-hidden="true"></span>
-                <span id="cd-status-text">黑米 · 移入桌面即可互动</span>
-              </div>
-            </div>
-            <div class="cd-stage-bar-actions">
-              <button type="button" class="cd-reset-btn" id="cd-reset-desk" title="还原文件夹与毛线球位置">
-                ↺ 重置桌面
-              </button>
-              <button type="button" class="cd-roam-btn" id="cd-roam-toggle" aria-pressed="false">
-                🐾 开启全页试玩
-              </button>
-            </div>
-          </div>
-
-          <div class="cd-stage-wrap" id="cd-stage" aria-label="全局小动物光标与桌面文件夹互动试玩舞台">
-            <canvas id="cd-yarn-canvas"></canvas>
-            <canvas id="cd-cat-canvas"></canvas>
-            <canvas id="cd-fx-canvas"></canvas>
-            <canvas id="cd-mark-canvas"></canvas>
-            <div class="cd-zh-bubble" id="cd-zh-bubble" aria-hidden="true">喵！</div>
-
-            <div class="cd-stage-tip" id="cd-stage-tip">
-              点击展开文件夹 · 拖文件进文件夹或废纸篓 · 按住拖毛线球 · 滚轮翻滚 · 轻摇呼噜
-            </div>
+          <div class="cd-chapter-meta">
+            <span class="cd-chapter-chip">v0.6.7 零下载在线试玩</span>
           </div>
         </div>
 
-        <div class="cd-interact-strip">
-          <div class="cd-volume-card">
-            <button type="button" class="cd-mute-btn" id="cd-mute-btn" aria-label="切换声音开关" aria-pressed="false" title="声音开关">🔊</button>
-            <div class="cd-volume-mid">
-              <div class="cd-volume-head">
-                <label for="cd-vol-slider">调音量会喵叫</label>
-                <small id="cd-vol-readout">75% · 拖动试试</small>
-              </div>
-              <input id="cd-vol-slider" class="cd-range" type="range" min="0" max="100" step="1" value="75" />
-            </div>
-            <button type="button" class="cd-meow-btn" id="cd-meow-btn">点我喵一声</button>
+        <div class="cd-toolbar" id="cd-toolbar">
+          <div class="cd-pets" role="radiogroup" aria-label="选择 9 只小动物">
+            ${CURSOR_ANIMALS.map(
+              (a, idx) => `
+              <button
+                type="button"
+                class="cd-pet-btn${idx === 0 ? ' is-active' : ''}"
+                role="radio"
+                aria-checked="${idx === 0 ? 'true' : 'false'}"
+                data-cd-pet="${a.id}"
+                title="${a.name}（${a.subtitle}）"
+              >
+                ${a.isOfficialCat ? '<span class="cd-pet-tag">三猫</span>' : ''}
+                <span class="cd-pet-avatar"><canvas width="112" height="112" aria-hidden="true"></canvas></span>
+                <span class="cd-pet-name">${a.name}</span>
+              </button>`,
+            ).join('')}
           </div>
 
-          <div class="cd-tricks-card" aria-label="一键触发招牌动作">
-            <button type="button" class="cd-trick-btn" data-cd-trick="pounce">🐾 扑一爪</button>
-            <button type="button" class="cd-trick-btn" data-cd-trick="yarn">🧶 拍毛线球</button>
-            <button type="button" class="cd-trick-btn" data-cd-trick="roll">🌀 360° 翻滚</button>
-            <button type="button" class="cd-trick-btn" data-cd-trick="purr">💛 轻摇呼噜</button>
-            <button type="button" class="cd-trick-btn" data-cd-trick="spin">💫 猛摇转圈</button>
-            <button type="button" class="cd-trick-btn" data-cd-trick="sleep">💤 蜷缩打盹</button>
+          <div class="cd-size-card">
+            <div class="cd-size-top">
+              <label for="cd-size-slider">小动物大小</label>
+              <span class="cd-size-val" id="cd-size-val">50%</span>
+            </div>
+            <input id="cd-size-slider" class="cd-range" type="range" min="25" max="150" step="5" value="50" />
+            <div class="cd-size-scale"><span>25% 迷你</span><span>50% 默认</span><span>150% 大团子</span></div>
           </div>
         </div>
-      </div>
 
-      <div class="cd-panel" data-cd-panel="visit" id="cd-visit-panel" hidden></div>
-
-      <div class="cd-panel" data-cd-panel="switch" id="cd-switch-panel" hidden></div>
-
-      <div class="cd-panel" data-cd-panel="skeleton" hidden>
-        <div class="cd-lab-grid">
-          <div class="cd-lab-stage" id="cd-lab-stage" aria-label="动作与骨骼图鉴拆解舞台">
-            <canvas id="cd-lab-cat"></canvas>
-            <canvas id="cd-lab-overlay"></canvas>
-            <div class="cd-lab-badges">
-              <span class="cd-lab-side-tag light">浅色桌面白边</span>
-              <span class="cd-lab-side-tag dark">深色桌面白边</span>
-            </div>
-            <div class="cd-lab-legend">
-              <div class="cd-bone-dots" id="cd-bone-legend">
-                <span><i style="background:#f5b833"></i>脊柱</span>
-                <span><i style="background:#f56b5c"></i>前肢</span>
-                <span><i style="background:#40c7bd"></i>后肢</span>
-                <span><i style="background:#fad657"></i>尾巴</span>
-                <span><i style="background:#f285b8"></i>耳朵</span>
+        <div class="cd-panel">
+          <div class="cd-stage-frame">
+            <div class="cd-stage-bar">
+              <div class="cd-stage-bar-left">
+                <span class="cd-win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <div class="cd-status-pill" id="cd-status-pill" role="status">
+                  <span class="cd-status-dot" aria-hidden="true"></span>
+                  <span id="cd-status-text">黑米 · 移入桌面即可互动</span>
+                </div>
               </div>
-              <span class="cd-lab-drag-hint">拖拽旋转 360° · 双击复位</span>
-            </div>
-          </div>
-
-          <div class="cd-lab-controls">
-            <div>
-              <div class="cd-lab-block-title">
-                <span>16 套招牌动作</span>
-                <small id="cd-clip-hint">微微晃尾，原地抬头张望</small>
-              </div>
-              <div class="cd-clips-grid" id="cd-clips-grid">
-                ${CURSOR_CLIPS.map(
-                  (c, idx) => `
-                  <button type="button" class="cd-clip-btn${idx === 0 ? ' is-active' : ''}" data-cd-clip="${c.id}">
-                    ${c.label}
-                  </button>`,
-                ).join('')}
-              </div>
-            </div>
-
-            <div>
-              <div class="cd-lab-block-title">
-                <span>八方向视角</span>
-                <small id="cd-angle-readout">左前 135°</small>
-              </div>
-              <div class="cd-dirs-grid" id="cd-dirs-grid">
-                ${EIGHT_DIRECTIONS.map(
-                  (d) => `
-                  <button type="button" class="cd-dir-btn${d.angle === 135 ? ' is-active' : ''}" data-cd-dir="${d.angle}">
-                    ${d.label}
-                  </button>`,
-                ).join('')}
-              </div>
-            </div>
-
-            <div class="cd-lab-playback">
-              <div class="cd-seg" role="group" aria-label="播放倍速">
-                <button type="button" data-cd-speed="0.25">0.25x</button>
-                <button type="button" data-cd-speed="0.5">0.5x</button>
-                <button type="button" class="is-active" data-cd-speed="1">1x</button>
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <button type="button" class="cd-toggle-pill is-on" id="cd-bones-toggle" aria-pressed="true">
-                  <span class="cd-switch-dot"></span>显示骨骼（Show bones）
+              <div class="cd-stage-bar-actions">
+                <button type="button" class="cd-reset-btn" id="cd-reset-desk" title="还原文件夹与毛线球位置">
+                  ↺ 重置桌面
                 </button>
-                <button type="button" class="cd-toggle-pill is-on" id="cd-fx-toggle" aria-pressed="true">
-                  <span class="cd-switch-dot"></span>显示特效
+                <button type="button" class="cd-roam-btn" id="cd-roam-toggle" aria-pressed="false">
+                  🐾 开启全页试玩
                 </button>
               </div>
             </div>
 
-            <div class="cd-scrub-row">
-              <button type="button" class="cd-play-btn" id="cd-lab-play">暂停</button>
-              <input id="cd-lab-scrub" class="cd-range" type="range" min="0" max="100" step="1" value="0" aria-label="动作时间轴进度" />
+            <div class="cd-stage-wrap" id="cd-stage" aria-label="全局小动物光标与桌面文件夹互动试玩舞台">
+              <canvas id="cd-yarn-canvas"></canvas>
+              <canvas id="cd-cat-canvas"></canvas>
+              <canvas id="cd-fx-canvas"></canvas>
+              <canvas id="cd-mark-canvas"></canvas>
+              <div class="cd-zh-bubble" id="cd-zh-bubble" aria-hidden="true">喵！</div>
+
+              <div class="cd-stage-tip" id="cd-stage-tip">
+                点击展开文件夹 · 拖文件进文件夹或废纸篓 · 按住拖毛线球 · 滚轮翻滚 · 轻摇呼噜
+              </div>
+            </div>
+          </div>
+
+          <div class="cd-interact-strip">
+            <div class="cd-volume-card">
+              <button type="button" class="cd-mute-btn" id="cd-mute-btn" aria-label="切换声音开关" aria-pressed="false" title="声音开关">🔊</button>
+              <div class="cd-volume-mid">
+                <div class="cd-volume-head">
+                  <label for="cd-vol-slider">调音量会喵叫</label>
+                  <small id="cd-vol-readout">75% · 拖动试试</small>
+                </div>
+                <input id="cd-vol-slider" class="cd-range" type="range" min="0" max="100" step="1" value="75" />
+              </div>
+              <button type="button" class="cd-meow-btn" id="cd-meow-btn">点我喵一声</button>
+            </div>
+
+            <div class="cd-tricks-card" aria-label="一键触发招牌动作">
+              <button type="button" class="cd-trick-btn" data-cd-trick="pounce">🐾 扑一爪</button>
+              <button type="button" class="cd-trick-btn" data-cd-trick="yarn">🧶 拍毛线球</button>
+              <button type="button" class="cd-trick-btn" data-cd-trick="roll">🌀 360° 翻滚</button>
+              <button type="button" class="cd-trick-btn" data-cd-trick="purr">💛 轻摇呼噜</button>
+              <button type="button" class="cd-trick-btn" data-cd-trick="spin">💫 猛摇转圈</button>
+              <button type="button" class="cd-trick-btn" data-cd-trick="sleep">💤 蜷缩打盹</button>
             </div>
           </div>
         </div>
-      </div>
+
+        <div class="cd-skeleton-drawer" id="cd-skeleton-drawer" data-cd-section="skeleton">
+          <button
+            type="button"
+            class="cd-drawer-toggle"
+            id="cd-skeleton-toggle"
+            aria-expanded="false"
+            aria-controls="cd-skeleton-body"
+          >
+            <span class="cd-drawer-toggle-main">
+              <span class="cd-drawer-icon" aria-hidden="true">🦴</span>
+              <strong>展开 16 项骨骼与动作图鉴</strong>
+              <small>八方向视角 · 0.25x 慢放 · 实时骨骼线拆解</small>
+            </span>
+            <span class="cd-drawer-chevron" id="cd-skeleton-chevron" aria-hidden="true">▾</span>
+          </button>
+
+          <div class="cd-skeleton-body" id="cd-skeleton-body" hidden>
+            <div class="cd-lab-grid">
+              <div class="cd-lab-stage" id="cd-lab-stage" aria-label="动作与骨骼图鉴拆解舞台">
+                <canvas id="cd-lab-cat"></canvas>
+                <canvas id="cd-lab-overlay"></canvas>
+                <div class="cd-lab-badges">
+                  <span class="cd-lab-side-tag light">浅色桌面白边</span>
+                  <span class="cd-lab-side-tag dark">深色桌面白边</span>
+                </div>
+                <div class="cd-lab-legend">
+                  <div class="cd-bone-dots" id="cd-bone-legend">
+                    <span><i style="background:#f5b833"></i>脊柱</span>
+                    <span><i style="background:#f56b5c"></i>前肢</span>
+                    <span><i style="background:#40c7bd"></i>后肢</span>
+                    <span><i style="background:#fad657"></i>尾巴</span>
+                    <span><i style="background:#f285b8"></i>耳朵</span>
+                  </div>
+                  <span class="cd-lab-drag-hint">拖拽旋转 360° · 双击复位</span>
+                </div>
+              </div>
+
+              <div class="cd-lab-controls">
+                <div>
+                  <div class="cd-lab-block-title">
+                    <span>16 套招牌动作</span>
+                    <small id="cd-clip-hint">微微晃尾，原地抬头张望</small>
+                  </div>
+                  <div class="cd-clips-grid" id="cd-clips-grid">
+                    ${CURSOR_CLIPS.map(
+                      (c, idx) => `
+                      <button type="button" class="cd-clip-btn${idx === 0 ? ' is-active' : ''}" data-cd-clip="${c.id}">
+                        ${c.label}
+                      </button>`,
+                    ).join('')}
+                  </div>
+                </div>
+
+                <div>
+                  <div class="cd-lab-block-title">
+                    <span>八方向视角</span>
+                    <small id="cd-angle-readout">左前 135°</small>
+                  </div>
+                  <div class="cd-dirs-grid" id="cd-dirs-grid">
+                    ${EIGHT_DIRECTIONS.map(
+                      (d) => `
+                      <button type="button" class="cd-dir-btn${d.angle === 135 ? ' is-active' : ''}" data-cd-dir="${d.angle}">
+                        ${d.label}
+                      </button>`,
+                    ).join('')}
+                  </div>
+                </div>
+
+                <div class="cd-lab-playback">
+                  <div class="cd-seg" role="group" aria-label="播放倍速">
+                    <button type="button" data-cd-speed="0.25">0.25x</button>
+                    <button type="button" data-cd-speed="0.5">0.5x</button>
+                    <button type="button" class="is-active" data-cd-speed="1">1x</button>
+                  </div>
+                  <div class="cd-lab-toggles">
+                    <button type="button" class="cd-toggle-pill is-on" id="cd-bones-toggle" aria-pressed="true">
+                      <span class="cd-switch-dot"></span>显示骨骼（Show bones）
+                    </button>
+                    <button type="button" class="cd-toggle-pill is-on" id="cd-fx-toggle" aria-pressed="true">
+                      <span class="cd-switch-dot"></span>显示特效
+                    </button>
+                  </div>
+                </div>
+
+                <div class="cd-scrub-row">
+                  <button type="button" class="cd-play-btn" id="cd-lab-play">暂停</button>
+                  <input id="cd-lab-scrub" class="cd-range" type="range" min="0" max="100" step="1" value="0" aria-label="动作时间轴进度" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="cd-chapter cd-chapter-switch" id="cd-section-switch" data-cd-section="switch" aria-label="02 桌面同款一秒换猫高清大招试玩">
+        <div class="cd-chapter-head">
+          <div class="cd-title-col">
+            <span class="cd-badge is-amber"><span class="cd-dot" aria-hidden="true"></span>02 · 桌面同款换猫大招</span>
+            <h2>换只猫，把上一只打包发走</h2>
+            <p>每换一只猫，都有专属出场大招与真实拟音。点下方任意猫咪或大招随时重播，三猫与大橘还会同步变身你的全页光标小猫。</p>
+          </div>
+          <div class="cd-chapter-meta">
+            <span class="cd-chapter-chip is-amber">✨ 滑入即看 · 桌面同款大招 + 真实拟音</span>
+          </div>
+        </div>
+        <div class="cd-panel" id="cd-switch-panel"></div>
+      </section>
+
+      <section class="cd-chapter cd-chapter-visit" id="cd-section-visit" data-cd-section="visit" aria-label="03 双猫跨屏搭子串门试玩">
+        <div class="cd-chapter-head">
+          <div class="cd-title-col">
+            <span class="cd-badge is-sky"><span class="cd-dot" aria-hidden="true"></span>03 · 跨屏搭子串门</span>
+            <h2>两台电脑养搭子，跨屏捣蛋、递美式、15 秒狂打</h2>
+            <p>请搭子猫跨屏来捣蛋、一爪拍飞、递杯冰美式，或来局 15 秒双猫狂打。再开一个本页标签页，还能真跨窗串门。</p>
+          </div>
+          <div class="cd-chapter-meta">
+            <span class="cd-chapter-chip is-sky">🤝 双真猫实景 · 拍飞捣蛋 / 15s 手速 PK</span>
+          </div>
+        </div>
+        <div class="cd-panel" id="cd-visit-panel"></div>
+      </section>
 
       <div class="cd-cta-foot">
         <div class="cd-cta-copy">
@@ -339,13 +384,13 @@ export async function mountCursorDemo(
           <a class="key gold" href="${primaryHref}" id="cd-cta-primary">
             立即下载摸摸鱼 v0.6.7（${isMac ? 'macOS' : 'Windows'}）
           </a>
-          <a class="cd-cta-sub" href="#get">查看全部版本 ↓</a>
+          <a class="cd-cta-sub" href="#get" id="cd-cta-all">查看全部版本 ↓</a>
         </div>
       </div>
     </div>
   `;
 
-  // 全页游走浮层（挂在 body，页面不再挂任何悬浮提醒条；Esc 或试玩台顶栏按钮可随时开关）
+  // 全页游走浮层（挂在 body，页面不挂任何悬浮提醒条；Esc 或第 01 屏顶栏按钮可随时开关）
   const roamLayer = document.createElement('div');
   roamLayer.className = 'cursor-roam-layer';
   roamLayer.hidden = true;
@@ -359,7 +404,14 @@ export async function mountCursorDemo(
   document.body.append(roamLayer);
 
   // DOM 引用
-  const toolbarEl = rootEl.querySelector<HTMLElement>('#cd-toolbar')!;
+  const foldersSectionEl = rootEl.querySelector<HTMLElement>('#cd-section-folders')!;
+  const switchSectionEl = rootEl.querySelector<HTMLElement>('#cd-section-switch')!;
+  const visitSectionEl = rootEl.querySelector<HTMLElement>('#cd-section-visit')!;
+  const skeletonDrawerEl = rootEl.querySelector<HTMLElement>('#cd-skeleton-drawer')!;
+  const skeletonToggleBtn = rootEl.querySelector<HTMLButtonElement>('#cd-skeleton-toggle')!;
+  const skeletonBodyEl = rootEl.querySelector<HTMLElement>('#cd-skeleton-body')!;
+  const skeletonChevronEl = rootEl.querySelector<HTMLElement>('#cd-skeleton-chevron')!;
+
   const stageEl = rootEl.querySelector<HTMLElement>('#cd-stage')!;
   const visitPanelEl = rootEl.querySelector<HTMLElement>('#cd-visit-panel')!;
   const switchPanelEl = rootEl.querySelector<HTMLElement>('#cd-switch-panel')!;
@@ -377,6 +429,8 @@ export async function mountCursorDemo(
   const volReadoutEl = rootEl.querySelector<HTMLElement>('#cd-vol-readout')!;
   const muteBtn = rootEl.querySelector<HTMLButtonElement>('#cd-mute-btn')!;
   const meowBtn = rootEl.querySelector<HTMLButtonElement>('#cd-meow-btn')!;
+  const ctaPrimaryEl = rootEl.querySelector<HTMLAnchorElement>('#cd-cta-primary')!;
+  const ctaAllEl = rootEl.querySelector<HTMLAnchorElement>('#cd-cta-all')!;
 
   const labStageEl = rootEl.querySelector<HTMLElement>('#cd-lab-stage')!;
   const labCatCanvas = rootEl.querySelector<HTMLCanvasElement>('#cd-lab-cat')!;
@@ -389,11 +443,19 @@ export async function mountCursorDemo(
   const labPlayBtn = rootEl.querySelector<HTMLButtonElement>('#cd-lab-play')!;
   const labScrub = rootEl.querySelector<HTMLInputElement>('#cd-lab-scrub')!;
 
+  // 底部收口下载转化带归因上报（自动并入 demo_last_section / demo_sections / demo_actions）
+  ctaPrimaryEl.addEventListener('click', () => {
+    trackDownloadClick(isMac ? 'mac_dmg' : 'win_zip', 'cursor_demo');
+  });
+  ctaAllEl.addEventListener('click', () => {
+    trackDownloadClick('anchor_get', 'cursor_demo');
+  });
+
   // 状态
   let activeAnimalId = CURSOR_ANIMALS[0].id;
   let activePet = resolvePetById(activeAnimalId);
   let sizePercent = 50;
-  let activeTab: CursorDemoTab = 'playground';
+  let skeletonOpen = false;
   let roamMode = false;
   let volume = 75;
   let meowCount = 0;
@@ -405,6 +467,12 @@ export async function mountCursorDemo(
   let labProgress = 0;
   let showBones = true;
   let showLabFx = true;
+
+  let foldersVisible = true;
+  let switchVisible = false;
+  let visitVisible = false;
+  let skeletonVisible = false;
+  const exposedSections = new Set<CursorDemoSection>();
 
   const measuredCache = new Map<string, Record<string, unknown>>();
   const cat = new Cat([220, 220], activePet);
@@ -421,25 +489,39 @@ export async function mountCursorDemo(
   };
   syncCatScale();
 
-  // 初始化 WebGL2 Painter（主舞台 + 骨骼图鉴 + 按需全页层）
+  // 初始化主舞台 WebGL2 Painter（骨骼图鉴 labPainter 按需在展开抽屉时才初始化，省 GPU/WebGL 上下文）
   let stagePainter: Painter | null = null;
   let labPainter: Painter | null = null;
+  let labPainterPromise: Promise<Painter | null> | null = null;
   let roamPainter: Painter | null = null;
   let roamPainterPromise: Promise<Painter | null> | null = null;
   let webglReady = false;
 
   try {
-    const [sp, lp] = await Promise.all([
-      new Painter(catCanvas).ready(),
-      new Painter(labCatCanvas).ready(),
-    ]);
-    stagePainter = sp;
-    labPainter = lp;
+    stagePainter = await new Painter(catCanvas).ready();
     webglReady = true;
   } catch {
     stageEl.innerHTML =
-      '<div class="cd-fallback">当前浏览器未启用 WebGL2，可切换到「搭子串门」或「换猫特效」直接试玩，或下载摸摸鱼 v0.6.7 体验原生桌宠。</div>';
+      '<div class="cd-fallback">当前浏览器未启用 WebGL2，可直接下滑体验「换猫大招」与「搭子串门」，或下载摸摸鱼 v0.6.7 体验原生桌宠。</div>';
     webglReady = false;
+  }
+
+  function ensureLabPainter(): Promise<Painter | null> {
+    if (labPainter) return Promise.resolve(labPainter);
+    if (!webglReady) return Promise.resolve(null);
+    if (!labPainterPromise) {
+      labPainterPromise = new Painter(labCatCanvas)
+        .ready()
+        .then((p) => {
+          labPainter = p;
+          return p;
+        })
+        .catch(() => {
+          labPainter = null;
+          return null;
+        });
+    }
+    return labPainterPromise;
   }
 
   // 使用离屏 WebGL2 Painter 渲染 9 只小动物高清圆形贴纸头像
@@ -497,11 +579,18 @@ export async function mountCursorDemo(
   let zhBubbleTimer = 0;
   let roamBubbleTimer = 0;
   let lastVolMeowAt = 0;
+  let volTrackTimer = 0;
+  let lastMeowTrackAt = 0;
   let hoverShape: 'dot' | 'target' | 'beam' | 'picture' = 'dot';
-  let sectionVisible = true;
 
   function getAnimalMeta(id = activeAnimalId) {
     return CURSOR_ANIMALS.find((a) => a.id === id) ?? CURSOR_ANIMALS[0];
+  }
+
+  function trackSectionViewOnce(section: CursorDemoSection, extra: Record<string, string | number | boolean> = {}) {
+    if (exposedSections.has(section)) return;
+    exposedSections.add(section);
+    trackDemoAction(section, 'section_view', extra, { countAsInteraction: false });
   }
 
   function clearBubbles() {
@@ -535,7 +624,6 @@ export async function mountCursorDemo(
       return;
     }
 
-    if (activeTab !== 'playground') return;
     const x = stagePt ? stagePt[0] : cat.position[0] + cat.scale * 1.3;
     const y = stagePt ? stagePt[1] - 42 : cat.position[1] - cat.scale * 2.35;
     zhBubbleEl.textContent = text;
@@ -568,6 +656,16 @@ export async function mountCursorDemo(
     return table;
   }
 
+  const DESK_TRACK_MAP: Partial<Record<DeskReactionEvent['action'], string>> = {
+    'folder-open': 'folder_open',
+    'file-open': 'folder_open',
+    'drop-folder': 'drop_folder',
+    'drop-trash': 'drop_trash',
+    'pop-out': 'pop_out',
+    'trash-empty': 'trash_empty',
+    reset: 'reset_desk',
+  };
+
   function handleDeskReaction(evt: DeskReactionEvent) {
     const meta = getAnimalMeta();
     if (evt.clip === 'purr') {
@@ -587,11 +685,15 @@ export async function mountCursorDemo(
     if (evt.sound) {
       void sound.play(evt.sound, { volume: Math.max(0.24, volume / 100), pitch: meta.voicePitch });
     }
+    const mapped = DESK_TRACK_MAP[evt.action];
+    if (mapped) {
+      trackDemoAction('folders', mapped, { animal: activeAnimalId });
+    }
     showBubble(evt.bubble, evt.stagePoint);
     updateStatusText();
   }
 
-  // 挂载迷你桌面（文件夹 / 文件 / 废纸篓），全页与舞台双模式共享
+  // 挂载第 01 屏迷你桌面（文件夹 / 文件 / 废纸篓），全页与舞台双模式共享
   const desk = new DesktopDeskController(stageEl, {
     onReact: handleDeskReaction,
     onDragStateChange: (dragging) => {
@@ -605,7 +707,18 @@ export async function mountCursorDemo(
     onUnlockSound: () => sound.unlock(),
   });
 
-  // 挂载「搭子串门」双屏互动试玩舞台
+  // 挂载第 02 屏「换猫高清大招」在线试玩舞台（切猫无缝同步当前全页/舞台主角猫）
+  const catSwitchFx = new CatSwitchFxController(switchPanelEl, {
+    initialCatId: activeAnimalId,
+    sound,
+    getVolume: () => volume,
+    onUnlockSound: () => sound.unlock(),
+    onSyncCursorAnimal: (animalId) => {
+      selectAnimal(animalId, { skipSwitchSync: true, silentTrack: true });
+    },
+  });
+
+  // 挂载第 03 屏「搭子跨屏串门」双真猫互动试玩舞台
   const partnerVisit = new PartnerVisitController(visitPanelEl, {
     initialHostBreed: activeAnimalId,
     sound,
@@ -613,18 +726,10 @@ export async function mountCursorDemo(
     onUnlockSound: () => sound.unlock(),
   });
 
-  // 挂载「换猫与换猫特效」在线试玩舞台（切猫无缝同步当前全页/舞台主角猫）
-  const catSwitchFx = new CatSwitchFxController(switchPanelEl, {
-    initialCatId: activeAnimalId,
-    sound,
-    getVolume: () => volume,
-    onUnlockSound: () => sound.unlock(),
-    onSyncCursorAnimal: (animalId) => {
-      selectAnimal(animalId, { skipSwitchSync: true });
-    },
-  });
-
-  function selectAnimal(id: string, opts: { skipSwitchSync?: boolean } = {}) {
+  function selectAnimal(
+    id: string,
+    opts: { skipSwitchSync?: boolean; silentTrack?: boolean } = {},
+  ) {
     const meta = CURSOR_ANIMALS.find((a) => a.id === id);
     if (!meta) return;
     activeAnimalId = id;
@@ -641,6 +746,9 @@ export async function mountCursorDemo(
         catSwitchFx.syncExternalCat(id);
       }
     }
+    if (!opts.silentTrack) {
+      trackDemoAction('folders', 'select_animal', { animal: id });
+    }
     clearBubbles();
     updateStatusText();
   }
@@ -652,25 +760,30 @@ export async function mountCursorDemo(
     syncCatScale();
   }
 
-  function setTab(tab: CursorDemoTab) {
-    activeTab = tab;
-    if (tab === 'skeleton' && roamMode) {
-      setRoamMode(false);
+  function setSkeletonOpen(open: boolean) {
+    if (open === skeletonOpen) return;
+    skeletonOpen = open;
+    skeletonDrawerEl.classList.toggle('is-open', open);
+    skeletonBodyEl.hidden = !open;
+    skeletonToggleBtn.setAttribute('aria-expanded', String(open));
+    skeletonChevronEl.textContent = open ? '▴' : '▾';
+    const strongEl = skeletonToggleBtn.querySelector('strong');
+    if (strongEl) {
+      strongEl.textContent = open ? '收起 16 项骨骼与动作图鉴' : '展开 16 项骨骼与动作图鉴';
     }
-    toolbarEl.hidden = tab === 'visit' || tab === 'switch';
-    rootEl.querySelectorAll<HTMLButtonElement>('[data-cd-tab]').forEach((btn) => {
-      const active = btn.dataset.cdTab === tab;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-selected', String(active));
-    });
-    rootEl.querySelectorAll<HTMLElement>('[data-cd-panel]').forEach((panel) => {
-      panel.hidden = panel.dataset.cdPanel !== tab;
-    });
-    partnerVisit.setActive(tab === 'visit');
-    catSwitchFx.setActive(tab === 'switch');
+    if (open) {
+      void ensureLabPainter();
+      trackDemoAction('skeleton', 'drawer_open', { animal: activeAnimalId });
+    }
   }
 
-  function selectClip(clipId: string) {
+  function scrollToSection(section: 'folders' | 'switch' | 'visit') {
+    const target =
+      section === 'switch' ? switchSectionEl : section === 'visit' ? visitSectionEl : foldersSectionEl;
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function selectClip(clipId: string, silentTrack = false) {
     const meta = CURSOR_CLIPS.find((c) => c.id === clipId);
     if (!meta) return;
     labClipId = clipId;
@@ -686,9 +799,12 @@ export async function mountCursorDemo(
       sound.unlock();
       void sound.play('purr', { volume: volume / 100, pitch: getAnimalMeta().voicePitch });
     }
+    if (!silentTrack) {
+      trackDemoAction('skeleton', 'action_select', { clip: clipId });
+    }
   }
 
-  function selectDirection(angle: number) {
+  function selectDirection(angle: number, silentTrack = false) {
     labHeading = ((angle % 360) + 360) % 360;
     const preset = EIGHT_DIRECTIONS.find((d) => Math.abs(d.angle - labHeading) < 1);
     angleReadoutEl.textContent = preset ? preset.label : `自定义 ${Math.round(labHeading)}°`;
@@ -696,23 +812,32 @@ export async function mountCursorDemo(
       const a = Number(btn.dataset.cdDir);
       btn.classList.toggle('is-active', Math.abs(a - labHeading) < 1);
     });
+    if (!silentTrack) {
+      trackDemoAction('skeleton', 'bone_select', { kind: 'dir', angle: Math.round(labHeading) });
+    }
   }
 
-  function setSpeed(speed: 0.25 | 0.5 | 1) {
+  function setSpeed(speed: 0.25 | 0.5 | 1, silentTrack = false) {
     labSpeed = speed;
     rootEl.querySelectorAll<HTMLButtonElement>('[data-cd-speed]').forEach((btn) => {
       btn.classList.toggle('is-active', Number(btn.dataset.cdSpeed) === speed);
     });
+    if (!silentTrack) {
+      trackDemoAction('skeleton', 'bone_select', { kind: 'speed', speed });
+    }
   }
 
-  function setShowBones(show: boolean) {
+  function setShowBones(show: boolean, silentTrack = false) {
     showBones = show;
     bonesToggleBtn.classList.toggle('is-on', show);
     bonesToggleBtn.setAttribute('aria-pressed', String(show));
     boneLegendEl.style.opacity = show ? '1' : '0.32';
+    if (!silentTrack) {
+      trackDemoAction('skeleton', 'bone_select', { kind: 'bones', on: show });
+    }
   }
 
-  function triggerVolumeMeow(nextVol?: number) {
+  function triggerVolumeMeow(nextVol?: number, opts?: { fromSlider?: boolean; silentTrack?: boolean }) {
     sound.unlock();
     if (typeof nextVol === 'number') {
       volume = clamp(Math.round(nextVol), 0, 100);
@@ -730,11 +855,25 @@ export async function mountCursorDemo(
     void sound.play('meow', { volume: Math.max(0.2, volume / 100), pitch: meta.voicePitch });
     showBubble(meta.zhBubble);
     updateStatusText();
+
+    if (!opts?.silentTrack) {
+      if (opts?.fromSlider) {
+        window.clearTimeout(volTrackTimer);
+        volTrackTimer = window.setTimeout(() => {
+          trackDemoAction('folders', 'volume_meow', { vol: volume, via: 'slider' });
+        }, 700);
+      } else {
+        const now = performance.now();
+        if (now - lastMeowTrackAt > 600) {
+          lastMeowTrackAt = now;
+          trackDemoAction('folders', 'volume_meow', { vol: volume, via: 'button' });
+        }
+      }
+    }
   }
 
   function triggerTrick(trick: string) {
     sound.unlock();
-    if (activeTab !== 'playground') setTab('playground');
     const meta = getAnimalMeta();
     switch (trick) {
       case 'pounce':
@@ -767,8 +906,9 @@ export async function mountCursorDemo(
         break;
       case 'meow':
         triggerVolumeMeow(volume);
-        break;
+        return;
     }
+    trackDemoAction('folders', 'trick', { trick, animal: activeAnimalId });
     updateStatusText();
   }
 
@@ -806,7 +946,8 @@ export async function mountCursorDemo(
     clear2dCanvas(roamMarkCtx, roamMarkCanvas);
   }
 
-  function setRoamMode(active: boolean) {
+  let hasAutoStartedRoam = false;
+  function setRoamMode(active: boolean, source: 'auto' | 'button' | 'esc' | 'api' = 'api') {
     if (active === roamMode) {
       return;
     }
@@ -827,12 +968,17 @@ export async function mountCursorDemo(
     syncCatScale();
 
     if (active) {
-      if (activeTab !== 'playground') setTab('playground');
       stageEl.classList.remove('is-live-cursor');
       clearStagePetLayer();
       void ensureRoamPainter();
       cat.yard = { min: [0, 0], max: [window.innerWidth, window.innerHeight] };
       cat.jump(roamPointer);
+      if (source === 'auto' && !hasAutoStartedRoam) {
+        hasAutoStartedRoam = true;
+        trackDemoAction('folders', 'roam_auto_start', { source: 'auto' }, { countAsInteraction: false });
+      } else if (source === 'button') {
+        trackDemoAction('folders', 'roam_reenter', { source: 'button' });
+      }
     } else {
       clearRoamPetLayer();
       catCanvas.style.visibility = 'visible';
@@ -841,6 +987,9 @@ export async function mountCursorDemo(
       cat.yard = { min: [8, 8], max: [Math.max(128, w - 8), Math.max(128, h - 8)] };
       stagePointer = [w * 0.54, h * 0.52];
       cat.jump(stagePointer);
+      if (source === 'esc' || source === 'button') {
+        trackDemoAction('folders', 'roam_exit', { source });
+      }
     }
     updateStatusText();
   }
@@ -864,18 +1013,11 @@ export async function mountCursorDemo(
     });
   });
 
-  rootEl.querySelectorAll<HTMLButtonElement>('[data-cd-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      sound.unlock();
-      const raw = btn.dataset.cdTab;
-      const next: CursorDemoTab =
-        raw === 'visit' || raw === 'switch' || raw === 'skeleton' ? raw : 'playground';
-      setTab(next);
-    });
-  });
-
   sizeSlider.addEventListener('input', () => {
     setSizePercent(Number(sizeSlider.value));
+  });
+  sizeSlider.addEventListener('change', () => {
+    trackDemoAction('folders', 'resize', { pct: sizePercent });
   });
 
   muteBtn.addEventListener('click', () => {
@@ -891,7 +1033,7 @@ export async function mountCursorDemo(
     const now = performance.now();
     if (now - lastVolMeowAt > 250) {
       lastVolMeowAt = now;
-      triggerVolumeMeow(volume);
+      triggerVolumeMeow(volume, { fromSlider: true });
     } else {
       volReadoutEl.textContent = `${volume}% · ${activePet.word} ${getAnimalMeta().zhBubble}`;
     }
@@ -914,7 +1056,12 @@ export async function mountCursorDemo(
 
   roamToggleBtn.addEventListener('click', () => {
     sound.unlock();
-    setRoamMode(!roamMode);
+    setRoamMode(!roamMode, 'button');
+  });
+
+  skeletonToggleBtn.addEventListener('click', () => {
+    sound.unlock();
+    setSkeletonOpen(!skeletonOpen);
   });
 
   // 捕获阶段拦截 Esc 退出全页试玩，避免与首屏 #play 的 Esc 监听冲突
@@ -924,7 +1071,7 @@ export async function mountCursorDemo(
       if (e.key === 'Escape' && roamMode) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        setRoamMode(false);
+        setRoamMode(false, 'esc');
       }
     },
     true,
@@ -1075,7 +1222,7 @@ export async function mountCursorDemo(
     { passive: true },
   );
 
-  // 动作与骨骼图鉴交互
+  // 动作与骨骼图鉴抽屉交互
   rootEl.querySelectorAll<HTMLButtonElement>('[data-cd-clip]').forEach((btn) => {
     btn.addEventListener('click', () => selectClip(btn.dataset.cdClip!));
   });
@@ -1093,6 +1240,7 @@ export async function mountCursorDemo(
     showLabFx = !showLabFx;
     fxToggleBtn.classList.toggle('is-on', showLabFx);
     fxToggleBtn.setAttribute('aria-pressed', String(showLabFx));
+    trackDemoAction('skeleton', 'bone_select', { kind: 'fx', on: showLabFx });
   });
 
   labPlayBtn.addEventListener('click', () => {
@@ -1117,17 +1265,20 @@ export async function mountCursorDemo(
   });
   labStageEl.addEventListener('pointermove', (e) => {
     if (!labDragging) return;
-    selectDirection(labDragStartHeading + (e.clientX - labDragStartX) * 0.75);
+    selectDirection(labDragStartHeading + (e.clientX - labDragStartX) * 0.75, true);
   });
   labStageEl.addEventListener('pointerup', (e) => {
-    labDragging = false;
-    labStageEl.releasePointerCapture?.(e.pointerId);
+    if (labDragging) {
+      labDragging = false;
+      labStageEl.releasePointerCapture?.(e.pointerId);
+      trackDemoAction('skeleton', 'bone_select', { kind: 'drag_angle', angle: Math.round(labHeading) });
+    }
   });
   labStageEl.addEventListener('dblclick', () => {
     selectDirection(restHeading);
   });
 
-  // 初始化舞台边界与毛线球位置
+  // 初始化第 01 屏舞台边界与毛线球位置
   const initW = stageEl.clientWidth || 720;
   const initH = stageEl.clientHeight || 420;
   yarn.x = initW * 0.67;
@@ -1136,15 +1287,90 @@ export async function mountCursorDemo(
   cat.yard = { min: [8, 8], max: [Math.max(128, initW - 8), Math.max(128, initH - 8)] };
   cat.jump(stagePointer);
 
-  // 可见性门控（离开视口且未开全页模式时暂停 RAF，零空转能耗）
+  // 分屏精细 IntersectionObserver 调度：临近懒挂载 + 视口内才跑 RAF/真引擎 + 滑入自动触发一次吸睛静音演练 + 0.25 曝光埋点
   if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver(
+    // 1) 临近预热（240px 提前准备第 02/03 屏真实引擎与 fx-packs/v1 清单，避免滑入卡顿）
+    const prewarmIo = new IntersectionObserver(
       (entries) => {
-        sectionVisible = entries.some((entry) => entry.isIntersecting);
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          if (entry.target === switchSectionEl) {
+            catSwitchFx.prepareMount();
+            prewarmIo.unobserve(switchSectionEl);
+          } else if (entry.target === visitSectionEl) {
+            partnerVisit.prepareMount();
+            prewarmIo.unobserve(visitSectionEl);
+          }
+        }
       },
-      { rootMargin: '120px' },
+      { rootMargin: '240px 0px' },
     );
-    io.observe(rootEl);
+    prewarmIo.observe(switchSectionEl);
+    prewarmIo.observe(visitSectionEl);
+
+    // 2) 各独立屏在视口内才活跃运行，滑出立即暂停引擎（零后台空转）
+    const activeIo = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.target === foldersSectionEl) {
+            foldersVisible = entry.isIntersecting;
+          } else if (entry.target === switchSectionEl) {
+            switchVisible = entry.isIntersecting;
+            catSwitchFx.setActive(entry.isIntersecting);
+          } else if (entry.target === visitSectionEl) {
+            visitVisible = entry.isIntersecting;
+            partnerVisit.setActive(entry.isIntersecting);
+          } else if (entry.target === skeletonDrawerEl) {
+            skeletonVisible = entry.isIntersecting;
+          }
+        }
+      },
+      { rootMargin: '80px 0px', threshold: 0.01 },
+    );
+    activeIo.observe(foldersSectionEl);
+    activeIo.observe(switchSectionEl);
+    activeIo.observe(visitSectionEl);
+    activeIo.observe(skeletonDrawerEl);
+
+    // 3) 0.25 视口曝光漏斗 + Scroll-Triggered 自动吸睛首演
+    const exposureIo = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting || entry.intersectionRatio < 0.25) continue;
+          if (entry.target === foldersSectionEl) {
+            trackSectionViewOnce('folders', { auto_roam: roamMode });
+            exposureIo.unobserve(foldersSectionEl);
+          } else if (entry.target === switchSectionEl) {
+            trackSectionViewOnce('switch');
+            catSwitchFx.setActive(true);
+            if (!reducedMotion) {
+              catSwitchFx.triggerAutoPreview();
+            }
+            exposureIo.unobserve(switchSectionEl);
+          } else if (entry.target === visitSectionEl) {
+            trackSectionViewOnce('visit');
+            partnerVisit.setActive(true);
+            if (!reducedMotion) {
+              partnerVisit.triggerAutoPreview();
+            }
+            exposureIo.unobserve(visitSectionEl);
+          } else if (entry.target === skeletonDrawerEl) {
+            trackSectionViewOnce('skeleton');
+            exposureIo.unobserve(skeletonDrawerEl);
+          }
+        }
+      },
+      { threshold: [0.25] },
+    );
+    exposureIo.observe(foldersSectionEl);
+    exposureIo.observe(switchSectionEl);
+    exposureIo.observe(visitSectionEl);
+    exposureIo.observe(skeletonDrawerEl);
+  } else {
+    catSwitchFx.setActive(true);
+    partnerVisit.setActive(true);
+    switchVisible = true;
+    visitVisible = true;
   }
 
   let lastFrameAt = performance.now();
@@ -1170,7 +1396,6 @@ export async function mountCursorDemo(
 
     cat.yard = { min: [8, 8], max: [w - 8, h - 8] };
 
-    // 未接管时自动在文件夹与毛线球之间悠闲巡逻陪玩
     if (!pointerInStage && !draggingDeskItem) {
       stageAutoClock += dt;
       const targets = desk.getInterestingTargets();
@@ -1208,7 +1433,6 @@ export async function mountCursorDemo(
       updateStatusText();
     }
 
-    // 绘制 WebGL2 粗白描边贴纸小动物
     const s = cat.scale;
     const g = cat.position;
     const box = cat.box;
@@ -1218,7 +1442,6 @@ export async function mountCursorDemo(
     const origin = placeCanvas(catCanvas, g, box.x * s, box.y * s, dpr);
     stagePainter.draw(cat.frame, s * dpr, origin, [0, 0, Math.min(cw, catCanvas.width), Math.min(ch, catCanvas.height)]);
 
-    // 绘制漫画特效（MEOW! / 呼噜爱心 / Zzz / 扑爪划痕 / 晕倒星星）
     const { clip, progress, frame } = cat;
     const showFx = hasEffect(clip, progress);
     fxCanvas.style.visibility = showFx ? 'visible' : 'hidden';
@@ -1234,7 +1457,6 @@ export async function mountCursorDemo(
       });
     }
 
-    // 绘制精准金芯光标点
     mark.step(dt, hoverShape);
     cat.pointerWidth = pointerInStage ? mark.width() : dotRadius;
     markCanvas.style.visibility = pointerInStage ? 'visible' : 'hidden';
@@ -1250,7 +1472,7 @@ export async function mountCursorDemo(
   }
 
   function renderRoam(dt: number, dpr: number) {
-    if (sectionVisible && activeTab === 'playground') {
+    if (foldersVisible) {
       renderStageYarn(dt, dpr);
     }
     if (!roamPainter) return;
@@ -1359,21 +1581,21 @@ export async function mountCursorDemo(
   function tick(now: number) {
     const dt = clamp((now - lastFrameAt) / 1000, 0, 0.05);
     lastFrameAt = now;
-    if (!document.hidden && (sectionVisible || roamMode)) {
+    if (!document.hidden) {
       const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
       if (webglReady && roamMode) {
         renderRoam(dt, dpr);
+      } else if (webglReady && foldersVisible) {
+        renderPlayground(dt, dpr);
       }
-      if (sectionVisible) {
-        if (activeTab === 'playground' && webglReady && !roamMode) {
-          renderPlayground(dt, dpr);
-        } else if (activeTab === 'visit') {
-          partnerVisit.stepAndRender(dt, dpr);
-        } else if (activeTab === 'switch') {
-          catSwitchFx.stepAndRender(dt, dpr);
-        } else if (activeTab === 'skeleton' && webglReady && !roamMode) {
-          renderSkeletonLab(dt, dpr);
-        }
+      if (skeletonOpen && skeletonVisible && webglReady) {
+        renderSkeletonLab(dt, dpr);
+      }
+      if (switchVisible) {
+        catSwitchFx.stepAndRender(dt, dpr);
+      }
+      if (visitVisible) {
+        partnerVisit.stepAndRender(dt, dpr);
       }
     }
     requestAnimationFrame(tick);
@@ -1382,18 +1604,19 @@ export async function mountCursorDemo(
 
   if (options.autoRoam && webglReady) {
     await ensureRoamPainter();
-    setRoamMode(true);
+    setRoamMode(true, 'auto');
   }
 
   const api: CursorDemoApi = {
-    selectAnimal,
+    selectAnimal: (id) => selectAnimal(id),
     setSizePercent,
-    setTab,
-    setShowBones,
-    selectClip,
-    selectDirection,
-    setSpeed,
-    triggerVolumeMeow,
+    setSkeletonOpen,
+    scrollToSection,
+    setShowBones: (show) => setShowBones(show),
+    selectClip: (clipId) => selectClip(clipId),
+    selectDirection: (angle) => selectDirection(angle),
+    setSpeed: (speed) => setSpeed(speed),
+    triggerVolumeMeow: (v) => triggerVolumeMeow(v),
     triggerTrick,
     setRoamMode,
     resetDesk,
@@ -1414,7 +1637,10 @@ export async function mountCursorDemo(
     getState: () => ({
       animalId: activeAnimalId,
       sizePercent,
-      tab: activeTab,
+      skeletonOpen,
+      foldersVisible,
+      switchVisible,
+      visitVisible,
       showBones,
       clipId: labClipId,
       heading: labHeading,

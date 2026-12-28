@@ -9,6 +9,7 @@ import type { HandoverGagId } from '../../fxAtlas/types';
 import { LiveCatAvatarScope } from '../../social/liveCatAvatar';
 import { drawAccessories2D } from '../../wardrobeAccessories';
 import { createEmptyLoadout, type AccessoryLoadout } from '../../wardrobeTypes';
+import { trackDemoAction } from '../../analytics/webAnalytics';
 import {
   CONCRETE_SWITCH_EFFECTS,
   SWITCH_CATS,
@@ -84,6 +85,8 @@ export class CatSwitchFxController {
   private keyReleases = new Map<number, number>();
   private shakeTimer = 0;
   private bubbleHideTimer = 0;
+  private hasAutoPreviewed = false;
+  private hasUserInteracted = false;
 
   constructor(container: HTMLElement, opts: CatSwitchFxControllerOptions) {
     this.root = container;
@@ -123,14 +126,14 @@ export class CatSwitchFxController {
           <div class="cd-fx-live-badge" id="cd-switch-fx-badge" hidden></div>
           <div class="cd-fx-loading-pill" id="cd-switch-loading" hidden>
             <span class="cd-fx-spinner" aria-hidden="true"></span>
-            <span>加载桌面高清 WebP 特效中…</span>
+            <span>换猫大招准备中…</span>
           </div>
 
           <div class="cd-authentic-bubble" id="cd-switch-bubble" role="status"></div>
           <div class="cd-authentic-nameplate" id="cd-switch-nameplate"></div>
 
           <div class="cd-stage-tip" id="cd-switch-hint">
-            点下方真猫头像切换并触发高清 WebP 大招 · 也能敲键盘或摸猫头
+            点下方真猫头像切换并触发桌面同款大招 · 也能敲键盘或摸猫头
           </div>
         </div>
       </div>
@@ -167,7 +170,7 @@ export class CatSwitchFxController {
           <div class="cd-switch-fx-card">
             <div class="cd-switch-card-head">
               <strong>桌面真实换猫大招</strong>
-              <small id="cd-switch-catalog-meta">连接 fx-packs/v1 高清资源中…</small>
+              <small id="cd-switch-catalog-meta">桌面同款 4 套换猫剧场 · 搭配真实拟音</small>
             </div>
             <div class="cd-switch-fx-pills" role="radiogroup" aria-label="选择真实桌面换猫特效">
               ${SWITCH_EFFECT_OPTIONS.map(
@@ -189,7 +192,7 @@ export class CatSwitchFxController {
           <div class="cd-switch-style-card">
             <div class="cd-switch-card-head">
               <strong>真实配饰 & 桌角姿态</strong>
-              <small>桌面端原版渲染器实时叠加</small>
+              <small>墨镜、耳机、围巾与机械键盘随心换</small>
             </div>
             <div class="cd-switch-style-pills">
               <button type="button" class="cd-pill-btn" data-switch-acc="sunglasses" aria-pressed="false">🕶️ 墨镜</button>
@@ -221,6 +224,12 @@ export class CatSwitchFxController {
     this.syncUi();
   }
 
+  public prepareMount(): void {
+    this.ensureMounted();
+    prewarmLandingFxPacks();
+    void this.ensureCatalogReady();
+  }
+
   public setActive(next: boolean): void {
     this.active = next;
     if (next) {
@@ -234,6 +243,20 @@ export class CatSwitchFxController {
       this.comedyPlayer.stopAllAudio();
       this.engine?.stop();
     }
+  }
+
+  public triggerAutoPreview(): boolean {
+    if (this.hasAutoPreviewed || this.hasUserInteracted) return false;
+    this.hasAutoPreviewed = true;
+    this.ensureMounted();
+    const targetCat = this.state.currentCatId === 'calico' ? 'black' : 'calico';
+    const res = triggerCatSwitch(this.state, targetCat, 'box_shove');
+    this.syncUi();
+    void this.playRealSwitchFx(res.fromCatId, res.toCatId, 'box_shove', {
+      forceMuted: true,
+      trackKind: 'auto_preview',
+    });
+    return true;
   }
 
   public syncExternalCat(animalId: string): void {
@@ -254,7 +277,12 @@ export class CatSwitchFxController {
     this.syncUi();
   }
 
-  public switchTo(targetCatId?: string, explicitEffect?: SwitchEffectPref): ConcreteSwitchEffectId {
+  public switchTo(
+    targetCatId?: string,
+    explicitEffect?: SwitchEffectPref,
+    opts?: { trackKind?: 'switch_cat' | 'fx_play' | 'random_fx' | null; forceMuted?: boolean },
+  ): ConcreteSwitchEffectId {
+    this.hasUserInteracted = true;
     this.opts.onUnlockSound();
     this.ensureMounted();
     const res = triggerCatSwitch(this.state, targetCatId, explicitEffect);
@@ -262,7 +290,10 @@ export class CatSwitchFxController {
       this.opts.onSyncCursorAnimal(res.cursorAnimalId);
     }
     this.syncUi();
-    void this.playRealSwitchFx(res.fromCatId, res.toCatId, res.effectId);
+    void this.playRealSwitchFx(res.fromCatId, res.toCatId, res.effectId, {
+      forceMuted: opts?.forceMuted,
+      trackKind: opts?.trackKind ?? 'switch_cat',
+    });
     return res.effectId;
   }
 
@@ -272,6 +303,7 @@ export class CatSwitchFxController {
   }
 
   public toggleAccessory(slot: SwitchAccessorySlot): boolean {
+    this.hasUserInteracted = true;
     this.opts.onUnlockSound();
     this.ensureMounted();
     const next = toggleSwitchAccessory(this.state, slot);
@@ -282,12 +314,14 @@ export class CatSwitchFxController {
         pitch: 1.08,
       });
     }
+    trackDemoAction('switch', 'acc_toggle', { slot, on: next });
     this.flashBubble(this.state.bubbleText, 2400);
     this.syncUi();
     return next;
   }
 
   public setPoseMode(mode: SwitchPoseMode): SwitchPoseMode {
+    this.hasUserInteracted = true;
     this.opts.onUnlockSound();
     this.ensureMounted();
     const next = setSwitchPoseMode(this.state, mode);
@@ -297,6 +331,7 @@ export class CatSwitchFxController {
         volume: Math.max(0.22, this.opts.getVolume() / 100),
       });
     }
+    trackDemoAction('switch', 'pose_change', { pose: next });
     this.flashBubble(this.state.bubbleText, 2600);
     this.syncUi();
     return next;
@@ -323,6 +358,8 @@ export class CatSwitchFxController {
       keyboardTheme: this.state.keyboardTheme,
       poseMode: this.state.poseMode,
       engineReady: Boolean(this.engine),
+      active: this.active,
+      autoPreviewed: this.hasAutoPreviewed,
       catalogPackCount: this.catalogPackCount,
       lastPlaybackMode: this.lastPlaybackMode,
       lastLoadedFxFiles: [...this.lastLoadedFxFiles],
@@ -480,9 +517,7 @@ export class CatSwitchFxController {
     const catalog = await loadLandingFxCatalog(4500);
     if (catalog) {
       this.catalogPackCount = catalog.packs.length;
-      const gagCount = catalog.comedyGags ? Object.keys(catalog.comedyGags).length : 0;
-      const audioCount = catalog.audioCount ?? catalog.audio?.length ?? 0;
-      this.catalogMetaEl.textContent = `已接入 fx-packs/v1 · ${gagCount} 套喜剧 + ${catalog.packs.length} 套 WebP + ${audioCount} 条拟音`;
+      this.catalogMetaEl.textContent = '桌面同款 4 套换猫剧场 · 搭配真实拟音';
     } else {
       this.catalogMetaEl.textContent = '离线模式 · 使用内置桌面换猫演练';
     }
@@ -539,6 +574,10 @@ export class CatSwitchFxController {
     fromCatId: string,
     toCatId: string,
     effectId: ConcreteSwitchEffectId,
+    playOpts?: {
+      forceMuted?: boolean;
+      trackKind?: 'switch_cat' | 'fx_play' | 'random_fx' | 'auto_preview' | null;
+    },
   ): Promise<void> {
     const seq = ++this.playSeq;
     const engine = this.engine;
@@ -554,7 +593,21 @@ export class CatSwitchFxController {
     const fromSkin = getSkinById(fromCatId);
     const toSkin = getSkinById(toCatId);
     const vol = Math.max(0.32, Math.min(1, this.opts.getVolume() / 100));
-    const muted = this.isEffectMuted();
+    const muted = Boolean(playOpts?.forceMuted) || this.isEffectMuted();
+    const trackKind = playOpts?.trackKind ?? null;
+    const reportPlayback = (mode: 'comedy_webp' | 'atlas_49f' | 'engine_duel') => {
+      if (!trackKind) return;
+      if (trackKind === 'auto_preview') {
+        trackDemoAction(
+          'switch',
+          'auto_preview',
+          { fx: effectId, mode, auto: true },
+          { countAsInteraction: false },
+        );
+      } else {
+        trackDemoAction('switch', trackKind, { cat: toCatId, fx: effectId, mode });
+      }
+    };
 
     this.state.loadingFx = true;
     this.fxBadgeEl.textContent = `${effectMeta.shortLabel} · ${effectMeta.badge}`;
@@ -575,7 +628,7 @@ export class CatSwitchFxController {
       this.fxBadgeEl.hidden = true;
       this.loadingBadgeEl.hidden = true;
       this.flashBubble(effectMeta.enterBubble, 3200);
-      if (!this.isEffectMuted()) {
+      if (!muted && !this.isEffectMuted()) {
         void this.opts.sound.play('meow', {
           volume: Math.max(0.22, this.opts.getVolume() / 100),
           pitch: 1.06,
@@ -602,6 +655,7 @@ export class CatSwitchFxController {
             effectMeta.sfxFile,
             gagId === 'box_shove' ? 'assets/gag-box-kicking.atlas.webp' : `assets/gag-drop-pose-${toCatId}.webp`,
           ];
+          reportPlayback('comedy_webp');
           engine.setFxAtlasHandoverActive(true);
           this.syncUi();
         },
@@ -625,6 +679,7 @@ export class CatSwitchFxController {
           this.loadingBadgeEl.hidden = true;
           this.lastPlaybackMode = 'atlas_49f';
           this.lastLoadedFxFiles = [pack.atlasFile, ...(pack.sfxFile ? [pack.sfxFile] : [])];
+          reportPlayback('atlas_49f');
           engine.setFxAtlasHandoverActive(true);
           this.fxPlayer.play({
             slotId: 'handover',
@@ -646,6 +701,7 @@ export class CatSwitchFxController {
     this.state.loadingFx = false;
     this.loadingBadgeEl.hidden = true;
     this.lastPlaybackMode = 'engine_duel';
+    reportPlayback('engine_duel');
     engine.setFxAtlasHandoverActive(false);
     const emptyAcc = createEmptyLoadout();
     engine.startHandoverDuel({
@@ -685,7 +741,7 @@ export class CatSwitchFxController {
     this.root.querySelectorAll<HTMLButtonElement>('[data-switch-cat]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const target = btn.dataset.switchCat!;
-        this.switchTo(target);
+        this.switchTo(target, undefined, { trackKind: 'switch_cat' });
       });
     });
 
@@ -696,10 +752,12 @@ export class CatSwitchFxController {
         if (pref !== 'random') {
           const meta = getSwitchEffectMeta(pref);
           if (meta.kind === 'atlas_pack' && meta.winnerCatId) {
-            this.switchTo(undefined, pref);
+            this.switchTo(undefined, pref, { trackKind: 'fx_play' });
           } else {
-            this.switchTo(pickNextSwitchCatId(this.state.currentCatId), pref);
+            this.switchTo(pickNextSwitchCatId(this.state.currentCatId), pref, { trackKind: 'fx_play' });
           }
+        } else {
+          this.switchTo(pickNextSwitchCatId(this.state.currentCatId), 'random', { trackKind: 'random_fx' });
         }
       });
     });
@@ -711,11 +769,13 @@ export class CatSwitchFxController {
     });
 
     this.root.querySelector<HTMLButtonElement>('#cd-switch-kb-theme')?.addEventListener('click', () => {
+      this.hasUserInteracted = true;
       this.opts.onUnlockSound();
       this.ensureMounted();
       const theme = cycleSwitchKeyboardTheme(this.state);
       this.engine?.setKeyboardConfig('65', 'viewer', theme !== 'dark');
       this.engine?.setMechanical65Theme(theme);
+      trackDemoAction('switch', 'kb_theme', { theme });
       this.flashBubble(this.state.bubbleText, 2400);
       this.syncUi();
     });
@@ -736,7 +796,7 @@ export class CatSwitchFxController {
     });
 
     this.root.querySelector<HTMLButtonElement>('#cd-switch-replay')?.addEventListener('click', () => {
-      this.switchTo(pickNextSwitchCatId(this.state.currentCatId));
+      this.switchTo(pickNextSwitchCatId(this.state.currentCatId), undefined, { trackKind: 'random_fx' });
     });
 
     // Real KuroCatEngine eye gaze & interactive paw/pet response

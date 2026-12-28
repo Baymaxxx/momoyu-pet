@@ -1,4 +1,5 @@
 import './join.css';
+import { initWebAnalytics } from '../analytics/webAnalytics';
 import envelopeUrl from '../assets/atelier/props/envelope.webp';
 import pawUrl from '../assets/atelier/props/paw.webp';
 import fishUrl from '../assets/atelier/props/fish.webp';
@@ -510,6 +511,7 @@ function init(): void {
   renderWishCategoryUI('hat');
   updateWishCharCount();
   syncTabFromUrl();
+  initWebAnalytics({ pagePath: '/join/' });
   void loadConfig();
 }
 
