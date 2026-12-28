@@ -560,21 +560,32 @@ test('edgeone.json 实时校验与 UTF-8 头、robots.txt AI 爬虫放行、首�
   assert.ok(sitemapXml.includes('<loc>https://lingjidan.cn/desktop-pet-guide/</loc>'), 'sitemap.xml 缺少 /desktop-pet-guide/');
   assert.doesNotMatch(sitemapXml, /https:\/\/momoyu\.dianmm\.site\//, 'sitemap.xml 不应残留旧主域名');
 
-  // 2c. README / 官网 / SEO / llms.txt 交叉事实口径一致（v0.6.7 包体积 + M4 Pro 双口径 CPU + 零禁词）
+  // 2c. README / 官网 / SEO / llms.txt / PRIVACY 交叉事实口径一致（v0.6.8 MiB 包体积 + M4 Pro 双口径 CPU + 防同名声明 + 零禁词）
   const readmeMd = read('README.md');
+  const privacyMd = read('PRIVACY.md');
+  const privacyHtml = read('momoyu-web/privacy/index.html');
   const guideHtml = read('momoyu-web/desktop-pet-guide/index.html');
   const macGuideHtml = read('momoyu-web/mac-desktop-cat/index.html');
   const llmsTxt = read('momoyu-web/static/llms.txt');
   const llmsFull = read('momoyu-web/static/llms-full.txt');
+  const antiImpersonation =
+    '本项目唯一官方主站为 lingjidan.cn，唯一开源仓库为 github.com/Baymaxxx/momoyu-pet，未接入 Google Analytics（gtag）等任何第三方统计 SDK，与「悦嘉科技」及市面上同名计时器、动态壁纸软件无任何关联。';
+  assert.ok(privacyMd.includes('2026-12-28') && privacyMd.includes(antiImpersonation), 'PRIVACY.md 应包含 2026-12-28 与防同名串源声明');
+  assert.ok(privacyHtml.includes('2026-12-28') && privacyHtml.includes(antiImpersonation), 'privacy/index.html 应包含 2026-12-28 与防同名串源声明');
   for (const re of BANNED_PATTERNS) {
     assert.doesNotMatch(readmeMd, re, `README.md 命中禁词规则: ${re}`);
   }
   for (const token of [
     'v0.6.8',
-    '23.6 MB',
-    '9.9 MB',
+    '23.77 MiB',
+    '23.8 MB',
+    '9.98 MiB',
+    '9.96 MiB',
+    '10.0 MB',
     '2.4%',
     '8.55%',
+    '触控板呼噜微震',
+    'Claude Code / Cursor / Codex',
     'https://lingjidan.cn/',
     'https://lingjidan.cn/ai-install.md',
     'curl -fsSL https://lingjidan.cn/install.sh | sh',
@@ -594,25 +605,30 @@ test('edgeone.json 实时校验与 UTF-8 头、robots.txt AI 爬虫放行、首�
   }
   assert.match(readmeMd, /MomoyuStudio\.Momoyu[^\n]*(?:待合并|复核)/, 'README.md 必须保留社区源 MomoyuStudio.Momoyu 待合并口径');
   assert.match(readmeMd, /0RDCKDPR7LXF[^\n]*审核中/, 'README.md 必须保留 Edge 扩展审核中口径');
-  assert.doesNotMatch(readmeMd, /v0\.4\.0|4\.5 MB|6\.8 MB/, 'README.md 不应残留历史 v0.4.0 旧口径');
+  assert.doesNotMatch(readmeMd, /v0\.4\.0|4\.5 MB|6\.8 MB|23\.6 MB|9\.9 MB|24\.9 MB/, 'README.md 不应残留历史旧体积口径');
   for (const [label, text] of [
     ['llms.txt', llmsTxt],
     ['llms-full.txt', llmsFull],
     ['desktop-pet-guide', guideHtml],
   ]) {
     assert.ok(text.includes('2.4%') && text.includes('8.55%'), `${label} 应包含 M4 Pro 主进程 2.4% 与合计 8.55% CPU 口径`);
-    assert.ok(text.includes('23.6') && text.includes('9.9'), `${label} 应包含 v0.6.7 真实包体积（23.6 / 9.9）`);
-    assert.doesNotMatch(text, /16\.2\s*MB|6\.9\s*MB/, `${label} 不应残留旧体积 16.2MB/6.9MB`);
+    assert.ok(text.includes('23.77 MiB') && text.includes('23.8 MB') && text.includes('10.0 MB'), `${label} 应包含 v0.6.8 真实 MiB 包体积（23.77 MiB / 23.8 MB / 10.0 MB）`);
+    assert.doesNotMatch(text, /16\.2\s*MB|6\.9\s*MB|23\.6\s*MB|9\.9\s*MB|24\.9\s*MB/, `${label} 不应残留旧体积或十进制混写`);
   }
-  assert.ok(macGuideHtml.includes('23.6 MB') && macGuideHtml.includes('9.9 MB'), 'mac-desktop-cat 应同步最新包体积');
-  assert.doesNotMatch(macGuideHtml, /16\.2\s*MB|6\.9\s*MB/, 'mac-desktop-cat 不应残留旧体积');
+  assert.ok(llmsTxt.includes('单机桌角常驻 1 只主猫免费切换，跨屏串门时 2 只猫同框'), 'llms.txt 应明确单机 1 只主猫/串门 2 只猫边界');
+  assert.ok(llmsTxt.includes('Claude Code / Cursor / Codex'), 'llms.txt 应补充 v0.6.8 百宝箱状态联动');
+  assert.ok(llmsFull.includes('并非 3 只主猫同时蹲在桌角'), 'llms-full.txt FAQ 应明确非 3 猫同框边界');
+  assert.ok(llmsFull.includes('纯结构化穿搭配方展示页，非开放发帖论坛'), 'llms-full.txt 应注明猫猫广场形态');
+  assert.ok(macGuideHtml.includes('23.8 MB') && macGuideHtml.includes('23.77 MiB') && macGuideHtml.includes('10.0 MB'), 'mac-desktop-cat 应同步 v0.6.8 包体积');
+  assert.doesNotMatch(macGuideHtml, /16\.2\s*MB|6\.9\s*MB|23\.6\s*MB|9\.9\s*MB|24\.9\s*MB/, 'mac-desktop-cat 不应残留旧体积');
 
-  // 3. 官网 #get AI 代装胶囊（双端可见）与埋点 + 最新体积
+  // 3. 官网 #get AI 代装胶囊（双端可见）与埋点 + 最新体积 + og:url 对齐 lingjidan.cn
   const indexHtml = read('momoyu-web/index.html');
   const mainTs = read('src/landing-v2/main.ts');
-  assert.ok(indexHtml.includes('约 23.6 MB') && indexHtml.includes('约 9.9 MB'), 'index.html 应使用 v0.6.7 真实体积');
-  assert.doesNotMatch(indexHtml, /16\.2\s*MB|6\.9\s*MB/, 'index.html 不应残留旧体积');
+  assert.ok(indexHtml.includes('约 23.8 MB') && indexHtml.includes('约 10.0 MB'), 'index.html 应使用 v0.6.8 真实体积');
+  assert.doesNotMatch(indexHtml, /16\.2\s*MB|6\.9\s*MB|23\.6\s*MB|9\.9\s*MB|24\.9\s*MB/, 'index.html 不应残留旧体积');
   assert.match(indexHtml, /<link\s+rel="canonical"\s+href="https:\/\/lingjidan\.cn\/"\s*\/>/);
+  assert.match(indexHtml, /<meta\s+property="og:url"\s+content="https:\/\/lingjidan\.cn\/"\s*\/>/);
   assert.ok(!mainTs.includes('6.9 MB'), 'main.ts 不应残留旧体积 6.9 MB');
   assert.match(indexHtml, /id="aiAdoptRow"/);
   assert.match(indexHtml, /id="aiAdoptCopy"/);

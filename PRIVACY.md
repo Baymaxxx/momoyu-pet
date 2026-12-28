@@ -1,6 +1,8 @@
 # 隐私政策 / Privacy Policy — 摸摸鱼（Momoyu）
 
-最后更新 / Last updated: 2026-12-24
+最后更新 / Last updated: 2026-12-28
+
+> **官方身份与防同名声明**：本项目唯一官方主站为 lingjidan.cn，唯一开源仓库为 github.com/Baymaxxx/momoyu-pet，未接入 Google Analytics（gtag）等任何第三方统计 SDK，与「悦嘉科技」及市面上同名计时器、动态壁纸软件无任何关联。
 
 ## 中文说明
 
@@ -31,7 +33,7 @@
 
 ## English Summary
 
-**Momoyu** is an open-source (MIT License) cross-platform desktop pet companion and Chrome extension (**Momoyu - Typing Cat Desktop Pet & Bookmarks**).
+**Momoyu** is an open-source (MIT License) cross-platform desktop pet companion and Chrome extension (**Momoyu - Typing Cat Desktop Pet & Bookmarks**). The only official website is [https://lingjidan.cn/](https://lingjidan.cn/) and the only official open-source repository is [https://github.com/Baymaxxx/momoyu-pet](https://github.com/Baymaxxx/momoyu-pet); Momoyu does not integrate Google Analytics (gtag) or any third-party analytics SDK, and is completely unaffiliated with Yuejia Technology ("悦嘉科技") or any similarly named timer or live-wallpaper apps.
 
 1. **Zero Keystroke Logging**: Keyboard and pointer events are processed strictly on-device to animate the cat, track cursor gaze, and estimate local typing cadence. **No keystroke text, form inputs, clipboard content, screen pixels, or browsing history are ever recorded or transmitted.** Password and sensitive payment/OTP fields automatically trigger privacy guard mode.
 2. **100% Local Chrome Extension Bookmark Management**: In the Chrome extension, `activeTab`, `bookmarks`, `contextMenus`, `favicon`, `scripting`, `storage`, and `tabs` permissions are used solely on-device to save pages, inject the in-page Spotlight search/bookmark overlay into already-open tabs on user action without requiring a page reload, display locally cached site favicons, switch to already-open tabs, deduplicate with local backup, and export HTML/JSON snapshots. **Your bookmarks, notes, and site hide-list never leave your browser.** The extension makes zero external network calls by default; the optional `https://www.dianmm.site/*` host permission is requested only if you explicitly enable Work Buddy friend visits and can be revoked anytime.

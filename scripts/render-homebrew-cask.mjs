@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url';
 export const DEFAULT_TAP_REPO = 'Baymaxxx/homebrew-tap';
 export const DEFAULT_CASK_PATH = 'Casks/momoyu.rb';
 export const DEFAULT_RELEASE_REPO = 'Baymaxxx/momoyu-pet';
-export const HOMEBREW_HOMEPAGE = 'https://momoyu.dianmm.site/?src=homebrew';
+export const HOMEBREW_HOMEPAGE = 'https://lingjidan.cn/?src=homebrew';
 export const HOMEBREW_CASK_URL_TEMPLATE =
   'https://github.com/Baymaxxx/momoyu-pet/releases/download/v#{version}/Momoyu_#{version}_universal.dmg';
 export const HOMEBREW_VERIFIED_HOST = 'github.com/Baymaxxx/momoyu-pet/';

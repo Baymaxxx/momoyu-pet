@@ -44,16 +44,19 @@
   irm https://lingjidan.cn/install.ps1 | iex
   ```
 - **直接下载安装包（v0.6.8）**：
-  - macOS Universal 双架构公证 DMG（Apple Silicon + Intel，Apple Developer ID 官方公证 0 拦截）：约 **23.6 MB**
+  - macOS Universal 双架构公证 DMG（Apple Silicon + Intel，Apple Developer ID 官方公证 0 拦截）：**23.77 MiB**（约 **23.8 MB**）
   - Windows Microsoft Store MSIX（`9MWJ1R4VJP6S` / `v0.6.7.0`，微软官方托管签名 0 蓝框直装）
-  - Windows 免管理员直装 `.exe`（NSIS `currentUser`）：约 **9.9 MB**
-  - Windows 免安装便携 `.zip`：约 **9.9 MB**
+  - Windows 免管理员直装 `.exe`（NSIS `currentUser`）：**9.98 MiB**（约 **10.0 MB**）
+  - Windows 免安装便携 `.zip`：**9.96 MiB**（约 **10.0 MB**）
 
 ## 核心亮点（v0.6.8）
 
 - **轻量低占用 + 透明隐私硬承诺**
   - Rust + Tauri v2 跨平台原生架构，Apple M4 Pro 实测静置主进程 CPU **2.4%**（含辅助进程合计 **8.55%**），内存 < 100 MB；
   - 100% 本地驱动敲键节奏与眼神跟随，绝不记录任何按键字符、绝不上传文件或剪贴板；遇到密码框、银行卡或验证码输入框自动闭眼防偷窥。
+- **MacBook 触控板呼噜微震与弹簧摸头 + 百宝箱按需 AI 状态联动**
+  - 新增 MacBook 触控板呼噜微震反馈与弹簧物理摸头手感，随本地时间自然切换海边 / 星夜氛围；
+  - 百宝箱支持按需一键接入 Claude Code / Cursor / Codex 状态联动（默认关闭零负担，保持桌面主猫极简克制）。
 - **敲键盘跟拍 + 9 只全局贴纸光标小动物 + 高清换猫大招**
   - 黑米（小黑猫）、花卷（三花猫）、奶盖（布偶猫）等全免费自由切换，内置纸箱顶飞、猫饼空降等高清换猫出场动画与真实拟音；
   - 内置 9 只粗白描边贴纸小动物（黑米、花卷、奶盖、橘猫、棕狗、巴哥犬、腊肠狗、小仓鼠、小灰兔）全屏跟着鼠标溜达；

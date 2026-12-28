@@ -76,7 +76,7 @@ test('syncReleaseBodySha256Block updates marked SHA256SUMS block while preservin
   ].join('\n');
   const existingBody = [
     '### 推荐下载',
-    '> https://momoyu.dianmm.site/?src=gh_release#get',
+    '> https://lingjidan.cn/?src=gh_release#get',
     '',
     SHA256_BLOCK_START,
     '```text',
@@ -91,7 +91,7 @@ test('syncReleaseBodySha256Block updates marked SHA256SUMS block while preservin
   const res = syncReleaseBodySha256Block(existingBody, `${newSums}\n`);
   assert.equal(res.hasMarkers, true);
   assert.equal(res.updated, true);
-  assert.ok(res.body.includes('https://momoyu.dianmm.site/?src=gh_release#get'));
+  assert.ok(res.body.includes('https://lingjidan.cn/?src=gh_release#get'));
   assert.ok(res.body.includes(`${'a'.repeat(64)}  Momoyu_0.6.8_universal.dmg`));
   assert.ok(res.body.includes(`${'b'.repeat(64)}  Momoyu_0.6.8-macos-universal.app.tar.gz`));
   assert.ok(!res.body.includes(oldSums));

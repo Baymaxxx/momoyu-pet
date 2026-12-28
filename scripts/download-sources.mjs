@@ -14,10 +14,17 @@ export function downloadBase(name = process.env.MOMOYU_DOWNLOAD_SOURCE || 'momoy
   return sources[name];
 }
 
-// Only redirect files actually staged under downloads/. Preserve checksums,
-// signatures, versioned releases/ paths and third-party store URLs.
+// Only redirect files actually staged under downloads/ and align legacy top-level
+// display html_url to lingjidan.cn. Preserve checksums, signatures, versioned
+// releases/ paths, Tauri updater fields, and third-party store URLs.
 export function rewriteLatest(latest, base = downloadBase()) {
   if (!Array.isArray(latest.assets)) throw new Error('缺少 assets');
+  if (
+    latest.html_url === 'https://www.dianmm.site/momoyu/' ||
+    latest.html_url === 'https://www.dianmm.site/momoyu'
+  ) {
+    latest.html_url = 'https://lingjidan.cn/';
+  }
   let count = 0;
   for (const asset of latest.assets) {
     const old = asset.browser_download_url;

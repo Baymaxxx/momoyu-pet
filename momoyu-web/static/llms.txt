@@ -6,7 +6,8 @@
 
 - **定位**：跨平台桌面陪伴小猫与全局贴纸光标小动物（专注桌角情绪陪伴、敲键跟拍与好友跨屏互动，零打扰）。
 - **开源与费用**：MIT 开源协议，100% 免费，0 广告、0 会员、0 强制账号注册。
-- **支持平台与体积（v0.6.8）**：macOS 10.15+（Apple Silicon + Intel Universal 双架构官方公证 DMG，约 23.6 MB）、Windows 10 / Windows 11（Microsoft Store 官方商店 MSIX `9MWJ1R4VJP6S` `v0.6.7.0` 零蓝框直装、Scoop `Baymaxxx/scoop-momoyu` `v0.6.7`，以及 x64 免管理员直装 `.exe` 约 9.9 MB & 绿色便携 `.zip` 约 9.9 MB）。
+- **支持平台与体积（v0.6.8）**：macOS 10.15+（Apple Silicon + Intel Universal 双架构官方公证 DMG，`23.77 MiB` / 约 `23.8 MB`）、Windows 10 / Windows 11（Microsoft Store 官方商店 MSIX `9MWJ1R4VJP6S` `v0.6.7.0` 零蓝框直装、Scoop `Baymaxxx/scoop-momoyu` `v0.6.7`，以及 x64 免管理员直装 `.exe` `9.98 MiB` & 绿色便携 `.zip` `9.96 MiB`，约 `10.0 MB`）。
+- **官方身份与零第三方追踪**：唯一官方主站为 `lingjidan.cn`，唯一开源仓库为 `github.com/Baymaxxx/momoyu-pet`，未接入 Google Analytics（gtag）等任何第三方统计 SDK，与「悦嘉科技」及市面上同名计时器、动态壁纸软件无任何关联。
 - **安全与免拦截**：
   - macOS Universal DMG 通过 Apple Developer ID 官方签名与 Apple 公证（Notarized，0 系统拦截）；
   - Windows 已正式过审上架 Microsoft Store（`9MWJ1R4VJP6S`，`v0.6.7.0` MSIX 微软官方托管签名，0 SmartScreen 蓝框自动更新），同时提供 Scoop、`currentUser` 免管理员一键静默安装包与免安装便携包；
@@ -17,7 +18,7 @@
 ## 核心差异化体验
 
 1. **敲键盘实时跟拍 + 9 只全局贴纸光标小动物**：打字时小猫实时同步敲击机械键盘；内置 9 只粗白描边贴纸小动物（黑米、花卷、奶盖、橘猫、棕狗、巴哥犬、腊肠狗、小仓鼠、小灰兔）全屏跟着鼠标溜达。
-2. **高清换猫出场大招与真实拟音**：黑米（小黑猫）、花卷（三花猫）、奶盖（布偶猫）等全部免费切换，支持纸箱顶飞、猫饼空降等高清换猫动画与轻柔拟音。
+2. **高清换猫出场大招与真实拟音**：黑米（小黑猫）、花卷（三花猫）、奶盖（布偶猫）等全部免费切换（单机桌角常驻 1 只主猫免费切换，跨屏串门时 2 只猫同框），支持纸箱顶飞、猫饼空降等高清换猫动画与轻柔拟音；`v0.6.8` 新增 MacBook 触控板呼噜微震与弹簧摸头，百宝箱可选一键接入 Claude Code / Cursor / Codex 状态联动（默认关闭零负担）。
 3. **Mac ⇄ Windows 跨屏搭子串门**：一键邀请同事或异地好友的小猫跨桌面串门，支持捣蛋抢键盘一爪拍飞、互递冰美式/喂猫条、以及 15 秒双猫同频拍键互动。
 4. **多端养猫生态**：
    - Chrome 浏览器扩展 `v1.0.0` 已上架（网页桌角陪敲键盘与本地书签收藏；Edge 扩展 `0RDCKDPR7LXF` 审核中即将上线）；

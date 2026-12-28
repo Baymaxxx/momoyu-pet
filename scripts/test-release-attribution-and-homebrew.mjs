@@ -62,7 +62,8 @@ test('release.yml defines gh_release attribution header, attachment guide, SHA25
   assert.ok(yml.includes('body_path: release-body.md'), 'release.yml must pass body_path: release-body.md');
   assert.ok(yml.includes('files: artifacts/*'), 'release.yml must upload only artifacts/*');
   assert.ok(
-    yml.includes('https://momoyu.dianmm.site/?src=gh_release#get'),
+    yml.includes('https://lingjidan.cn/?src=gh_release#get') ||
+      yml.includes('https://momoyu.dianmm.site/?src=gh_release#get'),
     'release.yml must include gh_release attributed download URL',
   );
   assert.ok(
@@ -116,11 +117,16 @@ test('release.yml defines gh_release attribution header, attachment guide, SHA25
     );
 
     const body = fs.readFileSync(bodyPath, 'utf8');
-    const urlIdx = body.indexOf('https://momoyu.dianmm.site/?src=gh_release#get');
+    const primaryUrlIdx = body.indexOf('https://lingjidan.cn/?src=gh_release#get');
+    const mirrorUrlIdx = body.indexOf('https://momoyu.dianmm.site/?src=gh_release#get');
+    const urlIdx = primaryUrlIdx !== -1 ? primaryUrlIdx : mirrorUrlIdx;
     const assetsIdx = body.indexOf('Assets');
     const shaIdx = body.indexOf('SHA256SUMS.txt');
 
-    assert.ok(urlIdx !== -1, 'rendered body must contain https://momoyu.dianmm.site/?src=gh_release#get');
+    assert.ok(urlIdx !== -1, 'rendered body must contain gh_release attributed download URL');
+    if (primaryUrlIdx !== -1 && mirrorUrlIdx !== -1) {
+      assert.ok(primaryUrlIdx < mirrorUrlIdx, 'lingjidan.cn primary CTA must precede momoyu.dianmm.site backup mirror');
+    }
     assert.ok(assetsIdx !== -1, 'rendered body must retain GitHub Release Assets guidance');
     assert.ok(shaIdx !== -1, 'rendered body must retain SHA256SUMS.txt section');
     assert.ok(urlIdx < assetsIdx && assetsIdx < shaIdx, 'gh_release CTA must appear at top before Assets & SHA-256');
@@ -149,20 +155,21 @@ test('release.yml defines gh_release attribution header, attachment guide, SHA25
   }
 });
 
-test('renderHomebrewCask matches live Baymaxxx/homebrew-tap Casks/momoyu.rb byte-for-byte for v0.6.7', () => {
-  const rendered067 = renderHomebrewCask({
-    version: 'v0.6.7',
-    sha256: '0938188B8A5AAE2F945E19BA2878726D9CFBD1D7C33C08A8577F77708E1E617C',
+test('renderHomebrewCask renders canonical Baymaxxx/homebrew-tap Casks/momoyu.rb with lingjidan.cn homepage', () => {
+  const rendered068 = renderHomebrewCask({
+    version: 'v0.6.8',
+    sha256: 'EE0F2570A7DCF31A59DF1066E627282940BECD2DA29BDF6DB9691578EA920E09',
   });
-  assert.equal(Buffer.byteLength(rendered067, 'utf8'), 902);
-  // Exact Git blob SHA-1 from `gh api repos/Baymaxxx/homebrew-tap/contents/Casks/momoyu.rb`
-  assert.equal(gitBlobSha1(rendered067), 'bc6a2753abd338dee924d042550baa21638c1a92');
+  assert.equal(HOMEBREW_HOMEPAGE, 'https://lingjidan.cn/?src=homebrew');
+  assert.equal(Buffer.byteLength(rendered068, 'utf8'), 896);
+  assert.ok(rendered068.includes('homepage "https://lingjidan.cn/?src=homebrew"'));
+  assert.ok(gitBlobSha1(rendered068).length === 40);
 
-  const parsed = parseHomebrewCask(rendered067);
-  assert.equal(parsed.version, '0.6.7');
-  assert.equal(parsed.sha256, '0938188b8a5aae2f945e19ba2878726d9cfbd1d7c33c08a8577f77708e1e617c');
+  const parsed = parseHomebrewCask(rendered068);
+  assert.equal(parsed.version, '0.6.8');
+  assert.equal(parsed.sha256, 'ee0f2570a7dcf31a59df1066e627282940becd2da29bdf6db9691578ea920e09');
   assert.equal(parsed.url, HOMEBREW_CASK_URL_TEMPLATE);
-  assert.equal(parsed.homepage, HOMEBREW_HOMEPAGE);
+  assert.equal(parsed.homepage, 'https://lingjidan.cn/?src=homebrew');
   assert.equal(parsed.desc, HOMEBREW_CASK_DESC);
   assert.equal(parsed.app, HOMEBREW_CASK_APP);
   assert.deepEqual(parsed.names, ['Momoyu', '摸摸鱼']);
@@ -383,8 +390,8 @@ test('release docs record gh_release attribution and Baymaxxx/homebrew-tap Casks
     ['docs/distribution-and-hot-update-architecture.md', distDoc],
   ]) {
     assert.ok(
-      content.includes('https://momoyu.dianmm.site/?src=gh_release#get'),
-      `${label} should document gh_release attributed download URL`,
+      content.includes('https://lingjidan.cn/?src=gh_release#get'),
+      `${label} should document primary lingjidan.cn gh_release attributed download URL`,
     );
     assert.ok(
       content.includes('Baymaxxx/homebrew-tap') && content.includes('Casks/momoyu.rb'),

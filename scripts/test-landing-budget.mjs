@@ -13,9 +13,11 @@ assert.throws(() => downloadBase('unknown'));
 for (const name of Object.keys(sources)) {
   const file = 'Momoyu_1.0.0_macos.dmg';
   const old = sources.shanghai + file;
-  const latest = { assets: [{browser_download_url:old, digest:'unchanged'},
+  const latest = { html_url: 'https://www.dianmm.site/momoyu/', assets: [{browser_download_url:old, digest:'unchanged'},
     { browser_download_url:'https://example.org/releases/other.zip'}] };
-  const [a,b] = rewriteLatest(latest, downloadBase(name)).assets;
+  const rewritten = rewriteLatest(latest, downloadBase(name));
+  assert.equal(rewritten.html_url, 'https://lingjidan.cn/');
+  const [a,b] = rewritten.assets;
   assert.equal(a.browser_download_url, sources[name] + file);
   assert.equal(a.digest, 'unchanged');
   assert.equal(b.browser_download_url, 'https://example.org/releases/other.zip');

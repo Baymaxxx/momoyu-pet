@@ -91,7 +91,7 @@
    - 在已推送到 `origin/main` 的干净工作树上执行 `npm run check:release-base` 与 `node --test scripts/test-sync-notarized-macos-release.mjs scripts/test-release-attribution-and-homebrew.mjs`。
 2. **推送版本标签生成 GitHub Draft Release（`gh_release` 归因闭环）**：
    - 推送 `vX.Y.Z` tag 触发 `.github/workflows/release.yml`（`draft: true`）。
-   - 工作流会自动生成 `artifacts/SHA256SUMS.txt` 与 `release-body.md`：顶部主下载引导指向 `https://momoyu.dianmm.site/?src=gh_release#get`（自动识别系统 + 国内加速节点更快），同时保留下方 GitHub Release Assets 附件直链说明、`brew install --cask Baymaxxx/tap/momoyu` 及带更新标记的 `SHA256SUMS.txt` SHA-256 校验区块。
+   - 工作流会自动生成 `artifacts/SHA256SUMS.txt` 与 `release-body.md`：顶部主下载引导指向 `https://lingjidan.cn/?src=gh_release#get`（备用加速镜像 `https://momoyu.dianmm.site/?src=gh_release#get`，自动识别系统 + 国内加速节点更快），同时保留下方 GitHub Release Assets 附件直链说明、`brew install --cask Baymaxxx/tap/momoyu` 及带更新标记的 `SHA256SUMS.txt` SHA-256 校验区块。
 3. **同步单一公证 macOS Universal DMG、公开 Release 并同步 `Baymaxxx/homebrew-tap`**：
    - 先干跑核对即将写入的 `SHA256SUMS.txt` 与 `Casks/momoyu.rb`：
      ```bash
@@ -114,7 +114,7 @@
      ```
 4. **四源一致 + Homebrew Tap 双核收口**：
    - 核验官网三源与 GitHub Release 的 `Momoyu_X.Y.Z_universal.dmg` 逐字节同 SHA-256；
-   - 双核 `Baymaxxx/homebrew-tap` 的 `Casks/momoyu.rb` 中 `version`、`sha256` 与 GitHub Release `SHA256SUMS.txt` 中 `Momoyu_X.Y.Z_universal.dmg` 完全一致（且 `homepage` 保持 `https://momoyu.dianmm.site/?src=homebrew`）。
+   - 双核 `Baymaxxx/homebrew-tap` 的 `Casks/momoyu.rb` 中 `version`、`sha256` 与 GitHub Release `SHA256SUMS.txt` 中 `Momoyu_X.Y.Z_universal.dmg` 完全一致（且 `homepage` 保持 `https://lingjidan.cn/?src=homebrew`）。
 
 ### EdgeOne 静态缓存头规范（`momoyu-web/static/edgeone.json`）与日志推送边界
 
