@@ -102,7 +102,7 @@ final class IslandController: ObservableObject {
 
     func touch(_ action: Interaction.Action) async {
         state.touch(action)
-        await display()
+        await display(start: pet.location == .phone)
         await flush()
     }
 
@@ -185,7 +185,7 @@ final class IslandController: ObservableObject {
             state.pet.freshenDay()
             if pet.location == .toDesktop { await demo(away: false) }
             else if pet.location == .toPhone { await demo(away: true) }
-            else { await display() }
+            else { await display(start: pet.location == .phone) }
             return
         }
         var initial = true
