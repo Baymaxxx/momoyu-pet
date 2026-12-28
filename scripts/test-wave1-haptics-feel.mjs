@@ -376,6 +376,13 @@ test('QA regression: P0-1, P0-2, P1-1..P1-5, and P2-1..P2-3 invariants hold', as
   });
   globalThis.__QA_HAPTIC_CALLS__ = invoked;
   globalThis.window = { __TAURI_INTERNALS__: {} };
+  const prevNavigatorDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
+    configurable: true,
+    enumerable: true,
+    writable: true,
+  });
   try {
     const mod = await import(
       `data:text/javascript;base64,${Buffer.from(res.outputFiles[0].text, 'utf8').toString('base64')}`,
@@ -414,6 +421,11 @@ test('QA regression: P0-1, P0-2, P1-1..P1-5, and P2-1..P2-3 invariants hold', as
   } finally {
     delete globalThis.__QA_HAPTIC_CALLS__;
     delete globalThis.window;
+    if (prevNavigatorDesc) {
+      Object.defineProperty(globalThis, 'navigator', prevNavigatorDesc);
+    } else {
+      delete globalThis.navigator;
+    }
   }
 
   // P1-3: petPopover syncs quietMode, listens to momoyu-quiet-mode-updated, and idle dismiss does not vibrate
