@@ -1,0 +1,2346 @@
+{
+  "schemaVersion": "1.0",
+  "canonicalOrigin": "https://lingjidan.cn",
+  "generatedAt": "2026-12-28T23:28:31.411Z",
+  "engineHealth": {
+    "baidu": {
+      "label": "Baidu Suggest",
+      "attempted": 20,
+      "succeeded": 20,
+      "failed": 0,
+      "errors": []
+    },
+    "bing": {
+      "label": "Bing Suggest",
+      "attempted": 20,
+      "succeeded": 20,
+      "failed": 0,
+      "errors": []
+    },
+    "google": {
+      "label": "Google Suggest",
+      "attempted": 20,
+      "succeeded": 0,
+      "failed": 20,
+      "errors": [
+        "timeout"
+      ]
+    },
+    "bilibili": {
+      "label": "Bilibili Suggest",
+      "attempted": 20,
+      "succeeded": 20,
+      "failed": 0,
+      "errors": []
+    }
+  },
+  "clusters": [
+    {
+      "id": "cat-cursor",
+      "name": "鼠标指针 & 猫咪光标皮肤",
+      "canonicalUrl": "https://lingjidan.cn/#cursor-demo",
+      "brandAngle": "免费 Mac / Windows 贴纸小猫跟随鼠标，9 只可换、零广告",
+      "seeds": [
+        "鼠标指针",
+        "猫咪鼠标光标",
+        "可爱鼠标皮肤",
+        "Mac 鼠标指针",
+        "cute cat cursor"
+      ],
+      "totalUniqueKeywords": 91,
+      "filteredNoiseCount": 0,
+      "recommendedTitle": "Mac鼠标指针下载与鼠标指针皮肤免费下载｜摸摸鱼 Momoyu Mac/Windows 桌面贴纸小猫光标",
+      "recommendedH1": "会跟着光标跑的Mac鼠标指针下载：打开桌面就能撸的免费小猫指针皮肤",
+      "secondaryKeywords": [
+        "Mac鼠标指针下载",
+        "鼠标指针皮肤",
+        "鼠标指针网站"
+      ],
+      "topKeywords": [
+        {
+          "query": "Mac鼠标指针下载",
+          "heatScore": 96,
+          "engineCount": 2,
+          "engines": [
+            "baidu",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Mac 鼠标指针"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 3,
+            "bing": 1
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "鼠标指针皮肤",
+          "heatScore": 94,
+          "engineCount": 2,
+          "engines": [
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "鼠标指针"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bing": 5,
+            "bilibili": 1
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "鼠标指针网站",
+          "heatScore": 92,
+          "engineCount": 2,
+          "engines": [
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "鼠标指针"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bing": 1,
+            "bilibili": 7
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "鼠标指针",
+          "heatScore": 92,
+          "engineCount": 2,
+          "engines": [
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "鼠标指针"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "bing": 4,
+            "bilibili": 2
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "mac鼠标指针大小",
+          "heatScore": 92,
+          "engineCount": 2,
+          "engines": [
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Mac 鼠标指针"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "bing": 4,
+            "bilibili": 2
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "鼠标指针怎么换",
+          "heatScore": 87,
+          "engineCount": 2,
+          "engines": [
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "鼠标指针"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "bing": 6,
+            "bilibili": 3
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "鼠标指针大小",
+          "heatScore": 84,
+          "engineCount": 2,
+          "engines": [
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "鼠标指针"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "bing": 3,
+            "bilibili": 9
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "鼠标指针速度",
+          "heatScore": 78,
+          "engineCount": 2,
+          "engines": [
+            "baidu",
+            "bilibili"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "鼠标指针"
+          ],
+          "bestRank": 6,
+          "rankByEngine": {
+            "baidu": 6,
+            "bilibili": 6
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "鼠标指针图片",
+          "heatScore": 72,
+          "engineCount": 2,
+          "engines": [
+            "baidu",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "鼠标指针"
+          ],
+          "bestRank": 7,
+          "rankByEngine": {
+            "baidu": 9,
+            "bing": 7
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "可爱鼠标皮肤",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "可爱鼠标皮肤"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bing": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "可爱鼠标皮肤下载",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "可爱鼠标皮肤"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "猫咪鼠标光标怎么设置",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "猫咪鼠标光标"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "鼠标指针大小设置",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "鼠标指针"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "Cat cursor",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "cute cat cursor"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "cute cat cursor",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "cute cat cursor"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bing": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "mac鼠标指针大小怎么调",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Mac 鼠标指针"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "mac鼠标指针怎么换",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "bilibili"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Mac 鼠标指针"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bilibili": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "可爱鼠标皮肤怎么设置",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "可爱鼠标皮肤"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "可爱鼠标指针皮肤",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "可爱鼠标皮肤"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "bing": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "猫咪鼠标光标怎么用",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "猫咪鼠标光标"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "鼠标指针更换图案",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "鼠标指针"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "鼠标指针皮肤怎么换",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "鼠标指针"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "bing": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "cute cat mouse cursor",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "cute cat cursor"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "bing": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "cute cat翻译",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "cute cat cursor"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "mac鼠标指针皮肤",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Mac 鼠标指针"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "bing": 2
+          },
+          "occurrences": 1
+        }
+      ]
+    },
+    {
+      "id": "bongo-cat",
+      "name": "Bongo Cat Mac / 联机 / 敲键盘小猫",
+      "canonicalUrl": "https://lingjidan.cn/office-typing-cat/",
+      "brandAngle": "Bongo Cat 开源免费中文平替，支持 Mac / Windows 实时同步敲键与双猫联机",
+      "seeds": [
+        "Bongo Cat Mac",
+        "Bongo Cat 联机",
+        "BongoCat 平替",
+        "敲键盘小猫"
+      ],
+      "totalUniqueKeywords": 61,
+      "filteredNoiseCount": 4,
+      "recommendedTitle": "bongocat联机免费中文平替｜摸摸鱼 Momoyu 开源敲键盘小猫（支持小猫敲键盘）",
+      "recommendedH1": "更好玩的 bongocat联机 开源平替：敲键盘同步拍爪，还能跨屏双猫联机",
+      "secondaryKeywords": [
+        "bongocat联机",
+        "小猫敲键盘",
+        "bongo cat手机版"
+      ],
+      "topKeywords": [
+        {
+          "query": "bongocat联机",
+          "heatScore": 141,
+          "engineCount": 3,
+          "engines": [
+            "baidu",
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Bongo Cat 联机"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 2,
+            "bing": 1,
+            "bilibili": 3
+          },
+          "occurrences": 3
+        },
+        {
+          "query": "小猫敲键盘",
+          "heatScore": 97,
+          "engineCount": 2,
+          "engines": [
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "敲键盘小猫"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bing": 2,
+            "bilibili": 1
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "bongo cat手机版",
+          "heatScore": 67,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 2,
+          "seeds": [
+            "Bongo Cat Mac",
+            "Bongo Cat 联机"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "Bongo cat 下载",
+          "heatScore": 61,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 2,
+          "seeds": [
+            "Bongo Cat Mac",
+            "Bongo Cat 联机"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "baidu": 3
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "bongo cat手机版键盘宠物",
+          "heatScore": 59,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 2,
+          "seeds": [
+            "Bongo Cat Mac",
+            "Bongo Cat 联机"
+          ],
+          "bestRank": 4,
+          "rankByEngine": {
+            "baidu": 4
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "bongo cat 怎么使用",
+          "heatScore": 56,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 2,
+          "seeds": [
+            "Bongo Cat Mac",
+            "Bongo Cat 联机"
+          ],
+          "bestRank": 4,
+          "rankByEngine": {
+            "baidu": 4
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "bongo cat 物品加载不出来",
+          "heatScore": 53,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 2,
+          "seeds": [
+            "Bongo Cat Mac",
+            "Bongo Cat 联机"
+          ],
+          "bestRank": 5,
+          "rankByEngine": {
+            "baidu": 5
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "敲键盘小猫",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "敲键盘小猫"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bing": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "敲键盘小猫表情包",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "敲键盘小猫"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "bongo cat mac",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Bongo Cat Mac"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bing": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "bongo cat on macOS",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Bongo Cat Mac"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "bongocat-0.5.0",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "BongoCat 平替"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bing": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "bongocat联机房间如何把物品送给别人",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Bongo Cat 联机"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "bongocat联机教程",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "bilibili"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Bongo Cat 联机"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bilibili": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "bongocat小埋皮肤",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "BongoCat 平替"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "小猫敲键盘的软件叫什么",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "敲键盘小猫"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "bongo cat mac版",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Bongo Cat Mac"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "bing": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "bongocat联机不显示",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Bongo Cat 联机"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "bing": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "bongocat联机模式",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "bilibili"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Bongo Cat 联机"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "bilibili": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "BongoCat怎么用",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "BongoCat 平替"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "bongo cat Mver全键盘手机版 猫咪软件",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 2,
+          "seeds": [
+            "Bongo Cat Mac",
+            "Bongo Cat 联机"
+          ],
+          "bestRank": 6,
+          "rankByEngine": {
+            "baidu": 6
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "Bongo Cat Mver 手机版",
+          "heatScore": 48,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 2,
+          "seeds": [
+            "Bongo Cat Mac",
+            "Bongo Cat 联机"
+          ],
+          "bestRank": 7,
+          "rankByEngine": {
+            "baidu": 7
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "小猫键盘App",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "敲键盘小猫"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "baidu": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "小猫敲键盘的软件",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "敲键盘小猫"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "bing": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "bongo cat macro",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Bongo Cat Mac"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "bing": 3
+          },
+          "occurrences": 1
+        }
+      ]
+    },
+    {
+      "id": "couple-pet",
+      "name": "异地恋情侣电脑小游戏 & 双人桌面宠物",
+      "canonicalUrl": "https://lingjidan.cn/dual-cat-visit/",
+      "brandAngle": "两台电脑跨屏串门、互相摸头递咖啡、15 秒双猫同频敲键盘",
+      "seeds": [
+        "异地恋情侣电脑小游戏",
+        "情侣挂机软件",
+        "双人桌面宠物"
+      ],
+      "totalUniqueKeywords": 31,
+      "filteredNoiseCount": 1,
+      "recommendedTitle": "情侣挂机软件推荐｜摸摸鱼 Momoyu 双人桌面宠物跨屏串门（Mac/Windows）",
+      "recommendedH1": "情侣挂机软件首选：把两只小猫养在彼此电脑桌角，随时跨屏串门递咖啡",
+      "secondaryKeywords": [
+        "情侣挂机软件推荐",
+        "双人桌面宠物推荐",
+        "异地恋情侣电脑小游戏推荐"
+      ],
+      "topKeywords": [
+        {
+          "query": "情侣挂机软件推荐",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "情侣挂机软件"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "双人桌面宠物推荐",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "双人桌面宠物"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "异地恋情侣电脑小游戏推荐",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "异地恋情侣电脑小游戏"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "情侣挂机软件下载",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "情侣挂机软件"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "双人桌面宠物图片",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "双人桌面宠物"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "异地恋 love in the distance",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "异地恋情侣电脑小游戏"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "bing": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "异地恋情侣电脑小游戏下载",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "异地恋情侣电脑小游戏"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "情侣挂机软件有哪些",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "情侣挂机软件"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "baidu": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "双人桌面宠物图鉴",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "双人桌面宠物"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "baidu": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "异地恋情侣电脑小游戏有哪些",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "异地恋情侣电脑小游戏"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "baidu": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "懒人桌面宠物",
+          "heatScore": 43,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "双人桌面宠物"
+          ],
+          "bestRank": 4,
+          "rankByEngine": {
+            "baidu": 4
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "免费挂机app软件",
+          "heatScore": 43,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "情侣挂机软件"
+          ],
+          "bestRank": 4,
+          "rankByEngine": {
+            "baidu": 4
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "异地恋情侣玩的小游戏",
+          "heatScore": 43,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "异地恋情侣电脑小游戏"
+          ],
+          "bestRank": 4,
+          "rankByEngine": {
+            "baidu": 4
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "情侣软件盒子",
+          "heatScore": 40,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "情侣挂机软件"
+          ],
+          "bestRank": 5,
+          "rankByEngine": {
+            "baidu": 5
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "异地恋情侣必用的互动小游戏",
+          "heatScore": 40,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "异地恋情侣电脑小游戏"
+          ],
+          "bestRank": 5,
+          "rankByEngine": {
+            "baidu": 5
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "桌面宠物互动软件下载",
+          "heatScore": 40,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "双人桌面宠物"
+          ],
+          "bestRank": 5,
+          "rankByEngine": {
+            "baidu": 5
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "免费情侣软件可以互相定位",
+          "heatScore": 37,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "情侣挂机软件"
+          ],
+          "bestRank": 6,
+          "rankByEngine": {
+            "baidu": 6
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "双宠小屋链接桌面宠物下载",
+          "heatScore": 37,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "双人桌面宠物"
+          ],
+          "bestRank": 6,
+          "rankByEngine": {
+            "baidu": 6
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "异地恋情侣必玩的5款双人小游戏",
+          "heatScore": 37,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "异地恋情侣电脑小游戏"
+          ],
+          "bestRank": 6,
+          "rankByEngine": {
+            "baidu": 6
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "免费挂机app",
+          "heatScore": 34,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "情侣挂机软件"
+          ],
+          "bestRank": 7,
+          "rankByEngine": {
+            "baidu": 7
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "异地恋情侣互动小游戏",
+          "heatScore": 34,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "异地恋情侣电脑小游戏"
+          ],
+          "bestRank": 7,
+          "rankByEngine": {
+            "baidu": 7
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "桌面宠物app全部",
+          "heatScore": 34,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "双人桌面宠物"
+          ],
+          "bestRank": 7,
+          "rankByEngine": {
+            "baidu": 7
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "挂机APP",
+          "heatScore": 31,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "情侣挂机软件"
+          ],
+          "bestRank": 8,
+          "rankByEngine": {
+            "baidu": 8
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "双星物语桌面宠物游戏",
+          "heatScore": 31,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "双人桌面宠物"
+          ],
+          "bestRank": 8,
+          "rankByEngine": {
+            "baidu": 8
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "异地恋情侣升温小游戏",
+          "heatScore": 31,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "异地恋情侣电脑小游戏"
+          ],
+          "bestRank": 8,
+          "rankByEngine": {
+            "baidu": 8
+          },
+          "occurrences": 1
+        }
+      ]
+    },
+    {
+      "id": "mac-desktop-cozy",
+      "name": "Mac 免费桌面美化 & 摸鱼插件 & 猫咪呼噜白噪音",
+      "canonicalUrl": "https://lingjidan.cn/mac-desktop-cat/",
+      "brandAngle": "Apple 官方公证轻量桌宠 + Chrome 摸鱼插件 + 25Hz 猫咪呼噜白噪音",
+      "seeds": [
+        "MacBook 必装免费软件",
+        "电脑桌面美化软件",
+        "Chrome 摸鱼插件",
+        "猫咪呼噜声白噪音"
+      ],
+      "totalUniqueKeywords": 60,
+      "filteredNoiseCount": 1,
+      "recommendedTitle": "电脑桌面美化软件推荐与电脑桌面美化软件免费｜摸摸鱼 Momoyu 开源桌面养猫与猫咪呼噜白噪音",
+      "recommendedH1": "电脑桌面美化软件清单里最治愈的一只：Apple 官方公证免费桌面小猫与呼噜白噪音",
+      "secondaryKeywords": [
+        "电脑桌面美化软件推荐",
+        "电脑桌面美化软件免费",
+        "chrome摸鱼插件"
+      ],
+      "topKeywords": [
+        {
+          "query": "电脑桌面美化软件推荐",
+          "heatScore": 137,
+          "engineCount": 3,
+          "engines": [
+            "baidu",
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "电脑桌面美化软件"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 2,
+            "bing": 7,
+            "bilibili": 1
+          },
+          "occurrences": 3
+        },
+        {
+          "query": "电脑桌面美化软件免费",
+          "heatScore": 131,
+          "engineCount": 3,
+          "engines": [
+            "baidu",
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "电脑桌面美化软件"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 10,
+            "bing": 2,
+            "bilibili": 2
+          },
+          "occurrences": 3
+        },
+        {
+          "query": "chrome摸鱼插件",
+          "heatScore": 98,
+          "engineCount": 2,
+          "engines": [
+            "baidu",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Chrome 摸鱼插件"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1,
+            "bing": 1
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "电脑桌面美化软件app",
+          "heatScore": 82,
+          "engineCount": 2,
+          "engines": [
+            "baidu",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "电脑桌面美化软件"
+          ],
+          "bestRank": 4,
+          "rankByEngine": {
+            "baidu": 4,
+            "bing": 8
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "电脑桌面美化软件",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "电脑桌面美化软件"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bing": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "电脑桌面美化软件哪个好用",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "电脑桌面美化软件"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "猫咪呼噜声白噪音mp3",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "猫咪呼噜声白噪音"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "这里有猫-听猫打呼噜",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "猫咪呼噜声白噪音"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bing": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "mac必装的十大免费软件",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "MacBook 必装免费软件"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "macbook 安装 mac os",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "MacBook 必装免费软件"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bing": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "猫咪呼噜声白噪音播放",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "猫咪呼噜声白噪音"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "chrome+插件",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Chrome 摸鱼插件"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "bing": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "chrome插件知乎",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Chrome 摸鱼插件"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "mac book 安装 windows",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "MacBook 必装免费软件"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "bing": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "macbook必下的软件",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "MacBook 必装免费软件"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "电脑桌面美化软件对比",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "电脑桌面美化软件"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "bing": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "电脑桌面美化软件哪里下载",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "bilibili"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "电脑桌面美化软件"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "bilibili": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "电脑桌面美化软件排行",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "电脑桌面美化软件"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "baidu": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "猫咪呼噜声白噪音音乐",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "猫咪呼噜声白噪音"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "baidu": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "chrome 手机 浏览器 插件",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Chrome 摸鱼插件"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "bing": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "chrome插件爬虫",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Chrome 摸鱼插件"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "baidu": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "mac 安装 windows 软件",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "MacBook 必装免费软件"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "bing": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "macbook必装软件推荐",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "MacBook 必装免费软件"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "baidu": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "电脑桌面美化软件教程",
+          "heatScore": 43,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "电脑桌面美化软件"
+          ],
+          "bestRank": 4,
+          "rankByEngine": {
+            "bing": 4
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "猫咪呼噜声和白噪音的区别",
+          "heatScore": 43,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "猫咪呼噜声白噪音"
+          ],
+          "bestRank": 4,
+          "rankByEngine": {
+            "baidu": 4
+          },
+          "occurrences": 1
+        }
+      ]
+    },
+    {
+      "id": "ai-coding-pet",
+      "name": "AI 编程伴侣 & Claude Code / Cursor / MCP 状态栏宠物",
+      "canonicalUrl": "https://lingjidan.cn/desktop-pet-guide/",
+      "brandAngle": "内置本地 MCP Server 与 AI 编程状态联动，写代码时小猫在桌角实时陪跑",
+      "seeds": [
+        "Claude Code 插件",
+        "Cursor 插件",
+        "状态栏宠物",
+        "MCP Server 推荐"
+      ],
+      "totalUniqueKeywords": 72,
+      "filteredNoiseCount": 0,
+      "recommendedTitle": "cursor 插件推荐与cursor插件桌宠伴侣｜摸摸鱼 Momoyu 开源 MCP 编程小猫",
+      "recommendedH1": "写代码不孤单：支持 cursor 插件推荐 与本地 MCP Server 的开源状态栏桌角小猫",
+      "secondaryKeywords": [
+        "cursor 插件推荐",
+        "cursor插件",
+        "Claude code 插件开发"
+      ],
+      "topKeywords": [
+        {
+          "query": "cursor 插件推荐",
+          "heatScore": 140,
+          "engineCount": 3,
+          "engines": [
+            "baidu",
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Cursor 插件"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 4,
+            "bing": 2,
+            "bilibili": 1
+          },
+          "occurrences": 3
+        },
+        {
+          "query": "cursor插件",
+          "heatScore": 131,
+          "engineCount": 3,
+          "engines": [
+            "baidu",
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Cursor 插件"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 9,
+            "bing": 1,
+            "bilibili": 6
+          },
+          "occurrences": 3
+        },
+        {
+          "query": "Claude code 插件开发",
+          "heatScore": 97,
+          "engineCount": 2,
+          "engines": [
+            "baidu",
+            "bilibili"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Claude Code 插件"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1,
+            "bilibili": 2
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "claude code 插件推荐",
+          "heatScore": 97,
+          "engineCount": 2,
+          "engines": [
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Claude Code 插件"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bing": 2,
+            "bilibili": 1
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "cursor 插件开发",
+          "heatScore": 97,
+          "engineCount": 2,
+          "engines": [
+            "baidu",
+            "bilibili"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Cursor 插件"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1,
+            "bilibili": 2
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "claude code 插件",
+          "heatScore": 90,
+          "engineCount": 2,
+          "engines": [
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Claude Code 插件"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bing": 1,
+            "bilibili": 9
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "cursor 插件市场",
+          "heatScore": 90,
+          "engineCount": 2,
+          "engines": [
+            "baidu",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Cursor 插件"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "baidu": 3,
+            "bing": 3
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "claude code 插件安装",
+          "heatScore": 89,
+          "engineCount": 2,
+          "engines": [
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Claude Code 插件"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "bing": 4,
+            "bilibili": 3
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "cursor插件安装",
+          "heatScore": 89,
+          "engineCount": 2,
+          "engines": [
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Cursor 插件"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "bing": 4,
+            "bilibili": 3
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "claude code插件使用教程",
+          "heatScore": 82,
+          "engineCount": 2,
+          "engines": [
+            "bilibili",
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Claude Code 插件"
+          ],
+          "bestRank": 4,
+          "rankByEngine": {
+            "bing": 8,
+            "bilibili": 4
+          },
+          "occurrences": 2
+        },
+        {
+          "query": "魔兽世界宠物状态栏",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "状态栏宠物"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bing": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "状态栏大全",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "状态栏宠物"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "MCP Server",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "MCP Server 推荐"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "baidu": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "mcp server推荐",
+          "heatScore": 52,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "MCP Server 推荐"
+          ],
+          "bestRank": 1,
+          "rankByEngine": {
+            "bing": 1
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "好用的mcp server推荐",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "MCP Server 推荐"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "bing": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "状态栏跟随",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "状态栏宠物"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "Claudecode插件怎么登录",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Claude Code 插件"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "cursor 插件位置",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Cursor 插件"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "mcp server端 兼容http",
+          "heatScore": 49,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "MCP Server 推荐"
+          ],
+          "bestRank": 2,
+          "rankByEngine": {
+            "baidu": 2
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "状态栏图标",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "状态栏宠物"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "baidu": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "claude code 插件市场",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Claude Code 插件"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "bing": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "claude code vscode插件",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "Claude Code 插件"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "baidu": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "mcp server如何开发",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "MCP Server 推荐"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "baidu": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "mysql mcp server推荐",
+          "heatScore": 46,
+          "engineCount": 1,
+          "engines": [
+            "bing"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "MCP Server 推荐"
+          ],
+          "bestRank": 3,
+          "rankByEngine": {
+            "bing": 3
+          },
+          "occurrences": 1
+        },
+        {
+          "query": "状态栏大小",
+          "heatScore": 43,
+          "engineCount": 1,
+          "engines": [
+            "baidu"
+          ],
+          "seedCount": 1,
+          "seeds": [
+            "状态栏宠物"
+          ],
+          "bestRank": 4,
+          "rankByEngine": {
+            "baidu": 4
+          },
+          "occurrences": 1
+        }
+      ]
+    }
+  ]
+}

@@ -37,6 +37,10 @@ const smokePredicate = includeSmoke
   : `NOT (coalesce(props->>'utm_source', '') = 'smoke_test' OR coalesce(props->>'src', '') = 'smoke_test' OR coalesce(props->>'smoke', '') = 'true')`;
 
 // Expressions are constants below. No CLI input becomes a SQL identifier.
+const NON_INSTALLER_TARGETS_SQL = `('anchor_get', 'github')`;
+const IS_REAL_INSTALLER_SQL = `coalesce(props->>'target', '') NOT IN ${NON_INSTALLER_TARGETS_SQL}`;
+const IS_NON_INSTALLER_SQL = `coalesce(props->>'target', '') IN ${NON_INSTALLER_TARGETS_SQL}`;
+
 const normOsSql = `CASE lower(btrim(coalesce(props->>'os', '')))
   WHEN 'ios' THEN 'iOS'
   WHEN 'macos' THEN 'macOS'
@@ -44,6 +48,17 @@ const normOsSql = `CASE lower(btrim(coalesce(props->>'os', '')))
   WHEN 'android' THEN 'Android'
   WHEN 'linux' THEN 'Linux'
   ELSE nullif(btrim(coalesce(props->>'os', '')), '')
+END`;
+
+const normDeskOsSql = `CASE lower(btrim(coalesce(nullif(props->>'os', ''), nullif(props->>'platform', ''), platform, '')))
+  WHEN 'macos' THEN 'macOS'
+  WHEN 'mac' THEN 'macOS'
+  WHEN 'darwin' THEN 'macOS'
+  WHEN 'windows' THEN 'Windows'
+  WHEN 'win' THEN 'Windows'
+  WHEN 'win32' THEN 'Windows'
+  WHEN 'linux' THEN 'Linux'
+  ELSE nullif(btrim(coalesce(nullif(props->>'os', ''), platform, '')), '')
 END`;
 
 function top(source, field, filter = 'TRUE') {
@@ -105,7 +120,7 @@ web_daily AS (
     (created_at AT TIME ZONE 'Asia/Shanghai')::date AS day,
     count(*) FILTER (WHERE event_name = 'web_pv')::int AS web_pv,
     count(distinct anon_id)::int AS web_uv,
-    count(*) FILTER (WHERE event_name = 'web_download_click')::int AS web_downloads
+    count(*) FILTER (WHERE event_name = 'web_download_click' AND ${IS_REAL_INSTALLER_SQL})::int AS web_downloads
   FROM web_ev
   GROUP BY 1
 ),
@@ -121,8 +136,61 @@ web_uv_base AS (
   SELECT
     (SELECT count(*)::int FROM web_ev WHERE event_name = 'web_pv') AS pv,
     (SELECT count(distinct anon_id)::int FROM web_ev) AS uv,
-    (SELECT count(*)::int FROM web_ev WHERE event_name = 'web_download_click') AS dl_clicks,
-    (SELECT count(distinct anon_id)::int FROM web_ev WHERE event_name = 'web_download_click') AS dl_clickers
+    (SELECT count(*)::int FROM web_ev WHERE event_name = 'web_download_click' AND ${IS_REAL_INSTALLER_SQL}) AS dl_clicks,
+    (SELECT count(distinct anon_id)::int FROM web_ev WHERE event_name = 'web_download_click' AND ${IS_REAL_INSTALLER_SQL}) AS dl_clickers,
+    (SELECT count(*)::int FROM web_ev WHERE event_name = 'web_download_click' AND ${IS_NON_INSTALLER_SQL}) AS nav_github_clicks,
+    (SELECT count(distinct anon_id)::int FROM web_ev WHERE event_name = 'web_download_click' AND ${IS_NON_INSTALLER_SQL}) AS nav_github_clickers
+),
+installer_web_clicks AS (
+  SELECT
+    anon_id,
+    created_at,
+    props->>'ip_hash' AS ip_hash,
+    ${normOsSql} AS os_norm,
+    coalesce(nullif(props->>'target', ''), 'unknown') AS target,
+    coalesce(nullif(props->>'utm_source', ''), nullif(props->>'src', ''), 'direct') AS utm_source,
+    coalesce(nullif(props->>'ref_host', ''), nullif(props->>'referrer_host', ''), 'direct') AS ref_host,
+    coalesce(nullif(props->>'path', ''), '/') AS path
+  FROM web_ev
+  WHERE event_name = 'web_download_click' AND ${IS_REAL_INSTALLER_SQL}
+),
+first_seen_desktop_info AS (
+  SELECT DISTINCT ON (d.anon_id)
+    d.anon_id,
+    f.first_at,
+    d.props->>'ip_hash' AS ip_hash,
+    ${normDeskOsSql.replaceAll('props->>', 'd.props->>').replaceAll('platform', 'd.platform')} AS os_norm,
+    coalesce(nullif(btrim(d.props->>'install_channel'), ''), 'unknown') AS install_channel
+  FROM first_seen f
+  JOIN public.analytics_events d
+    ON d.anon_id = f.anon_id
+   AND d.platform NOT IN ('web','web_desktop','web_mobile')
+   AND d.event_name NOT LIKE 'web_%'
+   AND d.created_at >= f.first_at
+   AND d.created_at <= f.first_at + interval '30 minutes'
+   AND d.props->>'ip_hash' ~ '^[a-f0-9]{12}$'
+  WHERE f.first_at >= now() - interval '${days} days'
+  ORDER BY d.anon_id, d.created_at ASC
+),
+click_install_matches AS (
+  SELECT DISTINCT ON (d.anon_id)
+    d.anon_id AS desktop_anon_id,
+    c.anon_id AS web_anon_id,
+    c.utm_source,
+    c.ref_host,
+    c.path,
+    c.target,
+    d.os_norm,
+    d.install_channel,
+    EXTRACT(EPOCH FROM (d.first_at - c.created_at))::int AS lag_sec
+  FROM first_seen_desktop_info d
+  JOIN installer_web_clicks c
+    ON c.ip_hash = d.ip_hash
+   AND c.os_norm = d.os_norm
+   AND c.ip_hash ~ '^[a-f0-9]{12}$'
+   AND d.first_at >= c.created_at
+   AND d.first_at <= c.created_at + interval '30 minutes'
+  ORDER BY d.anon_id, c.created_at DESC
 )
 SELECT jsonb_pretty(jsonb_build_object(
   'windowDays', ${days},
@@ -216,8 +284,8 @@ SELECT jsonb_pretty(jsonb_build_object(
         SELECT coalesce(nullif(props->>'utm_source', ''), nullif(props->>'src', ''), 'direct') AS src,
                count(*) FILTER (WHERE event_name = 'web_pv')::int AS pv,
                count(distinct anon_id)::int AS uv,
-               count(*) FILTER (WHERE event_name = 'web_download_click')::int AS downloads,
-               count(distinct anon_id) FILTER (WHERE event_name = 'web_download_click')::int AS dl_clickers
+               count(*) FILTER (WHERE event_name = 'web_download_click' AND ${IS_REAL_INSTALLER_SQL})::int AS downloads,
+               count(distinct anon_id) FILTER (WHERE event_name = 'web_download_click' AND ${IS_REAL_INSTALLER_SQL})::int AS dl_clickers
         FROM web_ev
         GROUP BY 1
         ORDER BY 3 DESC, 2 DESC
@@ -254,18 +322,27 @@ SELECT jsonb_pretty(jsonb_build_object(
         SELECT CASE WHEN uv > 0 THEN round((dl_clickers::numeric / uv::numeric) * 100, 1) ELSE 0 END
         FROM web_uv_base
       ),
+      'navAndGithubClicks', (SELECT nav_github_clicks FROM web_uv_base),
+      'navAndGithubClickers', (SELECT nav_github_clickers FROM web_uv_base),
+      'nonInstallerByTarget', coalesce((
+        SELECT jsonb_object_agg(tgt, cnt)
+        FROM (
+          SELECT coalesce(nullif(props->>'target', ''), 'unknown') AS tgt, count(*)::int AS cnt
+          FROM web_ev WHERE event_name = 'web_download_click' AND ${IS_NON_INSTALLER_SQL} GROUP BY 1
+        ) ni
+      ), '{}'::jsonb),
       'byTarget', coalesce((
         SELECT jsonb_object_agg(tgt, cnt)
         FROM (
           SELECT coalesce(nullif(props->>'target', ''), 'unknown') AS tgt, count(*)::int AS cnt
-          FROM web_ev WHERE event_name = 'web_download_click' GROUP BY 1
+          FROM web_ev WHERE event_name = 'web_download_click' AND ${IS_REAL_INSTALLER_SQL} GROUP BY 1
         ) dt
       ), '{}'::jsonb),
       'byPlacement', coalesce((
         SELECT jsonb_object_agg(pl, cnt)
         FROM (
           SELECT coalesce(nullif(props->>'placement', ''), 'unknown') AS pl, count(*)::int AS cnt
-          FROM web_ev WHERE event_name = 'web_download_click' GROUP BY 1
+          FROM web_ev WHERE event_name = 'web_download_click' AND ${IS_REAL_INSTALLER_SQL} GROUP BY 1
         ) dp
       ), '{}'::jsonb)
     ),
@@ -286,12 +363,12 @@ SELECT jsonb_pretty(jsonb_build_object(
           'viewUv', count(distinct anon_id) FILTER (WHERE event_name = 'web_demo_action' AND props->>'action' = 'section_view')::int,
           'interactUv', count(distinct anon_id) FILTER (WHERE event_name = 'web_demo_action' AND coalesce(props->>'action','') NOT IN ('section_view','auto_preview','roam_auto_start'))::int,
           'interactEvents', count(*) FILTER (WHERE event_name = 'web_demo_action' AND coalesce(props->>'action','') NOT IN ('section_view','auto_preview','roam_auto_start'))::int,
-          'attributedDlUv', count(distinct anon_id) FILTER (WHERE event_name = 'web_download_click' AND coalesce(props->>'demo_last_section','') <> '')::int,
-          'attributedDlClicks', count(*) FILTER (WHERE event_name = 'web_download_click' AND coalesce(props->>'demo_last_section','') <> '')::int,
+          'attributedDlUv', count(distinct anon_id) FILTER (WHERE event_name = 'web_download_click' AND ${IS_REAL_INSTALLER_SQL} AND coalesce(props->>'demo_last_section','') <> '')::int,
+          'attributedDlClicks', count(*) FILTER (WHERE event_name = 'web_download_click' AND ${IS_REAL_INSTALLER_SQL} AND coalesce(props->>'demo_last_section','') <> '')::int,
           'dlConversionPct', CASE
             WHEN count(distinct anon_id) FILTER (WHERE event_name = 'web_demo_action' AND coalesce(props->>'action','') NOT IN ('section_view','auto_preview','roam_auto_start')) > 0
             THEN round(
-              count(distinct anon_id) FILTER (WHERE event_name = 'web_download_click' AND coalesce(props->>'demo_last_section','') <> '')::numeric * 100.0 /
+              count(distinct anon_id) FILTER (WHERE event_name = 'web_download_click' AND ${IS_REAL_INSTALLER_SQL} AND coalesce(props->>'demo_last_section','') <> '')::numeric * 100.0 /
               count(distinct anon_id) FILTER (WHERE event_name = 'web_demo_action' AND coalesce(props->>'action','') NOT IN ('section_view','auto_preview','roam_auto_start'))::numeric,
               1
             )
@@ -324,13 +401,71 @@ SELECT jsonb_pretty(jsonb_build_object(
                  count(distinct anon_id)::int AS dl_uv,
                  count(*)::int AS dl_clicks
           FROM web_ev
-          WHERE event_name = 'web_download_click' AND coalesce(props->>'demo_last_section','') <> ''
+          WHERE event_name = 'web_download_click' AND ${IS_REAL_INSTALLER_SQL} AND coalesce(props->>'demo_last_section','') <> ''
           GROUP BY 1
         ) dl ON dl.sec = s.sec
       ), '[]'::jsonb),
       'topActions', ${top('web_ev', "(coalesce(props->>'section','unknown')) || '/' || (coalesce(props->>'action','unknown'))", "event_name='web_demo_action'")},
       'fxModes', ${top('web_ev', "props->>'mode'", "event_name='web_demo_action' AND props->>'section'='switch'")}
     )
+  ),
+  'clickToInstallFunnel', jsonb_build_object(
+    'windowMinutes', 30,
+    'installerClicks', (SELECT count(*)::int FROM installer_web_clicks),
+    'installerClickers', (SELECT count(distinct anon_id)::int FROM installer_web_clicks),
+    'matchedInstalls', (SELECT count(*)::int FROM click_install_matches),
+    'clickToInstallRatePct', (
+      SELECT CASE
+        WHEN (SELECT count(distinct anon_id) FROM installer_web_clicks) > 0
+        THEN round(
+          (SELECT count(*)::numeric FROM click_install_matches) * 100.0 /
+          (SELECT count(distinct anon_id)::numeric FROM installer_web_clicks),
+          1
+        )
+        ELSE 0
+      END
+    ),
+    'medianLagSec', (
+      SELECT coalesce(round((percentile_cont(0.5) WITHIN GROUP (ORDER BY lag_sec))::numeric, 1), 0)
+      FROM click_install_matches
+    ),
+    'bySource', coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+        'utmSource', s.utm_source,
+        'refHost', s.ref_host,
+        'clickers', s.clickers,
+        'matchedInstalls', coalesce(m.installs, 0),
+        'installRatePct', CASE WHEN s.clickers > 0 THEN round(coalesce(m.installs, 0)::numeric * 100.0 / s.clickers::numeric, 1) ELSE 0 END
+      ) ORDER BY coalesce(m.installs, 0) DESC, s.clickers DESC)
+      FROM (
+        SELECT utm_source, ref_host, count(distinct anon_id)::int AS clickers
+        FROM installer_web_clicks
+        GROUP BY 1, 2
+      ) s
+      LEFT JOIN (
+        SELECT utm_source, ref_host, count(*)::int AS installs
+        FROM click_install_matches
+        GROUP BY 1, 2
+      ) m ON m.utm_source = s.utm_source AND m.ref_host = s.ref_host
+    ), '[]'::jsonb),
+    'byPath', coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+        'path', p.path,
+        'clickers', p.clickers,
+        'matchedInstalls', coalesce(m.installs, 0),
+        'installRatePct', CASE WHEN p.clickers > 0 THEN round(coalesce(m.installs, 0)::numeric * 100.0 / p.clickers::numeric, 1) ELSE 0 END
+      ) ORDER BY coalesce(m.installs, 0) DESC, p.clickers DESC)
+      FROM (
+        SELECT path, count(distinct anon_id)::int AS clickers
+        FROM installer_web_clicks
+        GROUP BY 1
+      ) p
+      LEFT JOIN (
+        SELECT path, count(*)::int AS installs
+        FROM click_install_matches
+        GROUP BY 1
+      ) m ON m.path = p.path
+    ), '[]'::jsonb)
   ),
   'desktopFunnel', jsonb_build_object(
     'devices', (SELECT jsonb_build_object(
@@ -359,6 +494,16 @@ SELECT jsonb_pretty(jsonb_build_object(
     'byPlatform', coalesce((
       SELECT jsonb_object_agg(platform, cnt)
       FROM (SELECT platform, count(distinct anon_id)::int AS cnt FROM desk_ev GROUP BY 1) x
+    ), '{}'::jsonb),
+    'byInstallChannel', coalesce((
+      SELECT jsonb_object_agg(ch, cnt)
+      FROM (
+        SELECT coalesce(nullif(props->>'install_channel', ''), 'unknown') AS ch,
+               count(distinct anon_id)::int AS cnt
+        FROM desk_ev
+        WHERE event_name = 'app_boot'
+        GROUP BY 1
+      ) ic
     ), '{}'::jsonb),
     'byAppVersion', coalesce((
       SELECT jsonb_object_agg(app_version, cnt)
@@ -443,7 +588,11 @@ function runReport() {
   console.log('地域与终端', wf.country, wf.province, wf.city, wf.os, wf.browser, wf.referrerHost);
   console.log('网络与停留', wf.network, wf.engage, '手机复制', wf.mobileCopies, '挑战', bs);
   console.log(
-    `- 总浏览 PV: ${wf.pv || 0} | 独立访客 UV: ${wf.uv || 0} | 下载点击: ${dl.totalClicks || 0}（${dl.uniqueClickers || 0} 人，转化率 ${dl.conversionRatePct || 0}%）`,
+    `- 总浏览 PV: ${wf.pv || 0} | 独立访客 UV: ${wf.uv || 0} | 真实安装包点击: ${dl.totalClicks || 0}（${dl.uniqueClickers || 0} 人，转化率 ${dl.conversionRatePct || 0}%）| 导航/GitHub 点击: ${dl.navAndGithubClicks || 0}`,
+  );
+  const c2i = data.clickToInstallFunnel || {};
+  console.log(
+    `- 点击→首装归因(${c2i.windowMinutes || 30}m): 安装包点击人 ${c2i.installerClickers || 0} → 匹配首装桌面设备 ${c2i.matchedInstalls || 0}（首装率 ${c2i.clickToInstallRatePct || 0}%，中位耗时 ${c2i.medianLagSec || 0}s）`,
   );
   console.log(
     `- 工坊使用总次数: ${toolTotalUses} | 工牌裂变: 接力访问 ${bs.challengeVisit || 0} / 完赛 ${bs.challengeDone || 0} / 存卡 ${bs.saveCard || 0} / 复制战绩 ${bs.copyLink || 0}`,

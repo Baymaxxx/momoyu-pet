@@ -1,8 +1,11 @@
-export const INVITE_PAGE = 'https://momoyu.dianmm.site/invite/';
+export const INVITE_PAGE = 'https://lingjidan.cn/invite/';
 
-// Older native shells can still supply the original landing page.
+// Older native shells and historical share links can still supply momoyu.dianmm.site or www.dianmm.site.
 export function canonicalInvite(raw: string): string {
-  return raw.replace(/^https:\/\/(?:(?:www\.)?lingjidan\.cn|www\.dianmm\.site\/(?:momoyu|black-cat))\/invite\/?(?=[?#]|$)/i, INVITE_PAGE);
+  return raw.replace(
+    /^https:\/\/(?:(?:www\.)?lingjidan\.cn|momoyu\.dianmm\.site|www\.dianmm\.site\/(?:momoyu|black-cat))\/invite\/?(?=[?#]|$)/i,
+    INVITE_PAGE,
+  );
 }
 
 // Version 10-M has 213 bytes available. Never truncate the fragment.

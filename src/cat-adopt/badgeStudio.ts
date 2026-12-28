@@ -20,7 +20,7 @@ export interface CatBadgeInput {
   photoZoom: number; // 1.0 - 1.8
 }
 
-export const BADGE_QR_URL = 'https://momoyu.dianmm.site/cat/?src=cat_badge';
+export const BADGE_QR_URL = 'https://lingjidan.cn/cat/?src=cat_badge';
 const qrMatrix = encodeQrMatrix(BADGE_QR_URL);
 
 const imageCache = new Map<string, Promise<HTMLImageElement | null>>();
@@ -253,7 +253,7 @@ export async function renderCatBadgePoster900x1200(input: CatBadgeInput): Promis
 
     drawText('把思念的毛孩子，轻轻请回电脑桌角', 68, 1006, 30, 800, '#FFF8E8', 550);
     drawText('扫码免费制作自家猫纪念卡与透明桌面挂件', 68, 1054, 22, 600, '#C7D3E3', 550);
-    drawText('momoyu.dianmm.site/cat/', 68, 1102, 23, 700, '#F5DFA9', 500);
+    drawText('lingjidan.cn/cat/', 68, 1102, 23, 700, '#F5DFA9', 500);
     drawQrBlock(c, 676, 964, 156, '#F3D492');
   } else if (input.template === 'shell') {
     // 模板 2：软糯奶油贝壳圆形挂件
@@ -332,7 +332,7 @@ export async function renderCatBadgePoster900x1200(input: CatBadgeInput): Promis
 
     drawText('把自家猫做成透明挂件，挂进电脑桌角', 60, 1006, 30, 900, '#27201B', 560);
     drawText('照片 100% 本机处理不上传 · 扫码免费做同款', 60, 1058, 23, 700, '#6B5C4F', 560);
-    drawText('momoyu.dianmm.site/cat/', 60, 1108, 24, 800, '#E46835', 500);
+    drawText('lingjidan.cn/cat/', 60, 1108, 24, 800, '#E46835', 500);
     drawQrBlock(c, 682, 962, 160, '#27201B');
   } else {
     // 模板 1：海边松木拍立得工牌（默认高转化 3:4）
@@ -423,7 +423,7 @@ export async function renderCatBadgePoster900x1200(input: CatBadgeInput): Promis
     // 底部极轻引导 + 真二维码
     drawText('欢迎回家，把自家猫请进电脑桌角', 60, 1006, 31, 900, '#27201B', 560);
     drawText('扫码免费做同款海边工牌 & 512 透明桌面挂件', 60, 1058, 23, 700, '#6B5C4F', 560);
-    drawText('momoyu.dianmm.site/cat/', 60, 1108, 24, 800, '#E46835', 500);
+    drawText('lingjidan.cn/cat/', 60, 1108, 24, 800, '#E46835', 500);
     drawQrBlock(c, 682, 962, 160, '#27201B');
   }
 

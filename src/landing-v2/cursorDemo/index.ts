@@ -135,6 +135,44 @@ function placeCanvas(
   return [anchor[0] * k - left, anchor[1] * k - top];
 }
 
+export interface CursorDemoPrimaryCta {
+  href: string;
+  target: 'mac_dmg' | 'ms_store' | 'win_zip' | 'anchor_get';
+  label: string;
+  external: boolean;
+}
+
+export function resolveCursorDemoPrimaryCta(
+  isMac: boolean,
+  doc: Pick<Document, 'getElementById'> | null = typeof document !== 'undefined' ? document : null,
+): CursorDemoPrimaryCta {
+  if (isMac) {
+    const macHref = doc?.getElementById('mac')?.getAttribute('href') || '';
+    return {
+      href: macHref || '#get',
+      target: macHref ? 'mac_dmg' : 'anchor_get',
+      label: '立即下载摸摸鱼 v0.6.8（macOS）',
+      external: false,
+    };
+  }
+  const winStoreHref = doc?.getElementById('winStore')?.getAttribute('href') || '';
+  if (winStoreHref) {
+    return {
+      href: winStoreHref,
+      target: 'ms_store',
+      label: '微软商店下载摸摸鱼（Windows · 0 蓝框）',
+      external: /^https?:\/\//i.test(winStoreHref),
+    };
+  }
+  const winZipHref = doc?.getElementById('windows')?.getAttribute('href') || '';
+  return {
+    href: winZipHref || '#get',
+    target: winZipHref ? 'win_zip' : 'anchor_get',
+    label: '立即下载摸摸鱼 v0.6.8（Windows）',
+    external: false,
+  };
+}
+
 export async function mountCursorDemo(
   rootEl: HTMLElement,
   options: CursorDemoMountOptions = {},
@@ -150,8 +188,9 @@ export async function mountCursorDemo(
 
   const sound = new CursorSoundPlayer();
   const isMac = /Macintosh|Mac OS X/i.test(navigator.userAgent);
-  const primaryHref =
-    document.getElementById(isMac ? 'mac' : 'windows')?.getAttribute('href') || '#get';
+  const primaryCta = resolveCursorDemoPrimaryCta(isMac, document);
+  const primaryHref = primaryCta.href;
+  const primaryTargetAttrs = primaryCta.external ? ' target="_blank" rel="noopener noreferrer"' : '';
 
   rootEl.innerHTML = `
     <div class="cd-showcase">
@@ -381,8 +420,8 @@ export async function mountCursorDemo(
           <span>Mac 与 Windows 免费开源，支持全桌面贴纸光标、跨屏搭子串门与多只猫咪换装特效</span>
         </div>
         <div class="cd-cta-actions">
-          <a class="key gold" href="${primaryHref}" id="cd-cta-primary">
-            立即下载摸摸鱼 v0.6.8（${isMac ? 'macOS' : 'Windows'}）
+          <a class="key gold" href="${primaryHref}" id="cd-cta-primary"${primaryTargetAttrs}>
+            ${primaryCta.label}
           </a>
           <a class="cd-cta-sub" href="#get" id="cd-cta-all">查看全部版本 ↓</a>
         </div>
@@ -443,9 +482,9 @@ export async function mountCursorDemo(
   const labPlayBtn = rootEl.querySelector<HTMLButtonElement>('#cd-lab-play')!;
   const labScrub = rootEl.querySelector<HTMLInputElement>('#cd-lab-scrub')!;
 
-  // 底部收口下载转化带归因上报（自动并入 demo_last_section / demo_sections / demo_actions）
+  // 底部收口下载转化带归因上报（自动并入 demo_last_section / demo_sections / demo_actions，并保留首触达外部 ?src= / ?utm_source=）
   ctaPrimaryEl.addEventListener('click', () => {
-    trackDownloadClick(isMac ? 'mac_dmg' : 'win_zip', 'cursor_demo');
+    trackDownloadClick(primaryCta.target, 'cursor_demo');
   });
   ctaAllEl.addEventListener('click', () => {
     trackDownloadClick('anchor_get', 'cursor_demo');

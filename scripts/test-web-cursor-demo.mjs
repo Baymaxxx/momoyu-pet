@@ -399,8 +399,11 @@ test('全链路埋点：网关白名单、试玩归因、防高频刷爆与 20-k
   assert.match(joinMainSrc, /initWebAnalytics\(\{\s*pagePath:\s*'\/join\/'\s*\}\)/);
   assert.match(squareMainSrc, /initWebAnalytics\(\{\s*pagePath:\s*'\/square\/'\s*\}\)/);
 
-  // 关键埋点挂钩存在（含修复高危 #cd-cta-primary 漏报、曝光、全页生命周期与首屏里程碑）
-  assert.match(demoSrc, /trackDownloadClick\(isMac \? 'mac_dmg' : 'win_zip', 'cursor_demo'\)/);
+  // 关键埋点挂钩存在（含修复高危 #cd-cta-primary 漏报、Windows 优先 #winStore 0 蓝框、曝光、全页生命周期与首屏里程碑）
+  assert.match(demoSrc, /resolveCursorDemoPrimaryCta\(isMac, document\)/);
+  assert.match(demoSrc, /getElementById\('winStore'\)/);
+  assert.match(demoSrc, /target:\s*'ms_store'/);
+  assert.match(demoSrc, /trackDownloadClick\(primaryCta\.target, 'cursor_demo'\)/);
   assert.match(demoSrc, /trackDownloadClick\('anchor_get', 'cursor_demo'\)/);
   assert.match(demoSrc, /'section_view'/);
   assert.match(demoSrc, /'roam_auto_start'/);
@@ -513,6 +516,58 @@ test('全链路埋点：网关白名单、试玩归因、防高频刷爆与 20-k
   assert.equal(copyEv.props.demo_last_section, 'visit');
   assert.equal(copyEv.props.demo_sections, 'f,s,v');
   assert.equal(copyEv.props.demo_actions, 3);
+
+  // 验证首触达外部 utm_source / ref_host 绝不被站内 ?src=geo_guide / ?src=seo_mac 覆盖
+  const externalStored = mod.extractAttribution({
+    search: '?utm_source=zhihu&utm_medium=article',
+    referrer: 'https://www.zhihu.com/question/123',
+    ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0',
+  });
+  assert.equal(externalStored.utm_source, 'zhihu');
+  assert.equal(externalStored.ref_host, 'www.zhihu.com');
+
+  const afterInternalNav = mod.extractAttribution({
+    search: '?src=geo_guide',
+    referrer: 'https://lingjidan.cn/desktop-pet-guide/',
+    stored: externalStored,
+    ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0',
+  });
+  assert.equal(afterInternalNav.utm_source, 'zhihu', '站内 ?src=geo_guide 不得覆盖外部 utm_source');
+  assert.equal(afterInternalNav.ref_host, 'www.zhihu.com');
+  assert.equal(afterInternalNav.internal_src, 'geo_guide');
+
+  const bingOrganic = mod.extractAttribution({
+    search: '',
+    referrer: 'https://cn.bing.com/search?q=mac+cat',
+    ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1',
+  });
+  assert.equal(bingOrganic.utm_source, undefined);
+  assert.equal(bingOrganic.ref_host, 'cn.bing.com');
+
+  const afterSeoMacClick = mod.extractAttribution({
+    search: '?src=seo_mac',
+    referrer: 'https://lingjidan.cn/mac-desktop-cat/',
+    stored: bingOrganic,
+    ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1',
+  });
+  assert.equal(afterSeoMacClick.utm_source, undefined, '自然搜索会话不得被站内 ?src=seo_mac 污染为 utm_source');
+  assert.equal(afterSeoMacClick.ref_host, 'cn.bing.com');
+  assert.equal(afterSeoMacClick.internal_src, 'seo_mac');
+
+  const geoQcloud = mod.extractAttribution({
+    search: '?src=geo_qcloud',
+    referrer: 'https://cloud.tencent.com/developer/article/123',
+    ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0',
+  });
+  assert.equal(geoQcloud.utm_source, 'geo_qcloud');
+  const afterInternalFromQcloud = mod.extractAttribution({
+    search: '?src=seo_mac',
+    referrer: 'https://lingjidan.cn/mac-desktop-cat/',
+    stored: geoQcloud,
+    ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0',
+  });
+  assert.equal(afterInternalFromQcloud.utm_source, 'geo_qcloud');
+  assert.equal(afterInternalFromQcloud.internal_src, 'seo_mac');
 });
 
 test('官网多端生态入口、Homebrew 命令、站内彩蛋、隐私页扩展条款与红线合规全量校验', async (t) => {

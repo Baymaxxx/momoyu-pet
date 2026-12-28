@@ -32,9 +32,29 @@ export type WebAnalyticsEventName =
 export type WebScalarValue = string | number | boolean;
 export type WebProps = Record<string, WebScalarValue | null | undefined>;
 
+const INTERNAL_SRC_RE =
+  /^(?:geo_(?:guide|purr|catage|age)|seo_[a-z0-9_-]+|web_(?:footer|cat|play|home|nav|tools)|cat_(?:test|badge)|invite|home_[a-z0-9_-]+|nav_[a-z0-9_-]+|footer_[a-z0-9_-]+|tool_[a-z0-9_-]+|internal_[a-z0-9_-]+)$/i;
+
+export function isInternalSrcTag(raw: string | null | undefined): boolean {
+  const token = cleanToken(raw, 48);
+  return Boolean(token && INTERNAL_SRC_RE.test(token));
+}
+
+function isSelfReferrer(referrerRaw?: string): boolean {
+  const raw = referrerRaw ?? (typeof document !== 'undefined' ? document.referrer : '');
+  if (!raw) return false;
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    return Boolean(host && SELF_REF_HOSTS.has(host));
+  } catch {
+    return false;
+  }
+}
+
 export interface WebAttribution {
   utm_source?: string;
   src?: string;
+  internal_src?: string;
   utm_medium?: string;
   utm_campaign?: string;
   ref_host?: string;
@@ -229,6 +249,7 @@ export function extractAttribution(input: {
   const urlMedium = cleanToken(params.get('utm_medium'), 48);
   const urlCampaign = cleanToken(params.get('utm_campaign'), 64);
   const refHost = extractRefHost(input.referrer || '');
+  const selfRef = isSelfReferrer(input.referrer || '');
   const prev = input.stored && typeof input.stored === 'object' ? input.stored : {};
 
   const attr: WebAttribution = {
@@ -236,22 +257,60 @@ export function extractAttribution(input: {
     device: detectWebDevice(input.ua, input.platform, input.maxTouchPoints, input.innerWidth),
   };
 
-  // Update UTM / ?src= when landing URL carries fresh parameters (e.g. ?src=xhs or ?utm_source=bing);
-  // otherwise preserve first-touch attribution from sessionStorage.
-  const hasFreshUtm = Boolean(urlSource || urlMedium || urlCampaign);
-  const utmSource = hasFreshUtm ? urlSource : cleanToken(prev.utm_source || prev.src, 48);
-  const srcTag = rawSrc || (hasFreshUtm ? '' : cleanToken(prev.src, 48));
-  const utmMedium = hasFreshUtm ? urlMedium : cleanToken(prev.utm_medium, 48);
-  const utmCampaign = hasFreshUtm ? urlCampaign : cleanToken(prev.utm_campaign, 64);
+  const prevUtmSource = cleanToken(prev.utm_source || prev.src, 48);
+  const prevSrc = cleanToken(prev.src, 48);
+  const prevInternalSrc = cleanToken(prev.internal_src, 48);
+  const prevMedium = cleanToken(prev.utm_medium, 48);
+  const prevCampaign = cleanToken(prev.utm_campaign, 64);
   const storedRef = cleanToken(prev.ref_host, 64);
-  const finalRef = (/^[a-z0-9.-]+$/i.test(storedRef) && !/^[\d.]+$/.test(storedRef) ? storedRef : '') || refHost;
+  const validStoredRef =
+    /^[a-z0-9.-]+$/i.test(storedRef) && !/^[\d.]+$/.test(storedRef) ? storedRef : '';
+  const finalRef = validStoredRef || refHost;
+
+  const hasExternalPrevUtm = Boolean(prevUtmSource && !isInternalSrcTag(prevUtmSource));
+  const hasExternalContext = Boolean(hasExternalPrevUtm || finalRef);
+  const incomingIsInternalNav = Boolean(
+    urlSource &&
+      (isInternalSrcTag(urlSource) || (selfRef && !rawUtmSource && Boolean(rawSrc))),
+  );
+
+  let utmSource = '';
+  let srcTag = '';
+  let internalSrc = prevInternalSrc;
+  let utmMedium = prevMedium;
+  let utmCampaign = prevCampaign;
+
+  if (hasExternalContext && incomingIsInternalNav) {
+    // Internal navigation (?src=geo_guide / ?src=seo_mac / self-referral) must NEVER clobber
+    // first-touch external utm_source or external ref_host in sessionStorage.
+    utmSource = hasExternalPrevUtm ? prevUtmSource : '';
+    srcTag = prevSrc && !isInternalSrcTag(prevSrc) ? prevSrc : '';
+    internalSrc = rawSrc || rawUtmSource || prevInternalSrc;
+  } else if (hasExternalPrevUtm && selfRef) {
+    // Preserve first-touch external attribution on any same-site navigation.
+    utmSource = prevUtmSource;
+    srcTag = prevSrc;
+    if (rawSrc && rawSrc !== prevSrc) internalSrc = rawSrc;
+  } else {
+    const hasFreshUtm = Boolean(urlSource || urlMedium || urlCampaign);
+    utmSource = hasFreshUtm ? urlSource : prevUtmSource;
+    srcTag = rawSrc || (hasFreshUtm ? '' : prevSrc);
+    utmMedium = hasFreshUtm ? urlMedium : prevMedium;
+    utmCampaign = hasFreshUtm ? urlCampaign : prevCampaign;
+  }
 
   if (utmSource) attr.utm_source = utmSource;
   if (srcTag) attr.src = srcTag;
+  if (internalSrc) attr.internal_src = internalSrc;
   if (utmMedium) attr.utm_medium = utmMedium;
   if (utmCampaign) attr.utm_campaign = utmCampaign;
   if (finalRef) attr.ref_host = finalRef;
   return attr;
+}
+
+export function resetWebAnalyticsCacheForTest(): void {
+  cachedAttr = null;
+  lastPvKey = '';
 }
 
 function getOrCreateWebAnonId(): string {
@@ -370,6 +429,23 @@ export function trackWebEvent(name: WebAnalyticsEventName, extraProps: WebProps 
       name === 'web_download_click' || name === 'web_mobile_copy_link'
         ? getDemoAttributionProps()
         : {};
+    const safeExtra: WebProps = { ...extraProps };
+    const hasExternalAttr = Boolean(
+      (attr.utm_source && !isInternalSrcTag(attr.utm_source)) || attr.ref_host,
+    );
+    if (hasExternalAttr) {
+      const extraUtm =
+        typeof safeExtra.utm_source === 'string' ? cleanToken(safeExtra.utm_source, 48) : '';
+      const extraSrc = typeof safeExtra.src === 'string' ? cleanToken(safeExtra.src, 48) : '';
+      if (extraUtm && isInternalSrcTag(extraUtm)) {
+        delete safeExtra.utm_source;
+        if (!safeExtra.internal_src) safeExtra.internal_src = extraUtm;
+      }
+      if (extraSrc && isInternalSrcTag(extraSrc)) {
+        delete safeExtra.src;
+        if (!safeExtra.internal_src) safeExtra.internal_src = extraSrc;
+      }
+    }
     const merged: WebProps = {
       path: lastPvKey.split('|')[0] || normalizeWebPath(),
       os: attr.os.toLowerCase(),
@@ -380,11 +456,12 @@ export function trackWebEvent(name: WebAnalyticsEventName, extraProps: WebProps 
       ...(host ? { host } : {}),
       ...(attr.utm_source ? { utm_source: attr.utm_source } : {}),
       ...(attr.src ? { src: attr.src } : {}),
+      ...(attr.internal_src ? { internal_src: attr.internal_src } : {}),
       ...(attr.utm_medium ? { utm_medium: attr.utm_medium } : {}),
       ...(attr.utm_campaign ? { utm_campaign: attr.utm_campaign } : {}),
       ...(attr.ref_host ? { ref_host: attr.ref_host } : {}),
       ...demoAttr,
-      ...extraProps,
+      ...safeExtra,
     };
     const sanitized = sanitizeProps(merged);
     if (

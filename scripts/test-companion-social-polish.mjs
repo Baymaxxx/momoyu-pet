@@ -50,10 +50,10 @@ test('inviteLink helpers format postcard link lines cleanly and build complete s
   assert.equal(shortLines.join('').startsWith('https://'), false, 'Display lines strip scheme cleanly');
 
   const legacyLongUrl =
-    'https://lingjidan.cn/invite/?b=ragdoll&n=%E5%A5%B6%E7%9B%96#inv_0123456789abcdef0123456789abcdef';
+    'https://momoyu.dianmm.site/invite/?b=ragdoll&n=%E5%A5%B6%E7%9B%96#inv_0123456789abcdef0123456789abcdef';
   const wrapped = mod.formatPostcardInviteLines(legacyLongUrl, 34);
   assert.equal(wrapped.length, 2);
-  assert.ok(wrapped[0].includes('momoyu.dianmm.site/invite/'), 'Legacy domain must normalize to momoyu.dianmm.site');
+  assert.ok(wrapped[0].includes('lingjidan.cn/invite/'), 'Legacy domain must normalize to lingjidan.cn');
   assert.ok(wrapped[1].includes('0123456789abcdef'), 'Long invite token tail must stay visible');
 
   const shareText = mod.buildInvitePostcardShareText({
@@ -62,7 +62,7 @@ test('inviteLink helpers format postcard link lines cleanly and build complete s
     petId: 'MM7N2A59P3C8',
   });
   assert.ok(shareText.includes('「花卷」'));
-  assert.ok(shareText.includes('https://momoyu.dianmm.site/invite/'));
+  assert.ok(shareText.includes('https://lingjidan.cn/invite/'));
   assert.ok(shareText.includes('inv_0123456789abcdef0123456789abcdef'));
   assert.ok(shareText.includes('MM7N2A59P3C8'));
   assert.doesNotMatch(shareText, /\p{Extended_Pictographic}/u);

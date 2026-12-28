@@ -17,7 +17,7 @@ export interface AdoptCertInput {
   adoptedDate: string;
 }
 
-const CAT_PAGE_URL = 'https://momoyu.dianmm.site/cat/?src=cat_test';
+const CAT_PAGE_URL = 'https://lingjidan.cn/cat/?src=cat_test';
 const qr = encodeQrMatrix(CAT_PAGE_URL);
 
 function wrapLines(
@@ -245,7 +245,7 @@ export function renderAdoptCertificate(input: AdoptCertInput): string {
   // 7. 底部极轻角标 + 真二维码
   text('轮到你啦，来领一只陪你上班的小猫', 60, 1034, 31, 900, ink, 560);
   text('微信扫码领养 · Mac / Windows 免费桌面小猫', 60, 1084, 24, 700, '#5c4e43', 560);
-  text('momoyu.dianmm.site/cat', 60, 1134, 25, 800, accent, 480);
+  text('lingjidan.cn/cat', 60, 1134, 25, 800, accent, 480);
 
   const qrSize = 156;
   const modulePx = Math.floor(qrSize / (qr.size + 6));

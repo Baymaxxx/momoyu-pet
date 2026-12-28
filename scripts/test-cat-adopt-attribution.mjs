@@ -89,7 +89,7 @@ test('getSrcWelcomeCopy distinguishes video vs sticker/redpacket, <=17 chars, an
 test('buildAdoptHandoverUrl and buildDesktopAdoptHref preserve inbound src', () => {
   const url = buildAdoptHandoverUrl({ breedId: 'black', catName: '冰美式', src: 'xhs_felt_ep1' });
   const parsed = new URL(url);
-  assert.equal(parsed.origin, 'https://momoyu.dianmm.site');
+  assert.equal(parsed.origin, 'https://lingjidan.cn');
   assert.equal(parsed.searchParams.get('cat'), 'black');
   assert.equal(parsed.searchParams.get('name'), '冰美式');
   assert.equal(parsed.searchParams.get('src'), 'xhs_felt_ep1');

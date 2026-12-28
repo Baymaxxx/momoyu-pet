@@ -171,6 +171,50 @@ export function isAnalyticsEnabled(): boolean {
   }
 }
 
+export type InstallChannel =
+  | 'ms_store_msix'
+  | 'homebrew_cask'
+  | 'scoop'
+  | 'ai_install_script'
+  | 'win_nsis_exe'
+  | 'win_portable_zip'
+  | 'mac_dmg_direct';
+
+const VALID_INSTALL_CHANNELS = new Set<InstallChannel>([
+  'ms_store_msix',
+  'homebrew_cask',
+  'scoop',
+  'ai_install_script',
+  'win_nsis_exe',
+  'win_portable_zip',
+  'mac_dmg_direct',
+]);
+
+export function normalizeInstallChannel(
+  raw: string | null | undefined,
+  fallbackPlatform?: 'macos' | 'windows' | string,
+): InstallChannel {
+  const clean = String(raw || '').trim().toLowerCase() as InstallChannel;
+  if (VALID_INSTALL_CHANNELS.has(clean)) return clean;
+  const plat = String(fallbackPlatform || detectPlatform()).toLowerCase();
+  return plat.includes('mac') ? 'mac_dmg_direct' : 'win_portable_zip';
+}
+
+export async function resolveInstallChannel(
+  fallbackPlatform?: 'macos' | 'windows' | string,
+): Promise<InstallChannel> {
+  const fallback = normalizeInstallChannel(null, fallbackPlatform);
+  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
+    return fallback;
+  }
+  try {
+    const detected = await invoke<string>('get_install_channel');
+    return normalizeInstallChannel(detected, fallbackPlatform);
+  } catch {
+    return fallback;
+  }
+}
+
 export function syncNativeAnalyticsPreference(): void {
   if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
   const anonId = isAnalyticsEnabled() ? getOrCreateAnonId() : null;

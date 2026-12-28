@@ -613,7 +613,7 @@ export async function generateWeeklyReportBlob(opts: WeeklyReportOptions): Promi
   ctx.stroke();
   ctx.setLineDash([]);
 
-  const qrTarget = 'https://momoyu.dianmm.site/square/';
+  const qrTarget = 'https://lingjidan.cn/square/';
   ctx.textAlign = 'left';
   ctx.fillStyle = '#27201b';
   ctx.font = '800 28px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
@@ -626,7 +626,7 @@ export async function generateWeeklyReportBlob(opts: WeeklyReportOptions): Promi
 
   ctx.fillStyle = '#e46835';
   ctx.font = '700 21px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('momoyu.dianmm.site/square/', 78, 1084);
+  ctx.fillText('lingjidan.cn/square/', 78, 1084);
 
   drawRealQrCode(ctx, w - 274, 896, 196, qrTarget);
   ctx.fillStyle = '#76695e';
@@ -842,10 +842,10 @@ export async function generateSavingsReportBlob(opts: SavingsReportOptions): Pro
 
   ctx.fillStyle = '#76695E';
   ctx.font = '600 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('官网免装试用或领桌面版：momoyu.dianmm.site/tools', 72, 1094);
+  ctx.fillText('官网免装试用或领桌面版：lingjidan.cn/tools', 72, 1094);
 
   // Real scannable 92x92 QR Code (x:736, y:1018)
-  drawRealQrCode(ctx, 736, 1018, 92, opts.toolsUrl || 'https://momoyu.dianmm.site/tools');
+  drawRealQrCode(ctx, 736, 1018, 92, opts.toolsUrl || 'https://lingjidan.cn/tools');
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('省钱战报卡生成失败'))), 'image/png');

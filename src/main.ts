@@ -58,7 +58,7 @@ import { ATELIER_PROP_ART } from './social/catIcons';
 import { initPetFriendStage, type FriendStageController } from './social/petFriendStage';
 import { SystemReactionController } from './systemReactionController';
 import type { SystemOpPayload } from './systemReactionCore';
-import { syncNativeAnalyticsPreference, trackEvent } from './analytics/telemetry';
+import { resolveInstallChannel, syncNativeAnalyticsPreference, trackEvent } from './analytics/telemetry';
 import { countInput, reportHealthyBundle, startHeartbeat, watchErrors } from './analytics/clientSignals';
 watchErrors('main');
 import { confirmHotUpdateHealthy } from './hotUpdateClient';
@@ -95,7 +95,10 @@ window.addEventListener('DOMContentLoaded', () => {
   window.requestAnimationFrame(() => {
     syncNativeAnalyticsPreference();
     startHeartbeat();
-    trackEvent('app_boot', { platform: /Mac/i.test(navigator.platform || navigator.userAgent) ? 'macos' : 'windows' });
+    const platform = /Mac/i.test(navigator.platform || navigator.userAgent) ? 'macos' : 'windows';
+    void resolveInstallChannel(platform).then((install_channel) => {
+      trackEvent('app_boot', { platform, install_channel });
+    });
   });
 });
 import {

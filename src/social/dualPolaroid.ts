@@ -822,11 +822,11 @@ export async function renderDualCatPolaroidCanvas(
 
   ctx.fillStyle = accent;
   ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.fillText('momoyu.dianmm.site', 80, 1110);
+  ctx.fillText('lingjidan.cn', 80, 1110);
 
   drawDualPostmark(ctx, 578, 1036);
 
-  const qrUrl = (options.qrUrl || 'https://momoyu.dianmm.site/square/').trim();
+  const qrUrl = (options.qrUrl || 'https://lingjidan.cn/square/').trim();
   drawRealQrCode(ctx, layout.qrBox.x, layout.qrBox.y, layout.qrBox.w, qrUrl);
   ctx.fillStyle = inkSoft;
   ctx.textAlign = 'center';

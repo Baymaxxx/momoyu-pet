@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""Sync a KuroCat release and latest.json to the official Tencent Cloud CNB mirror.
+"""Sync a Momoyu (摸摸鱼) release and latest.json to the official Tencent Cloud CNB mirror.
 
 Security:
   - Never hardcodes any token or credential.
-  - Reads KUROCAT_CNB_TOKEN from the environment or ~/.kurocat-secrets/cnb.env.
+  - Reads MOMOYU_CNB_TOKEN from the environment or ~/.momoyu-secrets/cnb.env.
 
 Examples:
+  # Dry-run inspection without credentials:
+  python3 scripts/sync-cnb-release.py --latest-json ./latest.json --dry-run
+
   # Sync latest release directly from a local release directory:
-  python scripts/sync-cnb-release.py --from-dir ./release-assets --latest-json ./latest.json
+  python3 scripts/sync-cnb-release.py --from-dir ./release-assets --latest-json ./latest.json
 
   # Sync latest release from an SSH mirror server (reads latest.json & assets over SSH/SCP):
-  python scripts/sync-cnb-release.py --from-ssh root@<host> --remote-releases /var/www/qianyi.one/kurocat/releases
+  python3 scripts/sync-cnb-release.py --from-ssh root@<host> --remote-releases /var/www/lingjidan.cn/releases
 
   # Verify anonymous CNB mirror availability without uploading:
-  python scripts/sync-cnb-release.py --verify-only
+  python3 scripts/sync-cnb-release.py --verify-only
 """
 
 from __future__ import annotations
@@ -32,15 +35,16 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-DEFAULT_REPO = "kurocat/KuroCat"
-DEFAULT_SECRET_FILE = Path.home() / ".kurocat-secrets" / "cnb.env"
+DEFAULT_REPO = "Baymaxxx/momoyu-pet"
+OFFICIAL_SITE = "https://lingjidan.cn"
+DEFAULT_SECRET_FILE = Path.home() / ".momoyu-secrets" / "cnb.env"
 DEFAULT_MAX_ASSET_MB = 90
-GH_RELEASES_BASE = "https://github.com/qianyiai/KuroCat/releases/download"
+GH_RELEASES_BASE = "https://github.com/Baymaxxx/momoyu-pet/releases/download"
 
 
 def load_cnb_config(env_file: Path, repo_override: str | None) -> tuple[str, str]:
-    token = os.environ.get("KUROCAT_CNB_TOKEN", "").strip()
-    repo = (repo_override or os.environ.get("KUROCAT_CNB_REPO", "")).strip() or DEFAULT_REPO
+    token = os.environ.get("MOMOYU_CNB_TOKEN", "").strip()
+    repo = (repo_override or os.environ.get("MOMOYU_CNB_REPO", "")).strip() or DEFAULT_REPO
     if (not token or not repo) and env_file.exists():
         for raw_line in env_file.read_text(encoding="utf-8").splitlines():
             line = raw_line.strip()
@@ -48,9 +52,9 @@ def load_cnb_config(env_file: Path, repo_override: str | None) -> tuple[str, str
                 continue
             k, v = line.split("=", 1)
             k, v = k.strip(), v.strip()
-            if k == "KUROCAT_CNB_TOKEN" and not token:
+            if k == "MOMOYU_CNB_TOKEN" and not token:
                 token = v
-            elif k == "KUROCAT_CNB_REPO" and not repo_override and v:
+            elif k == "MOMOYU_CNB_REPO" and not repo_override and v:
                 repo = v
     return repo, token
 
@@ -65,7 +69,7 @@ def api_request(
     bypass_proxy: bool = False,
 ) -> tuple[int, bytes]:
     headers = {
-        "User-Agent": "KuroCat-CNB-Sync/1.0",
+        "User-Agent": "Momoyu-CNB-Sync/1.0",
         "Accept": "application/vnd.cnb.api+json",
     }
     if token:
@@ -124,15 +128,15 @@ def build_cnb_latest_json(latest: dict, repo: str, max_asset_bytes: int) -> tupl
 
 def push_latest_json_branch(repo: str, token: str, cnb_latest: dict, tag: str) -> None:
     web_base = f"https://cnb.cool/{repo}"
-    work_dir = Path(tempfile.mkdtemp(prefix="kurocat-cnb-git-"))
+    work_dir = Path(tempfile.mkdtemp(prefix="momoyu-cnb-git-"))
     try:
         readme = (
-            "# KuroCat 官方国内发布镜像（腾讯云 CNB）\n\n"
-            "> **唯一官方网站**：[https://kurocat.org/](https://kurocat.org/)（谨防仿冒站 `kurocat.net`）\n"
-            "> **开源主仓库**：[https://github.com/qianyiai/KuroCat](https://github.com/qianyiai/KuroCat)（MIT License）\n\n"
-            "本仓库为 **KuroCat** 经 `kurocat.org` 域名认证的官方国内加速镜像，用于提供客户端自动更新兜底与高速安装包分流。\n\n"
+            "# 摸摸鱼（Momoyu）官方国内发布镜像（腾讯云 CNB）\n\n"
+            f"> **唯一官方网站**：[{OFFICIAL_SITE}/]({OFFICIAL_SITE}/)\n"
+            "> **开源主仓库**：[https://github.com/Baymaxxx/momoyu-pet](https://github.com/Baymaxxx/momoyu-pet)（MIT License）\n\n"
+            f"本仓库为 **摸摸鱼（Momoyu）** 经 `{OFFICIAL_SITE}` 域名认证的官方国内加速镜像，用于提供客户端自动更新兜底与高速安装包分流。\n\n"
             f"- **最新版本**：`{tag}`\n"
-            f"- **全平台下载**：[Releases]({web_base}/-/releases) / [官网下载页](https://kurocat.org/download/)\n"
+            f"- **全平台下载**：[Releases]({web_base}/-/releases) / [官网下载页]({OFFICIAL_SITE}/#get)\n"
         )
         remote_url = f"https://cnb:{token}@cnb.cool/{repo}.git"
         env = os.environ.copy()
@@ -160,8 +164,8 @@ def push_latest_json_branch(repo: str, token: str, cnb_latest: dict, tag: str) -
             newline="\n",
         )
 
-        subprocess.run(["git", "config", "user.name", "KuroCat Release Bot"], cwd=repo_dir, env=env, check=True)
-        subprocess.run(["git", "config", "user.email", "release@kurocat.org"], cwd=repo_dir, env=env, check=True)
+        subprocess.run(["git", "config", "user.name", "Momoyu Release Bot"], cwd=repo_dir, env=env, check=True)
+        subprocess.run(["git", "config", "user.email", "release@lingjidan.cn"], cwd=repo_dir, env=env, check=True)
         subprocess.run(["git", "add", "README.md", "latest.json"], cwd=repo_dir, env=env, check=True)
 
         diff = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=repo_dir, env=env)
@@ -204,8 +208,8 @@ def ensure_release(repo: str, token: str, tag: str, body_text: str) -> str:
             json_body={
                 "tag_name": tag,
                 "target_commitish": "main",
-                "name": f"KuroCat {tag}",
-                "body": body_text or f"KuroCat {tag} 官方国内镜像发布",
+                "name": f"Momoyu {tag}",
+                "body": body_text or f"摸摸鱼 Momoyu {tag} 官方国内镜像发布（官网：{OFFICIAL_SITE}）",
                 "draft": False,
                 "prerelease": False,
                 "make_latest": "true",
@@ -240,7 +244,7 @@ def verify_anonymous_mirror(repo: str, bypass_proxy: bool) -> None:
     )
     raw_url = f"{web_base}/-/git/raw/main/latest.json"
     t0 = time.time()
-    req = urllib.request.Request(raw_url, headers={"User-Agent": "KuroCat-Verify/1.0"})
+    req = urllib.request.Request(raw_url, headers={"User-Agent": "Momoyu-Verify/1.0"})
     with opener.open(req, timeout=10) as resp:
         data = resp.read()
         dt_ms = (time.time() - t0) * 1000
@@ -249,16 +253,16 @@ def verify_anonymous_mirror(repo: str, bypass_proxy: bool) -> None:
     print(f"[verify] raw latest.json HTTP 200 ({len(data)}B, {dt_ms:.0f}ms, tag={tag})")
 
     win_asset = next(
-        (a for a in latest.get("assets", []) if a.get("name", "").lower().endswith("-x64-setup.exe")),
+        (a for a in latest.get("assets", []) if a.get("name", "").lower().endswith("-setup.exe")),
         None,
     )
     if not win_asset:
-        print("[verify] No -x64-setup.exe asset found in latest.json; skipping binary probe")
+        print("[verify] No -setup.exe asset found in latest.json; skipping binary probe")
         return
     dl_url = win_asset["browser_download_url"]
     expected_sha = (win_asset.get("digest") or "").replace("sha256:", "").strip().lower()
     t1 = time.time()
-    req2 = urllib.request.Request(dl_url, headers={"User-Agent": "KuroCat-Verify/1.0"})
+    req2 = urllib.request.Request(dl_url, headers={"User-Agent": "Momoyu-Verify/1.0"})
     with opener.open(req2, timeout=30) as resp2:
         final_host = urllib.parse.urlparse(resp2.geturl()).netloc
         blob = resp2.read()
@@ -275,7 +279,7 @@ def verify_anonymous_mirror(repo: str, bypass_proxy: bool) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Sync KuroCat release artifacts to CNB mirror")
+    parser = argparse.ArgumentParser(description="Sync Momoyu release artifacts to CNB mirror")
     parser.add_argument("--repo", default=None, help=f"CNB org/repo (default: {DEFAULT_REPO})")
     parser.add_argument("--env-file", type=Path, default=DEFAULT_SECRET_FILE, help="Local secret env file outside git")
     parser.add_argument("--from-dir", type=Path, default=None, help="Local directory containing release assets")
@@ -283,7 +287,7 @@ def main() -> int:
     parser.add_argument("--from-ssh", default=None, help="SSH target (e.g. root@host) hosting releases")
     parser.add_argument(
         "--remote-releases",
-        default="/var/www/qianyi.one/kurocat/releases",
+        default="/var/www/lingjidan.cn/releases",
         help="Remote releases directory when using --from-ssh",
     )
     parser.add_argument("--max-mb", type=int, default=DEFAULT_MAX_ASSET_MB, help="Max single asset size in MB to sync")
@@ -299,7 +303,7 @@ def main() -> int:
 
     if not token and not args.dry_run:
         print(
-            f"ERROR: KUROCAT_CNB_TOKEN not set (checked env and {args.env_file})",
+            f"ERROR: MOMOYU_CNB_TOKEN not set (checked env and {args.env_file})",
             file=sys.stderr,
         )
         return 2
@@ -312,12 +316,19 @@ def main() -> int:
         latest = json.loads(raw_latest)
     elif args.latest_json:
         latest = json.loads(args.latest_json.read_text(encoding="utf-8"))
+    elif args.dry_run:
+        # Allow standalone `--dry-run` inspection without credentials or external files
+        print(
+            f"[dry-run] repo={repo} site={OFFICIAL_SITE} gh_base={GH_RELEASES_BASE} "
+            f"token_configured={'yes' if token else 'no'} max_mb={args.max_mb}"
+        )
+        return 0
     else:
         parser.error("Specify either --verify-only, --from-ssh, or --from-dir + --latest-json")
 
     tag = latest["tag_name"]
     cnb_latest, upload_names = build_cnb_latest_json(latest, repo, args.max_mb * 1024 * 1024)
-    print(f"[plan] repo={repo} tag={tag} assets_to_sync={len(upload_names)} (max_mb={args.max_mb})")
+    print(f"[plan] repo={repo} site={OFFICIAL_SITE} tag={tag} assets_to_sync={len(upload_names)} (max_mb={args.max_mb})")
     for n in upload_names:
         print(f"  - {n}")
     if args.dry_run:
@@ -326,7 +337,7 @@ def main() -> int:
     push_latest_json_branch(repo, token, cnb_latest, tag)
     release_id = ensure_release(repo, token, tag, latest.get("body") or "")
 
-    temp_assets_dir = Path(tempfile.mkdtemp(prefix="kurocat-cnb-assets-")) if args.from_ssh else None
+    temp_assets_dir = Path(tempfile.mkdtemp(prefix="momoyu-cnb-assets-")) if args.from_ssh else None
     try:
         for name in upload_names:
             if args.from_ssh:

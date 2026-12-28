@@ -27,7 +27,7 @@ export interface ShellBattlePosterInput {
   dateLabel?: string;
 }
 
-const POSTER_QR_URL = 'https://momoyu.dianmm.site/cat/';
+const POSTER_QR_URL = 'https://lingjidan.cn/cat/';
 const qrMatrix = encodeQrMatrix(POSTER_QR_URL);
 
 function roundRect(
@@ -258,7 +258,7 @@ export async function renderShellBattlePoster(input: ShellBattlePosterInput): Pr
   // 6. 底部真二维码与引导
   drawText('选一只海边小猫蹲桌角，边敲键边攒贝壳', 58, 1022, 30, 900, ink, 580);
   drawText('微信扫码领官方三猫 · 还能给自家真猫做海边工牌', 58, 1072, 23, 700, inkSoft, 580);
-  drawText('momoyu.dianmm.site/cat/', 58, 1122, 24, 800, coral, 500);
+  drawText('lingjidan.cn/cat/', 58, 1122, 24, 800, coral, 500);
 
   const qrBoxSize = 166;
   const qrX = 844 - qrBoxSize;

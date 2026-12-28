@@ -182,6 +182,24 @@ function resolveCommunityCorsOrigin(origin) {
   return null;
 }
 
+function resolveClientAddress(req, trustedProxy) {
+  if (trustedProxy) {
+    const headerIp =
+      req.headers['x-pet-client-ip'] ||
+      String(req.headers['x-forwarded-for'] || '')
+        .split(',')[0]
+        .trim();
+    if (headerIp) return String(headerIp).trim();
+  }
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+function attachVisitorProfile(rawProps, address, salt) {
+  const cleanProps = sanitizeWebEventProps(rawProps);
+  if (cleanProps === null) return null;
+  return { ...cleanProps, ...profile(address, salt) };
+}
+
 function sanitizeWebEventProps(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const out = {};
@@ -745,7 +763,7 @@ async function startGateway({
           return res.end();
         }
         if (req.method!=='POST') return json({message:'method not allowed'},405);
-        const rawAddress=(trustedProxy?req.headers['x-pet-client-ip']:null) || req.socket.remoteAddress || 'unknown';
+        const rawAddress=resolveClientAddress(req, trustedProxy);
         const ipBucketKey='wa:'+hash('web-analytics-rl:'+String(rawAddress)).slice(0,24);
         if (!allow(ipBucketKey,60,60000) || !allow('wa:global',3000,60000)) {
           return json({message:'too many requests'},429);
@@ -761,14 +779,13 @@ async function startGateway({
           return json({message:'invalid events batch'},400);
         }
         const validEvents = [];
-        const visitor = profile(rawAddress, salt);
         for (const ev of body.events) {
           if (!ev || typeof ev!=='object' || Array.isArray(ev)) continue;
           const evName = typeof ev.name==='string' ? ev.name.trim() : '';
           if (!WEB_ANALYTICS_ALLOWED_EVENTS.has(evName)) continue;
-          const cleanProps = sanitizeWebEventProps(ev.props);
-          if (cleanProps === null) return json({message:'event props too large'},400);
-          validEvents.push({event_name: evName, props: {...cleanProps, ...visitor}});
+          const enrichedProps = attachVisitorProfile(ev.props, rawAddress, salt);
+          if (enrichedProps === null) return json({message:'event props too large'},400);
+          validEvents.push({event_name: evName, props: enrichedProps});
         }
         if (validEvents.length===0) {
           return json({message:'no allowed events'},400);
@@ -842,7 +859,7 @@ async function startGateway({
       }
       if (req.method!=='POST' || !['/auth/v1/signup','/auth/v1/token','/account/delete','/rest/v1/rpc/pet_social','/rest/v1/rpc/pet_social_wait'].includes(url.pathname))
         return json({message:'not found'},404);
-      const address=(trustedProxy?req.headers['x-pet-client-ip']:null) || req.socket.remoteAddress;
+      const address=resolveClientAddress(req, trustedProxy);
       if (!allow('http:'+address,600,60000)) return json({message:'too many requests'},429);
       const body = await readJson(req);
       if (url.pathname==='/account/delete') {
@@ -919,9 +936,10 @@ async function startGateway({
           if (![p.anonId,p.platform,p.appVersion].every(v => v == null ||
               (typeof v === 'string' && !addressLiteral.test(v)))) return json({message:'invalid analytics'},400);
           p.events = p.events.slice(0,30).filter(e => typeof e?.name === 'string' &&
-            /^[\w-]{1,64}$/.test(e.name)).map(e => ({
-              name:e.name, props:{...sanitizeWebEventProps(e.props), ...visitor}
-            }));
+            /^[\w-]{1,64}$/.test(e.name)).map(e => {
+              const clean = sanitizeWebEventProps(e.props);
+              return { name: e.name, props: { ...(clean || {}), ...visitor } };
+            });
         }
         const data = await runPetSocial(session.uid, body.operation, body.payload || {});
         if (body.operation === 'home' && data && typeof data === 'object' && data.profile && data.profile.id) {
@@ -965,4 +983,4 @@ if (require.main===module) {
       console.log('好友服务已启动');
     }).catch(error=>{console.error(error.code || '启动失败');process.exitCode=1;});
 }
-module.exports={initDatabase,startGateway,profile,sanitizeWebEventProps,validateFactionTickPayload,createFactionWeeklyStore,WEB_ANALYTICS_ALLOWED_EVENTS};
+module.exports={initDatabase,startGateway,profile,resolveClientAddress,attachVisitorProfile,sanitizeWebEventProps,validateFactionTickPayload,createFactionWeeklyStore,WEB_ANALYTICS_ALLOWED_EVENTS};

@@ -412,6 +412,6 @@ export function drawPolaroidSign(canvas: HTMLCanvasElement, input: PolaroidRende
 
   drawText('愿每一只小猫都被温柔以待', 66, 1136, 23, 800, inkSoft, 440);
   c.textAlign = 'right';
-  drawText('momoyu.dianmm.site', 834, 1136, 24, 900, accent, 320);
+  drawText('lingjidan.cn', 834, 1136, 24, 900, accent, 320);
   c.textAlign = 'left';
 }

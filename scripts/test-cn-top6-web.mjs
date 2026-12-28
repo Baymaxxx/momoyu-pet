@@ -144,7 +144,10 @@ test('/desktop-pet-guide/ has comparison table, JSON-LD SoftwareApplication + FA
   assert.ok(sitemap.includes('https://lingjidan.cn/desktop-pet-guide/'), 'sitemap.xml 缺少 /desktop-pet-guide/');
 
   const indexNowSrc = fs.readFileSync(path.join(root, 'scripts/push-indexnow.mjs'), 'utf8');
-  assert.ok(indexNowSrc.includes('/desktop-pet-guide/'), 'push-indexnow.mjs 缺少 /desktop-pet-guide/');
+  assert.ok(
+    indexNowSrc.includes('sitemap.xml') && indexNowSrc.includes("INDEXNOW_HOST = 'lingjidan.cn'"),
+    'push-indexnow.mjs 应基于 lingjidan.cn 与 sitemap.xml 动态提取（包含 /desktop-pet-guide/）',
+  );
 
   const homeHtml = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
   const catHtml = fs.readFileSync(path.join(dist, 'cat/index.html'), 'utf8');

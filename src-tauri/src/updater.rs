@@ -274,6 +274,90 @@ fn detect_install_kind() -> &'static str {
     }
 }
 
+/// Pure helper classifying the local installation channel for anonymous `app_boot` telemetry.
+/// Recognized canonical channels:
+/// `ms_store_msix`, `homebrew_cask`, `scoop`, `ai_install_script`,
+/// `win_nsis_exe`, `win_portable_zip`, `mac_dmg_direct`.
+pub fn detect_install_channel_from_hints(
+    os: &str,
+    exe_path: Option<&str>,
+    is_msix: bool,
+    has_uninstall_exe: bool,
+    has_homebrew_caskroom: bool,
+    marker_channel: Option<&str>,
+) -> &'static str {
+    if let Some(raw) = marker_channel {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "ai_install_script" => return "ai_install_script",
+            "homebrew_cask" => return "homebrew_cask",
+            "scoop" => return "scoop",
+            "ms_store_msix" => return "ms_store_msix",
+            "win_nsis_exe" => return "win_nsis_exe",
+            "win_portable_zip" => return "win_portable_zip",
+            "mac_dmg_direct" => return "mac_dmg_direct",
+            _ => {}
+        }
+    }
+
+    let low_exe = exe_path.unwrap_or("").to_ascii_lowercase();
+    match os {
+        "windows" => {
+            if is_msix {
+                return "ms_store_msix";
+            }
+            if low_exe.contains("\\scoop\\apps\\") || low_exe.contains("/scoop/apps/") {
+                return "scoop";
+            }
+            if has_uninstall_exe {
+                return "win_nsis_exe";
+            }
+            "win_portable_zip"
+        }
+        "macos" => {
+            if low_exe.contains("/caskroom/momoyu/") || has_homebrew_caskroom {
+                return "homebrew_cask";
+            }
+            "mac_dmg_direct"
+        }
+        _ => "mac_dmg_direct",
+    }
+}
+
+/// Lightweight local `install_channel` detection (zero network, zero PII).
+pub fn detect_install_channel() -> &'static str {
+    let exe_path = std::env::current_exe().ok();
+    let exe_str = exe_path.as_ref().map(|p| p.to_string_lossy().into_owned());
+    let has_uninstall_exe = exe_path
+        .as_ref()
+        .and_then(|p| p.parent())
+        .map(|dir| dir.join("uninstall.exe").exists())
+        .unwrap_or(false);
+
+    let marker_channel = std::fs::read_to_string(crate::config::app_data_dir().join(".install-channel"))
+        .ok()
+        .or_else(|| {
+            exe_path
+                .as_ref()
+                .and_then(|p| p.parent())
+                .and_then(|dir| std::fs::read_to_string(dir.join(".install-channel")).ok())
+        });
+
+    #[cfg(target_os = "macos")]
+    let has_homebrew_caskroom = Path::new("/opt/homebrew/Caskroom/momoyu").exists()
+        || Path::new("/usr/local/Caskroom/momoyu").exists();
+    #[cfg(not(target_os = "macos"))]
+    let has_homebrew_caskroom = false;
+
+    detect_install_channel_from_hints(
+        std::env::consts::OS,
+        exe_str.as_deref(),
+        is_msix_packaged(),
+        has_uninstall_exe,
+        has_homebrew_caskroom,
+        marker_channel.as_deref(),
+    )
+}
+
 fn select_asset<'a>(assets: &'a [GhAsset], install_kind: &str) -> Option<&'a GhAsset> {
     let want_108 = cfg!(feature = "layout-108");
     match install_kind {
@@ -4006,5 +4090,51 @@ mod tests {
         // DMG-only fallback (not .app.tar.gz) is not in-app stageable
         info.asset_name = Some("Momoyu_0.6.8_universal.dmg".to_string());
         assert!(!can_background_stage_native_update(&info, true, false));
+    }
+
+    #[test]
+    fn detect_install_channel_classifies_all_channels() {
+        assert_eq!(
+            detect_install_channel_from_hints("windows", None, true, false, false, None),
+            "ms_store_msix"
+        );
+        assert_eq!(
+            detect_install_channel_from_hints(
+                "windows",
+                Some(r"C:\Users\alice\scoop\apps\momoyu\current\Momoyu.exe"),
+                false,
+                false,
+                false,
+                None
+            ),
+            "scoop"
+        );
+        assert_eq!(
+            detect_install_channel_from_hints(
+                "windows",
+                Some(r"C:\Users\alice\AppData\Local\Momoyu\Momoyu.exe"),
+                false,
+                true,
+                false,
+                None
+            ),
+            "win_nsis_exe"
+        );
+        assert_eq!(
+            detect_install_channel_from_hints("windows", None, false, false, false, None),
+            "win_portable_zip"
+        );
+        assert_eq!(
+            detect_install_channel_from_hints("macos", None, false, false, true, None),
+            "homebrew_cask"
+        );
+        assert_eq!(
+            detect_install_channel_from_hints("macos", Some("/Applications/Momoyu.app/Contents/MacOS/Momoyu"), false, false, false, None),
+            "mac_dmg_direct"
+        );
+        assert_eq!(
+            detect_install_channel_from_hints("macos", None, false, false, false, Some("ai_install_script\n")),
+            "ai_install_script"
+        );
     }
 }

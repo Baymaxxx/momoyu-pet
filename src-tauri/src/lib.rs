@@ -3528,6 +3528,11 @@ fn sync_analytics_preference(anon_id: Option<String>) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn get_install_channel() -> &'static str {
+    updater::detect_install_channel()
+}
+
+#[tauri::command]
 fn reset_hot_update_cache(app: AppHandle) -> Result<(), String> {
     let result = hot_update::runtime().reset_cache();
     hot_update::reload_webviews_after_hot_apply(&app);
@@ -12432,6 +12437,7 @@ pub fn run() {
             hot_update_confirm_healthy,
             companion_menu_ready,
             sync_analytics_preference,
+            get_install_channel,
             reset_hot_update_cache,
             copy_diagnostics_summary,
             hot_update_get_content_pack,

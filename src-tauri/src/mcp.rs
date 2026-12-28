@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const SERVER_NAME: &str = "kurocat";
+const SERVER_NAME: &str = "momoyu";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_HTTP_HEADER_COUNT: usize = 64;
 const MAX_HTTP_LINE_BYTES: usize = 8 * 1024;

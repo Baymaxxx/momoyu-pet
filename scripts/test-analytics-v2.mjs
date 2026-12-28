@@ -237,7 +237,17 @@ test('本地 PostgreSQL 验证两种网关入口及报表 SQL', async (t) => {
       '"browser":"wechat","os":"android","path":"/"' +
       "}','web'),('w',now(),'web_download_click','web','{" +
       '"target":"mac_dmg","placement":"hero","os":"ios","demo_last_section":"switch","demo_sections":"f,s","demo_actions":2' +
-      "}','web'),('w',now(),'web_demo_action','web','{" +
+      "}','web'),('w3',now() - interval '5 minutes','web_download_click','web','{" +
+      '"target":"mac_dmg","placement":"hero","os":"macos","ip_hash":"aabbccddeeff","utm_source":"zhihu","ref_host":"www.zhihu.com","path":"/mac-desktop-cat/"' +
+      "}','web'),('w4',now(),'web_download_click','web','{" +
+      '"target":"anchor_get","placement":"hero","os":"macos"' +
+      "}','web'),('w5',now(),'web_download_click','web','{" +
+      '"target":"github","placement":"hero","os":"windows"' +
+      "}','web'),('d_matched',now() - interval '2 minutes','app_boot','macos','{" +
+      '"ip_hash":"aabbccddeeff","platform":"macos","install_channel":"mac_dmg_direct"' +
+      "}','0.6.8'),('d_late',now() + interval '45 minutes','app_boot','macos','{" +
+      '"ip_hash":"aabbccddeeff","platform":"macos","install_channel":"homebrew_cask"' +
+      "}','0.6.8'),('w',now(),'web_demo_action','web','{" +
       '"section":"switch","action":"section_view"' +
       "}','web'),('w',now(),'web_demo_action','web','{" +
       '"section":"switch","action":"fx_play","mode":"comedy_webp"' +
@@ -245,25 +255,44 @@ test('本地 PostgreSQL 验证两种网关入口及报表 SQL', async (t) => {
   );
   const sql = run(process.execPath, ['scripts/analytics-report.mjs', '7', '--sql']);
   const report = JSON.parse(query(sql));
-  const { webFunnel: w, desktopFunnel: d, dailyTrend, recentEvents } = report;
+  const { webFunnel: w, desktopFunnel: d, clickToInstallFunnel: c2i, dailyTrend, recentEvents } = report;
   assert.equal(w.pv, 6);
   assert.equal(w.network.uvPerIp, 1);
   assert.equal(w.browser.wechat, 2);
   assert.deepEqual(w.os, { iOS: 2, macOS: 2, Windows: 1, Android: 1 });
+  // anchor_get & github excluded from primary installer conversion rate and reported separately
+  assert.equal(w.downloads.totalClicks, 2);
+  assert.equal(w.downloads.uniqueClickers, 2);
+  assert.equal(w.downloads.navAndGithubClicks, 2);
+  assert.equal(w.downloads.navAndGithubClickers, 2);
+  assert.deepEqual(w.downloads.nonInstallerByTarget, { anchor_get: 1, github: 1 });
+  assert.equal(w.downloads.byTarget.anchor_get, undefined);
+  assert.equal(w.downloads.byTarget.github, undefined);
+  assert.equal(w.downloads.byTarget.mac_dmg, 2);
+  // clickToInstallFunnel matches (ip_hash, os) within 30 minutes and excludes >30m late launch
+  assert.equal(c2i.windowMinutes, 30);
+  assert.equal(c2i.installerClicks, 2);
+  assert.equal(c2i.installerClickers, 2);
+  assert.equal(c2i.matchedInstalls, 1);
+  assert.equal(c2i.clickToInstallRatePct, 50);
+  assert.equal(c2i.bySource.some((s) => s.utmSource === 'zhihu' && s.refHost === 'www.zhihu.com' && s.matchedInstalls === 1), true);
+  assert.equal(c2i.byPath.some((p) => p.path === '/mac-desktop-cat/' && p.matchedInstalls === 1), true);
   assert.equal(w.demoFunnel.overall.viewUv, 1);
   assert.equal(w.demoFunnel.overall.interactUv, 1);
   assert.equal(w.demoFunnel.overall.attributedDlUv, 1);
   assert.equal(w.demoFunnel.overall.dlConversionPct, 100);
   assert.equal(w.demoFunnel.fxModes.comedy_webp, 1);
-  assert.equal(d.devices.new, 1);
+  assert.equal(d.devices.new, 3);
   assert.equal(d.devices.returning, 1);
+  assert.equal(d.byInstallChannel.mac_dmg_direct, 1);
+  assert.equal(d.byInstallChannel.homebrew_cask, 1);
   assert.equal(d.retention.d7.ratePct, 50);
   assert.equal(d.retention.d1.ratePct, 50);
   assert.equal(Array.isArray(dailyTrend), true);
   assert.equal(dailyTrend.length, 7);
   assert.equal(dailyTrend[dailyTrend.length - 1].webPv, 6);
-  assert.equal(dailyTrend[dailyTrend.length - 1].webDownloads, 1);
-  assert.equal(dailyTrend[dailyTrend.length - 1].desktopDau, 1);
+  assert.equal(dailyTrend[dailyTrend.length - 1].webDownloads, 2);
+  assert.equal(dailyTrend[dailyTrend.length - 1].desktopDau, 3);
   assert.equal(dailyTrend.some((row) => row.webPv === 0 && row.desktopEvents === 0), true);
   assert.equal(Array.isArray(recentEvents), true);
   assert.ok(recentEvents.length > 0 && recentEvents.length <= 20);
@@ -317,7 +346,7 @@ test('本地 PostgreSQL 验证两种网关入口及报表 SQL', async (t) => {
       };
       const res = await fetch(svc.url + '/rest/v1/rpc/pet_social', {
         method: 'POST',
-        headers: { 'x-pet-client-ip': ip, authorization: 'Bearer ' + randomBytes(32).toString('hex') },
+        headers: { 'x-forwarded-for': `${ip}, 10.0.0.1`, authorization: 'Bearer ' + randomBytes(32).toString('hex') },
         body: JSON.stringify({ operation: 'analytics_batch', payload }),
       });
       assert.equal(res.status, 200);
@@ -327,7 +356,28 @@ test('本地 PostgreSQL 验证两种网关入口及报表 SQL', async (t) => {
     assert.deepEqual(received[0].props, { section: 'switch', action: 'fx_play', ...gateway.profile(ip, salt) });
     assert.deepEqual(received[1].props, { section: 'switch', action: 'fx_play', ...gateway.profile(ip, salt) });
     assert.deepEqual(received[2].props, gateway.profile(ip, salt));
+    assert.equal(received[0].props.ip_hash, received[2].props.ip_hash, 'web & desktop analytics must share identical salted ip_hash');
+    assert.equal(JSON.stringify(received[2].props).includes(ip), false, 'raw IP must never be stored');
   } finally {
     await svc.close();
   }
+});
+
+test('install_channel 规范化与 Web/测试环境优雅兜底', async () => {
+  const telemetry = await bundle('telemetry');
+  for (const ch of [
+    'ms_store_msix',
+    'homebrew_cask',
+    'scoop',
+    'ai_install_script',
+    'win_nsis_exe',
+    'win_portable_zip',
+    'mac_dmg_direct',
+  ]) {
+    assert.equal(telemetry.normalizeInstallChannel(ch, 'windows'), ch);
+  }
+  assert.equal(telemetry.normalizeInstallChannel('unknown_channel', 'macos'), 'mac_dmg_direct');
+  assert.equal(telemetry.normalizeInstallChannel('', 'windows'), 'win_portable_zip');
+  assert.equal(await telemetry.resolveInstallChannel('macos'), 'mac_dmg_direct');
+  assert.equal(await telemetry.resolveInstallChannel('windows'), 'win_portable_zip');
 });

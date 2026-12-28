@@ -89,7 +89,7 @@ export function buildAdoptHandoverUrl(opts: {
     name: opts.catName,
     src: sanitizeAdoptSrc(opts.src),
   });
-  return `https://momoyu.dianmm.site/?${params.toString()}`;
+  return `https://lingjidan.cn/?${params.toString()}`;
 }
 
 export function buildDesktopAdoptHref(opts: {

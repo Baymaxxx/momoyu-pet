@@ -122,7 +122,7 @@ export function bindCopyDesktopLink(
   if (!btn) return;
   btn.addEventListener('click', async () => {
     const cat = CATS[getCatId()];
-    const shareUrl = `https://momoyu.dianmm.site/?cat=${cat.id}&src=${srcTag}`;
+    const shareUrl = `https://lingjidan.cn/?cat=${cat.id}&src=${srcTag}`;
     const text = `摸摸鱼免费桌面小猫（${cat.fullTitle}）：${shareUrl} 电脑打开直接请它回桌角陪你！`;
     try {
       await navigator.clipboard.writeText(text);
