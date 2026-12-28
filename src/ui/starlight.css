@@ -148,3 +148,43 @@
   background: var(--cp-card);
   box-shadow: var(--star-card-shadow);
 }
+:root[data-momoyu-theme="starlight"] .cp-update-card {
+  background: linear-gradient(180deg, #1d2542 0%, #161d36 100%);
+  border: 1.5px solid rgba(255, 227, 130, 0.36);
+  box-shadow: var(--star-card-shadow);
+}
+:root[data-momoyu-theme="starlight"] .cp-update-card-dot {
+  background: var(--star-gold);
+}
+:root[data-momoyu-theme="starlight"] .cp-update-card-pill {
+  background: rgba(255, 227, 130, 0.16);
+  color: #ffe382;
+  box-shadow: inset 0 0 0 1px rgba(255, 227, 130, 0.28);
+}
+:root[data-momoyu-theme="starlight"] .cp-update-card-btn.primary {
+  background: var(--star-gold);
+  color: #14192b;
+  box-shadow: var(--star-key);
+}
+:root[data-momoyu-theme="starlight"] .cp-update-card-btn.primary:hover:not(:disabled) {
+  background: #ffd966;
+}
+:root[data-momoyu-theme="starlight"] .cp-foot-update-btn[data-tone="accent"] {
+  background: rgba(255, 227, 130, 0.16);
+  color: #ffe382;
+  box-shadow: inset 0 0 0 1px rgba(255, 227, 130, 0.34);
+}
+:root[data-momoyu-theme="starlight"] .cp-foot-update-btn[data-tone="accent"] .cp-foot-update-dot {
+  background: var(--star-gold);
+}
+:root[data-momoyu-theme="starlight"] .cp-foot-update-btn[data-tone="accent"]:hover:not(:disabled) {
+  background: var(--star-gold);
+  color: #14192b;
+}
+:root[data-momoyu-theme="starlight"] .cp-foot-update-btn[data-tone="accent"]:hover:not(:disabled) .cp-foot-update-dot {
+  background: #14192b;
+}
+:root[data-momoyu-theme="starlight"] .cp-version-path-guide {
+  background: rgba(255, 227, 130, 0.1);
+  border-color: rgba(255, 227, 130, 0.32);
+}

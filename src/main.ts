@@ -1,4 +1,5 @@
 import { rememberStudioTab } from './ui/studioEntry';
+import { isUpdateVersionSnoozed, snoozeUpdateVersion } from './updateSnooze';
 import {
   DISPLAY_MODE_EVENT_NAME,
   loadDesktopDisplayMode,
@@ -261,6 +262,7 @@ interface AppSettings {
   expressionHotkeys?: boolean;
   pauseHotkey?: string;
   systemOpReactionsEnabled?: boolean;
+  autoUpdateOnQuit?: boolean;
   autostart: boolean;
   autostartAdmin?: boolean;
   catBreed: string;
@@ -345,6 +347,9 @@ interface UpdateInfo {
   installKind: string;
   notesSummary: string;
   releaseNotes?: string[];
+  stagedReady?: boolean;
+  stagedFileSize?: number | null;
+  installPathIssue?: string | null;
 }
 
 interface UpdateProgressEvent {
@@ -353,29 +358,9 @@ interface UpdateProgressEvent {
   info: UpdateInfo | null;
 }
 
-const DISMISSED_UPDATE_STORAGE_KEY = 'kurocat_dismissed_update_version';
-
-function loadDismissedVersion(): string | null {
-  try {
-    const saved = window.localStorage.getItem(DISMISSED_UPDATE_STORAGE_KEY);
-    return saved && saved.trim() ? saved.trim() : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveDismissedVersion(version: string): void {
-  try {
-    window.localStorage.setItem(DISMISSED_UPDATE_STORAGE_KEY, version);
-  } catch {
-    // Ignore storage quota/sandbox errors
-  }
-}
-
 let appVersion = '5.2.0';
 let latestUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
-let dismissedVersion: string | null = loadDismissedVersion();
 let currentToastKind: 'update' | 'admin' | 'wayland' | 'macos-input' | 'transient' | null = null;
 let toastAutoHideTimer: number | null = null;
 const ADMIN_HINT_DISMISSED_KEY = 'kurocat_admin_game_hint_dismissed';
@@ -737,6 +722,7 @@ let settings: AppSettings = {
   expressionHotkeys: false,
   pauseHotkey: '',
   systemOpReactionsEnabled: true,
+  autoUpdateOnQuit: true,
   autostart: false,
   autostartAdmin: false,
   catBreed: 'ragdoll',
@@ -5512,8 +5498,7 @@ function bindUpdateToastDetailsAndCloseListeners(): void {
   btnToastCloseEl.addEventListener('click', (e) => {
     e.stopPropagation();
     if (currentToastKind === 'update' && latestUpdateInfo?.hasUpdate) {
-      dismissedVersion = latestUpdateInfo.latestVersion;
-      saveDismissedVersion(latestUpdateInfo.latestVersion);
+      snoozeUpdateVersion(latestUpdateInfo.latestVersion);
       hideUpdateToast(false);
     } else if (currentToastKind === 'admin') {
       saveAdminHintDismissed();
@@ -5546,7 +5531,7 @@ function showPendingUpdateToast(): boolean {
   if (
     updateBusy ||
     !latestUpdateInfo?.hasUpdate ||
-    dismissedVersion === latestUpdateInfo.latestVersion
+    isUpdateVersionSnoozed(latestUpdateInfo.latestVersion)
   ) {
     return false;
   }
@@ -5666,11 +5651,15 @@ function handleUpdateProgressEvent(ev: UpdateProgressEvent, fromManual = false):
       updateBusy = true;
       showUpdateToast(t('toast.checking'), { busy: true, kind: 'transient' });
       break;
+    case 'native_staged':
+      // Silent background staging: never interrupt typing or fullscreen work on the desktop stage.
+      updateBusy = false;
+      break;
     case 'available':
       updateBusy = false;
       if (latestUpdateInfo?.hasUpdate) {
         const ver = latestUpdateInfo.latestVersion;
-        if (fromManual || dismissedVersion !== ver) {
+        if (fromManual) {
           const hasDownload = Boolean(latestUpdateInfo.downloadUrl);
           const notes = getUpdateNotesList(latestUpdateInfo);
           showUpdateToast(formatAvailableUpdateText(ver), {

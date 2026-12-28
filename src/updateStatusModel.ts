@@ -3,6 +3,8 @@ import type { HotContentPack, HotUpdateStatus } from './hotUpdateClient';
 export const FALLBACK_APP_VERSION = '0.6.5';
 export const DEFAULT_DOMESTIC_RELEASE_URL = 'https://momoyu.dianmm.site/';
 
+export type InstallPathIssue = 'translocated' | 'dmg_volume' | 'read_only';
+
 export interface RawUpdateInfo {
   currentVersion?: string;
   latestVersion?: string;
@@ -17,6 +19,9 @@ export interface RawUpdateInfo {
   installKind?: string;
   notesSummary?: string;
   releaseNotes?: string[];
+  stagedReady?: boolean;
+  stagedFileSize?: number | null;
+  installPathIssue?: string | null;
   // Backward compatibility if a caller provides snake_case fields
   current_version?: string;
   latest_version?: string;
@@ -31,6 +36,9 @@ export interface RawUpdateInfo {
   install_kind?: string;
   notes_summary?: string;
   release_notes?: string[];
+  staged_ready?: boolean;
+  staged_file_size?: number | null;
+  install_path_issue?: string | null;
 }
 
 export interface NormalizedUpdateInfo {
@@ -47,6 +55,9 @@ export interface NormalizedUpdateInfo {
   installKind: string;
   notesSummary: string;
   releaseNotes: string[];
+  stagedReady: boolean;
+  stagedFileSize: number | null;
+  installPathIssue: InstallPathIssue | null;
   rawInfo: RawUpdateInfo;
 }
 
@@ -64,6 +75,9 @@ export interface RustUpdateInfoPayload {
   installKind: string;
   notesSummary: string;
   releaseNotes: string[];
+  stagedReady: boolean;
+  stagedFileSize: number | null;
+  installPathIssue: InstallPathIssue | null;
 }
 
 export type UpdateFeedbackKind =
@@ -97,7 +111,7 @@ export interface VersionOverview {
 }
 
 export interface UpdateControlState {
-  action: 'none' | 'apply-staged' | 'install-update' | 'open-release' | 'check';
+  action: 'none' | 'apply-staged' | 'install-update' | 'reveal-applications' | 'open-release' | 'check';
   disabled: boolean;
   highlight: boolean;
   settingsButtonLabel: string;
@@ -140,6 +154,13 @@ function normalizeOptionalSize(raw: unknown): number | null {
   return null;
 }
 
+function normalizeInstallPathIssue(raw: unknown): InstallPathIssue | null {
+  if (raw === 'translocated' || raw === 'dmg_volume' || raw === 'read_only') {
+    return raw;
+  }
+  return null;
+}
+
 export function normalizeUpdateInfo(raw: RawUpdateInfo | null | undefined): NormalizedUpdateInfo | null {
   if (!raw || typeof raw !== 'object') return null;
   const currentVersion = cleanVersionString(raw.currentVersion ?? raw.current_version, '');
@@ -155,6 +176,11 @@ export function normalizeUpdateInfo(raw: RawUpdateInfo | null | undefined): Norm
   const installKind = String(raw.installKind ?? raw.install_kind ?? '').trim();
   const notesSummary = String(raw.notesSummary ?? raw.notes_summary ?? '').trim();
   const releaseNotes = normalizeStringArray(raw.releaseNotes ?? raw.release_notes);
+  const stagedReady = Boolean(raw.stagedReady ?? raw.staged_ready);
+  const stagedFileSize = normalizeOptionalSize(raw.stagedFileSize ?? raw.staged_file_size);
+  const installPathIssue = normalizeInstallPathIssue(
+    raw.installPathIssue ?? raw.install_path_issue,
+  );
 
   if (
     !currentVersion &&
@@ -163,7 +189,8 @@ export function normalizeUpdateInfo(raw: RawUpdateInfo | null | undefined): Norm
     !releaseUrl &&
     !installKind &&
     !downloadUrl &&
-    downloadUrls.length === 0
+    downloadUrls.length === 0 &&
+    !installPathIssue
   ) {
     return null;
   }
@@ -182,6 +209,9 @@ export function normalizeUpdateInfo(raw: RawUpdateInfo | null | undefined): Norm
     installKind,
     notesSummary,
     releaseNotes,
+    stagedReady,
+    stagedFileSize,
+    installPathIssue,
     rawInfo: { ...raw },
   };
 }
@@ -192,7 +222,12 @@ export function canDirectInstallUpdate(
 ): boolean {
   if (!updateInfo || !updateInfo.hasUpdate) return false;
   if (isStoreManagedApp(hotStatus, updateInfo)) return false;
-  return Boolean(updateInfo.downloadUrl) || updateInfo.downloadUrls.length > 0;
+  if (updateInfo.installPathIssue) return false;
+  return (
+    updateInfo.stagedReady ||
+    Boolean(updateInfo.downloadUrl) ||
+    updateInfo.downloadUrls.length > 0
+  );
 }
 
 export function toRustUpdateInfoPayload(info: NormalizedUpdateInfo): RustUpdateInfoPayload {
@@ -218,6 +253,9 @@ export function toRustUpdateInfoPayload(info: NormalizedUpdateInfo): RustUpdateI
     installKind: info.installKind,
     notesSummary: info.notesSummary,
     releaseNotes: [...info.releaseNotes],
+    stagedReady: info.stagedReady,
+    stagedFileSize: info.stagedFileSize,
+    installPathIssue: info.installPathIssue,
   };
 }
 
@@ -247,7 +285,13 @@ export function buildVersionOverview(
   let statusBadge = '官方正式版';
   let statusTone: UpdateTone = 'muted';
 
-  if (hotStatus?.stagedWebVersion) {
+  if (!storeManaged && updateInfo?.installPathIssue) {
+    statusBadge = '应用位置受限';
+    statusTone = 'accent';
+  } else if (!storeManaged && updateInfo?.hasUpdate && updateInfo.stagedReady && updateInfo.latestVersion) {
+    statusBadge = `v${cleanVersionString(updateInfo.latestVersion)} 已就绪`;
+    statusTone = 'accent';
+  } else if (hotStatus?.stagedWebVersion) {
     statusBadge = '小更新待生效';
     statusTone = 'accent';
   } else if (!storeManaged && updateInfo?.hasUpdate && updateInfo.latestVersion) {
@@ -321,6 +365,22 @@ export function evaluateManualUpdateCheck(input: ManualUpdateCheckInput): Update
 
   if (nativeInfo?.hasUpdate && nativeInfo.latestVersion) {
     const targetVer = cleanVersionString(nativeInfo.latestVersion);
+    if (nativeInfo.installPathIssue === 'translocated' || nativeInfo.installPathIssue === 'dmg_volume') {
+      return {
+        kind: 'native-update',
+        message: `发现新版本 v${targetVer}，请先将应用移入「应用程序」文件夹以开启自动更新`,
+        tone: 'accent',
+        checkedAt,
+      };
+    }
+    if (nativeInfo.stagedReady) {
+      return {
+        kind: 'native-update',
+        message: `新版 v${targetVer} 已后台就绪，点此 2 秒重启更新`,
+        tone: 'accent',
+        checkedAt,
+      };
+    }
     return {
       kind: 'native-update',
       message: `发现新版本 v${targetVer}，前往更新`,
@@ -367,15 +427,49 @@ export interface DeriveControlInput {
   contentPack: HotContentPack | null;
   feedback: UpdateCheckFeedback | null;
   enabledPluginCount?: number;
+  autoUpdateOnQuit?: boolean;
+}
+
+export function describeInstallPathIssue(issue: InstallPathIssue): {
+  title: string;
+  body: string;
+  buttonLabel: string;
+  canRevealApplications: boolean;
+} {
+  if (issue === 'dmg_volume') {
+    return {
+      title: '建议移入「应用程序」文件夹',
+      body: '当前正直接从安装映像运行摸摸鱼，暂时无法在退出时自动升级。把它拖进「应用程序」后，就能享受 2 秒重启与无感升级。',
+      buttonLabel: '打开应用程序文件夹',
+      canRevealApplications: true,
+    };
+  }
+  if (issue === 'translocated') {
+    return {
+      title: '应用正在临时隔离位置运行',
+      body: '系统暂时限制了当前位置的自动替换。将摸摸鱼拖进「应用程序」文件夹重新打开，后续更新即可全自动完成。',
+      buttonLabel: '打开应用程序文件夹',
+      canRevealApplications: true,
+    };
+  }
+  return {
+    title: '当前应用目录暂无写入权限',
+    body: '当前安装位置为只读目录，无法原地静默替换，请前往官网下载最新版覆盖安装。',
+    buttonLabel: '前往官网下载',
+    canRevealApplications: false,
+  };
 }
 
 export function deriveUpdateControlState(input: DeriveControlInput): UpdateControlState {
   const { busy, hotStatus, pendingUpdate, contentPack, feedback } = input;
   const storeManaged = isStoreManagedApp(hotStatus, pendingUpdate);
   const pluginCount = Math.max(0, input.enabledPluginCount ?? 0);
+  const autoUpdateOnQuit = input.autoUpdateOnQuit !== false;
   const hasStagedUpdate = Boolean(hotStatus?.stagedWebVersion);
   const hasNativeUpdate = Boolean(!storeManaged && pendingUpdate?.hasUpdate && pendingUpdate.latestVersion);
-  const hasPendingActionableUpdate = hasStagedUpdate || hasNativeUpdate;
+  const pathIssue = !storeManaged ? (pendingUpdate?.installPathIssue ?? null) : null;
+  const hasNativeStaged = Boolean(hasNativeUpdate && !pathIssue && pendingUpdate?.stagedReady);
+  const hasPendingActionableUpdate = hasStagedUpdate || hasNativeUpdate || Boolean(pathIssue);
 
   if (busy === 'downloading') {
     const msg = feedback?.message || '正在下载最新版本，请稍候…';
@@ -428,13 +522,60 @@ export function deriveUpdateControlState(input: DeriveControlInput): UpdateContr
     };
   }
 
+  if (pathIssue) {
+    const guide = describeInstallPathIssue(pathIssue);
+    const canReveal = guide.canRevealApplications;
+    return {
+      action: canReveal ? 'reveal-applications' : 'open-release',
+      disabled: false,
+      highlight: true,
+      settingsButtonLabel: canReveal ? '打开应用程序' : '前往官网',
+      footerButtonLabel: canReveal ? '移入应用程序' : '前往官网',
+      cornerVisible: hasNativeUpdate,
+      cornerLabel: canReveal ? '移入应用' : (pendingUpdate?.latestVersion ? `更新 v${cleanVersionString(pendingUpdate.latestVersion)}` : '前往更新'),
+      cornerTone: 'accent',
+      cornerTitle: guide.body,
+      feedbackText: canReveal
+        ? '应用位置受限（一键引导移入应用程序）'
+        : '应用目录暂无写入权限，请前往官网下载更新',
+      feedbackTone: 'accent',
+    };
+  }
+
+  if (hasNativeStaged && pendingUpdate) {
+    const ver = cleanVersionString(pendingUpdate.latestVersion);
+    const isRetry = feedback?.kind === 'error';
+    const firstHighlight = pendingUpdate.releaseNotes[0] || '';
+    const tooltipDetail = firstHighlight ? `：${firstHighlight}` : '';
+    const quitHint = autoUpdateOnQuit ? '，或退出时自动升级' : '';
+    const cornerTitle = isRetry
+      ? feedback.message
+      : `v${ver} 已准备就绪${tooltipDetail} · 2 秒重启${quitHint}`;
+    const readyFeedback = autoUpdateOnQuit
+      ? `新版 v${ver} 已后台就绪（退出自动装，或点此 2 秒重启）`
+      : `新版 v${ver} 已后台就绪（点此 2 秒原地重启）`;
+    return {
+      action: 'install-update',
+      disabled: false,
+      highlight: true,
+      settingsButtonLabel: isRetry ? '重试更新' : '2 秒重启更新',
+      footerButtonLabel: isRetry ? '重试更新' : `重启更新 v${ver}`,
+      cornerVisible: true,
+      cornerLabel: isRetry ? '重试更新' : '重启更新',
+      cornerTone: isRetry ? 'error' : 'accent',
+      cornerTitle,
+      feedbackText: isRetry ? feedback.message : readyFeedback,
+      feedbackTone: isRetry ? 'error' : 'accent',
+    };
+  }
+
   if (hasStagedUpdate) {
     const isRetry = feedback?.kind === 'error';
     const msg = isRetry
       ? feedback.message
       : feedback?.kind === 'staged-update'
         ? feedback.message
-        : '已同步最新小更新，点击「刷新生效」或重启后生效';
+        : '小更新已就绪（刷新生效）';
     return {
       action: 'apply-staged',
       disabled: false,

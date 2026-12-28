@@ -237,10 +237,13 @@ import {
 } from './hotUpdateClient';
 import {
   buildVersionOverview,
+  canDirectInstallUpdate,
   cleanVersionString,
   deriveUpdateControlState,
+  describeInstallPathIssue,
   evaluateManualUpdateCheck,
   FALLBACK_APP_VERSION,
+  isStoreManagedApp,
   normalizeUpdateInfo,
   sanitizeDomesticReleaseUrl,
   toRustUpdateInfoPayload,
@@ -248,6 +251,12 @@ import {
   type RawUpdateInfo,
   type UpdateCheckFeedback,
 } from './updateStatusModel';
+import {
+  clearUpdateSnooze,
+  isUpdateVersionSnoozed,
+  shouldShowUpdateValueCard,
+  snoozeUpdateVersion,
+} from './updateSnooze';
 import {
   buildSettingsCollapsibleMeta,
   createDefaultSettingsCollapsibleState,
@@ -303,6 +312,7 @@ interface AppSettings extends DesktopPreferences {
   renderMode?: '2d' | '3d';
   autoHideOnMeeting?: boolean;
   systemOpReactionsEnabled?: boolean;
+  autoUpdateOnQuit?: boolean;
   bossHotkey?: string;
   clipboardCompressHotkey?: string;
   obsEnabled?: boolean;
@@ -409,6 +419,7 @@ let settings: AppSettings = {
   soundMuted: false,
   typingSoundEnabled: false,
   autostart: false,
+  autoUpdateOnQuit: true,
   bossHotkey: 'Ctrl+Shift+H',
   clipboardCompressHotkey: '',
   scale: DEFAULT_PET_SCALE,
@@ -814,6 +825,7 @@ function resolveEffectiveCompanionPinned(requested: boolean): boolean {
   return FEATURE_FLAGS.headerPinButton ? Boolean(requested) : false;
 }
 const HEADER_PIN_ICON = icon('pin');
+const updateCardHostEl = document.getElementById('cp-update-card-host') as HTMLElement | null;
 const autostartNudgeEl = document.getElementById('cp-autostart-nudge') as HTMLElement | null;
 const weeklyFoldEl = document.getElementById('cp-weekly-fold') as HTMLElement | null;
 const trustStripEl = document.getElementById('cp-trust-strip') as HTMLElement | null;
@@ -838,6 +850,101 @@ function resolvePanelNow(): Date {
     }
   } catch {}
   return new Date();
+}
+
+function renderHomeUpdateValueCard(): void {
+  if (!updateCardHostEl) return;
+  const snoozeKey = pendingUpdate?.latestVersion || pendingUpdate?.installPathIssue || '';
+  const snoozed = snoozeKey ? isUpdateVersionSnoozed(snoozeKey) : false;
+  const visible = shouldShowUpdateValueCard({
+    updateInfo: pendingUpdate,
+    hotStatus,
+    activeView,
+    busy: updateBusyMode,
+    snoozed,
+  });
+  if (!visible || !pendingUpdate) {
+    updateCardHostEl.classList.add('hidden');
+    updateCardHostEl.innerHTML = '';
+    return;
+  }
+
+  const ver = cleanVersionString(pendingUpdate.latestVersion);
+  const pathIssue = pendingUpdate.installPathIssue;
+  const autoOnQuit = settings.autoUpdateOnQuit !== false;
+  updateCardHostEl.classList.remove('hidden');
+
+  if (pathIssue) {
+    const guide = describeInstallPathIssue(pathIssue);
+    updateCardHostEl.innerHTML = `
+      <div class="cp-update-card" id="cp-update-value-card" data-kind="path-issue">
+        <div class="cp-update-card-head">
+          <span class="cp-update-card-title-wrap">
+            <span class="cp-update-card-dot" aria-hidden="true"></span>
+            <strong class="cp-update-card-title">${esc(guide.title)}</strong>
+          </span>
+          <span class="cp-update-card-pill">需要移入</span>
+        </div>
+        <p class="cp-update-card-copy">${esc(guide.body)}</p>
+        <div class="cp-update-card-actions">
+          <button type="button" class="cp-update-card-btn primary" id="btn-update-card-primary">${esc(guide.buttonLabel)}</button>
+          <button type="button" class="cp-update-card-btn ghost" id="btn-update-card-snooze">7 天后再提醒</button>
+        </div>
+      </div>
+    `;
+  } else {
+    const stagedReady = Boolean(pendingUpdate.stagedReady);
+    const directInstall = canDirectInstallUpdate(hotStatus, pendingUpdate);
+    const highlights =
+      pendingUpdate.releaseNotes.length > 0
+        ? pendingUpdate.releaseNotes.slice(0, 2)
+        : pendingUpdate.notesSummary
+          ? [pendingUpdate.notesSummary]
+          : ['多项交互顺手度打磨与体验优化'];
+    const titleText = stagedReady ? `摸摸鱼 v${ver} 已就绪` : `发现新版本 v${ver}`;
+    const pillText = stagedReady ? '2 秒重启' : '新版可用';
+    const primaryLabel = stagedReady
+      ? '2 秒重启更新'
+      : directInstall
+        ? '立即更新'
+        : '前往更新';
+    const subCopy =
+      stagedReady && autoOnQuit
+        ? '已后台准备妥当，也可先继续用，下次退出时自动升级'
+        : '';
+
+    updateCardHostEl.innerHTML = `
+      <div class="cp-update-card" id="cp-update-value-card" data-kind="${stagedReady ? 'native-staged' : 'available'}">
+        <div class="cp-update-card-head">
+          <span class="cp-update-card-title-wrap">
+            <span class="cp-update-card-dot" aria-hidden="true"></span>
+            <strong class="cp-update-card-title">${esc(titleText)}</strong>
+          </span>
+          <span class="cp-update-card-pill">${esc(pillText)}</span>
+        </div>
+        <ul class="cp-update-card-list">
+          ${highlights.map((line) => `<li>${esc(line)}</li>`).join('')}
+        </ul>
+        ${subCopy ? `<div class="cp-update-card-sub" id="cp-update-card-reassurance">${esc(subCopy)}</div>` : ''}
+        <div class="cp-update-card-actions">
+          <button type="button" class="cp-update-card-btn primary" id="btn-update-card-primary">${esc(primaryLabel)}</button>
+          <button type="button" class="cp-update-card-btn ghost" id="btn-update-card-snooze">7 天后再提醒</button>
+        </div>
+      </div>
+    `;
+  }
+
+  document.getElementById('btn-update-card-primary')?.addEventListener('click', () => {
+    void triggerManualUpdateAction();
+  });
+  document.getElementById('btn-update-card-snooze')?.addEventListener('click', () => {
+    const key = pendingUpdate?.latestVersion || pendingUpdate?.installPathIssue;
+    if (key) {
+      snoozeUpdateVersion(key);
+    }
+    renderHomeUpdateValueCard();
+    showToast('已暂缓提醒，7 天后再轻声告诉你');
+  });
 }
 
 function renderAutostartNudge(): void {
@@ -1380,7 +1487,10 @@ function renderChrome(): void {
     contentPack: hotContentPack,
     feedback: updateFeedback,
     enabledPluginCount: getVisibleEnabledPluginIds(pluginSnapshot.enabled).length,
+    autoUpdateOnQuit: settings.autoUpdateOnQuit !== false,
   });
+
+  renderHomeUpdateValueCard();
 
   if (panelFootEl && footStatusEl && footHotkeyEl) {
     panelFootEl.classList.toggle('hidden', isPushedSubview && !wideLayout());
@@ -4530,6 +4640,11 @@ function renderSettingsView(): void {
   const isCursorOnly = desktopDisplayMode === 'cursor_only';
   const hotkeyDisplay = formatShortcutDisplay(settings.bossHotkey, 'Ctrl+Shift+H');
   const overview = buildVersionOverview(appVersion, hotStatus, hotContentPack, pendingUpdate);
+  const storeManaged = isStoreManagedApp(hotStatus, pendingUpdate);
+  const pathIssueGuide =
+    !storeManaged && pendingUpdate?.installPathIssue
+      ? describeInstallPathIssue(pendingUpdate.installPathIssue)
+      : null;
   const ctrl = deriveUpdateControlState({
     busy: updateBusyMode,
     hotStatus,
@@ -4537,6 +4652,7 @@ function renderSettingsView(): void {
     contentPack: hotContentPack,
     feedback: updateFeedback,
     enabledPluginCount: getVisibleEnabledPluginIds(pluginSnapshot.enabled).length,
+    autoUpdateOnQuit: settings.autoUpdateOnQuit !== false,
   });
   const deskFxOn = isFeatureRolledOut('desk_fx_v1');
   const dp = deskFxOn ? loadDeskPrefs() : null;
@@ -4772,6 +4888,20 @@ function renderSettingsView(): void {
               <button type="button" class="cp-version-btn ${ctrl.highlight ? 'has-update' : ''}" id="btn-settings-check-update" ${ctrl.disabled ? 'disabled' : ''}>${esc(ctrl.settingsButtonLabel)}</button>
             </div>
             <div class="cp-version-feedback tone-${ctrl.feedbackTone}" id="settings-update-feedback" role="status" aria-live="polite">${esc(ctrl.feedbackText)}</div>
+            ${pathIssueGuide ? `<div class="cp-version-path-guide" id="cp-settings-path-issue">
+              <strong>${esc(pathIssueGuide.title)}</strong>
+              <p>${esc(pathIssueGuide.body)}</p>
+              <div class="cp-version-path-actions">
+                <button type="button" class="cp-version-btn has-update" id="btn-settings-reveal-apps">${esc(pathIssueGuide.buttonLabel)}</button>
+              </div>
+            </div>` : ''}
+            ${!storeManaged ? `<div class="cp-version-toggle-row">
+              <div class="cp-version-toggle-copy">
+                <strong>后台自动准备更新，退出时静默安装</strong>
+                <small>空闲时自动准备好新版，关闭摸摸鱼时无感升级</small>
+              </div>
+              <button type="button" class="cp-switch ${settings.autoUpdateOnQuit !== false ? 'on' : ''}" id="sw-auto-update-on-quit"></button>
+            </div>` : ''}
             <details class="cp-version-details">
               <summary class="cp-version-summary">关于与版本说明</summary>
               <div class="cp-version-extra">
@@ -5260,6 +5390,20 @@ function renderSettingsView(): void {
   });
   document.getElementById('btn-settings-check-update')?.addEventListener('click', () => {
     void triggerManualUpdateAction();
+  });
+  document.getElementById('sw-auto-update-on-quit')?.addEventListener('click', () => {
+    const next = settings.autoUpdateOnQuit === false;
+    void applySettingsPatch({ autoUpdateOnQuit: next });
+    showToast(
+      next
+        ? '已开启后台自动准备更新，退出时静默安装'
+        : '已关闭自动准备更新，可随时手动检查',
+    );
+    renderSettingsView();
+    renderHomeUpdateValueCard();
+  });
+  document.getElementById('btn-settings-reveal-apps')?.addEventListener('click', () => {
+    void revealApplicationsOrFallback();
   });
 }
 
@@ -6624,6 +6768,29 @@ function refreshUpdateViews(): void {
   }
 }
 
+async function revealApplicationsOrFallback(): Promise<void> {
+  const issue = pendingUpdate?.installPathIssue;
+  if (issue === 'read_only') {
+    const targetUrl = sanitizeDomesticReleaseUrl(pendingUpdate?.releaseUrl);
+    void invoke('open_release_page', { url: targetUrl }).catch(() => {
+      try {
+        window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      } catch {}
+    });
+    return;
+  }
+  if (!isTauriDesktopEnv()) {
+    showToast('已打开「应用程序」文件夹，拖入后即可自动无感更新');
+    return;
+  }
+  try {
+    await invoke('reveal_macos_applications_setup');
+    showToast('已打开「应用程序」文件夹，把摸摸鱼拖进去重新打开即可自动更新');
+  } catch {
+    showToast('请在访达中将摸摸鱼拖入「应用程序」文件夹后重新打开', true);
+  }
+}
+
 async function triggerManualUpdateAction(): Promise<void> {
   if (updateBusyMode !== 'none') return;
 
@@ -6634,7 +6801,13 @@ async function triggerManualUpdateAction(): Promise<void> {
     contentPack: hotContentPack,
     feedback: updateFeedback,
     enabledPluginCount: getVisibleEnabledPluginIds(pluginSnapshot.enabled).length,
+    autoUpdateOnQuit: settings.autoUpdateOnQuit !== false,
   });
+
+  if (ctrl.action === 'reveal-applications') {
+    await revealApplicationsOrFallback();
+    return;
+  }
 
   if (ctrl.action === 'apply-staged') {
     updateBusyMode = 'applying';
@@ -6670,15 +6843,22 @@ async function triggerManualUpdateAction(): Promise<void> {
     const targetVer = cleanVersionString(pendingUpdate.latestVersion);
     const payload = toRustUpdateInfoPayload(pendingUpdate);
     const fallbackUrl = sanitizeDomesticReleaseUrl(pendingUpdate.releaseUrl);
+    const isStaged = Boolean(pendingUpdate.stagedReady);
     updateBusyMode = 'downloading';
     updateFeedback = {
       kind: 'native-update',
-      message: `正在下载 v${targetVer} 安装包…`,
+      message: isStaged
+        ? `正在原地重启并切换至 v${targetVer}…`
+        : `正在下载 v${targetVer} 安装包…`,
       tone: 'accent',
       checkedAt: Date.now(),
     };
     refreshUpdateViews();
-    showToast(`正在下载 v${targetVer} 安装包，请稍候…`);
+    showToast(
+      isStaged
+        ? `正在原地重启并切换至 v${targetVer}…`
+        : `正在下载 v${targetVer} 安装包，请稍候…`,
+    );
     try {
       await invoke('install_update', { info: payload });
       window.setTimeout(() => {
@@ -7177,6 +7357,20 @@ async function boot(): Promise<void> {
           tone: 'accent',
           checkedAt: Date.now(),
         };
+      } else if (payload.stage === 'native_staged') {
+        updateBusyMode = 'none';
+        if (pendingUpdate) {
+          pendingUpdate = { ...pendingUpdate, stagedReady: true };
+        }
+        const targetVer = pendingUpdate?.latestVersion || '';
+        updateFeedback = {
+          kind: 'native-update',
+          message: targetVer
+            ? `新版 v${targetVer} 已后台就绪（退出自动装，或点此 2 秒重启）`
+            : (payload.message || '新版本已后台就绪，点此 2 秒重启更新'),
+          tone: 'accent',
+          checkedAt: Date.now(),
+        };
       } else if (payload.stage === 'available') {
         updateBusyMode = 'none';
         const targetVer = pendingUpdate?.latestVersion || '';
@@ -7583,8 +7777,16 @@ async function boot(): Promise<void> {
       pendingUpdate?: RawUpdateInfo | null;
       busy?: 'none' | 'checking' | 'applying' | 'downloading';
       feedback?: UpdateCheckFeedback | null;
+      autoUpdateOnQuit?: boolean;
+      clearSnooze?: boolean;
     }) => {
       if (isTauriDesktopEnv()) return;
+      if (patch.clearSnooze) {
+        clearUpdateSnooze();
+      }
+      if (typeof patch.autoUpdateOnQuit === 'boolean') {
+        settings = { ...settings, autoUpdateOnQuit: patch.autoUpdateOnQuit };
+      }
       if (typeof patch.appVersion === 'string') {
         appVersion = cleanVersionString(patch.appVersion, appVersion);
       }
@@ -7602,12 +7804,23 @@ async function boot(): Promise<void> {
       }
       refreshUpdateViews();
     },
+    snoozeUpdate: (version: string) => {
+      if (isTauriDesktopEnv()) return;
+      snoozeUpdateVersion(version);
+      refreshUpdateViews();
+    },
+    clearUpdateSnooze: () => {
+      if (isTauriDesktopEnv()) return;
+      clearUpdateSnooze();
+      refreshUpdateViews();
+    },
     getUpdateState: () => ({
       appVersion,
       busy: updateBusyMode,
       hotStatus,
       pendingUpdate,
       feedback: updateFeedback,
+      autoUpdateOnQuit: settings.autoUpdateOnQuit !== false,
       control: deriveUpdateControlState({
         busy: updateBusyMode,
         hotStatus,
@@ -7615,6 +7828,7 @@ async function boot(): Promise<void> {
         contentPack: hotContentPack,
         feedback: updateFeedback,
         enabledPluginCount: getVisibleEnabledPluginIds(pluginSnapshot.enabled).length,
+        autoUpdateOnQuit: settings.autoUpdateOnQuit !== false,
       }),
     }),
   };

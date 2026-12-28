@@ -1,8 +1,13 @@
 #!/usr/bin/env node
 /**
- * Syncs a locally Xcode-Cloud-notarized Universal macOS DMG into a GitHub Release
- * (clobbering the unsigned CI ad-hoc DMG and updating SHA256SUMS.txt), optionally
- * publishing the draft release and verifying byte-for-byte round-trip SHA-256.
+ * Syncs a locally Xcode-Cloud-notarized Universal macOS DMG into a GitHub Release:
+ * - Verifies DMG signature, Universal architecture, notarization & stapling
+ * - Extracts the notarized Momoyu.app and packages Momoyu_<ver>-macos-universal.app.tar.gz
+ *   with COPYFILE_DISABLE=1 tar -czf for in-app instant updates
+ * - Re-extracts & self-verifies the tarball (codesign --verify --deep --strict,
+ *   xcrun stapler validate, spctl, lipo universal)
+ * - Uploads BOTH .dmg and .app.tar.gz + updated SHA256SUMS.txt to GitHub Release
+ *   and round-trip verifies both assets byte-for-byte.
  *
  * Usage:
  *   node scripts/sync-notarized-macos-release.mjs \
@@ -10,6 +15,7 @@
  *     --dmg /path/to/Momoyu_0.6.x_macos.dmg \
  *     [--repo Baymaxxx/momoyu-pet] \
  *     [--asset-name Momoyu_0.6.x_universal.dmg] \
+ *     [--tarball-asset-name Momoyu_0.6.x-macos-universal.app.tar.gz] \
  *     [--publish] \
  *     [--dry-run]
  */
@@ -31,6 +37,7 @@ export function parseArgs(argv) {
     dmg: '',
     repo: DEFAULT_REPO,
     assetName: '',
+    tarballAssetName: '',
     publish: false,
     dryRun: false,
     help: false,
@@ -51,6 +58,8 @@ export function parseArgs(argv) {
       opts.repo = argv[++i] ?? '';
     } else if (arg === '--asset-name') {
       opts.assetName = argv[++i] ?? '';
+    } else if (arg === '--tarball-asset-name') {
+      opts.tarballAssetName = argv[++i] ?? '';
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
@@ -68,6 +77,9 @@ export function parseArgs(argv) {
     if (!opts.assetName) {
       opts.assetName = deriveUniversalAssetName(opts.tag);
     }
+    if (!opts.tarballAssetName) {
+      opts.tarballAssetName = deriveAppTarballAssetName(opts.tag);
+    }
   }
   return opts;
 }
@@ -75,6 +87,11 @@ export function parseArgs(argv) {
 export function deriveUniversalAssetName(tag) {
   const ver = String(tag).replace(/^v/, '');
   return `Momoyu_${ver}_universal.dmg`;
+}
+
+export function deriveAppTarballAssetName(tag) {
+  const ver = String(tag).replace(/^v/, '');
+  return `Momoyu_${ver}-macos-universal.app.tar.gz`;
 }
 
 export function updateSha256SumsContent(existingText, assetName, sha256Hex) {
@@ -102,10 +119,19 @@ export function updateSha256SumsContent(existingText, assetName, sha256Hex) {
   return `${outLines.join('\n')}\n`;
 }
 
+export function updateSha256SumsEntries(existingText, entries) {
+  let content = String(existingText || '');
+  for (const { assetName, sha256 } of entries) {
+    content = updateSha256SumsContent(content, assetName, sha256);
+  }
+  return content;
+}
+
 export function validateGateOutputs({
   bundleId,
   lipoOutput,
   codesignOutput,
+  codesignStrictOk = true,
   spctlOutput,
   staplerOk,
 }) {
@@ -122,6 +148,9 @@ export function validateGateOutputs({
   const csStr = String(codesignOutput || '');
   if (!csStr.includes(`TeamIdentifier=${EXPECTED_TEAM_ID}`)) {
     errors.push(`codesign missing TeamIdentifier=${EXPECTED_TEAM_ID}`);
+  }
+  if (!codesignStrictOk) {
+    errors.push('codesign --verify --deep --strict failed');
   }
   const spctlStr = String(spctlOutput || '');
   if (!spctlStr.includes('Notarized Developer ID') || !spctlStr.includes('accepted')) {
@@ -140,10 +169,11 @@ export function computeFileSha256(filePath) {
   return { sha256: hash.digest('hex'), size: data.length };
 }
 
-function runCmd(cmd, args, { allowNonZero = false } = {}) {
+function runCmd(cmd, args, { allowNonZero = false, env = undefined } = {}) {
   const res = spawnSync(cmd, args, {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    env: env ? { ...process.env, ...env } : process.env,
   });
   const stdout = res.stdout ? String(res.stdout) : '';
   const stderr = res.stderr ? String(res.stderr) : '';
@@ -159,11 +189,76 @@ function runCmd(cmd, args, { allowNonZero = false } = {}) {
   );
 }
 
-function verifyNotarizedDmg(dmgPath) {
+export function packageAppDirectoryToTarGz(parentDir, appName, outputTarGzPath) {
+  runCmd(
+    '/usr/bin/tar',
+    ['-czf', outputTarGzPath, '-C', parentDir, appName],
+    { env: { COPYFILE_DISABLE: '1' } },
+  );
+  return computeFileSha256(outputTarGzPath);
+}
+
+function inspectAppBundleGate(appPath, dmgPathForStapler = null) {
+  const plistPath = path.join(appPath, 'Contents', 'Info.plist');
+  const bundleId = runCmd('/usr/libexec/PlistBuddy', [
+    '-c',
+    'Print :CFBundleIdentifier',
+    plistPath,
+  ]).stdout.trim();
+
+  let exeName = 'Momoyu';
+  const exeProbe = runCmd(
+    '/usr/libexec/PlistBuddy',
+    ['-c', 'Print :CFBundleExecutable', plistPath],
+    { allowNonZero: true },
+  );
+  if (exeProbe.ok && exeProbe.stdout.trim()) {
+    exeName = exeProbe.stdout.trim();
+  }
+  const exePath = path.join(appPath, 'Contents', 'MacOS', exeName);
+  const lipoRes = runCmd('/usr/bin/lipo', ['-info', exePath], { allowNonZero: true });
+  const csStrictRes = runCmd(
+    '/usr/bin/codesign',
+    ['--verify', '--deep', '--strict', '--verbose=2', appPath],
+    { allowNonZero: true },
+  );
+  const csRes = runCmd('/usr/bin/codesign', ['-dvvv', appPath], { allowNonZero: true });
+  const spctlRes = runCmd('/usr/sbin/spctl', ['-a', '-vvv', '-t', 'execute', appPath], {
+    allowNonZero: true,
+  });
+  const staplerApp = runCmd('/usr/bin/xcrun', ['stapler', 'validate', appPath], {
+    allowNonZero: true,
+  });
+  const staplerDmg =
+    !staplerApp.ok && dmgPathForStapler
+      ? runCmd('/usr/bin/xcrun', ['stapler', 'validate', dmgPathForStapler], {
+          allowNonZero: true,
+        })
+      : { ok: false };
+
+  const gate = validateGateOutputs({
+    bundleId,
+    lipoOutput: lipoRes.combined,
+    codesignOutput: csRes.combined,
+    codesignStrictOk: csStrictRes.ok,
+    spctlOutput: spctlRes.combined,
+    staplerOk: staplerApp.ok || staplerDmg.ok,
+  });
+
+  return {
+    gate,
+    bundleId,
+    lipo: lipoRes.combined.trim(),
+    stapledTarget: staplerApp.ok ? 'app' : 'dmg',
+  };
+}
+
+function verifyNotarizedDmgAndBuildTarball(dmgPath, tarballOutputPath) {
   if (!fs.existsSync(dmgPath)) {
     throw new Error(`DMG not found: ${dmgPath}`);
   }
   const mountDir = fs.mkdtempSync(path.join(os.tmpdir(), 'momoyu-dmg-verify-'));
+  const tarballVerifyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'momoyu-tarball-verify-'));
   let mounted = false;
   try {
     runCmd('/usr/bin/hdiutil', [
@@ -181,62 +276,42 @@ function verifyNotarizedDmg(dmgPath) {
     if (!appName) {
       throw new Error(`No .app bundle found inside DMG: ${dmgPath}`);
     }
-    const appPath = path.join(mountDir, appName);
-    const plistPath = path.join(appPath, 'Contents', 'Info.plist');
-
-    const bundleId = runCmd('/usr/libexec/PlistBuddy', [
-      '-c',
-      'Print :CFBundleIdentifier',
-      plistPath,
-    ]).stdout.trim();
-
-    let exeName = 'Momoyu';
-    const exeProbe = runCmd(
-      '/usr/libexec/PlistBuddy',
-      ['-c', 'Print :CFBundleExecutable', plistPath],
-      { allowNonZero: true },
-    );
-    if (exeProbe.ok && exeProbe.stdout.trim()) {
-      exeName = exeProbe.stdout.trim();
+    const mountedAppPath = path.join(mountDir, appName);
+    const dmgInspection = inspectAppBundleGate(mountedAppPath, dmgPath);
+    if (!dmgInspection.gate.ok) {
+      throw new Error(`Notarized DMG gate failed:\n- ${dmgInspection.gate.errors.join('\n- ')}`);
     }
-    const exePath = path.join(appPath, 'Contents', 'MacOS', exeName);
-    const lipoRes = runCmd('/usr/bin/lipo', ['-info', exePath], { allowNonZero: true });
-    // codesign -dvvv prints metadata to stderr
-    const csRes = runCmd('/usr/bin/codesign', ['-dvvv', appPath], { allowNonZero: true });
-    // spctl -a -vvv -t execute prints verdict to stderr
-    const spctlRes = runCmd('/usr/sbin/spctl', ['-a', '-vvv', '-t', 'execute', appPath], {
-      allowNonZero: true,
-    });
-    const staplerDmg = runCmd('/usr/bin/xcrun', ['stapler', 'validate', dmgPath], {
-      allowNonZero: true,
-    });
-    const staplerApp = staplerDmg.ok
-      ? staplerDmg
-      : runCmd('/usr/bin/xcrun', ['stapler', 'validate', appPath], { allowNonZero: true });
 
-    const gate = validateGateOutputs({
-      bundleId,
-      lipoOutput: lipoRes.combined,
-      codesignOutput: csRes.combined,
-      spctlOutput: spctlRes.combined,
-      staplerOk: staplerDmg.ok || staplerApp.ok,
-    });
+    // Build notarized .app.tar.gz directly from mounted notarized .app with COPYFILE_DISABLE=1
+    const tarballHash = packageAppDirectoryToTarGz(mountDir, appName, tarballOutputPath);
 
-    if (!gate.ok) {
-      throw new Error(`Notarized DMG gate failed:\n- ${gate.errors.join('\n- ')}`);
+    // Self-check extracted .app.tar.gz to guarantee codesign + stapler + spctl + universal survive tar
+    runCmd('/usr/bin/tar', ['-xzf', tarballOutputPath, '-C', tarballVerifyDir]);
+    const extractedAppPath = path.join(tarballVerifyDir, appName);
+    if (!fs.existsSync(extractedAppPath)) {
+      throw new Error(`Extracted tarball did not contain ${appName}`);
+    }
+    const tarballInspection = inspectAppBundleGate(extractedAppPath, null);
+    if (!tarballInspection.gate.ok) {
+      throw new Error(
+        `Generated .app.tar.gz self-verification failed:\n- ${tarballInspection.gate.errors.join('\n- ')}`,
+      );
     }
 
     return {
       appName,
-      bundleId,
-      lipo: lipoRes.combined.trim(),
-      stapledTarget: staplerDmg.ok ? 'dmg' : 'app',
+      bundleId: dmgInspection.bundleId,
+      lipo: dmgInspection.lipo,
+      stapledTarget: dmgInspection.stapledTarget,
+      tarballSha256: tarballHash.sha256,
+      tarballSize: tarballHash.size,
     };
   } finally {
     if (mounted) {
       runCmd('/usr/bin/hdiutil', ['detach', mountDir, '-force'], { allowNonZero: true });
     }
     fs.rmSync(mountDir, { recursive: true, force: true });
+    fs.rmSync(tarballVerifyDir, { recursive: true, force: true });
   }
 }
 
@@ -245,22 +320,26 @@ function main() {
   if (opts.help) {
     console.log(
       [
-        'Usage: node scripts/sync-notarized-macos-release.mjs --tag v0.6.x --dmg /path/to/Momoyu_0.6.x_macos.dmg [--repo Baymaxxx/momoyu-pet] [--asset-name Momoyu_0.6.x_universal.dmg] [--publish] [--dry-run]',
+        'Usage: node scripts/sync-notarized-macos-release.mjs --tag v0.6.x --dmg /path/to/Momoyu_0.6.x_macos.dmg [--repo Baymaxxx/momoyu-pet] [--asset-name Momoyu_0.6.x_universal.dmg] [--tarball-asset-name Momoyu_0.6.x-macos-universal.app.tar.gz] [--publish] [--dry-run]',
       ].join('\n'),
     );
     return;
   }
 
   const dmgAbs = path.resolve(opts.dmg);
-  console.log(`[1/4] Verifying notarized DMG gate: ${dmgAbs}`);
-  const gateInfo = verifyNotarizedDmg(dmgAbs);
-  const { sha256, size } = computeFileSha256(dmgAbs);
-  console.log(
-    `      PASS: bundle=${gateInfo.bundleId}, team=${EXPECTED_TEAM_ID}, universal=yes, stapled=${gateInfo.stapledTarget}, size=${size}, sha256=${sha256}`,
-  );
-
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'momoyu-gh-sync-'));
   try {
+    const stagedTarball = path.join(workDir, opts.tarballAssetName);
+    console.log(`[1/4] Verifying notarized DMG & building ${opts.tarballAssetName}: ${dmgAbs}`);
+    const gateInfo = verifyNotarizedDmgAndBuildTarball(dmgAbs, stagedTarball);
+    const { sha256, size } = computeFileSha256(dmgAbs);
+    console.log(
+      `      PASS DMG: bundle=${gateInfo.bundleId}, team=${EXPECTED_TEAM_ID}, universal=yes, stapled=${gateInfo.stapledTarget}, size=${size}, sha256=${sha256}`,
+    );
+    console.log(
+      `      PASS TAR: ${opts.tarballAssetName}, codesign+stapler+spctl+lipo=OK, size=${gateInfo.tarballSize}, sha256=${gateInfo.tarballSha256}`,
+    );
+
     console.log(`[2/4] Reading existing SHA256SUMS.txt from ${opts.repo}@${opts.tag}`);
     const sumsPath = path.join(workDir, 'SHA256SUMS.txt');
     const dlSums = runCmd(
@@ -283,16 +362,19 @@ function main() {
       : '';
     if (!dlSums.ok) {
       console.log(
-        `      NOTE: SHA256SUMS.txt not found on ${opts.tag} (${dlSums.stderr.trim() || 'empty'}); will generate fresh entry.`,
+        `      NOTE: SHA256SUMS.txt not found on ${opts.tag} (${dlSums.stderr.trim() || 'empty'}); will generate fresh entries.`,
       );
     }
 
-    const updatedSums = updateSha256SumsContent(existingSums, opts.assetName, sha256);
+    const updatedSums = updateSha256SumsEntries(existingSums, [
+      { assetName: opts.assetName, sha256 },
+      { assetName: opts.tarballAssetName, sha256: gateInfo.tarballSha256 },
+    ]);
     fs.writeFileSync(sumsPath, updatedSums, 'utf8');
 
     if (opts.dryRun) {
       console.log('[3/4] --dry-run enabled: skipping gh release upload / publish.');
-      console.log('      Planned upload asset:', opts.assetName);
+      console.log('      Planned upload assets:', opts.assetName, '&', opts.tarballAssetName);
       console.log('      Planned SHA256SUMS.txt:\n' + updatedSums.trimEnd());
       console.log('[4/4] Dry-run complete (no remote mutation performed).');
       return;
@@ -301,12 +383,15 @@ function main() {
     const stagedDmg = path.join(workDir, opts.assetName);
     fs.copyFileSync(dmgAbs, stagedDmg);
 
-    console.log(`[3/4] Uploading ${opts.assetName} and SHA256SUMS.txt to ${opts.repo}@${opts.tag}`);
+    console.log(
+      `[3/4] Uploading ${opts.assetName}, ${opts.tarballAssetName}, and SHA256SUMS.txt to ${opts.repo}@${opts.tag}`,
+    );
     runCmd('gh', [
       'release',
       'upload',
       opts.tag,
       stagedDmg,
+      stagedTarball,
       sumsPath,
       '-R',
       opts.repo,
@@ -318,7 +403,7 @@ function main() {
       runCmd('gh', ['release', 'edit', opts.tag, '-R', opts.repo, '--draft=false']);
     }
 
-    console.log('[4/4] Round-trip verifying uploaded GitHub Release asset...');
+    console.log('[4/4] Round-trip verifying uploaded GitHub Release assets...');
     const verifyDir = path.join(workDir, 'verify');
     fs.mkdirSync(verifyDir, { recursive: true });
     runCmd('gh', [
@@ -330,23 +415,38 @@ function main() {
       '-p',
       opts.assetName,
       '-p',
+      opts.tarballAssetName,
+      '-p',
       'SHA256SUMS.txt',
       '-D',
       verifyDir,
     ]);
     const remoteDmg = path.join(verifyDir, opts.assetName);
-    const remoteCheck = computeFileSha256(remoteDmg);
-    if (remoteCheck.size !== size || remoteCheck.sha256 !== sha256) {
+    const remoteDmgCheck = computeFileSha256(remoteDmg);
+    if (remoteDmgCheck.size !== size || remoteDmgCheck.sha256 !== sha256) {
       throw new Error(
-        `Round-trip mismatch! local=(${size}, ${sha256}) vs remote=(${remoteCheck.size}, ${remoteCheck.sha256})`,
+        `DMG round-trip mismatch! local=(${size}, ${sha256}) vs remote=(${remoteDmgCheck.size}, ${remoteDmgCheck.sha256})`,
+      );
+    }
+    const remoteTar = path.join(verifyDir, opts.tarballAssetName);
+    const remoteTarCheck = computeFileSha256(remoteTar);
+    if (
+      remoteTarCheck.size !== gateInfo.tarballSize ||
+      remoteTarCheck.sha256 !== gateInfo.tarballSha256
+    ) {
+      throw new Error(
+        `Tarball round-trip mismatch! local=(${gateInfo.tarballSize}, ${gateInfo.tarballSha256}) vs remote=(${remoteTarCheck.size}, ${remoteTarCheck.sha256})`,
       );
     }
     const remoteSums = fs.readFileSync(path.join(verifyDir, 'SHA256SUMS.txt'), 'utf8');
-    if (!remoteSums.includes(`${sha256}  ${opts.assetName}`)) {
-      throw new Error('Remote SHA256SUMS.txt does not contain updated hash line');
+    if (
+      !remoteSums.includes(`${sha256}  ${opts.assetName}`) ||
+      !remoteSums.includes(`${gateInfo.tarballSha256}  ${opts.tarballAssetName}`)
+    ) {
+      throw new Error('Remote SHA256SUMS.txt is missing updated DMG or app.tar.gz hash line');
     }
     console.log(
-      `      VERIFIED: ${opts.repo}@${opts.tag} ${opts.assetName} matches byte-for-byte (${size} B, ${sha256}).`,
+      `      VERIFIED: ${opts.repo}@${opts.tag} ${opts.assetName} (${size} B) & ${opts.tarballAssetName} (${gateInfo.tarballSize} B) match byte-for-byte.`,
     );
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });

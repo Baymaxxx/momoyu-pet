@@ -100,21 +100,43 @@ fn clean_version_str(raw: &str) -> &str {
     trimmed.strip_prefix('v').or_else(|| trimmed.strip_prefix('V')).unwrap_or(trimmed)
 }
 
+fn active_native_update<'a>(
+    hot: Option<&crate::hot_update::HotUpdateStatus>,
+    native: Option<&'a crate::updater::UpdateInfo>,
+) -> Option<&'a crate::updater::UpdateInfo> {
+    let is_store = hot.is_some_and(|h| h.is_store_packaged);
+    if is_store {
+        return None;
+    }
+    native.filter(|info| info.has_update && info.install_kind != "windows-msix-store")
+}
+
 pub(crate) fn format_tray_version_label(
     lang: &str,
     native_version: &str,
     hot: Option<&crate::hot_update::HotUpdateStatus>,
+    native: Option<&crate::updater::UpdateInfo>,
 ) -> String {
     let ver = clean_version_str(native_version);
     let loc = effective_locale(lang);
-    let has_staged = hot.and_then(|h| h.staged_web_version.as_deref()).is_some();
+    let has_hot_staged = hot.and_then(|h| h.staged_web_version.as_deref()).is_some();
     let has_synced = hot.is_some_and(|h| {
         h.active_web_version.is_some() || h.content_pack_version.is_some()
     });
+    let pending_native = active_native_update(hot, native);
+    let native_staged_ver = pending_native
+        .filter(|i| i.staged_ready && i.install_path_issue.is_none())
+        .map(|i| clean_version_str(&i.latest_version));
+    let native_avail_ver = pending_native.map(|i| clean_version_str(&i.latest_version));
+
     match loc {
         "zh-CN" => {
-            if has_staged {
+            if let Some(next_ver) = native_staged_ver {
+                format!("摸摸鱼 v{ver} · 新版 v{next_ver} 已就绪")
+            } else if has_hot_staged {
                 format!("摸摸鱼 v{ver} · 小更新待生效")
+            } else if let Some(next_ver) = native_avail_ver {
+                format!("摸摸鱼 v{ver} · 有新版 v{next_ver}")
             } else if has_synced {
                 format!("摸摸鱼 v{ver} · 已同步最新内容")
             } else {
@@ -122,8 +144,12 @@ pub(crate) fn format_tray_version_label(
             }
         }
         "zh-TW" => {
-            if has_staged {
+            if let Some(next_ver) = native_staged_ver {
+                format!("摸摸魚 v{ver} · 新版 v{next_ver} 已就緒")
+            } else if has_hot_staged {
                 format!("摸摸魚 v{ver} · 小更新待生效")
+            } else if let Some(next_ver) = native_avail_ver {
+                format!("摸摸魚 v{ver} · 有新版 v{next_ver}")
             } else if has_synced {
                 format!("摸摸魚 v{ver} · 已同步最新內容")
             } else {
@@ -131,8 +157,12 @@ pub(crate) fn format_tray_version_label(
             }
         }
         _ => {
-            if has_staged {
+            if let Some(next_ver) = native_staged_ver {
+                format!("Momoyu v{ver} · v{next_ver} Ready")
+            } else if has_hot_staged {
                 format!("Momoyu v{ver} · Update Ready")
+            } else if let Some(next_ver) = native_avail_ver {
+                format!("Momoyu v{ver} · v{next_ver} Available")
             } else if has_synced {
                 format!("Momoyu v{ver} · Up to Date")
             } else {
@@ -145,27 +175,46 @@ pub(crate) fn format_tray_version_label(
 pub(crate) fn format_tray_check_update_label(
     lang: &str,
     hot: Option<&crate::hot_update::HotUpdateStatus>,
+    native: Option<&crate::updater::UpdateInfo>,
 ) -> String {
     let loc = effective_locale(lang);
-    let has_staged = hot.and_then(|h| h.staged_web_version.as_deref()).is_some();
+    let has_hot_staged = hot.and_then(|h| h.staged_web_version.as_deref()).is_some();
+    let pending_native = active_native_update(hot, native);
+    let native_staged_ver = pending_native
+        .filter(|i| i.staged_ready && i.install_path_issue.is_none())
+        .map(|i| clean_version_str(&i.latest_version));
+    let native_avail_ver = pending_native.map(|i| clean_version_str(&i.latest_version));
+
     match loc {
         "zh-CN" => {
-            if has_staged {
+            if let Some(next_ver) = native_staged_ver {
+                format!("重启更新至 v{next_ver}（2 秒完成）")
+            } else if has_hot_staged {
                 "应用小更新（立即刷新）".to_string()
+            } else if let Some(next_ver) = native_avail_ver {
+                format!("更新至 v{next_ver}")
             } else {
                 "检查更新".to_string()
             }
         }
         "zh-TW" => {
-            if has_staged {
+            if let Some(next_ver) = native_staged_ver {
+                format!("重啟更新至 v{next_ver}（2 秒完成）")
+            } else if has_hot_staged {
                 "套用小更新（立即重新整理）".to_string()
+            } else if let Some(next_ver) = native_avail_ver {
+                format!("更新至 v{next_ver}")
             } else {
                 "檢查更新".to_string()
             }
         }
         _ => {
-            if has_staged {
+            if let Some(next_ver) = native_staged_ver {
+                format!("Restart to Update to v{next_ver}")
+            } else if has_hot_staged {
                 "Apply Update (Reload)".to_string()
+            } else if let Some(next_ver) = native_avail_ver {
+                format!("Update to v{next_ver}")
             } else {
                 "Check for Updates".to_string()
             }
@@ -177,16 +226,22 @@ pub(crate) fn format_tray_tooltip(
     lang: &str,
     native_version: &str,
     hot: Option<&crate::hot_update::HotUpdateStatus>,
+    native: Option<&crate::updater::UpdateInfo>,
     paused: bool,
     is_admin: bool,
 ) -> String {
     let ver = clean_version_str(native_version);
     let loc = effective_locale(lang);
     let has_staged = hot.and_then(|h| h.staged_web_version.as_deref()).is_some();
+    let native_staged_ver = active_native_update(hot, native)
+        .filter(|i| i.staged_ready && i.install_path_issue.is_none())
+        .map(|i| clean_version_str(&i.latest_version));
     match loc {
         "zh-CN" => {
             if paused {
                 format!("摸摸鱼 v{ver} · 小猫正在桌底躲猫猫（点击或按老板键唤回）")
+            } else if let Some(next_ver) = native_staged_ver {
+                format!("摸摸鱼 v{ver} · 新版 v{next_ver} 已就绪（点击 2 秒重启更新）")
             } else if has_staged {
                 format!("摸摸鱼 v{ver} · 已同步小更新待生效")
             } else if is_admin {
@@ -198,6 +253,8 @@ pub(crate) fn format_tray_tooltip(
         "zh-TW" => {
             if paused {
                 format!("摸摸魚 v{ver} · 小貓正在桌底躲貓貓（點擊或按老闆鍵喚回）")
+            } else if let Some(next_ver) = native_staged_ver {
+                format!("摸摸魚 v{ver} · 新版 v{next_ver} 已就緒（點擊 2 秒重啟更新）")
             } else if has_staged {
                 format!("摸摸魚 v{ver} · 已同步小更新待生效")
             } else if is_admin {
@@ -209,6 +266,8 @@ pub(crate) fn format_tray_tooltip(
         _ => {
             if paused {
                 format!("Momoyu v{ver} · Paused")
+            } else if let Some(next_ver) = native_staged_ver {
+                format!("Momoyu v{ver} · v{next_ver} Ready to Restart")
             } else if has_staged {
                 format!("Momoyu v{ver} · Update Ready")
             } else if is_admin {
@@ -314,7 +373,8 @@ fn current_tray_tooltip(lang: &str, paused: bool, hot: Option<&crate::hot_update
     let is_admin = crate::win_is_elevated();
     #[cfg(not(windows))]
     let is_admin = false;
-    format_tray_tooltip(lang, crate::updater::CURRENT_VERSION, hot, paused, is_admin)
+    let native = crate::updater::get_cached_update_info();
+    format_tray_tooltip(lang, crate::updater::CURRENT_VERSION, hot, native.as_ref(), paused, is_admin)
 }
 
 fn default_tray_tooltip(lang: &str) -> String {
@@ -329,16 +389,20 @@ pub fn sync_version_status(app: &AppHandle, status: &crate::hot_update::HotUpdat
         let paused = state.paused_guard.load(std::sync::atomic::Ordering::SeqCst);
         (lang, paused)
     };
+    let native = crate::updater::get_cached_update_info();
 
     if let Some(h) = active_handles().lock().ok().and_then(|g| g.clone()) {
         let _ = h.version_info.set_text(format_tray_version_label(
             &lang,
             &status.native_version,
             Some(status),
+            native.as_ref(),
         ));
-        let _ = h
-            .check_update
-            .set_text(format_tray_check_update_label(&lang, Some(status)));
+        let _ = h.check_update.set_text(format_tray_check_update_label(
+            &lang,
+            Some(status),
+            native.as_ref(),
+        ));
     }
 
     if let Some(tray) = app.tray_by_id("kuro-tray") {
@@ -1121,17 +1185,23 @@ fn build_tray_menu(
         )?
     };
     let hot_status = crate::hot_update::runtime().status();
+    let cached_native = crate::updater::get_cached_update_info();
     let version_info = MenuItem::with_id(
         app,
         "version_info",
-        format_tray_version_label(lang, crate::updater::CURRENT_VERSION, Some(&hot_status)),
+        format_tray_version_label(
+            lang,
+            crate::updater::CURRENT_VERSION,
+            Some(&hot_status),
+            cached_native.as_ref(),
+        ),
         false,
         None::<&str>,
     )?;
     let check_update = MenuItem::with_id(
         app,
         "check_update",
-        format_tray_check_update_label(lang, Some(&hot_status)),
+        format_tray_check_update_label(lang, Some(&hot_status), cached_native.as_ref()),
         true,
         None::<&str>,
     )?;
@@ -2168,6 +2238,30 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     let lang = state.settings.lock().unwrap().language.clone();
                     set_pet_visible(app, true);
                     let current_hot = crate::hot_update::runtime().status();
+                    if let Some(cached_native) = crate::updater::get_cached_update_info() {
+                        if cached_native.has_update
+                            && cached_native.staged_ready
+                            && cached_native.install_path_issue.is_none()
+                            && !current_hot.is_store_packaged
+                        {
+                            let app_install = app_clone.clone();
+                            std::thread::spawn(move || {
+                                if let Err(err) =
+                                    crate::updater::perform_update_install(&app_install, cached_native)
+                                {
+                                    let _ = app_install.emit(
+                                        "kuro-update-status",
+                                        crate::updater::UpdateProgressEvent {
+                                            stage: "error".to_string(),
+                                            message: err,
+                                            info: None,
+                                        },
+                                    );
+                                }
+                            });
+                            return;
+                        }
+                    }
                     if current_hot.staged_web_version.is_some() {
                         match crate::hot_update::runtime().activate_staged() {
                             Ok(applied) => {
@@ -2226,6 +2320,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                 }
                 "reset_pos" => reset_window_position(app),
                 "quit" => {
+                    let _ = crate::updater::try_apply_staged_update_on_quit(app);
                     shutdown_pet_windows();
                     app.exit(0);
                 }
@@ -2279,6 +2374,9 @@ mod tests {
             install_kind: "macos-dmg".to_string(),
             notes_summary: String::new(),
             release_notes: Vec::new(),
+            staged_ready: false,
+            staged_file_size: None,
+            install_path_issue: None,
         }
     }
 
@@ -2286,17 +2384,17 @@ mod tests {
     fn tray_version_label_reflects_base_synced_and_staged_states() {
         let base = sample_hot_status();
         assert_eq!(
-            format_tray_version_label("zh-CN", "0.6.1", Some(&base)),
+            format_tray_version_label("zh-CN", "0.6.1", Some(&base), None),
             "摸摸鱼 v0.6.1"
         );
         assert_eq!(
-            format_tray_version_label("en-US", "v0.6.1", Some(&base)),
+            format_tray_version_label("en-US", "v0.6.1", Some(&base), None),
             "Momoyu v0.6.1"
         );
 
         let mut synced = sample_hot_status();
         synced.active_web_version = Some("0.6.1-hot.2".to_string());
-        let synced_label = format_tray_version_label("zh-CN", "0.6.1", Some(&synced));
+        let synced_label = format_tray_version_label("zh-CN", "0.6.1", Some(&synced), None);
         assert_eq!(synced_label, "摸摸鱼 v0.6.1 · 已同步最新内容");
         assert!(!synced_label.contains("热更"));
         assert!(!synced_label.contains("OTA"));
@@ -2304,16 +2402,39 @@ mod tests {
         let mut staged = sample_hot_status();
         staged.staged_web_version = Some("0.6.1-hot.3".to_string());
         assert_eq!(
-            format_tray_version_label("zh-CN", "0.6.1", Some(&staged)),
+            format_tray_version_label("zh-CN", "0.6.1", Some(&staged), None),
             "摸摸鱼 v0.6.1 · 小更新待生效"
         );
         assert_eq!(
-            format_tray_check_update_label("zh-CN", Some(&base)),
+            format_tray_check_update_label("zh-CN", Some(&base), None),
             "检查更新"
         );
         assert_eq!(
-            format_tray_check_update_label("zh-CN", Some(&staged)),
+            format_tray_check_update_label("zh-CN", Some(&staged), None),
             "应用小更新（立即刷新）"
+        );
+
+        // Native full package staged ready takes top billing with instant 2s restart copy
+        let mut native_staged = sample_update_info(true, "0.6.8");
+        native_staged.staged_ready = true;
+        assert_eq!(
+            format_tray_version_label("zh-CN", "0.6.7", Some(&base), Some(&native_staged)),
+            "摸摸鱼 v0.6.7 · 新版 v0.6.8 已就绪"
+        );
+        assert_eq!(
+            format_tray_check_update_label("zh-CN", Some(&base), Some(&native_staged)),
+            "重启更新至 v0.6.8（2 秒完成）"
+        );
+
+        // Native available but not staged yet shows "更新至 vX.Y.Z"
+        let native_avail = sample_update_info(true, "0.6.8");
+        assert_eq!(
+            format_tray_version_label("zh-CN", "0.6.7", Some(&base), Some(&native_avail)),
+            "摸摸鱼 v0.6.7 · 有新版 v0.6.8"
+        );
+        assert_eq!(
+            format_tray_check_update_label("zh-CN", Some(&base), Some(&native_avail)),
+            "更新至 v0.6.8"
         );
     }
 
@@ -2321,21 +2442,28 @@ mod tests {
     fn tray_tooltip_shows_version_paused_and_staged_states() {
         let base = sample_hot_status();
         assert_eq!(
-            format_tray_tooltip("zh-CN", "0.6.1", Some(&base), false, false),
+            format_tray_tooltip("zh-CN", "0.6.1", Some(&base), None, false, false),
             "摸摸鱼 v0.6.1"
         );
         assert_eq!(
-            format_tray_tooltip("zh-CN", "0.6.1", Some(&base), false, true),
+            format_tray_tooltip("zh-CN", "0.6.1", Some(&base), None, false, true),
             "摸摸鱼 v0.6.1（管理员）"
         );
-        assert!(format_tray_tooltip("zh-CN", "0.6.1", Some(&base), true, false)
+        assert!(format_tray_tooltip("zh-CN", "0.6.1", Some(&base), None, true, false)
             .contains("摸摸鱼 v0.6.1 · 小猫正在桌底躲猫猫"));
 
         let mut staged = sample_hot_status();
         staged.staged_web_version = Some("0.6.1-hot.3".to_string());
         assert_eq!(
-            format_tray_tooltip("zh-CN", "0.6.1", Some(&staged), false, false),
+            format_tray_tooltip("zh-CN", "0.6.1", Some(&staged), None, false, false),
             "摸摸鱼 v0.6.1 · 已同步小更新待生效"
+        );
+
+        let mut native_staged = sample_update_info(true, "0.6.8");
+        native_staged.staged_ready = true;
+        assert_eq!(
+            format_tray_tooltip("zh-CN", "0.6.7", Some(&base), Some(&native_staged), false, false),
+            "摸摸鱼 v0.6.7 · 新版 v0.6.8 已就绪（点击 2 秒重启更新）"
         );
     }
 

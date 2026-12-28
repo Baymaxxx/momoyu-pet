@@ -55,6 +55,16 @@
   WriteRegStr HKCU "Software\Classes\momoyu" "URL Protocol" ""
   WriteRegStr HKCU "Software\Classes\momoyu\DefaultIcon" "" "$INSTDIR\${MAINBINARYNAME}.exe,0"
   WriteRegStr HKCU "Software\Classes\momoyu\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
+  ; Ceiling update experience: guarantee /S /R /UPDATE relaunches reliably in silent mode
+  ; while /S /UPDATE (Apply-on-Quit) finishes completely silently with zero UI and no relaunch.
+  IfSilent 0 _momoyu_silent_relaunch_done
+    ${GetParameters} $R0
+    ClearErrors
+    ${GetOptions} $R0 "/R" $R1
+    IfErrors _momoyu_silent_relaunch_done
+      StrCpy $R9 "1"
+      Exec '"$INSTDIR\${MAINBINARYNAME}.exe"'
+  _momoyu_silent_relaunch_done:
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL

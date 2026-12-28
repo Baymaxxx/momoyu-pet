@@ -6479,6 +6479,11 @@ fn open_release_page(url: Option<String>) {
     updater::open_url_in_browser(safe);
 }
 
+#[tauri::command]
+fn reveal_macos_applications_setup() -> Result<(), String> {
+    updater::reveal_macos_applications_setup()
+}
+
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AdminStatus {
@@ -6807,6 +6812,7 @@ fn get_pause_hotkey_status() -> String {
 #[tauri::command]
 async fn quit_app(app: AppHandle) {
     activity_stats::flush_if_dirty(true);
+    let _ = updater::try_apply_staged_update_on_quit(&app);
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         shutdown_pet_windows();
@@ -12471,6 +12477,7 @@ pub fn run() {
             check_for_update,
             install_update,
             open_release_page,
+            reveal_macos_applications_setup,
             handover_stage::begin_handover_stage,
             handover_stage::end_handover_stage,
             bubble_headroom::set_agent_bubble_headroom,
@@ -12502,6 +12509,7 @@ pub fn run() {
                     tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }
                 ) {
                     activity_stats::flush_if_dirty(true);
+                    let _ = updater::try_apply_staged_update_on_quit(_app_handle);
                 }
                 #[cfg(target_os = "macos")]
                 if let tauri::RunEvent::Opened { urls } = &_event {

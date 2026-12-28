@@ -64,6 +64,10 @@ fn default_system_op_reactions_enabled() -> bool {
     true
 }
 
+fn default_auto_update_on_quit() -> bool {
+    true
+}
+
 /// Canonicalizes a user-configured global Pause/Resume hotkey string (e.g. `"Ctrl+Alt+P"`,
 /// `"Alt+Shift+P"`, `"F9"`, or `""` when disabled). Returns `""` if disabled or invalid.
 pub fn normalize_pause_hotkey(raw: &str) -> String {
@@ -705,6 +709,8 @@ pub struct AppSettings {
     pub auto_hide_on_meeting: bool,
     #[serde(default = "default_system_op_reactions_enabled")]
     pub system_op_reactions_enabled: bool,
+    #[serde(default = "default_auto_update_on_quit", alias = "autoBackgroundUpdate")]
+    pub auto_update_on_quit: bool,
     #[serde(default = "default_clipboard_compress_hotkey")]
     pub clipboard_compress_hotkey: String,
     #[serde(default = "default_autostart")]
@@ -803,6 +809,7 @@ impl Default for AppSettings {
             boss_hotkey: default_boss_hotkey(),
             auto_hide_on_meeting: default_auto_hide_on_meeting(),
             system_op_reactions_enabled: default_system_op_reactions_enabled(),
+            auto_update_on_quit: default_auto_update_on_quit(),
             clipboard_compress_hotkey: default_clipboard_compress_hotkey(),
             autostart: default_autostart(),
             autostart_admin: false,

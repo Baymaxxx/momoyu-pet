@@ -1,13 +1,15 @@
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 const OFFICIAL_API_LATEST: &str = "https://momoyu.dianmm.site/releases/latest.json";
 const REPO_RELEASES_PAGE: &str = "https://momoyu.dianmm.site/";
 const DOWNLOAD_BASE: &str = "https://momoyu.dianmm.site/downloads/";
 const FIRST_RUN_MARKER_FILE: &str = ".first-run-pending";
+const STAGED_NATIVE_DIR_NAME: &str = "staged-native-update";
+const STAGED_META_FILE_NAME: &str = "staged-meta.json";
 
 const DOWNLOAD_MIN_SPEED_BYTES_PER_SEC: u64 = 30 * 1024;
 const DOWNLOAD_SPEED_WINDOW_SECS: u64 = 5;
@@ -22,6 +24,7 @@ pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 static LATEST_UPDATE_CACHE: OnceLock<Mutex<Option<UpdateInfo>>> = OnceLock::new();
 static PENDING_FIRST_RUN: AtomicBool = AtomicBool::new(false);
+static APPLYING_QUIT_UPDATE: AtomicBool = AtomicBool::new(false);
 
 fn first_run_marker_path() -> PathBuf {
     crate::config::app_data_dir().join(FIRST_RUN_MARKER_FILE)
@@ -97,6 +100,26 @@ pub struct UpdateInfo {
     pub notes_summary: String,
     #[serde(default)]
     pub release_notes: Vec<String>,
+    #[serde(default)]
+    pub staged_ready: bool,
+    #[serde(default)]
+    pub staged_file_size: Option<u64>,
+    #[serde(default)]
+    pub install_path_issue: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StagedNativeUpdateMeta {
+    pub version: String,
+    pub asset_name: String,
+    pub file_path: String,
+    pub sha256: String,
+    pub size_bytes: u64,
+    pub install_kind: String,
+    pub staged_at: u64,
+    #[serde(default)]
+    pub highlights: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -838,6 +861,9 @@ fn build_update_info_from_release(
         install_kind: install_kind.to_string(),
         notes_summary,
         release_notes,
+        staged_ready: false,
+        staged_file_size: None,
+        install_path_issue: None,
     }
 }
 
@@ -1016,6 +1042,351 @@ pub(crate) fn sha256_hex(data: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(data);
     hasher.finish_hex()
+}
+
+pub(crate) fn sha256_file(path: &Path) -> Result<String, String> {
+    use std::io::Read;
+    let mut file =
+        std::fs::File::open(path).map_err(|e| format!("无法打开待校验文件: {}", e))?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = file
+            .read(&mut buf)
+            .map_err(|e| format!("读取待校验文件失败: {}", e))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher.finish_hex())
+}
+
+fn unix_timestamp_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn staged_native_update_dir() -> PathBuf {
+    crate::config::app_data_dir().join(STAGED_NATIVE_DIR_NAME)
+}
+
+fn sanitize_staged_filename(raw: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim_start_matches('.');
+    if trimmed.is_empty() {
+        "Momoyu-update.bin".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+pub(crate) fn load_staged_meta_from(dir: &Path) -> Option<StagedNativeUpdateMeta> {
+    let meta_path = dir.join(STAGED_META_FILE_NAME);
+    let raw = std::fs::read_to_string(meta_path).ok()?;
+    let meta: StagedNativeUpdateMeta = serde_json::from_str(&raw).ok()?;
+    if meta.version.trim().is_empty() || meta.sha256.trim().len() != 64 {
+        return None;
+    }
+    Some(meta)
+}
+
+pub(crate) fn save_staged_meta_to(dir: &Path, meta: &StagedNativeUpdateMeta) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("创建暂存目录失败: {}", e))?;
+    let meta_path = dir.join(STAGED_META_FILE_NAME);
+    let tmp_path = dir.join(format!("{STAGED_META_FILE_NAME}.{}.tmp", std::process::id()));
+    let json =
+        serde_json::to_string_pretty(meta).map_err(|e| format!("序列化暂存元数据失败: {}", e))?;
+    std::fs::write(&tmp_path, json).map_err(|e| format!("写入暂存元数据失败: {}", e))?;
+    if let Err(e) = std::fs::rename(&tmp_path, &meta_path) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(format!("落盘暂存元数据失败: {}", e));
+    }
+    Ok(())
+}
+
+/// Removes `dir` if its staged version has already been applied (`current_version >= staged.version`)
+/// or if metadata points to a missing/corrupt payload. Returns true when cleanup occurred.
+pub(crate) fn cleanup_stale_staged_dir(dir: &Path, current_version: &str) -> bool {
+    if !dir.exists() {
+        return false;
+    }
+    match load_staged_meta_from(dir) {
+        Some(meta) if !is_newer_version(&meta.version, current_version) => {
+            let _ = std::fs::remove_dir_all(dir);
+            true
+        }
+        Some(meta) => {
+            let file_path = PathBuf::from(&meta.file_path);
+            if !file_path.exists() {
+                let _ = std::fs::remove_dir_all(dir);
+                true
+            } else {
+                false
+            }
+        }
+        None => {
+            // Remove orphan .part / invalid metadata leftovers cleanly
+            let _ = std::fs::remove_dir_all(dir);
+            true
+        }
+    }
+}
+
+pub fn cleanup_applied_staged_updates_on_startup() {
+    let _ = cleanup_stale_staged_dir(&staged_native_update_dir(), CURRENT_VERSION);
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
+fn prune_old_staged_files_in(dir: &Path, keep_file_name: &str) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name_str = name.to_string_lossy();
+            if name_str == STAGED_META_FILE_NAME || name_str == keep_file_name {
+                continue;
+            }
+            let p = entry.path();
+            if p.is_dir() {
+                let _ = std::fs::remove_dir_all(&p);
+            } else {
+                let _ = std::fs::remove_file(&p);
+            }
+        }
+    }
+}
+
+fn normalized_sha256_str(raw: Option<&str>) -> Option<String> {
+    let s = raw?.trim().strip_prefix("sha256:").unwrap_or(raw?.trim()).trim().to_ascii_lowercase();
+    if s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit()) {
+        Some(s)
+    } else {
+        None
+    }
+}
+
+/// Fast metadata + file-length check used when building `UpdateInfo` snapshots.
+/// Full SHA-256 re-verification is always executed before reusing or installing the payload.
+pub(crate) fn find_staged_meta_fast_in(
+    dir: &Path,
+    latest_version: &str,
+    expected_sha256: Option<&str>,
+) -> Option<StagedNativeUpdateMeta> {
+    let meta = load_staged_meta_from(dir)?;
+    if parse_semver(&meta.version) != parse_semver(latest_version) {
+        return None;
+    }
+    let meta_sha = normalized_sha256_str(Some(&meta.sha256))?;
+    if let Some(exp) = expected_sha256 {
+        let exp_norm = normalized_sha256_str(Some(exp))?;
+        if meta_sha != exp_norm {
+            return None;
+        }
+    }
+    let payload = PathBuf::from(&meta.file_path);
+    let file_meta = std::fs::metadata(&payload).ok()?;
+    if !file_meta.is_file() || file_meta.len() != meta.size_bytes || file_meta.len() == 0 {
+        return None;
+    }
+    Some(meta)
+}
+
+/// Full cryptographic SHA-256 verification of a staged native update file on disk.
+pub(crate) fn verify_staged_file_in(
+    dir: &Path,
+    expected_version: Option<&str>,
+    expected_sha256: Option<&str>,
+) -> Option<(StagedNativeUpdateMeta, PathBuf)> {
+    let meta = load_staged_meta_from(dir)?;
+    if let Some(ver) = expected_version {
+        if parse_semver(&meta.version) != parse_semver(ver) {
+            return None;
+        }
+    }
+    let meta_sha = normalized_sha256_str(Some(&meta.sha256))?;
+    if let Some(exp) = expected_sha256 {
+        let exp_norm = normalized_sha256_str(Some(exp))?;
+        if meta_sha != exp_norm {
+            return None;
+        }
+    }
+    let payload = PathBuf::from(&meta.file_path);
+    let file_meta = std::fs::metadata(&payload).ok()?;
+    if !file_meta.is_file() || file_meta.len() == 0 {
+        return None;
+    }
+    let actual_sha = sha256_file(&payload).ok()?;
+    if actual_sha != meta_sha {
+        return None;
+    }
+    Some((meta, payload))
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn detect_macos_install_path_issue_with_writable(
+    bundle_path: &Path,
+    writable: bool,
+) -> Option<&'static str> {
+    let s = bundle_path.to_string_lossy();
+    if s.contains("/AppTranslocation/")
+        || s.starts_with("/private/var/folders/")
+        || s.starts_with("/var/folders/")
+    {
+        return Some("translocated");
+    }
+    if s.starts_with("/Volumes/") {
+        return Some("dmg_volume");
+    }
+    if !writable {
+        return Some("read_only");
+    }
+    None
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn is_bundle_path_writable(bundle_path: &Path) -> bool {
+    let Some(parent) = bundle_path.parent() else {
+        return false;
+    };
+    if !parent.exists() {
+        return false;
+    }
+    if let Ok(meta) = std::fs::metadata(bundle_path) {
+        if meta.permissions().readonly() {
+            return false;
+        }
+    }
+    let probe = parent.join(format!(".momoyu-write-probe-{}", std::process::id()));
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+    {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn detect_macos_install_path_issue(bundle_path: &Path) -> Option<&'static str> {
+    detect_macos_install_path_issue_with_writable(bundle_path, is_bundle_path_writable(bundle_path))
+}
+
+pub fn detect_current_macos_install_path_issue() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        find_current_macos_app_bundle()
+            .and_then(|bundle| detect_macos_install_path_issue(&bundle).map(str::to_string))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
+pub fn reveal_macos_applications_setup() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("/usr/bin/open")
+            .arg("/Applications")
+            .spawn()
+            .map_err(|e| format!("无法打开应用程序文件夹: {}", e))?;
+        if let Some(bundle) = find_current_macos_app_bundle() {
+            let _ = std::process::Command::new("/usr/bin/open")
+                .args(["-R", &bundle.to_string_lossy()])
+                .spawn();
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(())
+    }
+}
+
+fn is_in_app_stageable_asset(install_kind: &str, asset_name: Option<&str>) -> bool {
+    let Some(name) = asset_name else {
+        return false;
+    };
+    let lower = name.trim().to_ascii_lowercase();
+    match install_kind {
+        "macos-app" => lower.ends_with(".app.tar.gz") || lower.ends_with(".tar.gz"),
+        "windows-nsis" => lower.ends_with("-setup.exe"),
+        "windows-portable" => lower.ends_with(".exe") && !lower.ends_with("-setup.exe"),
+        _ => false,
+    }
+}
+
+pub(crate) fn can_background_stage_native_update(
+    info: &UpdateInfo,
+    auto_enabled: bool,
+    presentation_hidden: bool,
+) -> bool {
+    if !auto_enabled || presentation_hidden || is_msix_packaged() {
+        return false;
+    }
+    if !info.has_update || info.install_kind == "windows-msix-store" {
+        return false;
+    }
+    if info.install_path_issue.is_some() {
+        return false;
+    }
+    if normalized_sha256_str(info.asset_sha256.as_deref()).is_none() {
+        return false;
+    }
+    if !is_in_app_stageable_asset(&info.install_kind, info.asset_name.as_deref()) {
+        return false;
+    }
+    #[cfg(any(windows, target_os = "macos", test))]
+    {
+        !collect_install_download_candidates(info).is_empty()
+    }
+    #[cfg(not(any(windows, target_os = "macos", test)))]
+    {
+        false
+    }
+}
+
+#[cfg(any(windows, test))]
+pub(crate) fn windows_nsis_install_args(silent: bool, relaunch: bool) -> Vec<&'static str> {
+    match (silent, relaunch) {
+        (true, false) => vec!["/S", "/UPDATE"],
+        (true, true) => vec!["/S", "/R", "/UPDATE"],
+        (false, true) => vec!["/P", "/R", "/UPDATE"],
+        (false, false) => vec!["/P", "/UPDATE"],
+    }
+}
+
+fn enrich_update_info_with_local_state(info: &mut UpdateInfo) {
+    info.install_path_issue = detect_current_macos_install_path_issue();
+    if info.has_update && info.install_path_issue.is_none() && info.install_kind != "windows-msix-store" {
+        if let Some(meta) = find_staged_meta_fast_in(
+            &staged_native_update_dir(),
+            &info.latest_version,
+            info.asset_sha256.as_deref(),
+        ) {
+            info.staged_ready = true;
+            info.staged_file_size = Some(meta.size_bytes);
+            return;
+        }
+    }
+    info.staged_ready = false;
+    info.staged_file_size = None;
 }
 
 #[cfg(windows)]
@@ -1834,6 +2205,9 @@ fn check_latest_update_inner(background: bool) -> Result<UpdateInfo, String> {
             install_kind: "windows-msix-store".to_string(),
             notes_summary: "当前为微软商店版，由 Microsoft Store 自动静默更新".to_string(),
             release_notes: Vec::new(),
+            staged_ready: false,
+            staged_file_size: None,
+            install_path_issue: None,
         };
         store_cached_update_info(&info);
         return Ok(info);
@@ -1844,7 +2218,8 @@ fn check_latest_update_inner(background: bool) -> Result<UpdateInfo, String> {
         .map_err(|e| format!("解析最新版本信息失败: {}", e))?;
 
     let install_kind = detect_install_kind();
-    let info = build_update_info_from_release(&rel, CURRENT_VERSION, install_kind);
+    let mut info = build_update_info_from_release(&rel, CURRENT_VERSION, install_kind);
+    enrich_update_info_with_local_state(&mut info);
     store_cached_update_info(&info);
     Ok(info)
 }
@@ -2061,34 +2436,48 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
     }
 
     let candidates = collect_install_download_candidates(info);
-    if candidates.is_empty() {
-        return Err("未找到匹配的 Windows 更新包".to_string());
-    }
     let asset_name = info
         .asset_name
         .as_deref()
-        .unwrap_or("KuroCat-update.exe");
+        .unwrap_or("Momoyu-update.exe");
 
-    let temp_dir = std::env::temp_dir().join("kurocat-updates");
-    let _ = std::fs::create_dir_all(&temp_dir);
-    let safe_name = asset_name.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "_");
-    let target_file = temp_dir.join(safe_name);
-
-    let _used_url = download_with_mirrors_windows(Some(app), info, &candidates, &target_file)?;
+    let staged_dir = staged_native_update_dir();
+    let (target_file, used_staged) = if let Some((_meta, staged_path)) = verify_staged_file_in(
+        &staged_dir,
+        Some(&info.latest_version),
+        info.asset_sha256.as_deref(),
+    ) {
+        (staged_path, true)
+    } else {
+        if candidates.is_empty() {
+            return Err("未找到匹配的 Windows 更新包".to_string());
+        }
+        let temp_dir = std::env::temp_dir().join("kurocat-updates");
+        let _ = std::fs::create_dir_all(&temp_dir);
+        let safe_name = sanitize_staged_filename(asset_name);
+        let dl_file = temp_dir.join(safe_name);
+        let _used_url = download_with_mirrors_windows(Some(app), info, &candidates, &dl_file)?;
+        (dl_file, false)
+    };
 
     emit_progress(
         app,
         "installing",
-        format!("校验通过，正在安装 v{} 并重启...", info.latest_version),
+        if used_staged {
+            format!("已验证本地安装包，正在原地切换至 v{}...", info.latest_version)
+        } else {
+            format!("校验通过，正在安装 v{} 并重启...", info.latest_version)
+        },
         Some(info.clone()),
     );
 
     let is_setup_installer = asset_name.to_ascii_lowercase().ends_with("-setup.exe");
 
     if is_setup_installer {
-        // Launch Tauri NSIS installer in passive auto-relaunch update mode (/P /R /UPDATE),
+        // Launch currentUser NSIS installer in full-silent auto-relaunch update mode (/S /R /UPDATE),
         // breaking away from our kill-on-close Job Object so it survives `app.exit(0)`.
-        spawn_detached_windows(&target_file, &["/P", "/R", "/UPDATE"])
+        let args = windows_nsis_install_args(true, true);
+        spawn_detached_windows(&target_file, &args)
             .map_err(|e| format!("启动安装程序失败: {}", e))?;
     } else {
         // Zero-PowerShell portable atomic swap: Windows allows renaming a running .exe in place,
@@ -2106,7 +2495,9 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
             let _ = std::fs::rename(&old_exe, &current_exe);
             return Err(format!("替换新版本程序失败: {}", e));
         }
-        let _ = std::fs::remove_file(&target_file);
+        if !used_staged {
+            let _ = std::fs::remove_file(&target_file);
+        }
 
         let pid_str = pid.to_string();
         let old_exe_str = old_exe.to_string_lossy().into_owned();
@@ -2119,6 +2510,9 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
             return Err(format!("启动新版本程序失败: {}", e));
         }
     }
+
+    // Mark update-in-progress so quit hooks never double-run during manual restart.
+    APPLYING_QUIT_UPDATE.store(true, Ordering::SeqCst);
 
     // Immediately pause hooks, close overlays & release the single-instance lock so the
     // NSIS installer or restarted portable binary never hits a file/mutex race (#73, #74).
@@ -2146,131 +2540,33 @@ fn find_current_macos_app_bundle() -> Option<PathBuf> {
 }
 
 #[cfg(target_os = "macos")]
-fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String> {
+fn spawn_detached_macos_script(script: &str) -> std::io::Result<std::process::Child> {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    extern "C" {
+        fn setsid() -> i32;
+    }
+
+    let mut cmd = Command::new("/bin/sh");
+    cmd.args(["-c", script])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    unsafe {
+        cmd.pre_exec(|| {
+            let _ = setsid();
+            Ok(())
+        });
+    }
+    cmd.spawn()
+}
+
+#[cfg(target_os = "macos")]
+fn extract_macos_app_from_tarball(archive_path: &Path, extract_dir: &Path) -> Result<PathBuf, String> {
     use std::process::Command;
 
-    let candidates = collect_install_download_candidates(info);
-    let primary_url = candidates
-        .first()
-        .map(String::as_str)
-        .ok_or_else(|| "未找到匹配的 macOS 更新包".to_string())?;
-    let asset_name = info
-        .asset_name
-        .as_deref()
-        .unwrap_or("KuroCat-macos-universal.app.tar.gz");
-
-    if !asset_name.to_ascii_lowercase().ends_with(".tar.gz") {
-        open_url_in_browser(primary_url);
-        return Ok(());
-    }
-
-    let app_bundle = find_current_macos_app_bundle()
-        .unwrap_or_else(|| PathBuf::from("/Applications/KuroCat.app"));
-
-    let temp_dir = std::env::temp_dir().join(format!("kurocat-update-{}", info.latest_version));
-    let _ = std::fs::remove_dir_all(&temp_dir);
-    std::fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
-    let archive_path = temp_dir.join("KuroCat-update.app.tar.gz");
-
-    let mut downloaded_ok = false;
-    let mut last_err = "下载 macOS 更新包失败".to_string();
-    let speed_limit = DOWNLOAD_MIN_SPEED_BYTES_PER_SEC.to_string();
-    let speed_time = (DOWNLOAD_SPEED_WINDOW_SECS + 1).to_string();
-    let max_time = DOWNLOAD_MAX_TOTAL_SECS.to_string();
-
-    for (idx, url) in candidates.iter().enumerate() {
-        let label = describe_mirror_label(url);
-        let msg = if idx == 0 {
-            format!("正在下载 macOS v{}...", info.latest_version)
-        } else {
-            format!("主线路不可用，正在切换{}下载 macOS v{}...", label, info.latest_version)
-        };
-        emit_progress(app, "downloading", msg, Some(info.clone()));
-        let _ = std::fs::remove_file(&archive_path);
-        let connect_secs = if idx == 0 { "4" } else { "5" };
-
-        let dl = Command::new("/usr/bin/curl")
-            .args([
-                "-fsSL",
-                "--connect-timeout",
-                connect_secs,
-                "--speed-limit",
-                &speed_limit,
-                "--speed-time",
-                &speed_time,
-                "--max-time",
-                &max_time,
-                "-H",
-                &format!("User-Agent: KuroCat/{}", CURRENT_VERSION),
-                "-o",
-                archive_path.to_str().unwrap_or("/tmp/KuroCat-update.app.tar.gz"),
-                url,
-            ])
-            .output();
-
-        let dl = match dl {
-            Ok(out) => out,
-            Err(e) => {
-                last_err = format!("{} (调用 curl 失败: {})", label, e);
-                continue;
-            }
-        };
-
-        if !dl.status.success() {
-            let stderr = String::from_utf8_lossy(&dl.stderr).trim().to_string();
-            last_err = if stderr.is_empty() {
-                format!("{} (下载中断)", label)
-            } else {
-                format!("{} ({})", label, stderr)
-            };
-            continue;
-        }
-
-        // Verify SHA-256 on each mirror attempt so a corrupt mirror automatically fails over
-        if let Some(expected_sha) = info.asset_sha256.as_deref() {
-            emit_progress(
-                app,
-                "verifying",
-                "正在校验安装包完整性...",
-                Some(info.clone()),
-            );
-            let shasum = Command::new("/usr/bin/shasum")
-                .args(["-a", "256", archive_path.to_str().unwrap_or("")])
-                .output();
-            match shasum {
-                Ok(out) if out.status.success() => {
-                    let out_str = String::from_utf8_lossy(&out.stdout);
-                    let actual = out_str
-                        .split_whitespace()
-                        .next()
-                        .unwrap_or("")
-                        .to_ascii_lowercase();
-                    if actual != expected_sha.to_ascii_lowercase() {
-                        last_err = format!("{} (SHA-256 校验未通过)", label);
-                        continue;
-                    }
-                }
-                _ => {
-                    last_err = format!("{} (无法校验 SHA-256)", label);
-                    continue;
-                }
-            }
-        }
-
-        downloaded_ok = true;
-        break;
-    }
-
-    if !downloaded_ok {
-        let _ = std::fs::remove_dir_all(&temp_dir);
-        return Err(format!(
-            "所有更新镜像均下载失败（最后错误：{}），请检查网络或前往官网/夸克网盘手动下载",
-            last_err
-        ));
-    }
-
-    let extract_dir = temp_dir.join("extracted");
-    std::fs::create_dir_all(&extract_dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(extract_dir).map_err(|e| e.to_string())?;
     let untar = Command::new("/usr/bin/tar")
         .args([
             "-xzf",
@@ -2284,8 +2580,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         return Err("解压更新包失败".to_string());
     }
 
-    // Find extracted .app (KuroCat.app or KuroCatPet.app)
-    let new_app = std::fs::read_dir(&extract_dir)
+    let new_app = std::fs::read_dir(extract_dir)
         .ok()
         .and_then(|mut it| {
             it.find_map(|entry| {
@@ -2299,15 +2594,172 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         })
         .ok_or_else(|| "更新包内未找到 .app 程序".to_string())?;
 
-    // Clear quarantine flag so macOS Gatekeeper won't block the freshly updated open-source app
+    // Clear quarantine flag so macOS Gatekeeper won't block the freshly updated app
     let _ = Command::new("/usr/bin/xattr")
         .args(["-dr", "com.apple.quarantine", new_app.to_str().unwrap_or("")])
         .status();
 
+    Ok(new_app)
+}
+
+#[cfg(target_os = "macos")]
+fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String> {
+    use std::process::Command;
+
+    let candidates = collect_install_download_candidates(info);
+    let asset_name = info
+        .asset_name
+        .as_deref()
+        .unwrap_or("Momoyu-macos-universal.app.tar.gz");
+
+    if !asset_name.to_ascii_lowercase().ends_with(".tar.gz") {
+        let primary_url = candidates
+            .first()
+            .map(String::as_str)
+            .unwrap_or(&info.release_url);
+        open_url_in_browser(primary_url);
+        return Ok(());
+    }
+
+    let app_bundle = find_current_macos_app_bundle()
+        .unwrap_or_else(|| PathBuf::from("/Applications/Momoyu.app"));
+
+    if let Some(issue) = detect_macos_install_path_issue(&app_bundle) {
+        let msg = match issue {
+            "translocated" | "dmg_volume" => {
+                "当前应用位于磁盘映像或临时隔离目录，请先将「摸摸鱼」拖入「应用程序」文件夹后再更新"
+            }
+            _ => "当前应用目录暂无写入权限，请前往官网下载安装包覆盖更新",
+        };
+        emit_progress(app, "error", msg, Some(info.clone()));
+        return Err(msg.to_string());
+    }
+
+    let temp_dir = std::env::temp_dir().join(format!(
+        "momoyu-update-{}-{}",
+        info.latest_version,
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    std::fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
+
+    // Fast path: reuse verified locally staged tarball (0s download, 2s instant swap!)
+    let staged_dir = staged_native_update_dir();
+    let (archive_path, used_staged) = if let Some((_meta, staged_path)) = verify_staged_file_in(
+        &staged_dir,
+        Some(&info.latest_version),
+        info.asset_sha256.as_deref(),
+    ) {
+        (staged_path, true)
+    } else {
+        if candidates.is_empty() {
+            let _ = std::fs::remove_dir_all(&temp_dir);
+            return Err("未找到匹配的 macOS 更新包".to_string());
+        }
+        let dl_archive = temp_dir.join("Momoyu-update.app.tar.gz");
+        let mut downloaded_ok = false;
+        let mut last_err = "下载 macOS 更新包失败".to_string();
+        let speed_limit = DOWNLOAD_MIN_SPEED_BYTES_PER_SEC.to_string();
+        let speed_time = (DOWNLOAD_SPEED_WINDOW_SECS + 1).to_string();
+        let max_time = DOWNLOAD_MAX_TOTAL_SECS.to_string();
+
+        for (idx, url) in candidates.iter().enumerate() {
+            let label = describe_mirror_label(url);
+            let msg = if idx == 0 {
+                format!("正在下载 macOS v{}...", info.latest_version)
+            } else {
+                format!(
+                    "主线路不可用，正在切换{}下载 macOS v{}...",
+                    label, info.latest_version
+                )
+            };
+            emit_progress(app, "downloading", msg, Some(info.clone()));
+            let _ = std::fs::remove_file(&dl_archive);
+            let connect_secs = if idx == 0 { "4" } else { "5" };
+
+            let dl = Command::new("/usr/bin/curl")
+                .args([
+                    "-fsSL",
+                    "--connect-timeout",
+                    connect_secs,
+                    "--speed-limit",
+                    &speed_limit,
+                    "--speed-time",
+                    &speed_time,
+                    "--max-time",
+                    &max_time,
+                    "-H",
+                    &format!("User-Agent: KuroCat/{}", CURRENT_VERSION),
+                    "-o",
+                    dl_archive.to_str().unwrap_or("/tmp/Momoyu-update.app.tar.gz"),
+                    url,
+                ])
+                .output();
+
+            let dl = match dl {
+                Ok(out) => out,
+                Err(e) => {
+                    last_err = format!("{} (调用 curl 失败: {})", label, e);
+                    continue;
+                }
+            };
+
+            if !dl.status.success() {
+                let stderr = String::from_utf8_lossy(&dl.stderr).trim().to_string();
+                last_err = if stderr.is_empty() {
+                    format!("{} (下载中断)", label)
+                } else {
+                    format!("{} ({})", label, stderr)
+                };
+                continue;
+            }
+
+            if let Some(expected_sha) = normalized_sha256_str(info.asset_sha256.as_deref()) {
+                emit_progress(app, "verifying", "正在校验安装包完整性...", Some(info.clone()));
+                match sha256_file(&dl_archive) {
+                    Ok(actual) if actual == expected_sha => {}
+                    Ok(_) => {
+                        last_err = format!("{} (SHA-256 校验未通过)", label);
+                        continue;
+                    }
+                    Err(_) => {
+                        last_err = format!("{} (无法校验 SHA-256)", label);
+                        continue;
+                    }
+                }
+            }
+
+            downloaded_ok = true;
+            break;
+        }
+
+        if !downloaded_ok {
+            let _ = std::fs::remove_dir_all(&temp_dir);
+            return Err(format!(
+                "所有更新镜像均下载失败（最后错误：{}），请检查网络或前往官网手动下载",
+                last_err
+            ));
+        }
+        (dl_archive, false)
+    };
+
+    let extract_dir = temp_dir.join("extracted");
+    let new_app = match extract_macos_app_from_tarball(&archive_path, &extract_dir) {
+        Ok(app_path) => app_path,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&temp_dir);
+            return Err(e);
+        }
+    };
+
     emit_progress(
         app,
         "installing",
-        format!("正在安装 v{} 并重启...", info.latest_version),
+        if used_staged {
+            format!("已验证本地安装包，正在原地切换至 v{}...", info.latest_version)
+        } else {
+            format!("正在安装 v{} 并重启...", info.latest_version)
+        },
         Some(info.clone()),
     );
 
@@ -2323,15 +2775,15 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         &tmp_str,
         &url_str,
         crate::input_hook::MACOS_BUNDLE_ID,
+        true,
     );
 
-    Command::new("/bin/sh")
-        .args(["-c", &swap_sh])
-        .spawn()
-        .map_err(|e| format!("启动更新脚本失败: {}", e))?;
+    spawn_detached_macos_script(&swap_sh).map_err(|e| format!("启动更新脚本失败: {}", e))?;
+
+    APPLYING_QUIT_UPDATE.store(true, Ordering::SeqCst);
 
     // Immediately pause hooks, close overlays & release the single-instance lock so the
-    // NSIS installer or restarted portable binary never hits a file/mutex race (#73, #74).
+    // restarted app never hits a file/mutex race (#73, #74).
     crate::input_hook::set_hooks_paused(true);
     crate::shutdown_pet_windows();
 
@@ -2352,8 +2804,19 @@ pub(crate) fn build_macos_swap_shell_script(
     tmp: &str,
     url: &str,
     fallback_bundle_id: &str,
+    relaunch: bool,
 ) -> String {
     let fallback_escaped = fallback_bundle_id.replace('\'', "'\\''");
+    let success_tail = if relaunch {
+        format!("/usr/bin/open -n '{dst}' --args --wait-pid {pid}; ")
+    } else {
+        String::new()
+    };
+    let failure_tail = if relaunch {
+        format!("/usr/bin/open '{url}'; ")
+    } else {
+        format!("rm -rf '{tmp}'; ")
+    };
     format!(
         "for i in $(seq 1 40); do kill -0 {pid} 2>/dev/null || break; sleep 0.2; done; \
          sleep 0.25; \
@@ -2370,18 +2833,248 @@ pub(crate) fn build_macos_swap_shell_script(
              /usr/bin/tccutil reset ListenEvent \"$BUNDLE_ID\" >/dev/null 2>&1 || true; \
              sleep 0.2; \
            fi; \
-           /usr/bin/open -n '{dst}' --args --wait-pid {pid}; \
+           {success_tail}\
          else \
            if [ -d '{dst}.bak' ]; then mv '{dst}.bak' '{dst}'; fi; \
-           /usr/bin/open '{url}'; \
+           {failure_tail}\
          fi",
         pid = pid,
         dst = dst,
         src = src,
         tmp = tmp,
-        url = url,
         fallback_bundle_id = fallback_escaped,
+        success_tail = success_tail,
+        failure_tail = failure_tail,
     )
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn stage_native_update_to_dir(dir: &Path, info: &UpdateInfo) -> Result<StagedNativeUpdateMeta, String> {
+    let expected_sha = normalized_sha256_str(info.asset_sha256.as_deref())
+        .ok_or_else(|| "缺少 SHA-256 摘要，跳过后台预下载".to_string())?;
+
+    // Fast hit: already staged & cryptographically verified on disk.
+    if let Some((meta, _)) = verify_staged_file_in(dir, Some(&info.latest_version), Some(&expected_sha)) {
+        return Ok(meta);
+    }
+
+    let candidates = collect_install_download_candidates(info);
+    if candidates.is_empty() {
+        return Err("未找到可用的后台下载线路".to_string());
+    }
+    let asset_name = info
+        .asset_name
+        .as_deref()
+        .ok_or_else(|| "更新资产名为空".to_string())?;
+    let safe_name = sanitize_staged_filename(asset_name);
+
+    std::fs::create_dir_all(dir).map_err(|e| format!("创建暂存目录失败: {}", e))?;
+    let final_path = dir.join(&safe_name);
+    let part_path = dir.join(format!("{safe_name}.part"));
+    let _ = std::fs::remove_file(&part_path);
+
+    #[cfg(windows)]
+    {
+        let _used_url = download_with_mirrors_windows(None, info, &candidates, &part_path)?;
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        use std::process::Command;
+        let speed_limit = DOWNLOAD_MIN_SPEED_BYTES_PER_SEC.to_string();
+        let speed_time = (DOWNLOAD_SPEED_WINDOW_SECS + 1).to_string();
+        let max_time = DOWNLOAD_MAX_TOTAL_SECS.to_string();
+        let mut downloaded_ok = false;
+        let mut last_err = "后台下载失败".to_string();
+
+        for (idx, url) in candidates.iter().enumerate() {
+            let _ = std::fs::remove_file(&part_path);
+            let connect_secs = if idx == 0 { "5" } else { "6" };
+            let dl = Command::new("/usr/bin/curl")
+                .args([
+                    "-fsSL",
+                    "--connect-timeout",
+                    connect_secs,
+                    "--speed-limit",
+                    &speed_limit,
+                    "--speed-time",
+                    &speed_time,
+                    "--max-time",
+                    &max_time,
+                    "-H",
+                    &format!("User-Agent: {}", user_agent_value()),
+                    "-o",
+                    part_path.to_str().unwrap_or(""),
+                    url,
+                ])
+                .output();
+            match dl {
+                Ok(out) if out.status.success() => match sha256_file(&part_path) {
+                    Ok(actual) if actual == expected_sha => {
+                        downloaded_ok = true;
+                        break;
+                    }
+                    Ok(_) => {
+                        let _ = std::fs::remove_file(&part_path);
+                        last_err = "SHA-256 校验未通过".to_string();
+                    }
+                    Err(e) => {
+                        let _ = std::fs::remove_file(&part_path);
+                        last_err = e;
+                    }
+                },
+                Ok(out) => {
+                    let _ = std::fs::remove_file(&part_path);
+                    last_err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                }
+                Err(e) => {
+                    let _ = std::fs::remove_file(&part_path);
+                    last_err = e.to_string();
+                }
+            }
+        }
+        if !downloaded_ok {
+            let _ = std::fs::remove_file(&part_path);
+            return Err(last_err);
+        }
+    }
+
+    // Final mandatory SHA-256 double check on the downloaded .part before promoting atomically
+    let verified_sha = sha256_file(&part_path)?;
+    if verified_sha != expected_sha {
+        let _ = std::fs::remove_file(&part_path);
+        return Err("后台暂存文件 SHA-256 校验失败，已丢弃".to_string());
+    }
+
+    let size_bytes = std::fs::metadata(&part_path)
+        .map(|m| m.len())
+        .unwrap_or(0);
+    if size_bytes < 500_000 {
+        let _ = std::fs::remove_file(&part_path);
+        return Err("后台暂存文件过小，已丢弃".to_string());
+    }
+
+    let _ = std::fs::remove_file(&final_path);
+    std::fs::rename(&part_path, &final_path).map_err(|e| {
+        let _ = std::fs::remove_file(&part_path);
+        format!("原子落盘暂存包失败: {}", e)
+    })?;
+
+    let meta = StagedNativeUpdateMeta {
+        version: info.latest_version.clone(),
+        asset_name: asset_name.to_string(),
+        file_path: final_path.to_string_lossy().into_owned(),
+        sha256: verified_sha,
+        size_bytes,
+        install_kind: info.install_kind.clone(),
+        staged_at: unix_timestamp_secs(),
+        highlights: info.release_notes.clone(),
+    };
+    save_staged_meta_to(dir, &meta)?;
+    prune_old_staged_files_in(dir, &safe_name);
+    Ok(meta)
+}
+
+/// Applies a previously downloaded and SHA-256 verified native update silently on normal exit
+/// (Chrome / VS Code / Sparkle 2 style). Zero delay and immediate no-op when disabled, MSIX,
+/// path-restricted, or no verified staged package is present.
+pub fn try_apply_staged_update_on_quit(app: &AppHandle) -> bool {
+    if APPLYING_QUIT_UPDATE.swap(true, Ordering::SeqCst) {
+        return false;
+    }
+    if is_msix_packaged() {
+        return false;
+    }
+    let auto_enabled = app
+        .try_state::<crate::AppState>()
+        .and_then(|st| st.settings.lock().ok().map(|s| s.auto_update_on_quit))
+        .unwrap_or(true);
+    if !auto_enabled {
+        return false;
+    }
+
+    let staged_dir = staged_native_update_dir();
+    let Some((meta, staged_file)) = verify_staged_file_in(&staged_dir, None, None) else {
+        return false;
+    };
+    if !is_newer_version(&meta.version, CURRENT_VERSION) {
+        let _ = cleanup_stale_staged_dir(&staged_dir, CURRENT_VERSION);
+        return false;
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        if !meta.asset_name.to_ascii_lowercase().ends_with(".tar.gz") {
+            return false;
+        }
+        let Some(app_bundle) = find_current_macos_app_bundle() else {
+            return false;
+        };
+        if detect_macos_install_path_issue(&app_bundle).is_some() {
+            return false;
+        }
+        let temp_dir = std::env::temp_dir().join(format!(
+            "momoyu-quit-update-{}-{}",
+            meta.version,
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&temp_dir);
+        let extract_dir = temp_dir.join("extracted");
+        let Ok(new_app) = extract_macos_app_from_tarball(&staged_file, &extract_dir) else {
+            let _ = std::fs::remove_dir_all(&temp_dir);
+            return false;
+        };
+
+        let pid = std::process::id();
+        let dst_str = app_bundle.to_string_lossy().replace('\'', "'\\''");
+        let src_str = new_app.to_string_lossy().replace('\'', "'\\''");
+        let tmp_str = temp_dir.to_string_lossy().replace('\'', "'\\''");
+        let swap_sh = build_macos_swap_shell_script(
+            pid,
+            &dst_str,
+            &src_str,
+            &tmp_str,
+            REPO_RELEASES_PAGE,
+            crate::input_hook::MACOS_BUNDLE_ID,
+            false,
+        );
+        return spawn_detached_macos_script(&swap_sh).is_ok();
+    }
+
+    #[cfg(windows)]
+    {
+        let kind = detect_install_kind();
+        let lower_name = meta.asset_name.to_ascii_lowercase();
+        if kind == "windows-nsis" && lower_name.ends_with("-setup.exe") {
+            let args = windows_nsis_install_args(true, false);
+            return spawn_detached_windows(&staged_file, &args).is_ok();
+        }
+        if kind == "windows-portable"
+            && lower_name.ends_with(".exe")
+            && !lower_name.ends_with("-setup.exe")
+        {
+            let Ok(current_exe) = std::env::current_exe() else {
+                return false;
+            };
+            let old_exe = current_exe.with_extension("exe.old");
+            let _ = std::fs::remove_file(&old_exe);
+            if std::fs::rename(&current_exe, &old_exe).is_err() {
+                return false;
+            }
+            if std::fs::copy(&staged_file, &current_exe).is_err() {
+                let _ = std::fs::rename(&old_exe, &current_exe);
+                return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    #[cfg(all(not(target_os = "macos"), not(windows)))]
+    {
+        let _ = (meta, staged_file);
+        false
+    }
 }
 
 pub fn perform_update_install(app: &AppHandle, info: UpdateInfo) -> Result<(), String> {
@@ -2464,8 +3157,102 @@ fn sleep_interval_with_wake_detect(target_secs: u64) {
     }
 }
 
-pub fn start_background_update_checker(_app: AppHandle) {
-    // 摸摸鱼（Momoyu）默认不向第三方源静默上报或轮询；需要时仅在用户手动触发检查更新时请求官网源。
+pub fn start_background_update_checker(app: AppHandle) {
+    // Reclaim disk space from any previously applied staged native update immediately on startup.
+    cleanup_applied_staged_updates_on_startup();
+
+    if is_msix_packaged() {
+        return;
+    }
+
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(BG_UPDATE_INITIAL_DELAY_SECS));
+
+        let mut rng: u64 = unix_timestamp_secs() ^ ((std::process::id() as u64) << 17) ^ 0x9E37_79B9_7F4A_7C15;
+        let mut last_notified_ver: Option<String> = None;
+        let mut last_staged_ver: Option<String> = None;
+
+        loop {
+            let presentation_hidden = crate::presentation_guard::is_presentation_hidden();
+            let auto_enabled = app
+                .try_state::<crate::AppState>()
+                .and_then(|st| st.settings.lock().ok().map(|s| s.auto_update_on_quit))
+                .unwrap_or(true);
+
+            // Never distract or saturate network while user is in fullscreen / presentation / screen share.
+            if !presentation_hidden {
+                if let Ok(mut info) = check_latest_update_background() {
+                    if info.has_update {
+                        if can_background_stage_native_update(&info, auto_enabled, presentation_hidden) {
+                            #[cfg(any(windows, target_os = "macos"))]
+                            {
+                                match stage_native_update_to_dir(&staged_native_update_dir(), &info) {
+                                    Ok(meta) => {
+                                        info.staged_ready = true;
+                                        info.staged_file_size = Some(meta.size_bytes);
+                                        store_cached_update_info(&info);
+                                        let hot_status = crate::hot_update::runtime().status();
+                                        crate::tray::sync_version_status(&app, &hot_status);
+                                        if should_notify_background_update(
+                                            &mut last_staged_ver,
+                                            &info.latest_version,
+                                        ) {
+                                            emit_progress(
+                                                &app,
+                                                "native_staged",
+                                                format!(
+                                                    "新版 v{} 已在后台准备好，点击即可 2 秒重启更新",
+                                                    info.latest_version
+                                                ),
+                                                Some(info),
+                                            );
+                                        }
+                                    }
+                                    Err(_) => {
+                                        let hot_status = crate::hot_update::runtime().status();
+                                        crate::tray::sync_version_status(&app, &hot_status);
+                                        if should_notify_background_update(
+                                            &mut last_notified_ver,
+                                            &info.latest_version,
+                                        ) {
+                                            emit_progress(
+                                                &app,
+                                                "available",
+                                                format!("发现新版本 v{}，前往更新", info.latest_version),
+                                                Some(info),
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            let hot_status = crate::hot_update::runtime().status();
+                            crate::tray::sync_version_status(&app, &hot_status);
+                            if should_notify_background_update(
+                                &mut last_notified_ver,
+                                &info.latest_version,
+                            ) {
+                                let stage = if info.staged_ready {
+                                    "native_staged"
+                                } else {
+                                    "available"
+                                };
+                                emit_progress(
+                                    &app,
+                                    stage,
+                                    format!("发现新版本 v{}，前往更新", info.latest_version),
+                                    Some(info),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+
+            let wait_secs = next_background_check_interval_secs(&mut rng);
+            sleep_interval_with_wake_detect(wait_secs);
+        }
+    });
 }
 
 #[cfg(test)]
@@ -3040,11 +3827,184 @@ mod tests {
             "/tmp/new",
             "https://www.dianmm.site/momoyu/",
             crate::input_hook::MACOS_BUNDLE_ID,
+            true,
         );
         assert!(!script.contains("com.kurocat.pet"), "legacy bundle ID must be gone");
         assert!(script.contains("PlistBuddy -c 'Print :CFBundleIdentifier' '/Applications/Momoyu.app/Contents/Info.plist'"));
         assert!(script.contains("BUNDLE_ID='site.dianmm.momoyu'"));
         assert!(script.contains("tccutil reset Accessibility \"$BUNDLE_ID\""));
         assert!(script.contains("tccutil reset ListenEvent \"$BUNDLE_ID\""));
+        assert!(
+            script.contains("/usr/bin/open -n '/Applications/Momoyu.app' --args --wait-pid 4242"),
+            "relaunch=true must reopen updated app"
+        );
+        assert!(
+            script.contains("/usr/bin/open 'https://www.dianmm.site/momoyu/'"),
+            "relaunch=true rollback must open release page"
+        );
+    }
+
+    #[test]
+    fn macos_swap_script_apply_on_quit_never_relaunches_or_opens_browser() {
+        let script = build_macos_swap_shell_script(
+            9001,
+            "/Applications/Momoyu.app",
+            "/tmp/quit-new/Momoyu.app",
+            "/tmp/quit-new",
+            "https://momoyu.dianmm.site/",
+            crate::input_hook::MACOS_BUNDLE_ID,
+            false,
+        );
+        assert!(script.contains("mv '/Applications/Momoyu.app' '/Applications/Momoyu.app.bak'"));
+        assert!(script.contains("mv '/tmp/quit-new/Momoyu.app' '/Applications/Momoyu.app'"));
+        assert!(script.contains("/usr/bin/xattr -dr com.apple.quarantine '/Applications/Momoyu.app'"));
+        assert!(
+            !script.contains("/usr/bin/open"),
+            "relaunch=false (Apply-on-Quit) must NEVER call /usr/bin/open"
+        );
+    }
+
+    #[test]
+    fn windows_nsis_install_args_cover_silent_quit_and_relaunch_modes() {
+        assert_eq!(windows_nsis_install_args(true, false), vec!["/S", "/UPDATE"]);
+        assert_eq!(windows_nsis_install_args(true, true), vec!["/S", "/R", "/UPDATE"]);
+        assert_eq!(windows_nsis_install_args(false, true), vec!["/P", "/R", "/UPDATE"]);
+        assert_eq!(windows_nsis_install_args(false, false), vec!["/P", "/UPDATE"]);
+    }
+
+    #[test]
+    fn detect_macos_install_path_issue_covers_all_four_scenarios() {
+        assert_eq!(
+            detect_macos_install_path_issue_with_writable(
+                Path::new("/private/var/folders/xx/yy/T/AppTranslocation/1234/d/Momoyu.app"),
+                true
+            ),
+            Some("translocated")
+        );
+        assert_eq!(
+            detect_macos_install_path_issue_with_writable(
+                Path::new("/private/var/folders/ab/cd/T/Momoyu.app"),
+                true
+            ),
+            Some("translocated")
+        );
+        assert_eq!(
+            detect_macos_install_path_issue_with_writable(
+                Path::new("/Volumes/Momoyu 0.6.8/Momoyu.app"),
+                true
+            ),
+            Some("dmg_volume")
+        );
+        assert_eq!(
+            detect_macos_install_path_issue_with_writable(
+                Path::new("/Applications/Momoyu.app"),
+                false
+            ),
+            Some("read_only")
+        );
+        assert_eq!(
+            detect_macos_install_path_issue_with_writable(
+                Path::new("/Applications/Momoyu.app"),
+                true
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn staged_native_meta_roundtrip_verification_and_stale_cleanup() {
+        let root = std::env::temp_dir().join(format!(
+            "momoyu-staged-test-{}-{}",
+            std::process::id(),
+            unix_timestamp_secs()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+
+        let payload_path = root.join("Momoyu_0.6.8-macos-universal.app.tar.gz");
+        let payload_bytes = b"momoyu-staged-binary-payload-v0.6.8";
+        std::fs::write(&payload_path, payload_bytes).unwrap();
+        let expected_sha = sha256_hex(payload_bytes);
+
+        let meta = StagedNativeUpdateMeta {
+            version: "0.6.8".to_string(),
+            asset_name: "Momoyu_0.6.8-macos-universal.app.tar.gz".to_string(),
+            file_path: payload_path.to_string_lossy().into_owned(),
+            sha256: expected_sha.clone(),
+            size_bytes: payload_bytes.len() as u64,
+            install_kind: "macos-app".to_string(),
+            staged_at: 1_760_000_000,
+            highlights: vec!["2 秒原地重启更新".to_string()],
+        };
+        save_staged_meta_to(&root, &meta).unwrap();
+
+        // Write an old leftover file and ensure prune removes only stale siblings
+        let old_file = root.join("Momoyu_0.6.7-macos-universal.app.tar.gz");
+        std::fs::write(&old_file, b"stale").unwrap();
+        prune_old_staged_files_in(&root, "Momoyu_0.6.8-macos-universal.app.tar.gz");
+        assert!(!old_file.exists());
+        assert!(payload_path.exists());
+
+        let loaded = load_staged_meta_from(&root).expect("load staged meta");
+        assert_eq!(loaded, meta);
+
+        // Fast match & cryptographic verify succeed for matching version + sha256
+        assert!(find_staged_meta_fast_in(&root, "0.6.8", Some(&expected_sha)).is_some());
+        let (verified_meta, verified_path) =
+            verify_staged_file_in(&root, Some("0.6.8"), Some(&expected_sha))
+                .expect("sha256 verify should pass");
+        assert_eq!(verified_meta.version, "0.6.8");
+        assert_eq!(verified_path, payload_path);
+
+        // Wrong expected SHA-256 or version must fail verification
+        assert!(verify_staged_file_in(&root, Some("0.6.9"), Some(&expected_sha)).is_none());
+        assert!(verify_staged_file_in(&root, Some("0.6.8"), Some(&"0".repeat(64))).is_none());
+
+        // Older current version does NOT clean up pending newer staged update
+        assert!(!cleanup_stale_staged_dir(&root, "0.6.7"));
+        assert!(root.exists());
+
+        // Once current version reaches or exceeds staged version, startup cleanup deletes dir
+        assert!(cleanup_stale_staged_dir(&root, "0.6.8"));
+        assert!(!root.exists());
+    }
+
+    #[test]
+    fn can_background_stage_enforces_guardrails() {
+        let mut info = UpdateInfo {
+            current_version: "0.6.7".to_string(),
+            latest_version: "0.6.8".to_string(),
+            has_update: true,
+            release_url: REPO_RELEASES_PAGE.to_string(),
+            changelog_url: REPO_RELEASES_PAGE.to_string(),
+            asset_name: Some("Momoyu_0.6.8-macos-universal.app.tar.gz".to_string()),
+            download_url: Some("https://momoyu.dianmm.site/downloads/Momoyu_0.6.8-macos-universal.app.tar.gz".to_string()),
+            download_urls: vec!["https://momoyu.dianmm.site/downloads/Momoyu_0.6.8-macos-universal.app.tar.gz".to_string()],
+            asset_sha256: Some("a".repeat(64)),
+            asset_size: Some(15_000_000),
+            install_kind: "macos-app".to_string(),
+            notes_summary: String::new(),
+            release_notes: Vec::new(),
+            staged_ready: false,
+            staged_file_size: None,
+            install_path_issue: None,
+        };
+        assert!(can_background_stage_native_update(&info, true, false));
+        assert!(!can_background_stage_native_update(&info, false, false));
+        assert!(!can_background_stage_native_update(&info, true, true));
+
+        // Missing SHA-256 must block staging
+        info.asset_sha256 = None;
+        assert!(!can_background_stage_native_update(&info, true, false));
+        info.asset_sha256 = Some("a".repeat(64));
+
+        // macOS path issue must block staging
+        info.install_path_issue = Some("dmg_volume".to_string());
+        assert!(!can_background_stage_native_update(&info, true, false));
+        info.install_path_issue = None;
+
+        // DMG-only fallback (not .app.tar.gz) is not in-app stageable
+        info.asset_name = Some("Momoyu_0.6.8_universal.dmg".to_string());
+        assert!(!can_background_stage_native_update(&info, true, false));
     }
 }
