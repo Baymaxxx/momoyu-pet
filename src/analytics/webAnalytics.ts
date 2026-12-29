@@ -4,6 +4,8 @@
  * - 优先走 navigator.sendBeacon（降级 fetch keepalive），全程静默吞错，离线自动跳过。
  */
 
+import type { Door } from '../web/door';
+
 export const WEB_ANALYTICS_ENDPOINT = 'https://www.dianmm.site/black-cat/analytics/web';
 
 const ANON_ID_KEY = 'momoyu_web_anon_id_v1';
@@ -331,7 +333,7 @@ function getOrCreateWebAnonId(): string {
   }
 }
 
-function getOrUpdateAttribution(): WebAttribution {
+function getOrUpdateAttribution(door?: Door): WebAttribution {
   if (cachedAttr) return cachedAttr;
   let stored: Partial<WebAttribution> | null = null;
   try {
@@ -339,10 +341,12 @@ function getOrUpdateAttribution(): WebAttribution {
     if (raw) stored = JSON.parse(raw) as Partial<WebAttribution>;
   } catch {}
   const attr = extractAttribution({
-    search: typeof window !== 'undefined' ? window.location.search : '',
+    search: !door && typeof window !== 'undefined' ? window.location.search : '',
     referrer: typeof document !== 'undefined' ? document.referrer : '',
-    stored,
+    stored: door ? null : stored,
   });
+  // The issued path is the campaign, including when coming from another page on this host.
+  if (door) attr.src = attr.utm_source = 'door_' + door;
   cachedAttr = attr;
   try {
     window.sessionStorage.setItem(ATTR_SESSION_KEY, JSON.stringify(attr));
@@ -525,8 +529,8 @@ function watchEngagement(path: string): void {
   document.addEventListener('visibilitychange', hidden);
 }
 
-export function initWebAnalytics(options?: { pagePath?: string; toolId?: string }): WebAttribution {
-  const attr = getOrUpdateAttribution();
+export function initWebAnalytics(options?: { pagePath?: string; toolId?: string; door?: Door }): WebAttribution {
+  const attr = getOrUpdateAttribution(options?.door);
   trackWebPageView(options);
   return attr;
 }

@@ -1,8 +1,10 @@
 import { downloadBase } from './scripts/download-sources.mjs';
+import { doorFromPath, doors } from './src/web/door';
+import { version } from './package.json';
 import { ICP_NUMBER_DEFAULT, buildIcpSyncInlineScript } from './src/web/icpFiling';
 import fs from 'node:fs';
 import path from 'node:path';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, type Connect, type Plugin } from 'vite';
 
 function copyDirRecursive(src: string, dst: string): void {
   if (!fs.existsSync(src)) return;
@@ -97,6 +99,38 @@ function mirrorLandingStaticFiles(): Plugin {
 }
 
 const downloads = downloadBase();
+// EdgeOne serves /cat and /cat/ from cat/index.html. Emit the same layout
+// for each issued label, without a catch-all that could shadow other routes.
+function doorRoutes(): Plugin {
+  const entry = 'm01/index.html';
+  const route = (preview: boolean): Connect.NextHandleFunction => (req, _res, next) => {
+    const code = doorFromPath((req.url || '').split('?')[0]);
+    if (code) req.url = '/' + (preview ? code + '/index.html' : entry);
+    next();
+  };
+  return {
+    name: 'momoyu-door-routes',
+    configureServer(server) {
+      server.middlewares.use(route(false));
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(route(true));
+    },
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const html = bundle[entry];
+        if (!html || html.type !== 'asset') this.error('Missing door template');
+        for (const code of Object.keys(doors)) {
+          const fileName = code + '/index.html';
+          if (fileName === entry) continue;
+          if (bundle[fileName]) this.error('Duplicate door path ' + code);
+          this.emitFile({ type: 'asset', fileName, source: html.source });
+        }
+      },
+    },
+  };
+}
 const icpInlineScript = `<script>${buildIcpSyncInlineScript()}</script>`;
 function landingHtml(): Plugin {
   return {
@@ -106,6 +140,7 @@ function landingHtml(): Plugin {
       handler(html, ctx) {
         html = html
           .replaceAll('%MOMOYU_DOWNLOAD_BASE%', downloads)
+          .replaceAll('%MOMOYU_WEB_VERSION%', version)
           .replaceAll('%MOMOYU_ICP_NUMBER%', ICP_NUMBER_DEFAULT);
         if (html.includes('data-momoyu-icp') && !html.includes(icpInlineScript)) {
           html = html.replace('</body>', `    ${icpInlineScript}\n  </body>`);
@@ -165,7 +200,7 @@ export default defineConfig({
       },
     },
   },
-  plugins: [mirrorOfflinePluginRuntimes(), mirrorLandingStaticFiles(), landingHtml()],
+  plugins: [mirrorOfflinePluginRuntimes(), mirrorLandingStaticFiles(), landingHtml(), doorRoutes()],
   build: {
     outDir: path.resolve(__dirname, 'dist-landing'),
     emptyOutDir: true,
@@ -199,6 +234,7 @@ export default defineConfig({
         toolsCopybook: path.resolve(__dirname, 'momoyu-web/tools/copybook/index.html'),
         toolsResume: path.resolve(__dirname, 'momoyu-web/tools/resume/index.html'),
         invite: path.resolve(__dirname, 'momoyu-web/invite/index.html'),
+        door: path.resolve(__dirname, 'momoyu-web/m01/index.html'),
         join: path.resolve(__dirname, 'momoyu-web/join/index.html'),
         joinAdmin: path.resolve(__dirname, 'momoyu-web/join-admin/index.html'),
         privacy: path.resolve(__dirname, 'momoyu-web/privacy/index.html'),

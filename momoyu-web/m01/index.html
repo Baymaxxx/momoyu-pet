@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#f5efe3" />
+    <title>工位小猫串门钥匙 · 摸摸鱼</title>
+    <link rel="icon" href="../favicon.ico" />
+    <link rel="stylesheet" href="../../src/web/door.css" />
+  </head>
+  <body>
+    <main>
+      <header><strong>摸摸鱼</strong><span>一对一串门</span></header>
+      <article hidden>
+        <div class="ticket">
+          <div class="label"><i></i>工位串门钥匙</div>
+          <div class="scene">
+            <svg class="key" viewBox="0 0 225 105" aria-hidden="true">
+              <path fill="#f6be66" stroke="#7c4c2b" stroke-width="5" stroke-linejoin="round" fill-rule="evenodd" d="M92 42h115l12 12-14 14h-7v15h-18V68h-14v12h-17V68H92a44 44 0 1 1 0-26ZM29 44q0 8 22 24 22-16 22-24c0-13-14-15-22-6-8-9-22-7-22 6Z"/>
+              <path d="M23 27Q41 7 67 18M104 51h94" fill="none" stroke="#ffefb6" stroke-linecap="round" stroke-width="5"/>
+            </svg>
+            <img id="cat" alt="" width="224" height="166" />
+          </div>
+          <b id="code"></b>
+          <span id="keeper"></span>
+        </div>
+        <section>
+          <div id="desktop" hidden>
+            <h1>有人给你留了把<br />工位小猫串门钥匙。</h1>
+            <p>免费领养一只桌面小猫。等你和搭子各养一只，就能跨屏串门了。</p>
+            <a class="primary" id="mac" hidden href="%MOMOYU_DOWNLOAD_BASE%Momoyu_%MOMOYU_WEB_VERSION%_macos.dmg" download>免费下载 macOS 版 <span>↓</span></a>
+            <a class="primary" id="win" hidden href="%MOMOYU_DOWNLOAD_BASE%Momoyu_%MOMOYU_WEB_VERSION%_x64-setup.exe" download>免费下载 Windows 版 <span>↓</span></a>
+            <small>下载时会复制门牌号，方便再来。配对请在「搭子 → 邀请搭子」粘贴对方私发的完整邀请链接。</small>
+          </div>
+          <div id="mobile" hidden>
+            <h1>钥匙留好啦，<br />明早带我去工位吧。</h1>
+            <p>手机暂时养不了桌面猫。把钥匙发给自己，明早在电脑上就能接我啦。</p>
+            <button class="primary" id="copy">一键复制工位接猫备忘<small>粘贴到微信「文件传输助手」</small></button>
+            <button id="calendar">加个明早 9:35 到工位接猫提醒</button>
+          </div>
+          <output aria-live="polite"></output>
+          <textarea hidden readonly aria-label="长按复制"></textarea>
+          <a id="home" href="/">先回官网首页看看 <span>→</span></a>
+        </section>
+      </article>
+      <footer>黑米 · 花卷 · 奶盖 &nbsp; / &nbsp; 三只小猫都能免费领养<br />
+        <a data-momoyu-icp href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">%MOMOYU_ICP_NUMBER%</a>
+      </footer>
+      <noscript>请开启 JavaScript 或回到<a href="/">摸摸鱼官网</a>。</noscript>
+    </main>
+    <script type="module" src="../../src/web/doorMain.ts"></script>
+  </body>
+</html>
