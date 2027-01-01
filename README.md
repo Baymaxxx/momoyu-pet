@@ -51,7 +51,7 @@
 
 ### 5. AI 编程搭子状态联动 & 一句话自动领养
 - **一句话自动领养**：对豆包电脑版、腾讯 WorkBuddy、OpenClaw、Claude Desktop、Trae 等支持本机执行的 AI 助手发一句话，自动读取 [`https://lingjidan.cn/ai-install.md`](https://lingjidan.cn/ai-install.md) 完成 SHA-256 校验、零提权安装并打开小猫。
-- **按需 AI 编程陪伴 & 本地 MCP**：百宝箱默认关闭零负担，按需一键开启 **Claude Code / Cursor / Codex** 状态陪伴，或通过本地 stdio MCP（`npx -y momoyu --mcp`，仅连本机 `127.0.0.1:27520`）让 AI 跑完构建或测试时请小猫帮你庆祝。
+- **按需 AI 编程陪伴 & 本地 MCP**：百宝箱默认关闭零负担，按需一键开启 **Claude Code / Cursor / Codex** 状态陪伴，或通过本地 stdio MCP（`npx -y momoyu-pet --mcp`，仅连本机 `127.0.0.1:27520`）让 AI 跑完构建或测试时请小猫帮你庆祝。
 
 ---
 
@@ -82,7 +82,7 @@
     winget install 9MWJ1R4VJP6S --source msstore
     ```
   - > 说明：Winget 社区源 `MomoyuStudio.Momoyu`（0.6.7，PR `#519476`）仍在微软人工复核待合并，暂勿使用社区源 ID；当前通过 Winget 安装请使用上方 Microsoft Store 源命令 `winget install 9MWJ1R4VJP6S --source msstore`。
-- **Windows Scoop（`v0.6.7` 已在线生效）**：
+- **Windows Scoop（`v0.6.8` 已在线生效）**：
   ```powershell
   scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu
   scoop install momoyu/momoyu
@@ -109,7 +109,7 @@
   "mcpServers": {
     "momoyu": {
       "command": "npx",
-      "args": ["-y", "momoyu", "--mcp"]
+      "args": ["-y", "momoyu-pet", "--mcp"]
     }
   }
 }
@@ -131,7 +131,7 @@
 | **6. 可爱猫咪鼠标光标** | **内置 9 款动物贴纸光标**，支持「隐藏桌宠、只留全局猫咪光标」 | 不支持全局系统光标 | 不支持 | 不支持 | 不支持 | 不支持 |
 | **7. 跨屏情侣 / 搭子联机** | **Mac ⇄ Win 1v1 邀请卡串门**，抢键盘 / 递冰美式 / 15s 双猫拍键 | 仅单机计数与饰品交易 | 仅单机 | 仅单机 / 直播推流 | 仅单机 | 仅单机 CPU 监控 |
 | **8. 输密码自动闭眼防偷窥** | **支持**：OS 原生 `IsSecureEventInputEnabled`/`AXSecureTextField`、UIA `IsPassword`/`ES_PASSWORD`、AT-SPI2，0 上传 | 无密码框自动闭眼 | 无系统级密码框闭眼 | 无 | 不适用（非全局打字监听） | 不适用（仅监控系统负载） |
-| **9. AI 编程联动 & 一键领养** | **豆包 / WorkBuddy 一句话代装** + 百宝箱可选 **Claude Code / Cursor / Codex** 状态陪伴 & `npx -y momoyu --mcp` | 无 | 无 | 无 | 无 | 无 |
+| **9. AI 编程联动 & 一键领养** | **豆包 / WorkBuddy 一句话代装** + 百宝箱可选 **Claude Code / Cursor / Codex** 状态陪伴 & `npx -y momoyu-pet --mcp` | 无 | 无 | 无 | 无 | 无 |
 | **10. 核心长板与静默度** | 安静养猫 0 弹窗 0 红点、触控板呼噜微震、桌角情绪陪伴与双人互动 | 经典敲键计数与挂机掉箱收集乐趣 | 社区活跃、Live2D 模型自由度高 | 强项在高度自定义模型与 OBS 直播推流 | 强项在 3D/VRM 桌宠交互表现力 | 极简系统 CPU 占用可视化 |
 
 ---

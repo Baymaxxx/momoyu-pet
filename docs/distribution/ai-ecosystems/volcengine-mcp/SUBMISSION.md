@@ -19,7 +19,7 @@
 | 提供方 / 发布账号 | Momoyu Contributors / 选择已授权的组织账号 |
 | 版本 / 许可 | 0.1.0 / MIT，转载或分发须保留 LICENSE |
 | 部署 / 传输 | Local / stdio，JSON-RPC 2.0，同一用户桌面会话 |
-| 依赖 / 命令 | Node.js ≥ 18 和 npm / `npx -y momoyu --mcp` |
+| 依赖 / 命令 | Node.js ≥ 18 和 npm / `npx -y momoyu-pet --mcp` |
 | 独立别名入口 | `npx -y momoyu-mcp`，与主包提供同一组工具 |
 | 费用 / 鉴权 / 必填环境变量 | 引导包免费，不需要鉴权或必填环境变量 |
 | 源码 / 说明 | https://github.com/Baymaxxx/momoyu-pet/tree/main/packages/momoyu-mcp |
@@ -31,7 +31,7 @@
 
 ## 领养入口核对
 
-[领养指南](https://lingjidan.cn/ai-install.md)、[macOS 脚本](https://lingjidan.cn/install.sh)、[Windows 脚本](https://lingjidan.cn/install.ps1)和[助手索引](https://lingjidan.cn/llms.txt)均已上线。[Microsoft Store](https://apps.microsoft.com/detail/9MWJ1R4VJP6S) 已上架 0.6.7.0，[Scoop](https://github.com/Baymaxxx/scoop-momoyu/blob/main/bucket/momoyu.json) 已上线 0.6.7。WinGet 社区源 `MomoyuStudio.Momoyu` 的 [PR #519476](https://github.com/microsoft/winget-pkgs/pull/519476) 带有 `Azure-Pipeline-Passed`，仍待管理员复核。
+[领养指南](https://lingjidan.cn/ai-install.md)、[macOS 脚本](https://lingjidan.cn/install.sh)、[Windows 脚本](https://lingjidan.cn/install.ps1)和[助手索引](https://lingjidan.cn/llms.txt)均已上线。[Microsoft Store](https://apps.microsoft.com/detail/9MWJ1R4VJP6S) 已上架 0.6.7.0，[Scoop](https://github.com/Baymaxxx/scoop-momoyu/blob/main/bucket/momoyu.json) 已上线 0.6.8。WinGet 社区源 `MomoyuStudio.Momoyu` 的 [PR #519476](https://github.com/microsoft/winget-pkgs/pull/519476) 带有 `Azure-Pipeline-Passed`，仍待管理员复核。
 
 ## Trae 和火山方舟本地应用
 
@@ -42,7 +42,7 @@ Trae 可在本地 MCP 配置中合并以下内容。火山方舟高代码应用�
   "mcpServers": {
     "momoyu": {
       "command": "npx",
-      "args": ["-y", "momoyu", "--mcp"]
+      "args": ["-y", "momoyu-pet", "--mcp"]
     }
   }
 }

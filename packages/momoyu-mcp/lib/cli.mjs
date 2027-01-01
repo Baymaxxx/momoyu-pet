@@ -5,12 +5,12 @@ import { callTool, cask, storeId, storeUri } from './momoyu.mjs';
 import { openDesktop } from './desktop.mjs';
 
 const help = `摸摸鱼 Momoyu · 桌角情绪陪伴
-  momoyu                    已领养时连接或唤起小猫，未检测到时预览领养方式
-  momoyu status             只查询本机状态和领养方式
-  momoyu install --dry-run  预览，不安装
-  momoyu install --yes      macOS 使用 Homebrew，Windows 使用 Microsoft Store
-  momoyu --mcp              以 MCP stdio 启动（也可用 momoyu-mcp）
-  momoyu --help             显示帮助
+  momoyu-pet                    已领养时连接或唤起小猫，未检测到时预览领养方式
+  momoyu-pet status             只查询本机状态和领养方式
+  momoyu-pet install --dry-run  预览，不安装
+  momoyu-pet install --yes      macOS 使用 Homebrew，Windows 使用 Microsoft Store
+  momoyu-pet --mcp              以 MCP stdio 启动（也可用 momoyu-mcp）
+  momoyu-pet --help             显示帮助
 https://lingjidan.cn`;
 
 function execute(file, args) {
@@ -52,7 +52,7 @@ export async function cli(argv, { call = callTool, adopt = install } = {}) {
   const state = await call('momoyu_check_status');
   if (state.installed || state.running) return { ...state, status: 'already_present' };
   if (!flags.includes('--yes') || flags.includes('--dry-run')) {
-    return { ...state, status: 'preview', hint: '仅预览。确认后可用 momoyu install --yes。' };
+    return { ...state, status: 'preview', hint: '仅预览。确认后可用 momoyu-pet install --yes。' };
   }
   try {
     const status = await adopt(state.platform);

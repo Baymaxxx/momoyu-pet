@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#a9e3ff" />
     <meta
       name="description"
-      content="Cursor 插件推荐与 Claude Code 插件推荐：把会同步思考的免费开源小猫养在 IDE 桌角！摸摸鱼 Momoyu v0.6.8 支持豆包电脑版 / WorkBuddy 一句话自动校验安装，百宝箱按需开启本地 MCP 状态联动（npx -y momoyu --mcp），0 对话内容上传。"
+      content="Cursor 插件推荐与 Claude Code 插件推荐：把会同步思考的免费开源小猫养在 IDE 桌角！摸摸鱼 Momoyu v0.6.8 支持豆包电脑版 / WorkBuddy 一句话自动校验安装，百宝箱按需开启本地 MCP 状态联动（npx -y momoyu-pet --mcp），0 对话内容上传。"
     />
     <meta
       name="keywords"
@@ -64,7 +64,7 @@
             "installUrl": "https://lingjidan.cn/ai-install.md",
             "downloadUrl": "%MOMOYU_DOWNLOAD_BASE%Momoyu_0.6.8_macos.dmg",
             "image": "https://lingjidan.cn/og-cat-desk.png",
-            "description": "面向 Claude Code、Cursor、Codex 开发者及豆包电脑版 / WorkBuddy 用户的免费开源桌面陪伴小猫。支持一句话让 AI 助手校验安装，百宝箱按需开启本地状态钩子与 MCP（npx -y momoyu --mcp），0 聊天与代码内容上传。",
+            "description": "面向 Claude Code、Cursor、Codex 开发者及豆包电脑版 / WorkBuddy 用户的免费开源桌面陪伴小猫。支持一句话让 AI 助手校验安装，百宝箱按需开启本地状态钩子与 MCP（npx -y momoyu-pet --mcp），0 聊天与代码内容上传。",
             "offers": {
               "@type": "Offer",
               "price": "0",
@@ -83,7 +83,7 @@
               {
                 "@type": "HowToStep",
                 "name": "在百宝箱按需开启 AI 编程状态联动（默认关闭）",
-                "text": "打开摸摸鱼「摸鱼百宝箱」，按需领用 AI 编程联动小道具；或将 npx -y momoyu --mcp 写入 Claude Code / Cursor 的 MCP 配置。"
+                "text": "打开摸摸鱼「摸鱼百宝箱」，按需领用 AI 编程联动小道具；或将 npx -y momoyu-pet --mcp 写入 Claude Code / Cursor 的 MCP 配置。"
               },
               {
                 "@type": "HowToStep",
@@ -247,7 +247,7 @@
               <button
                 type="button"
                 class="btn btn-sm"
-                data-copy-text='{"mcpServers":{"momoyu":{"command":"npx","args":["-y","momoyu","--mcp"]}}}'
+                data-copy-text='{"mcpServers":{"momoyu":{"command":"npx","args":["-y","momoyu-pet","--mcp"]}}}'
                 data-copy-kind="mcp_json"
                 data-copy-success="已复制 Claude Code / Cursor MCP JSON 配置！"
               >
@@ -258,7 +258,7 @@
   "mcpServers": {
     "momoyu": {
       "command": "npx",
-      "args": ["-y", "momoyu", "--mcp"]
+      "args": ["-y", "momoyu-pet", "--mcp"]
     }
   }
 }</pre>

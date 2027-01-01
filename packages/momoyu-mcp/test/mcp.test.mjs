@@ -326,7 +326,8 @@ test('npm pack --dry-run includes only the runtime, bins, README, license and ma
     const [pack] = JSON.parse(execFileSync(npm[0], [...npm.slice(1), 'pack', '--dry-run', '--ignore-scripts', '--json', '--offline'], {
       cwd: dir, encoding: 'utf8',
     }));
-    assert.equal(pack.name, dir === root ? 'momoyu' : 'momoyu-mcp');
+    assert.equal(pack.name, dir === root ? 'momoyu-pet' : 'momoyu-mcp');
+    if (dir === root) assert.equal(pkg.bin['momoyu-pet'], 'bin/momoyu.mjs');
     const files = ['LICENSE', 'README.md', 'package.json', 'bin/momoyu-mcp.mjs',
       'lib/bridge.mjs', 'lib/desktop.mjs', 'lib/momoyu.mjs', 'lib/stdio.mjs'];
     if (dir === root) files.push('bin/momoyu.mjs', 'lib/cli.mjs');

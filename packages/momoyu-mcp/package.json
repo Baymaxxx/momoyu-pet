@@ -1,5 +1,5 @@
 {
-  "name": "momoyu",
+  "name": "momoyu-pet",
   "version": "0.1.0",
   "description": "摸摸鱼桌角情绪陪伴 · 领养指引与本机小猫互动（MCP stdio）",
   "type": "module",
@@ -16,6 +16,7 @@
   },
   "keywords": [
     "momoyu",
+    "momoyu-pet",
     "desktop-cat",
     "companion",
     "mcp",
@@ -25,7 +26,7 @@
     "node": ">=18"
   },
   "bin": {
-    "momoyu": "bin/momoyu.mjs",
+    "momoyu-pet": "bin/momoyu.mjs",
     "momoyu-mcp": "bin/momoyu-mcp.mjs"
   },
   "files": [

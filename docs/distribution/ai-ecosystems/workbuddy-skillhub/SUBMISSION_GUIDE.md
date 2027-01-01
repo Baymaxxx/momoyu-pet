@@ -16,9 +16,9 @@
 
 ## 渠道核对
 
-[领养指南](https://lingjidan.cn/ai-install.md)、[macOS 脚本](https://lingjidan.cn/install.sh)、[Windows 脚本](https://lingjidan.cn/install.ps1)和[助手索引](https://lingjidan.cn/llms.txt)均已上线。Windows 默认指向 [Microsoft Store 0.6.7.0](https://apps.microsoft.com/detail/9MWJ1R4VJP6S)，可用 `winget install 9MWJ1R4VJP6S --source msstore`。[Scoop 0.6.7](https://github.com/Baymaxxx/scoop-momoyu/blob/main/bucket/momoyu.json) 也已上线。WinGet 社区源 `MomoyuStudio.Momoyu` 的 [PR #519476](https://github.com/microsoft/winget-pkgs/pull/519476) 带有 `Azure-Pipeline-Passed`，仍待管理员复核。
+[领养指南](https://lingjidan.cn/ai-install.md)、[macOS 脚本](https://lingjidan.cn/install.sh)、[Windows 脚本](https://lingjidan.cn/install.ps1)和[助手索引](https://lingjidan.cn/llms.txt)均已上线。Windows 默认指向 [Microsoft Store 0.6.7.0](https://apps.microsoft.com/detail/9MWJ1R4VJP6S)，可用 `winget install 9MWJ1R4VJP6S --source msstore`。[Scoop 0.6.8](https://github.com/Baymaxxx/scoop-momoyu/blob/main/bucket/momoyu.json) 也已上线。WinGet 社区源 `MomoyuStudio.Momoyu` 的 [PR #519476](https://github.com/microsoft/winget-pkgs/pull/519476) 带有 `Azure-Pipeline-Passed`，仍待管理员复核。
 
-技能包本身无需 npm 依赖。若要在 WorkBuddy 中接入小猫互动，确认对应 npm 包已发布后，用 `npx -y momoyu --mcp` 或 `npx -y momoyu-mcp` 配置一个本地 stdio 服务即可。发布前用本地源码 `node packages/momoyu-mcp/bin/momoyu.mjs --mcp` 联调。
+技能包本身无需 npm 依赖。若要在 WorkBuddy 中接入小猫互动，确认对应 npm 包已发布后，用 `npx -y momoyu-pet --mcp` 或 `npx -y momoyu-mcp` 配置一个本地 stdio 服务即可。发布前用本地源码 `node packages/momoyu-mcp/bin/momoyu.mjs --mcp` 联调。
 
 ## 本地验收
 

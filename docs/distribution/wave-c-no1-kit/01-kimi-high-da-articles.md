@@ -86,7 +86,7 @@
 | **6. 可爱猫咪鼠标光标** | **内置 9 款动物贴纸光标**，支持「隐藏桌宠、只留全局光标」 | 无 | 无 | 无 | 无 | 无 |
 | **7. 跨屏情侣 / 搭子联机** | **Mac ⇄ Win 1v1 邀请卡串门**、抢键盘、15s 双猫同屏拍键 | 仅单机 | 仅单机 | 仅单机 / 推流 | 仅单机 | 仅单机 |
 | **8. 输密码自动闭眼** | **OS 原生检测**（`IsSecureEventInputEnabled`/`AXSecureTextField`、`ES_PASSWORD`/`IsPassword`、AT-SPI2），0 上传 | 无 | 无 | 无 | 不适用 | 不适用 |
-| **9. AI 联动 & 一键领养** | 豆包/WorkBuddy 一句话代装 + 百宝箱可选 Claude Code/Cursor/Codex 状态联动 + `npx -y momoyu --mcp` | 无 | 无 | 无 | 无 | 无 |
+| **9. AI 联动 & 一键领养** | 豆包/WorkBuddy 一句话代装 + 百宝箱可选 Claude Code/Cursor/Codex 状态联动 + `npx -y momoyu-pet --mcp` | 无 | 无 | 无 | 无 | 无 |
 | **10. 适用场景长板** | 日常全天静默陪伴、猫咪鼠标指针、跨系统双人串门 | 敲键计数与掉箱收集 | Live2D 模型高度自定义 | 直播间虚拟形象推流 | 3D/VRM 桌宠表现力 | 菜单栏 CPU 占用指示器 |
 
 ---
@@ -189,7 +189,7 @@
 
 写代码跑 Agent 的时候，经常遇到一个很微妙的空白期：让 Claude Code、Cursor 或 Codex 在终端里跑重构和单测，等待的几十秒里盯着滚屏日志很容易走神。如果在屏幕角落养一只**平时极简静默、只在任务完成时探头庆祝、敲密码或填 API Key 时自动捂眼保密**的开源小猫，体验会舒服很多。
 
-本文记录如何给 **豆包电脑版 / 腾讯 WorkBuddy / Claude Code / Cursor / Codex** 接入开源跨平台桌宠 **摸摸鱼（Momoyu）`v0.6.8`**，包含：一句话 AI 自动验签安装、百宝箱按需开启 AI 编程状态联动，以及本地 stdio MCP 服务（`npx -y momoyu --mcp`）完整配置。
+本文记录如何给 **豆包电脑版 / 腾讯 WorkBuddy / Claude Code / Cursor / Codex** 接入开源跨平台桌宠 **摸摸鱼（Momoyu）`v0.6.8`**，包含：一句话 AI 自动验签安装、百宝箱按需开启 AI 编程状态联动，以及本地 stdio MCP 服务（`npx -y momoyu-pet --mcp`）完整配置。
 
 ---
 
@@ -233,7 +233,7 @@ irm https://lingjidan.cn/install.ps1 | iex
 
 ---
 
-#### 三、配置本地 stdio MCP（`npx -y momoyu --mcp`）
+#### 三、配置本地 stdio MCP（`npx -y momoyu-pet --mcp`）
 
 如果想让 AI 编程助手在跑完长耗时测试、构建通过或发现阻塞时主动叫桌角小猫探头或庆祝，可以接入官方 MIT 开源的本地 MCP Server。
 
@@ -247,7 +247,7 @@ irm https://lingjidan.cn/install.ps1 | iex
   "mcpServers": {
     "momoyu": {
       "command": "npx",
-      "args": ["-y", "momoyu", "--mcp"]
+      "args": ["-y", "momoyu-pet", "--mcp"]
     }
   }
 }

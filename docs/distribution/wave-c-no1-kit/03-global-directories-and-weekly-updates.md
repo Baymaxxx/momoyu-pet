@@ -26,7 +26,7 @@ Momoyu is a free, MIT open-source desktop cat companion and cute animal cursor a
 - Free, Lightweight & Zero Steam: Built on Rust + Tauri v2 (macOS Universal Apple-Notarized DMG 23.77 MiB; Windows Microsoft Store 9MWJ1R4VJP6S zero-SmartScreen, Portable ZIP 9.96 MiB, NSIS EXE 9.98 MiB). Measured idle usage on Apple M4 Pro: 2.4% main-process CPU (8.55% total across 7 helper processes), ~30 MiB memory footprint, Quiet Mode with 0 popups and 0 red dots.
 - OS-Native Privacy Guard: Automatically covers the cat's eyes on password fields using macOS IsSecureEventInputEnabled / AXSecureTextField, Windows UIA IsPassword / ES_PASSWORD, and Linux AT-SPI2. Zero keystrokes leave local Rust; works 100% offline.
 - Mac ⇄ Windows Cross-Screen Visits: 1 solo cat locally (switch freely among Heimi, Huajuan, and Naigai), or 2 cats together on screen during 1v1 invite visits with keyboard bops, iced coffee, and 15-second dual-cat typing jams.
-- Optional AI Coding Companion: Default-off Toolbox integration for Claude Code / Cursor / Codex plus local stdio MCP (`npx -y momoyu --mcp`).
+- Optional AI Coding Companion: Default-off Toolbox integration for Claude Code / Cursor / Codex plus local stdio MCP (`npx -y momoyu-pet --mcp`).
 ```
 
 ---
@@ -89,13 +89,13 @@ Adds **[Momoyu](https://github.com/Baymaxxx/momoyu-pet)** (`v0.6.8`), a producti
 
 ### Markdown Entry (Copy-Paste)
 ```markdown
-- [Momoyu](https://github.com/Baymaxxx/momoyu-pet) - Free MIT open-source macOS & Windows desktop cat companion with optional Claude Code / Cursor / Codex status reactions and local stdio MCP server (`npx -y momoyu --mcp`, loopback `127.0.0.1:27520` only), plus OS-native password auto-eye-cover so terminal secrets stay private. ([Site](https://lingjidan.cn/en/?utm_source=awesome_claude_code&utm_medium=github&utm_campaign=wave_c_v068))
+- [Momoyu](https://github.com/Baymaxxx/momoyu-pet) - Free MIT open-source macOS & Windows desktop cat companion with optional Claude Code / Cursor / Codex status reactions and local stdio MCP server (`npx -y momoyu-pet --mcp`, loopback `127.0.0.1:27520` only), plus OS-native password auto-eye-cover so terminal secrets stay private. ([Site](https://lingjidan.cn/en/?utm_source=awesome_claude_code&utm_medium=github&utm_campaign=wave_c_v068))
 ```
 
 ### PR Body (Copy-Paste)
 ```markdown
 ## Summary
-Adds **[Momoyu](https://github.com/Baymaxxx/momoyu-pet)** (`v0.6.8`), an MIT open-source Rust + Tauri v2 desktop cat companion for macOS & Windows with optional **Claude Code** status accompaniment and a local stdio MCP server (`npx -y momoyu --mcp`).
+Adds **[Momoyu](https://github.com/Baymaxxx/momoyu-pet)** (`v0.6.8`), an MIT open-source Rust + Tauri v2 desktop cat companion for macOS & Windows with optional **Claude Code** status accompaniment and a local stdio MCP server (`npx -y momoyu-pet --mcp`).
 
 ## Details
 - **Default-off & lightweight**: Toolbox AI companion stays unloaded until enabled (`2.4%` main-process idle CPU on Apple M4 Pro, ~`30 MiB` RAM).
@@ -148,7 +148,7 @@ desktop-pet, bongo-cat, cat-cursor, tauri, rust, macos, windows, mcp, claude-cod
 3. **`v0.6.8` 核心新特性与隐私架构**
    - **9 款可爱动物贴纸鼠标光标**：新增「隐藏桌宠、只保留全局猫咪鼠标光标」模式；
    - **系统级密码框自动闭眼**：原生检测 macOS `IsSecureEventInputEnabled`/`AXSecureTextField`、Windows UIA `IsPassword`/`ES_PASSWORD`、Linux AT-SPI2，按键节拍仅在本地 Rust 层处理，0 字符上传，100% 离线可用；
-   - **触控板呼噜微震 + 按需 AI 陪伴**：新增 MacBook 触控板呼噜微震与弹簧摸头；百宝箱默认关闭 0 负担，按需开启 Claude Code / Cursor / Codex 状态陪伴与本地 stdio MCP（`npx -y momoyu --mcp`）；
+   - **触控板呼噜微震 + 按需 AI 陪伴**：新增 MacBook 触控板呼噜微震与弹簧摸头；百宝箱默认关闭 0 负担，按需开启 Claude Code / Cursor / Codex 状态陪伴与本地 stdio MCP（`npx -y momoyu-pet --mcp`）；
    - **官方三猫与串门边界**：黑米 / 花卷 / 奶盖 3 只官方主猫全免费切换（单机常驻 1 只主猫，Mac ⇄ Windows 跨屏串门时 2 只猫同框）。
 
 唯一官方主站（支持浏览器零下载试玩）：https://lingjidan.cn/?utm_source=hellogithub&utm_medium=issue_update&utm_campaign=wave_c_v068
@@ -166,7 +166,7 @@ desktop-pet, bongo-cat, cat-cursor, tauri, rust, macos, windows, mcp, claude-cod
 - **差异化特性更新**：
   - 内置 **9 款可爱动物贴纸鼠标光标**，支持「隐藏桌宠、只保留全局猫咪鼠标光标」；
   - 系统级密码框防偷窥（macOS `IsSecureEventInputEnabled`/`AXSecureTextField`、Windows `ES_PASSWORD`/UIA `IsPassword`、Linux AT-SPI2），敲密码瞬间小猫闭眼捂眼，0 按键内容离开本机 Rust，100% 离线可运行；
-  - 支持 **Mac ⇄ Windows 1v1 跨屏串门**（单机 1 只主猫在黑米/花卷/奶盖中免费切换，串门时 2 只猫同屏互动），`v0.6.8` 新增 MacBook 触控板呼噜微震与百宝箱按需开启的 Claude Code / Cursor / Codex 状态联动（支持本地 `npx -y momoyu --mcp`）。
+  - 支持 **Mac ⇄ Windows 1v1 跨屏串门**（单机 1 只主猫在黑米/花卷/奶盖中免费切换，串门时 2 只猫同屏互动），`v0.6.8` 新增 MacBook 触控板呼噜微震与百宝箱按需开启的 Claude Code / Cursor / Codex 状态联动（支持本地 `npx -y momoyu-pet --mcp`）。
 
 项目地址：https://github.com/Baymaxxx/momoyu-pet
 唯一官网 & 浏览器零下载试玩：https://lingjidan.cn/?utm_source=ruanyf_weekly&utm_medium=issue_update&utm_campaign=wave_c_v068

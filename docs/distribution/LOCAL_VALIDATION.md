@@ -1,6 +1,6 @@
 # 摸摸鱼 0.6.7 分发材料本地验收
 
-2026-12-28 在 macOS arm64 验收，最终变基到包含 `a4f6e41` 的 `origin/main` 提交 `d94734d`（桌面端源码 0.6.8）。CLI 和 MCP 采用主包 `momoyu` 和独立别名包 `momoyu-mcp`。本轮验收未向 npm 或三个平台上传文件。
+2026-12-28 在 macOS arm64 验收，最终变基到包含 `a4f6e41` 的 `origin/main` 提交 `d94734d`（桌面端源码 0.6.8）。2027-01-01 因 npm 包名 `momoyu` 于 2026-12-30 被第三方注册，主包已更名为 `momoyu-pet`，与独立别名包 `momoyu-mcp` 同步发布与复测。本轮验收未向 npm 或三个平台上传文件。
 
 ## 审阅入口
 
@@ -38,8 +38,8 @@
 
 ```sh
 (cd .cache/distribution-v0.6.7/ready && shasum -a 256 -c SHA256SUMS.txt)
-npm publish .cache/distribution-v0.6.7/ready/momoyu-0.1.0.tgz --access public --registry=https://registry.npmjs.org
+npm publish .cache/distribution-v0.6.7/ready/momoyu-pet-0.1.0.tgz --access public --registry=https://registry.npmjs.org
 npm publish .cache/distribution-v0.6.7/ready/momoyu-mcp-0.1.0.tgz --access public --registry=https://registry.npmjs.org
 ```
 
-发布后在干净环境复核 `npx -y momoyu --mcp` 和 `npx -y momoyu-mcp`，再按上方三份指南分别完成客户端联调与平台提交。SkillHub 的 TRACE 评分以平台测评为准。Windows 真机仍需复核安装、升级、唤起及卸载。
+发布后在干净环境复核 `npx -y momoyu-pet --mcp` 和 `npx -y momoyu-mcp`，再按上方三份指南分别完成客户端联调与平台提交。SkillHub 的 TRACE 评分以平台测评为准。Windows 真机仍需复核安装、升级、唤起及卸载。

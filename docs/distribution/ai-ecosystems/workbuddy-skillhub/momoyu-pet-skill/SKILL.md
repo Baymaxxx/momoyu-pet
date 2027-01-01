@@ -40,7 +40,7 @@ platforms: [macOS, Windows, browser]
 
 - macOS 检查 `/Applications/Momoyu.app` 和 `$HOME/Applications/Momoyu.app` 的 `CFBundleShortVersionString`。可用 `brew install --cask baymaxxx/tap/momoyu`，保留 Homebrew 的 SHA-256 校验。
 - Windows 检查 `%LOCALAPPDATA%\Momoyu\Momoyu.exe`、Programs 目录、Scoop 与商店包。首选已上架 0.6.7.0 的 [Microsoft Store](https://apps.microsoft.com/detail/9MWJ1R4VJP6S)，也可用 `winget install 9MWJ1R4VJP6S --source msstore`。
-- 使用 [Scoop](https://github.com/Baymaxxx/scoop-momoyu) 的用户可领养 0.6.7。仅在桶尚未添加时执行 `scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu`，再执行 `scoop install momoyu/momoyu`。
+- 使用 [Scoop](https://github.com/Baymaxxx/scoop-momoyu) 的用户可领养 0.6.8。仅在桶尚未添加时执行 `scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu`，再执行 `scoop install momoyu/momoyu`。
 - WinGet 社区源 `MomoyuStudio.Momoyu` 的 [PR #519476](https://github.com/microsoft/winget-pkgs/pull/519476) 已通过 Azure 流水线，仍待管理员复核。暂不提供社区源安装命令。
 - 浏览器可打开 [Chrome 扩展](https://chromewebstore.google.com/detail/bjedeojegnhpdeekmmjkihoiheoclgmc)。桌面动作需要本机客户端。
 

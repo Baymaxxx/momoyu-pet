@@ -13,14 +13,14 @@ node bin/momoyu.mjs install --dry-run
 node bin/momoyu.mjs --mcp
 ```
 
-主包 `momoyu` 提供领养指引和本机 MCP 服务。独立别名包 `momoyu-mcp` 直接启动同一服务。以下命令在对应包发布后可用，请先核对 npm 包的归属与版本。发布前可配置 `node`、本地 `bin/momoyu.mjs` 的绝对路径和 `--mcp`。
+主包 `momoyu-pet` 提供领养指引和本机 MCP 服务。独立别名包 `momoyu-mcp` 直接启动同一服务。以下命令在对应包发布后可用，请先核对 npm 包的归属与版本。发布前可配置 `node`、本地 `bin/momoyu.mjs` 的绝对路径和 `--mcp`。
 
 ```sh
-npx -y momoyu
-npx -y momoyu status
-npx -y momoyu install --dry-run
-npx -y momoyu install --yes
-npx -y momoyu --mcp
+npx -y momoyu-pet
+npx -y momoyu-pet status
+npx -y momoyu-pet install --dry-run
+npx -y momoyu-pet install --yes
+npx -y momoyu-pet --mcp
 npx -y momoyu-mcp
 ```
 
@@ -33,7 +33,7 @@ npx -y momoyu-mcp
 
 [领养指南](https://lingjidan.cn/ai-install.md)、[助手索引](https://lingjidan.cn/llms.txt)、[macOS 安装脚本](https://lingjidan.cn/install.sh)和 [Windows 安装脚本](https://lingjidan.cn/install.ps1) 均已上线。引导包提供脚本链接供审阅，不下载或执行远程脚本。
 
-Windows 0.6.7 已通过商店（MSIX 0.6.7.0）和 [Scoop](https://github.com/Baymaxxx/scoop-momoyu)（0.6.7）分发。使用 Scoop 时，首次添加桶后再安装。已有小猫请从原渠道更新。
+Windows 已通过商店（MSIX 0.6.7.0）和 [Scoop](https://github.com/Baymaxxx/scoop-momoyu)（0.6.8）分发。使用 Scoop 时，首次添加桶后再安装。已有小猫请从原渠道更新。
 
 ```powershell
 scoop bucket add momoyu https://github.com/Baymaxxx/scoop-momoyu
@@ -46,12 +46,12 @@ WinGet 社区源 `MomoyuStudio.Momoyu` 的 [PR #519476](https://github.com/micro
 
 将以下配置合并到支持本地 stdio 的客户端，如 WorkBuddy、Cursor、Claude Desktop 或 Cherry Studio。使用豆包、火山方舟或魔搭实验场前，请先确认所在环境可在本机启动子进程。仅云端运行的会话无法直接操作电脑上的猫。
 
-桌面端、Node 和 MCP 客户端应在同一台电脑的同一个用户会话中。Windows 客户端若无法直接启动 npx，可将命令改为 `cmd.exe`，参数改为 `["/d", "/c", "npx", "-y", "momoyu", "--mcp"]`。仅使用这里的固定参数。
+桌面端、Node 和 MCP 客户端应在同一台电脑的同一个用户会话中。Windows 客户端若无法直接启动 npx，可将命令改为 `cmd.exe`，参数改为 `["/d", "/c", "npx", "-y", "momoyu-pet", "--mcp"]`。仅使用这里的固定参数。
 
 ```json
 {
   "mcpServers": {
-    "momoyu": { "command": "npx", "args": ["-y", "momoyu", "--mcp"] }
+    "momoyu": { "command": "npx", "args": ["-y", "momoyu-pet", "--mcp"] }
   }
 }
 ```
@@ -81,4 +81,4 @@ npm pack --dry-run
 node scripts/prepare-alias.mjs "$(mktemp -d)/momoyu-mcp"
 ```
 
-主包提供 `momoyu` 与 `momoyu-mcp` 两个可执行文件。[npx 按包名解析](https://docs.npmjs.com/cli/v11/commands/npm-exec/)，所以独立别名包也单独打包。上面的脚本只在全新目录生成相同版本的 stdio 包，不联网发布。两个包都包含同一份桥接代码，独立别名包只保留 `momoyu-mcp` 入口。
+主包提供 `momoyu-pet` 与 `momoyu-mcp` 两个可执行文件。[npx 按包名解析](https://docs.npmjs.com/cli/v11/commands/npm-exec/)，所以独立别名包也单独打包。上面的脚本只在全新目录生成相同版本的 stdio 包，不联网发布。两个包都包含同一份桥接代码，独立别名包只保留 `momoyu-mcp` 入口。
