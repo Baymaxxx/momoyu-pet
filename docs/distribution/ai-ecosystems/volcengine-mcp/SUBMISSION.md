@@ -19,8 +19,8 @@
 | 提供方 / 发布账号 | Momoyu Contributors / 选择已授权的组织账号 |
 | 版本 / 许可 | 0.1.0 / MIT，转载或分发须保留 LICENSE |
 | 部署 / 传输 | Local / stdio，JSON-RPC 2.0，同一用户桌面会话 |
-| 依赖 / 命令 | Node.js ≥ 18 和 npm / `npx -y momoyu-pet --mcp` |
-| 独立别名入口 | `npx -y momoyu-mcp`，与主包提供同一组工具 |
+| 依赖 / 命令 | Node.js ≥ 18（零第三方依赖，无需 npm） / `node /path/to/momoyu-pet/packages/momoyu-mcp/bin/momoyu.mjs --mcp` |
+| 备用入口 | `node /path/to/momoyu-pet/packages/momoyu-mcp/bin/momoyu-mcp.mjs`，与主入口提供同一组工具 |
 | 费用 / 鉴权 / 必填环境变量 | 引导包免费，不需要鉴权或必填环境变量 |
 | 源码 / 说明 | https://github.com/Baymaxxx/momoyu-pet/tree/main/packages/momoyu-mcp |
 | 图标候选 | 仓库 `store-assets/store-logo-300x300.png` |
@@ -35,14 +35,14 @@
 
 ## Trae 和火山方舟本地应用
 
-Trae 可在本地 MCP 配置中合并以下内容。火山方舟高代码应用可在用户电脑上用本地 MCP 客户端读取同一配置，启动子进程。使用独立别名包时只需将 `args` 改为 `["-y", "momoyu-mcp"]`，避免重复注册。对应包发布前用 `node` 加 `packages/momoyu-mcp/bin/momoyu.mjs` 的本机绝对路径及 `--mcp`。
+Trae 可在本地 MCP 配置中合并以下内容。火山方舟高代码应用可在用户电脑上用本地 MCP 客户端读取同一配置，启动子进程。仅依赖 Node.js ≥ 18 内置模块，克隆仓库后无需 `npm install` 或发布 npm 包即可运行。
 
 ```json
 {
   "mcpServers": {
     "momoyu": {
-      "command": "npx",
-      "args": ["-y", "momoyu-pet", "--mcp"]
+      "command": "node",
+      "args": ["/path/to/momoyu-pet/packages/momoyu-mcp/bin/momoyu.mjs", "--mcp"]
     }
   }
 }

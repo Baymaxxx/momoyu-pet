@@ -16,8 +16,8 @@
 | 作者 / 所属空间 | Momoyu Contributors / 选择项目授权的发布账号 |
 | 版本 / 开源许可 / 费用 | 0.1.0 / MIT / 引导包免费，无需服务密钥 |
 | 来源地址 | https://github.com/Baymaxxx/momoyu-pet/tree/main/packages/momoyu-mcp |
-| npm 主包 / 启动命令 | `momoyu-pet` / `npx -y momoyu-pet --mcp` |
-| 独立别名包 / 启动命令 | `momoyu-mcp` / `npx -y momoyu-mcp`，两个入口选一个 |
+| 启动方式 / 启动命令 | 零依赖源码直跑（无需 npm）/ `node /path/to/momoyu-pet/packages/momoyu-mcp/bin/momoyu.mjs --mcp` |
+| 备用入口 | `node /path/to/momoyu-pet/packages/momoyu-mcp/bin/momoyu-mcp.mjs`，两个入口选一个 |
 | 官网 / 支持 | https://lingjidan.cn · https://lingjidan.cn/join/#wish |
 | 隐私政策 | https://lingjidan.cn/privacy/ |
 | 图标候选 | 仓库 `store-assets/store-logo-300x300.png` |
@@ -31,14 +31,14 @@
 {
   "mcpServers": {
     "momoyu": {
-      "command": "npx",
-      "args": ["-y", "momoyu-pet", "--mcp"]
+      "command": "node",
+      "args": ["/path/to/momoyu-pet/packages/momoyu-mcp/bin/momoyu.mjs", "--mcp"]
     }
   }
 }
 ```
 
-若表单分列填写，命令为 `npx`，参数依次为 `-y`、`momoyu-pet`、`--mcp`，环境变量填 `{}`。独立别名包的参数为 `["-y", "momoyu-mcp"]`。在 npm 发布前仅用源码联调，命令改为 `node`，参数为本机 `packages/momoyu-mcp/bin/momoyu.mjs` 绝对路径和 `--mcp`。
+若表单分列填写，命令为 `node`，参数依次为本机 `packages/momoyu-mcp/bin/momoyu.mjs` 绝对路径与 `--mcp`，环境变量填 `{}`；零第三方依赖、无需 npm 发包或 `npm install`。
 
 提交前核对 Windows 来源。[Microsoft Store](https://apps.microsoft.com/detail/9MWJ1R4VJP6S) 已上架 0.6.7.0，[Scoop](https://github.com/Baymaxxx/scoop-momoyu/blob/main/bucket/momoyu.json) 已上线 0.6.8。WinGet 社区源 `MomoyuStudio.Momoyu` 的 [PR #519476](https://github.com/microsoft/winget-pkgs/pull/519476) 带有 `Azure-Pipeline-Passed`，仍待管理员复核。请使用商店源命令。
 

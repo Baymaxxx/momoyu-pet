@@ -54,7 +54,7 @@ A featherweight Rust + Tauri v2 desktop cat that taps along to your typing rhyth
 
 ### 5. Claude Code / Cursor / Codex Companion & One-Sentence AI Adoption
 - **One-sentence AI adoption**: Tell your local AI desktop assistant (Claude Desktop, Doubao Desktop, Tencent WorkBuddy, OpenClaw, Trae) to read [`https://lingjidan.cn/ai-install.md`](https://lingjidan.cn/ai-install.md) and it will automatically verify `SHA256SUMS.txt`, verify signatures, and install Momoyu without admin privileges.
-- **Optional Coding Companion & Local MCP**: Default-off in the Toolbox (0 overhead until enabled). Turn on **Claude Code / Cursor / Codex** status reactions or connect the local stdio MCP server (`npx -y momoyu-pet --mcp`, loopback `127.0.0.1:27520` only) so your desk cat peeks or celebrates when builds and tests finish.
+- **Optional Coding Companion & Local MCP**: Default-off in the Toolbox (0 overhead until enabled). Turn on **Claude Code / Cursor / Codex** status reactions or connect the zero-dependency local stdio MCP server ([`packages/momoyu-mcp`](https://github.com/Baymaxxx/momoyu-pet/tree/main/packages/momoyu-mcp), loopback `127.0.0.1:27520` only) so your desk cat peeks or celebrates when builds and tests finish.
 
 ---
 
@@ -133,7 +133,7 @@ Enable the local bridge in **Settings → Advanced / Developer → MCP Bridge** 
 | **6. Cute Cat Mouse Cursor** | **9 animal sticker cursors** + "hide pet, keep cursor only" mode | None | None | None | None | None |
 | **7. Cross-Screen Couple/Buddy Visit** | **Mac ⇄ Win 1v1 invite visits**, paw-bop, iced coffee, 15s dual-cat jam | Solo counter + item trading | Solo only | Solo / livestream overlay | Solo only | Solo CPU monitor |
 | **8. Password Auto-Eye-Cover** | **OS-native** (`IsSecureEventInputEnabled`/`AXSecureTextField`, UIA `IsPassword`/`ES_PASSWORD`, AT-SPI2), 0 upload | None | None | None | N/A (not a typing listener) | N/A (CPU monitor only) |
-| **9. AI Coding Companion & MCP** | **Claude Code / Cursor / Codex** optional Toolbox link + `npx -y momoyu-pet --mcp` + `ai-install.md` | None | None | None | None | None |
+| **9. AI Coding Companion & MCP** | **Claude Code / Cursor / Codex** optional Toolbox link + local stdio MCP + `ai-install.md` | None | None | None | None | None |
 | **10. Best Strength** | Quiet desk companionship (0 popups/red dots), cat cursor, privacy guard & cross-OS visits | Classic click/key counter & Steam drop collecting | Community Live2D model flexibility | Deep OBS/streaming model customization | Expressive 3D/VRM desktop characters | Ultra-minimal CPU indicator in menu bar |
 
 ---
